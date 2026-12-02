@@ -47,7 +47,7 @@ class TrackedEntity:
     missed: int = 0
     causal_score: float = 0.0
     is_hero: bool = False
-    is_lethal_match: bool = False
+    is_hazard_candidate: bool = False
 
 
 @dataclass
@@ -137,7 +137,7 @@ class NeuralVirtualMod:
         self._thumb_history: deque[tuple[float, np.ndarray]] = deque(maxlen=120)
         self._motion_history: deque[float] = deque(maxlen=15)
         self._forensic_ring: deque[ForensicRecord] = deque(maxlen=60)
-        self._lethal_prototypes: list[tuple[tuple[int, int, int], float]] = []  # (bgr, area)
+        self._suspected_hazard_prototypes: list[tuple[tuple[int, int, int], float]] = []  # (bgr, area)
         self._last_small_bgr: np.ndarray | None = None
         self._last_full_jpeg: bytes | None = None
         self._last_state: VirtualModState | None = None
@@ -232,14 +232,14 @@ class NeuralVirtualMod:
         detections.sort(key=lambda item: -item[4])
         return detections[: self.max_entities], motion_ratio
 
-    def _matches_lethal(self, bgr: tuple[int, int, int], area: float) -> bool:
+    def _matches_hazard_candidate(self, bgr: tuple[int, int, int], area: float) -> bool:
         for pbgr, parea in self._lethal_prototypes:
             if _color_dist(bgr, pbgr) < 42.0 and 0.35 <= (area / max(parea, 1e-6)) <= 3.0:
                 return True
         return False
 
-    def _record_forensic_blame(self) -> None:
-        """On SCENE_CUT after active gameplay, attribute blame to closest entity to Hero 0.1-0.4s ago."""
+    def _record_scene_cut_hazard_candidates(self) -> None:
+        """Collect nearby hazard candidates before a scene cut; this is not death attribution."""
         if len(self._forensic_ring) < 4:
             return
         # Select records by real elapsed time, not API decision count. The
@@ -609,7 +609,7 @@ class NeuralVirtualMod:
                     cv2.circle(img, (cx, cy), rad, (0, 255, 120), 1, cv2.LINE_AA)
                 elif tr.is_lethal_match:
                     color = (0, 40, 255)
-                    label = f"LETHAL#{tr.eid}"
+                    label = f"HAZARD?#{tr.eid}"
                 else:
                     color = (0, 210, 255)
                     label = f"#{tr.eid}"
