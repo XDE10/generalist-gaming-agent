@@ -130,8 +130,9 @@ class NeuralVirtualMod:
     def reset(self) -> None:
         self._next_eid = 1
         self._tracks: dict[int, TrackedEntity] = {}
-        self._prev_gray: np.ndarray | None = None
-        self._prev_t: float | None = None
+        self._prev_gray: np.ndarray | None = None  # last heavy (10 Hz) grayscale frame
+        self._light_prev_gray: np.ndarray | None = None
+        self._prev_t: float | None = None          # timestamp of last heavy frame
         self._last_action_dir: tuple[float, float] = (0.0, 0.0)
         self._camera_causal_score: float = 0.0
         self._thumb_history: deque[tuple[float, np.ndarray]] = deque(maxlen=120)
@@ -238,13 +239,13 @@ class NeuralVirtualMod:
                 return True
         return False
 
-    def _record_scene_cut_hazard_candidates(self) -> None:
+    def _record_scene_cut_hazard_candidates(self, cut_time: float | None = None) -> None:
         """Collect nearby hazard candidates before a scene cut; this is not death attribution."""
         if len(self._forensic_ring) < 4:
             return
         # Select records by real elapsed time, not API decision count. The
         # forensic window is the 100-400ms immediately preceding the cut.
-        cut_time = self._prev_t if self._prev_t is not None else 0.0
+        cut_time = float(cut_time if cut_time is not None else (self._prev_t or 0.0))
         window = [
             rec for rec in self._forensic_ring
             if 0.10 <= cut_time - rec.elapsed_s <= 0.40
@@ -418,108 +419,142 @@ class NeuralVirtualMod:
         current_frame = int(getattr(obs, "frame", 0) or 0)
 
         def action_at(frame_number: int) -> tuple[float, float]:
-            # program entries are frame-addressed by the official protocol. Prefer
-            # that exact schedule; held keys are only a fallback for unscheduled input.
+            # Prefer exact frame-addressed program state whenever the protocol exposes it.
             for program in programs:
-                start = int(program.get("start_frame", -1))
-                end = int(program.get("end_frame", -1))
-                if start <= frame_number <= end:
+                start_frame = int(program.get("start_frame", -1))
+                end_frame = int(program.get("end_frame", -1))
+                if start_frame <= frame_number <= end_frame:
                     return action_direction_from_keys(program.get("keys", []))
-            # obs.held describes the current boundary only; never smear it backward
-            # over historical frames whose exact scheduled action is unavailable.
-            return held_action_dir if frame_number >= current_frame else (0.0, 0.0)
+            # At a decision boundary the just-finished short pulse may no longer be
+            # present in obs.program. The boundary-held state is the best available
+            # proxy; keep the score heuristic and never treat it as causal proof.
+            return held_action_dir
 
-        action_dir = held_action_dir
-        self._last_action_dir = action_dir
+        self._last_action_dir = held_action_dir
         self._last_full_jpeg = obs.image
 
-        bg_vx, bg_vy = 0.0, 0.0
+        bg_vx = bg_vy = 0.0
         motion_ratio = 0.0
         scene_cut = False
-        death_suspected = False  # perception alone cannot confirm death without HUD/UI evidence
+        death_suspected = False
         respawn_suspected = False
         camera_confidence = 0.0
         last_small = None
         full_w = int((obs.info or {}).get("width", 0) or 0)
         full_h = int((obs.info or {}).get("height", 0) or 0)
-        reduce_factor = 4 if full_w >= 900 else (2 if full_w >= 500 else 1)
 
-        # Process every source frame, not just the final two. The gateway supplies
-        # the short 20 FPS frame sequence; this preserves transient hazards and timing.
-        sample_frames = frames
-        for frame_offset, (ts, jpeg) in enumerate(sample_frames):
-            sample_frame_idx = max(0, current_frame - (len(sample_frames) - 1 - frame_offset))
+        # All four source frames receive only cheap quarter-DCT decode, grayscale
+        # differencing, histogram transition checks, and timestamped forensic capture.
+        # Expensive RANSAC + connected components + tracking run only on source frames
+        # 2 and 4 (10 Hz) to preserve the P0 decision budget.
+        heavy_offsets = {1, 3} if len(frames) >= 4 else {len(frames) - 1}
+        for frame_offset, (ts, jpeg) in enumerate(frames):
+            sample_frame_idx = max(0, current_frame - (len(frames) - 1 - frame_offset))
             frame_action_dir = action_at(sample_frame_idx)
-            small_bgr = decode_jpeg_bgr(jpeg, reduced=reduce_factor)
+            small_bgr = decode_jpeg_bgr(jpeg, reduced=4)
             last_small = small_bgr
             sh_raw, sw_raw = small_bgr.shape[:2]
             if full_w == 0:
-                full_w, full_h = sw_raw * reduce_factor, sh_raw * reduce_factor
-            scale = self.proc_width / float(sw_raw)
-            sh = max(64, int(round(sh_raw * scale)))
-            small = (
-                cv2.resize(small_bgr, (self.proc_width, sh), interpolation=cv2.INTER_AREA)
-                if abs(scale - 1.0) > 0.15
-                else small_bgr
-            )
-            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+                full_w, full_h = sw_raw * 4, sh_raw * 4
 
-            if self._prev_gray is not None and self._prev_gray.shape == gray.shape:
-                dt = max(0.025, float(ts) - float(self._prev_t or 0.0))
-                sx, sy, camera_confidence = self._estimate_ego_motion_ransac(self._prev_gray, gray)
-                if camera_confidence >= 0.25:
-                    bg_vx = (sx / small.shape[1]) / dt
-                    bg_vy = (sy / small.shape[0]) / dt
-                else:
-                    bg_vx = bg_vy = 0.0
-
-                # Camera-motion/action correlation is a candidate signal, not causal proof.
-                cam_speed = math.hypot(bg_vx, bg_vy)
-                if camera_confidence >= 0.25 and math.hypot(*frame_action_dir) > 0.1 and cam_speed > 0.03:
-                    cos_cam = ((-bg_vx) * frame_action_dir[0] + (-bg_vy) * frame_action_dir[1]) / (cam_speed + 1e-6)
-                    self._camera_causal_score = 0.85 * self._camera_causal_score + 0.15 * cos_cam
-                else:
-                    self._camera_causal_score *= 0.99
-
-                dets, motion_ratio = self._detect_moving_blobs(
-                    self._prev_gray, gray, small,
-                    sx if camera_confidence >= 0.25 else 0.0,
-                    sy if camera_confidence >= 0.25 else 0.0,
-                )
-                # A scene cut requires a global appearance discontinuity, not merely
-                # a high changed-pixel ratio (which also occurs during explosions).
-                hist = cv2.calcHist([gray], [0], None, [32], [0, 256])
-                cv2.normalize(hist, hist)
-                hist_shift = 0.0
-                if self._last_scene_hist is not None:
-                    hist_shift = float(cv2.compareHist(self._last_scene_hist, hist, cv2.HISTCMP_BHATTACHARYYA))
-                self._last_scene_hist = hist
-                if hist_shift > 0.62 and motion_ratio > 0.12:
-                    scene_cut = True
-                    self._record_scene_cut_hazard_candidates()
-                    self._tracks.clear()
-                    self._prev_gray = gray
-                else:
-                    self._update_tracks(dets, dt, frame_action_dir)
-
-                # Store one forensic record per processed source frame (not per API
-                # decision). frame_idx is authoritative; timestamps are retained too.
-                hero_candidates = [e for e in self._tracks.values() if e.age >= 2 and e.causal_score > 0.22]
-                frame_hero = max(hero_candidates, key=lambda e: e.causal_score) if hero_candidates else None
-                self._forensic_ring.append(ForensicRecord(
-                    frame_idx=sample_frame_idx,
-                    elapsed_s=float(ts),
-                    hero_xy=(frame_hero.x, frame_hero.y) if frame_hero else None,
-                    entities=[(e.eid, e.x, e.y, e.w, e.h, e.bgr)
-                              for e in self._tracks.values() if frame_hero is None or e.eid != frame_hero.eid],
-                    action_dir=frame_action_dir,
-                    camera_confidence=camera_confidence,
+            gray_light = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY)
+            light_motion_ratio = 0.0
+            hist = cv2.calcHist([gray_light], [0], None, [32], [0, 256])
+            cv2.normalize(hist, hist)
+            hist_shift = 0.0
+            if self._last_scene_hist is not None:
+                hist_shift = float(cv2.compareHist(
+                    self._last_scene_hist, hist, cv2.HISTCMP_BHATTACHARYYA
                 ))
-                while self._forensic_ring and float(ts) - self._forensic_ring[0].elapsed_s > 3.0:
-                    self._forensic_ring.popleft()
+            self._last_scene_hist = hist
 
-            self._prev_gray = gray
-            self._prev_t = float(ts)
+            if self._light_prev_gray is not None and self._light_prev_gray.shape == gray_light.shape:
+                light_diff = cv2.absdiff(gray_light, self._light_prev_gray)
+                _, light_mask = cv2.threshold(light_diff, 16, 255, cv2.THRESH_BINARY)
+                light_motion_ratio = float(np.count_nonzero(light_mask)) / float(gray_light.size)
+            self._light_prev_gray = gray_light
+
+            # Scene transitions are checked at source-frame cadence, but are not
+            # conflated with death or respawn. Avoid dropping all tracks on one noisy frame.
+            frame_scene_cut = hist_shift > 0.62 and light_motion_ratio > 0.12
+            if frame_scene_cut:
+                scene_cut = True
+                self._record_scene_cut_hazard_candidates(float(ts))
+                self._tracks.clear()
+                self._camera_causal_score *= 0.5
+
+            if frame_offset in heavy_offsets:
+                scale = self.proc_width / float(sw_raw)
+                sh = max(64, int(round(sh_raw * scale)))
+                small = (
+                    cv2.resize(small_bgr, (self.proc_width, sh), interpolation=cv2.INTER_AREA)
+                    if abs(scale - 1.0) > 0.15 else small_bgr
+                )
+                gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+
+                if self._prev_gray is not None and self._prev_gray.shape == gray.shape:
+                    dt = max(0.025, float(ts) - float(self._prev_t or 0.0))
+                    sx, sy, camera_confidence = self._estimate_ego_motion_ransac(
+                        self._prev_gray, gray
+                    )
+                    if camera_confidence >= 0.25:
+                        bg_vx = (sx / small.shape[1]) / dt
+                        bg_vy = (sy / small.shape[0]) / dt
+                    else:
+                        bg_vx = bg_vy = 0.0
+
+                    cam_speed = math.hypot(bg_vx, bg_vy)
+                    if (camera_confidence >= 0.25
+                            and math.hypot(*frame_action_dir) > 0.1
+                            and cam_speed > 0.03):
+                        cos_cam = (
+                            (-bg_vx) * frame_action_dir[0]
+                            + (-bg_vy) * frame_action_dir[1]
+                        ) / (cam_speed + 1e-6)
+                        self._camera_causal_score = (
+                            0.85 * self._camera_causal_score + 0.15 * cos_cam
+                        )
+                    else:
+                        self._camera_causal_score *= 0.99
+
+                    dets, heavy_motion_ratio = self._detect_moving_blobs(
+                        self._prev_gray, gray, small,
+                        sx if camera_confidence >= 0.25 else 0.0,
+                        sy if camera_confidence >= 0.25 else 0.0,
+                    )
+                    motion_ratio = max(light_motion_ratio, heavy_motion_ratio)
+                    if not frame_scene_cut:
+                        self._update_tracks(dets, dt, frame_action_dir)
+                else:
+                    motion_ratio = max(motion_ratio, light_motion_ratio)
+
+                self._prev_gray = gray
+                self._prev_t = float(ts)
+            else:
+                motion_ratio = max(motion_ratio, light_motion_ratio)
+
+            # One compact record per actual source frame (20 Hz), even though tracking
+            # updates at 10 Hz. Held positions between heavy frames are timestamped as
+            # observations, not fabricated interpolated measurements.
+            hero_candidates = [
+                e for e in self._tracks.values()
+                if e.age >= 2 and e.causal_score > 0.22
+            ]
+            frame_hero = max(hero_candidates, key=lambda e: e.causal_score) if hero_candidates else None
+            self._forensic_ring.append(ForensicRecord(
+                frame_idx=sample_frame_idx,
+                elapsed_s=float(ts),
+                hero_xy=(frame_hero.x, frame_hero.y) if frame_hero else None,
+                entities=[
+                    (e.eid, e.x, e.y, e.w, e.h, e.bgr)
+                    for e in self._tracks.values()
+                    if frame_hero is None or e.eid != frame_hero.eid
+                ],
+                action_dir=frame_action_dir,
+                camera_confidence=camera_confidence,
+            ))
+            while self._forensic_ring and float(ts) - self._forensic_ring[0].elapsed_s > 3.0:
+                self._forensic_ring.popleft()
 
         if last_small is not None:
             self._last_small_bgr = last_small
@@ -529,10 +564,6 @@ class NeuralVirtualMod:
         hero_id, alerts = self._compute_hero_and_ttc()
         stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
         mode = self._classify_perception_mode(motion_ratio, stable_count)
-
-        # Lifecycle state is separate from visual scene cuts. This visual-only
-        # module supplies hero/gameplay evidence; HUD/OCR adapters can later feed
-        # explicit health_zero/death_ui signals into GameLifecycle.
         lifecycle_event = self._lifecycle.update(
             scene_cut=scene_cut,
             hero_visible=hero_id is not None,
@@ -551,7 +582,10 @@ class NeuralVirtualMod:
             bg_vx=bg_vx,
             bg_vy=bg_vy,
             camera_causal_score=self._camera_causal_score,
-            entities=sorted(self._tracks.values(), key=lambda e: (-int(e.is_hero), -e.age, -e.area)),
+            entities=sorted(
+                self._tracks.values(),
+                key=lambda e: (-int(e.is_hero), -e.age, -e.area),
+            ),
             hero_id=hero_id,
             ttc_alerts=alerts,
             motion_ratio=motion_ratio,
