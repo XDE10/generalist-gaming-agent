@@ -43,9 +43,9 @@ The four S31–S34 games are original implementations inspired by mechanism fami
 
 Build a separate Wave 10 overlay against your local official registry (output stays under runs/, never data/):
 
-\`\`\`bash
+```bash
 python scripts/build_game_factory_registry.py --official data/games.json --out runs/game_factory/games.wave10.json
-\`\`\`
+```
 
 The output preserves official entries and adds the five Wave 10 IDs as unpublished local_factory games. It does not modify the official registry. Use the local GGA API 1.3 harness with this overlay to run lockstep episodes.
 
