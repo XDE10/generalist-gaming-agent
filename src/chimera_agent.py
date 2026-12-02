@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import deque
 from typing import Any
 
 try:
@@ -71,8 +72,10 @@ class ChimeraAgent:
         self._bootstrap_done_frame: int | None = None
         self._bootstrap_done_elapsed_s: float | None = None
         self._bootstrap_actions: list[str] = []
-        self._step_times_ms: list[float] = []
-        self._mod_times_ms: list[float] = []
+        # One ten-minute API 1.3 episode at five decisions per second.
+        self._step_times_ms: deque[float] = deque(maxlen=3000)
+        self._mod_times_ms: deque[float] = deque(maxlen=3000)
+        self._episode_ended = False
         self._hero_lock_turns: int = 0
         self._ttc_alert_turns: int = 0
         self._restarts: int = 0
@@ -101,6 +104,7 @@ class ChimeraAgent:
         self._hero_lock_turns = 0
         self._ttc_alert_turns = 0
         self._restarts = 0
+        self._episode_ended = False
         if self._compiler is not None:
             self._compiler.reset_episode()
 
@@ -166,9 +170,20 @@ class ChimeraAgent:
         h = int(info.get("height", 720) or 720)
         controls = str(info.get("controls", ""))
         cadence = max(1, int(info.get("grid_frames", 4) or 4))
+        terminal = info.get("remaining_s") == 0.0
+        if self._episode_ended and not terminal:
+            self._reset_episode()
         ledger_meta = self.ledger.on_observation(obs)
         if ledger_meta["new_game"]:
             self._reset_episode(reset_ledger=False)
+        if terminal:
+            self.ledger.finish_episode()
+            if not self._episode_ended:
+                self._episode_ended = True
+                self.ocr.reset_generation()
+                if self._compiler is not None:
+                    self._compiler.finish_episode()
+            return self._safe_action("skip", {}, w, h, {"reason": "episode_terminal"})
         if ledger_meta["reloaded"]:
             self._restarts += 1
             self.bootstrap.trigger_reentry()
@@ -195,7 +210,8 @@ class ChimeraAgent:
         duplicate = ledger_meta["duplicate_frame"]
         if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
             menu_ep = self.bootstrap.menu_generation
-            min_f = max(self.bootstrap.ocr_min_frame, curr_frame - 2 * cadence)
+            ocr_age_grids = 3 if self.bootstrap._awaiting_verification else 2
+            min_f = max(self.bootstrap.ocr_min_frame, curr_frame - ocr_age_grids * cadence)
             ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=min_f)
             ocr_boxes = list(ocr_res.boxes) if ocr_res is not None else []
             ocr_fresh = ocr_res is not None

@@ -59,12 +59,24 @@ ALLOWED_FACTS = {
     "bought",
     "done",
     "animation_active",
+    "on_ground",
+    "lane_aligned",
+    "landed",
+    "phase_window_ready",
+    "phase_hit",
+    "tooltip_visible",
+    "highlight_visible",
+    "content_changed",
+    "input_effect_seen",
 }
 ALLOWED_BUTTONS = {"left", "right", "middle"}
 ALLOWED_KEY_HINTS = {"ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d"}
 GRID_DIRECTIONS = frozenset({"up", "down", "left", "right"})
 TARGET_HANDLE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,47}")
-TARGET_SKILLS = frozenset({"activate_target", "aim_and_fire", "drag_throw"})
+TARGET_SKILLS = frozenset({
+    "activate_target", "aim_and_fire", "drag_throw", "platform_jump", "phase_timing", "hover_and_scroll",
+})
+OPTIONAL_TARGET_SKILLS = frozenset({"steer_drive"})
 
 SKILL_ARG_WHITELIST: dict[str, set[str]] = {
     "observe": {"max_commit_frames"},
@@ -73,12 +85,48 @@ SKILL_ARG_WHITELIST: dict[str, set[str]] = {
     "aim_and_fire": {"fire_frames", "prediction_s"},
     "grid_step": {"direction", "lockout_safe"},
     "drag_throw": {"dx_norm", "dy_norm", "hold_frames"},
+    "steer_drive": {"steering", "throttle", "brake", "horizon_frames", "curvature_goal"},
+    "platform_jump": {"lateral_direction", "jump_style", "jump_control_id", "max_air_frames", "require_landing"},
+    "phase_timing": {"action_control_id", "action_kind", "target_phase", "tolerance_frames", "max_wait_frames"},
+    "hover_and_scroll": {"operation", "scroll_extent", "hover_observe_frames", "expected_reveal"},
 }
 REQUIRED_SKILL_ARGS = {
     "aim_and_fire": {"fire_frames"},
     "grid_step": {"direction", "lockout_safe"},
     "drag_throw": {"dx_norm", "dy_norm", "hold_frames"},
+    "steer_drive": {"steering"},
+    "platform_jump": {"jump_style", "jump_control_id"},
+    "phase_timing": {"action_control_id", "action_kind", "target_phase"},
+    "hover_and_scroll": {"operation"},
 }
+SKILL_ARG_ENUMS = {
+    "button": frozenset(ALLOWED_BUTTONS),
+    "key_hint": frozenset(ALLOWED_KEY_HINTS),
+    "direction": GRID_DIRECTIONS,
+    "steering": frozenset({"left", "neutral", "right"}),
+    "throttle": frozenset({"coast", "low", "medium", "high"}),
+    "brake": frozenset({"none", "light", "firm"}),
+    "curvature_goal": frozenset({"reduce", "hold", "increase"}),
+    "lateral_direction": frozenset({"none", "left", "right"}),
+    "jump_style": frozenset({"tap", "hold_short", "hold_long"}),
+    "action_kind": frozenset({"tap", "release", "confirm"}),
+    "target_phase": frozenset({"rising", "peak", "falling", "trough", "open_window"}),
+    "operation": frozenset({"hover", "scroll_up", "scroll_down"}),
+    "scroll_extent": frozenset({"small"}),
+    "expected_reveal": frozenset({"tooltip", "highlight", "page_change", "none"}),
+}
+SKILL_ARG_INT_BOUNDS = {
+    "max_commit_frames": (1, 4), "fire_frames": (1, 4), "hold_frames": (1, 4),
+    "horizon_frames": (1, 4), "max_air_frames": (1, 16), "tolerance_frames": (0, 2),
+    "max_wait_frames": (1, 40), "hover_observe_frames": (1, 4),
+}
+SKILL_ARG_FLOAT_BOUNDS = {
+    "safety_margin": (0.05, 2.0), "prediction_s": (0.0, 0.25),
+    "dx_norm": (-0.5, 0.5), "dy_norm": (-0.5, 0.5),
+}
+SKILL_ARG_BOUNDS = {**SKILL_ARG_INT_BOUNDS, **SKILL_ARG_FLOAT_BOUNDS}
+SKILL_ARG_BOOLEANS = frozenset({"avoid_hazard", "lockout_safe", "require_landing"})
+SKILL_ARG_CONTROL_IDS = frozenset({"jump_control_id", "action_control_id"})
 
 
 class DSLValidationError(ValueError):
@@ -108,6 +156,13 @@ def _check_str(val: Any, name: str, max_len: int = MAX_STR_LEN) -> str:
     if not isinstance(val, str) or not val.strip() or len(val) > max_len:
         raise DSLValidationError(f"{name} must be a non-empty string <= {max_len} chars")
     return val.strip()
+
+
+def _check_identifier(value: Any, name: str) -> str:
+    handle = _check_str(value, name, 48)
+    if TARGET_HANDLE.fullmatch(handle) is None:
+        raise DSLValidationError(f"{name} must be a symbolic identifier")
+    return handle
 
 
 def _check_int(val: Any, name: str, lo: int, hi: int) -> int:
@@ -168,33 +223,26 @@ def _validate_typed_args(op: str, skill_id: str | None, raw_args: Any, idx: int)
 
     for k, v in raw_args.items():
         name = f"step[{idx}].args.{k}"
-        if k in ("max_commit_frames", "fire_frames", "hold_frames"):
-            clean[k] = _check_int(v, name, 1, 4)
-        elif k == "safety_margin":
-            clean[k] = _check_float(v, name, 0.05, 2.0)
-        elif k == "prediction_s":
-            clean[k] = _check_float(v, name, 0.0, 0.25)
-        elif k in ("dx_norm", "dy_norm"):
-            clean[k] = _check_float(v, name, -0.5, 0.5)
-        elif k == "button":
-            btn = _check_str(v, name, 16)
-            if btn not in ALLOWED_BUTTONS:
-                raise DSLValidationError(f"{name} {btn!r} not in {sorted(ALLOWED_BUTTONS)}")
-            clean[k] = btn
-        elif k == "key_hint":
-            kh = _check_str(v, name, 24)
-            if kh not in ALLOWED_KEY_HINTS:
-                raise DSLValidationError(f"{name} {kh!r} not in allowed keys")
-            clean[k] = kh
-        elif k == "direction":
-            direction = _check_str(v, name, 5)
-            if direction not in GRID_DIRECTIONS:
-                raise DSLValidationError(f"{name} must be one of {sorted(GRID_DIRECTIONS)}")
-            clean[k] = direction
-        elif k in ("avoid_hazard", "lockout_safe"):
+        if k in SKILL_ARG_INT_BOUNDS:
+            clean[k] = _check_int(v, name, *SKILL_ARG_INT_BOUNDS[k])
+        elif k in SKILL_ARG_FLOAT_BOUNDS:
+            clean[k] = _check_float(v, name, *SKILL_ARG_FLOAT_BOUNDS[k])
+        elif k in SKILL_ARG_ENUMS:
+            options = SKILL_ARG_ENUMS[k]
+            selected = _check_str(v, name, max(map(len, options)))
+            if selected not in options:
+                raise DSLValidationError(f"{name} must be one of {sorted(options)}")
+            clean[k] = selected
+        elif k in SKILL_ARG_BOOLEANS:
             if type(v) is not bool:
                 raise DSLValidationError(f"{name} must be bool")
             clean[k] = v
+        elif k in SKILL_ARG_CONTROL_IDS:
+            clean[k] = _check_identifier(v, name)
+        else:
+            raise DSLValidationError(f"{name} has no argument schema")
+    if clean.get("throttle", "coast") != "coast" and clean.get("brake", "none") != "none":
+        raise DSLValidationError(f"step[{idx}] throttle and brake are mutually exclusive")
     return clean
 
 
@@ -215,10 +263,8 @@ def _parse_step(
         skill_id = _check_str(raw.get("skill_id"), f"step[{idx}].skill_id", 48)
         if skill_id not in allowed_skills:
             raise DSLValidationError(f"Unregistered skill_id: {skill_id!r}")
-        if skill_id in TARGET_SKILLS:
-            target_handle = _check_str(raw.get("target_handle"), f"step[{idx}].target_handle", 48)
-            if TARGET_HANDLE.fullmatch(target_handle) is None:
-                raise DSLValidationError(f"step[{idx}].target_handle must be a symbolic identifier")
+        if skill_id in TARGET_SKILLS or (skill_id in OPTIONAL_TARGET_SKILLS and "target_handle" in raw):
+            target_handle = _check_identifier(raw.get("target_handle"), f"step[{idx}].target_handle")
             if allowed_targets is not None and target_handle not in allowed_targets:
                 raise DSLValidationError(f"Unknown target handle: {target_handle!r}")
         elif "target_handle" in raw:
@@ -230,7 +276,10 @@ def _parse_step(
             raise DSLValidationError("observe_until must not specify target_handle")
 
     clean_args = _validate_typed_args(op, skill_id, raw.get("args", {}), idx)
-    intervals = {"max_commit_frames": 0, "fire_frames": 0, "hold_frames": 1}
+    intervals = {
+        "max_commit_frames": 0, "fire_frames": 0, "hold_frames": 1,
+        "horizon_frames": 0, "hover_observe_frames": 0,
+    }
     for name, extra_frames in intervals.items():
         if name in clean_args and clean_args[name] + extra_frames > max_frames:
             raise DSLValidationError(f"step[{idx}] {name} plus motion must fit step max_frames ({max_frames})")

@@ -4,8 +4,10 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from dataclasses import asdict
-from typing import Any
+import time
+from dataclasses import asdict, dataclass
+from itertools import combinations
+from typing import Any, Mapping
 
 import cv2
 import numpy as np
@@ -28,6 +30,10 @@ _MENU_LABEL = re.compile(
 )
 _EVIDENCE_BUDGET = 12
 _PROGRAM_BUDGET = 16
+_UI_CUE = re.compile(r"\b(?:choose|select|pick|upgrade|confirm|menu|settings|page|next|back|shop|continue)\b|\?", re.I)
+_GRID_SIDE = 4
+_THUMB_SIZE = (64, 48)
+_BIN_OFFSETS = np.arange(_GRID_SIDE**2, dtype=np.uint16)[:, None] * 16
 
 
 def _controls(brief: str, *, gameplay: bool = False) -> tuple[frozenset[str], tuple[str, ...]]:
@@ -56,7 +62,7 @@ def _number(value: Any) -> float | None:
     return None
 
 
-def _target(handle_id, kind, label, position, confidence, stamp, expires, velocity=(None, None)):
+def _target(handle_id, kind, label, position, confidence, stamp, expires, velocity=(None, None), *, source_frame=None):
     cx, cy, width, height = map(_number, position)
     if (None in (cx, cy, width, height) or not 0.0 <= cx <= 1.0 or not 0.0 <= cy <= 1.0
             or not 0.0 < width <= 1.0 or not 0.0 < height <= 1.0):
@@ -64,7 +70,35 @@ def _target(handle_id, kind, label, position, confidence, stamp, expires, veloci
     return TargetHandle(
         handle_id, kind, label[:96], cx, cy, width, height, confidence, expires,
         stamp.scene_epoch, stamp.episode_epoch, vx=_number(velocity[0]), vy=_number(velocity[1]),
+        source_frame=stamp.frame if source_frame is None else source_frame,
+        label_hash=hashlib.blake2s(label.encode("utf-8"), digest_size=5).hexdigest(),
     )
+
+
+def _receipt_summary(receipt: Mapping[str, Any], frame: int, keys, buttons, program) -> dict[str, Any]:
+    seen = receipt.get("has_receipt") is True
+    dropped = bool(receipt.get("dropped"))
+    replaced = bool(receipt.get("replaced"))
+    ok = receipt.get("ok")
+    target, source = receipt.get("target_frame"), receipt.get("source_frame")
+    applied = (
+        seen and receipt.get("matched") is True and ok is True and not dropped
+        and type(target) is int and type(source) is int and 0 <= source < target <= frame
+    )
+    tool = receipt.get("tool")
+    if tool not in {"skip", "wait", "press_key", "hold_keys", "key_down", "key_up", "click", "move", "scroll", "drag", "sequence"}:
+        tool = None
+    program_state = "UNKNOWN"
+    if keys is not None and buttons is not None and program is not None:
+        program_state = "active" if keys or buttons or any(step["keys"] or step["buttons"] for step in program) else "released"
+    return {
+        "last_action": tool if seen and tool is not None else "UNKNOWN",
+        "ok": "TRUE" if seen and ok is True else "FALSE" if seen and ok is False else "UNKNOWN",
+        "dropped": "TRUE" if dropped else "FALSE" if seen else "UNKNOWN",
+        "replaced": "TRUE" if replaced else "FALSE" if seen else "UNKNOWN",
+        "effective_frame": target if applied else "UNKNOWN",
+        "program_state": program_state,
+    }
 
 
 class FrameViewBuilder:
@@ -197,6 +231,7 @@ class FrameViewBuilder:
             "keys_known": post.keys_known, "buttons_known": post.buttons_known,
             "pointer_known": post.pointer_known, "program_known": program is not None,
             "allowed_move_keys": move_keys, "allowed_click_buttons": ("left",),
+            "ledger": _receipt_summary(receipt, frame, keys, buttons, program),
         }
         return FrameView(stamp, viewport, capabilities, targets, facts, metrics, input_state)
 
@@ -236,7 +271,8 @@ class FrameViewBuilder:
                 anchor = f"{label.casefold()}:{box.cx:.2f}:{box.cy:.2f}"
                 handle = "ocr_" + hashlib.blake2s(anchor.encode(), digest_size=5).hexdigest()
                 target = _target(handle, kind, label, (box.cx, box.cy, box.w, box.h),
-                                 confidence, stamp, ocr.stamp.source_frame + 2 * cadence)
+                                 confidence, stamp, ocr.stamp.source_frame + 2 * cadence,
+                                 source_frame=ocr.stamp.source_frame)
                 if target is not None and all(target.handle_id != item.handle_id for item in targets):
                     targets.append(target)
 
@@ -290,6 +326,7 @@ class FrameViewBuilder:
                 continue
             metrics[f"motion_x_{i}"] = (col + .5) / 6
             metrics[f"motion_y_{i}"] = (row + .5) / 4
+            metrics[f"motion_strength_{i}"] = min(1.0, float(tiles[row, col]) / 45)
 
     def request(
         self, obs: Any, view: FrameView, small_bgr: np.ndarray | None, progress: tuple[ProgressEvent, ...],
@@ -305,61 +342,226 @@ class FrameViewBuilder:
             category = "static_board"
         else:
             category = "continuous_action"
+        crop_start = time.perf_counter()
+        crops = select_scored_crops(view, small_bgr)
+        crop_compute_ms = (time.perf_counter() - crop_start) * 1000
         return CompileRequest(
             f"{stamp.episode_epoch}:{stamp.scene_epoch}:{stamp.frame}", stamp,
             str(info.get("description", ""))[:512], str(info.get("controls", ""))[:512],
             view.viewport, {fact: value.value for fact, value in view.facts.items()},
             tuple(asdict(target) for target in view.targets), tuple(asdict(event) for event in progress[-8:]),
-            SKILL_CATALOG, crop_boxes=select_controlled_crops(view, small_bgr),
+            SKILL_CATALOG, crop_boxes=tuple(crop.box for crop in crops),
             image_jpeg=image, capabilities=view.capabilities, scene_hash=self._scene_hash, category=category,
+            ledger=view.input_state.get("ledger", {}), crop_witnesses=tuple(asdict(crop) for crop in crops),
+            source_timestamp_s=_number(getattr(obs, "elapsed_s", None)), crop_compute_ms=crop_compute_ms,
         )
 
 
-def _around(targets: tuple[TargetHandle, ...]) -> tuple[float, float, float, float]:
-    left = min(t.cx - t.w / 2 for t in targets)
-    top = min(t.cy - t.h / 2 for t in targets)
-    right = max(t.cx + t.w / 2 for t in targets)
-    bottom = max(t.cy + t.h / 2 for t in targets)
-    x_padding = max(.035, (.22 - (right - left)) / 2)
-    y_padding = max(.035, (.22 - (bottom - top)) / 2)
-    return max(0., left - x_padding), max(0., top - y_padding), min(1., right + x_padding), min(1., bottom + y_padding)
+CropBox = tuple[float, float, float, float]
 
 
-def _intersects(first, second) -> bool:
-    return max(first[0], second[0]) < min(first[2], second[2]) and max(first[1], second[1]) < min(first[3], second[3])
+@dataclass(frozen=True)
+class ScoredCrop:
+    box: CropBox
+    reason: str
+    score: float
+    thumbnail_hash: str
 
 
-def select_controlled_crops(
-    view: FrameView, small_bgr: np.ndarray | None,
-) -> tuple[tuple[float, float, float, float], ...]:
-    """Select at most two disjoint evidence crops with no game-specific coordinates."""
+def _bounded_box(box: CropBox, viewport: tuple[int, int]) -> CropBox:
+    x0, y0, x1, y1 = box
+    width = min(1., max(1.16 * (x1 - x0), 96 / max(96, viewport[0])))
+    height = min(1., max(1.16 * (y1 - y0), 96 / max(96, viewport[1])))
+    scale = min(1., math.sqrt(.55 / (width * height)))
+    width, height = width * scale, height * scale
+    left = max(0., min(1. - width, (x0 + x1 - width) / 2))
+    top = max(0., min(1. - height, (y0 + y1 - height) / 2))
+    return left, top, left + width, top + height
+
+
+def _around(targets: tuple[TargetHandle, ...], viewport: tuple[int, int]) -> CropBox:
+    return _bounded_box((
+        min(t.cx - t.w / 2 for t in targets),
+        min(t.cy - t.h / 2 for t in targets),
+        max(t.cx + t.w / 2 for t in targets),
+        max(t.cy + t.h / 2 for t in targets),
+    ), viewport)
+
+
+def _contains(box: CropBox, x: float, y: float) -> bool:
+    return box[0] <= x <= box[2] and box[1] <= y <= box[3]
+
+
+def _iou(first: CropBox, second: CropBox) -> float:
+    a = max(0., min(first[2], second[2]) - max(first[0], second[0]))
+    b = max(0., min(first[3], second[3]) - max(first[1], second[1]))
+    overlap = a * b
+    total = (first[2] - first[0]) * (first[3] - first[1]) + (second[2] - second[0]) * (second[3] - second[1])
+    return overlap / (total - overlap) if overlap else 0.
+
+
+def _tiles(gray: np.ndarray) -> np.ndarray:
+    return gray.reshape(4, 12, 4, 16).transpose(0, 2, 1, 3).reshape(16, 192)
+
+
+def _crop_features(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    # Cap the input to the thumbnail operation even when a caller supplies the original viewport.
+    stride = max(1, max(image.shape[:2]) // 320)
+    preview = cv2.resize(image[::stride, ::stride], _THUMB_SIZE, interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(preview, cv2.COLOR_BGR2GRAY)
+    values = (_tiles(gray) // 16 + _BIN_OFFSETS).ravel()
+    frequencies = np.bincount(values, minlength=256).reshape(16, 16) / 192.
+    entropy = -np.sum(frequencies * np.log2(np.maximum(frequencies, 1 / 192)), axis=1) / 4.
+    vertical = cv2.absdiff(gray[:, 1:], gray[:, :-1]) > 22
+    horizontal = cv2.absdiff(gray[1:, :], gray[:-1, :]) > 22
+    edges = np.zeros(gray.shape, dtype=np.uint8)
+    edges[:, 1:] = vertical
+    edges[1:, :] |= horizontal
+    density = _tiles(edges).mean(axis=1)
+    structure = (.55 * entropy + .45 * density) * np.where(density > .65, .55, 1.)
+    return gray, structure.reshape(4, 4), vertical.mean(axis=0), horizontal.mean(axis=1)
+
+
+def _grid_span(signal: np.ndarray) -> tuple[float, float] | None:
+    peaks = np.flatnonzero(signal >= max(.16, float(signal.mean()) * 1.35))
+    if peaks.size < 4:
+        return None
+    runs = np.split(peaks, np.flatnonzero(np.diff(peaks) > 1) + 1)
+    centers = np.array([(r[0] + r[-1]) / 2 for r in runs if len(r) <= 3])
+    if centers.size < 4:
+        return None
+    gaps = np.diff(centers)
+    spacing = float(np.median(gaps))
+    if spacing < 2 or np.count_nonzero(np.abs(gaps - spacing) <= max(1., spacing * .24)) < .75 * gaps.size:
+        return None
+    size = len(signal) + 1
+    return (centers[0] - spacing) / size, (centers[-1] + spacing) / size
+
+
+def _candidate_rois(
+    view: FrameView, live: tuple[TargetHandle, ...], columns: np.ndarray, rows: np.ndarray,
+    motion: tuple[tuple[float, float, float], ...],
+) -> tuple[list[tuple[CropBox, str, float]], CropBox | None]:
+    candidates = []
+    viewport = view.viewport
+    buttons = tuple(t for t in live if t.kind in {"ocr_button", "option"} and t.conf >= .65)[:6]
+    text = tuple(t for t in live if t.kind in {"ocr_button", "ocr_text", "option"} and t.conf >= .65)
+    titles = tuple(t for t in text if _UI_CUE.search(t.label))[:2]
+    if len(buttons) >= 2 and (
+        max(t.cy for t in buttons) - min(t.cy for t in buttons) <= .18
+        or max(t.cx for t in buttons) - min(t.cx for t in buttons) <= .16
+    ):
+        modal = _around((*buttons, *titles), viewport)
+        if all(_contains(modal, t.cx, t.cy) for t in buttons):
+            candidates.append((modal, "modal_ambiguity", 1.))
+
+    for target in buttons:
+        button_box = _around((target,), viewport)
+        candidates.append((button_box, "ui_navigation", target.conf))
+    if len(text) >= 3:
+        panel = max(
+            (tuple(t for t in text if abs(t.cx - lead.cx) <= .13) for lead in text),
+            key=len,
+        )
+        if len(panel) >= 3 and max(t.cy for t in panel) - min(t.cy for t in panel) >= .12:
+            candidates.append((_around(panel, viewport), "ui_navigation", .95))
+
+    grid_x, grid_y = _grid_span(columns), _grid_span(rows)
+    if grid_x is not None and grid_y is not None and view.facts.get("animation_active") != TriState.TRUE:
+        grid = _bounded_box((grid_x[0], grid_y[0], grid_x[1], grid_y[1]), viewport)
+        candidates.append((grid, "static_board", 1.))
+
+    hero = next((t for t in live if t.kind == "hero" and t.conf >= .65), None)
+    hazards = [t for t in live if t.kind == "hazard" and t.conf >= .65]
+    forced = None
+    if hero is not None and hazards:
+        x = view.metrics.get("nearest_hazard_cx", hero.cx)
+        y = view.metrics.get("nearest_hazard_cy", hero.cy)
+        nearest = sorted(hazards, key=lambda t: ((t.cx - x) ** 2 + (t.cy - y) ** 2, t.handle_id))[:3]
+        for count in range(len(nearest), 0, -1):
+            group = (hero, *nearest[:count])
+            hazard_box = _around(group, viewport)
+            if all(_contains(hazard_box, t.cx, t.cy) for t in group):
+                candidates.append((hazard_box, "dynamic_hazard", 1.))
+                if view.facts.get("hazard_imminent") == TriState.TRUE:
+                    forced = hazard_box
+                break
+
+    for x, y, strength in motion:
+        box = _bounded_box((x - .12, y - .14, x + .12, y + .14), viewport)
+        candidates.append((box, "dynamic_hazard" if forced is not None else "overview_detail", strength))
+    return candidates, forced
+
+
+def _tile_bounds(box: CropBox, width: int, height: int) -> tuple[int, int, int, int]:
+    return int(box[0] * width), int(box[1] * height), math.ceil(box[2] * width), math.ceil(box[3] * height)
+
+
+def select_scored_crops(view: FrameView, small_bgr: np.ndarray | None) -> tuple[ScoredCrop, ...]:
+    """Score bounded evidence regions on the small view; retain their source geometry."""
     if small_bgr is None or getattr(small_bgr, "ndim", 0) != 3 or not small_bgr.size:
         return ()
-    live = [target for target in view.targets if target.is_current(view.stamp)]
-    candidates = []
-    if view.facts.get("gameplay_confirmed") != TriState.TRUE:
-        menus = sorted((target for target in live if target.kind == "ocr_button" and target.conf >= .65),
-                       key=lambda target: (-target.conf, target.handle_id))
-        candidates.extend(_around((target,)) for target in menus)
-    else:
-        hero = next((target for target in live if target.kind == "hero"), None)
-        hazards = [target for target in live if target.kind == "hazard"]
-        if hero is not None:
-            x = view.metrics.get("nearest_hazard_cx", hero.cx)
-            y = view.metrics.get("nearest_hazard_cy", hero.cy)
-            nearest = min(hazards, key=lambda target: (target.cx - x) ** 2 + (target.cy - y) ** 2,
-                          default=None)
-            candidates.append(_around((hero, nearest) if nearest is not None else (hero,)))
-    for index in range(4):
-        x = view.metrics.get(f"motion_x_{index}")
-        y = view.metrics.get(f"motion_y_{index}")
-        if x is not None and y is not None:
-            candidates.append((max(0., x - .125), max(0., y - .15), min(1., x + .125), min(1., y + .15)))
+    gray, structure, columns, rows = _crop_features(small_bgr)
+    live = tuple(t for t in view.targets[:32] if t.is_current(view.stamp))
+    motion = tuple(
+        (x, y, view.metrics.get(f"motion_strength_{index}", .35)) for index in range(4)
+        if (x := view.metrics.get(f"motion_x_{index}")) is not None
+        and (y := view.metrics.get(f"motion_y_{index}")) is not None
+    )
+    candidates, forced = _candidate_rois(view, live, columns, rows, motion)
+    # Reserve secondary detail for an uncovered tile when the evidence candidates overlap.
+    for index in np.argsort(-structure, axis=None, kind="stable")[:6]:
+        row, col = divmod(int(index), _GRID_SIDE)
+        box = _bounded_box((col / 4, row / 4, (col + 1) / 4, (row + 1) / 4), view.viewport)
+        candidates.append((box, "overview_detail", .0))
 
-    selected = []
-    for candidate in candidates:
-        if not any(_intersects(candidate, previous) for previous in selected):
-            selected.append(candidate)
-        if len(selected) == 2:
-            break
-    return tuple(selected)
+    receipt = view.input_state.get("ledger", {})
+    pointer = view.input_state.get("pointer")
+    related_pointer = None
+    if (
+        receipt.get("last_action") in {"click", "move", "scroll", "drag"} and type(receipt.get("effective_frame")) is int
+        and isinstance(pointer, (tuple, list)) and len(pointer) == 2
+        and all(type(v) is int for v in pointer) and min(view.viewport) > 0
+    ):
+        related_pointer = pointer[0] / view.viewport[0], pointer[1] / view.viewport[1]
+    ranked = []
+    for box, reason, relevance in candidates:
+        x0, y0, x1, y1 = _tile_bounds(box, 4, 4)
+        visual = float(structure[y0:y1, x0:x1].mean())
+        covered = [t for t in live if _contains(box, t.cx, t.cy)]
+        words = min(1., sum(t.conf for t in covered if t.kind.startswith("ocr_") or t.kind == "option") / 2)
+        objects = min(1., sum(t.conf for t in covered if not t.kind.startswith("ocr_")) / 3)
+        novelty = max((change for x, y, change in motion if _contains(box, x, y)), default=0.)
+        action = related_pointer is not None and _contains(box, *related_pointer)
+        score = .24 * visual + .22 * words + .18 * objects + .16 * novelty + .12 * action + .08 * relevance
+        if box == forced:
+            ttc = _number(view.metrics.get("nearest_ttc_s"))
+            score += max(.65, 1. - ttc) if ttc is not None else .65
+        thumb_box = _tile_bounds(box, gray.shape[1], gray.shape[0])
+        a, b, c, d = thumb_box
+        digest = hashlib.blake2s(gray[b:d, a:c].tobytes(), digest_size=8).hexdigest()
+        ranked.append(ScoredCrop(box, reason, score, digest))
+
+    ranked.sort(key=lambda candidate: -candidate.score)
+    first = ranked[0]
+    options = []
+    for a, b in combinations(ranked, 2):
+        if forced is not None and a.box != forced and b.box != forced:
+            continue
+        overlap = _iou(a.box, b.box)
+        if overlap > .55:
+            continue
+        redundancy = a.thumbnail_hash == b.thumbnail_hash or a.reason == b.reason == "overview_detail"
+        score = a.score + b.score - .65 * overlap - .15 * redundancy
+        # A confirmed hazard stays in the first crop. The modal remains the second if spatially feasible.
+        if forced is not None and b.reason == "modal_ambiguity":
+            score += 1.
+        options.append((score, a, b))
+    if not options:
+        return (first,)
+    _, first, second = max(options, key=lambda result: result[0])
+    return first, second
+
+
+def select_controlled_crops(view: FrameView, small_bgr: np.ndarray | None) -> tuple[CropBox, ...]:
+    return tuple(crop.box for crop in select_scored_crops(view, small_bgr))

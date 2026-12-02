@@ -163,6 +163,10 @@ class ActionLedger:
     def pending_source_frame(self) -> int | None:
         return self._pending_intent["source_frame"] if self._pending_intent is not None else None
 
+    def finish_episode(self) -> None:
+        """Discard an outstanding decision once no later input boundary can occur."""
+        self._pending_intent = None
+
     def record_intent(
         self,
         tool: str,

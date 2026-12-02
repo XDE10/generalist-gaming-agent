@@ -64,6 +64,8 @@ class TargetHandle:
     visible: bool = True
     vx: float | None = None  # screen-normalized velocity per second
     vy: float | None = None
+    source_frame: int | None = None
+    label_hash: str | None = None
 
     def is_current(self, stamp: FrameStamp) -> bool:
         return (
@@ -128,6 +130,10 @@ class CompileRequest:
     capabilities: frozenset[str] = frozenset()
     scene_hash: str = ""
     category: str = ""
+    ledger: Mapping[str, Any] = field(default_factory=dict)
+    crop_witnesses: tuple[Mapping[str, Any], ...] = ()
+    source_timestamp_s: float | None = None
+    crop_compute_ms: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "viewport", tuple(self.viewport))
@@ -137,6 +143,8 @@ class CompileRequest:
         object.__setattr__(self, "allowed_skills", tuple(self.allowed_skills))
         object.__setattr__(self, "crop_boxes", _freeze(self.crop_boxes))
         object.__setattr__(self, "capabilities", frozenset(self.capabilities))
+        object.__setattr__(self, "ledger", _freeze(self.ledger))
+        object.__setattr__(self, "crop_witnesses", _freeze(self.crop_witnesses))
         if self.image_jpeg is not None and not isinstance(self.image_jpeg, bytes):
             raise TypeError("CompileRequest.image_jpeg must be immutable bytes")
 

@@ -171,7 +171,7 @@ class GGCDSLValidationTests(unittest.TestCase):
             "op": "call_skill", "skill_id": "drag_throw", "target_handle": "t_01",
             "args": {"hold_frames": 4, "dx_norm": -0.5, "dy_norm": 0.5}, "max_frames": 5,
         }
-        self.assertEqual(len(SKILL_CATALOG), 6)
+        self.assertTrue({"aim_and_fire", "grid_step", "drag_throw"} <= set(SKILL_CATALOG))
         for step in (aim, grid, drag):
             plan = parse_validate(self._mutate(path, step), SKILL_CATALOG, issued_stamp=STAMP, allowed_targets=["t_01"])
             self.assertEqual(plan.primary.steps[0].skill_id, step["skill_id"])
@@ -204,6 +204,57 @@ class GGCDSLValidationTests(unittest.TestCase):
         plan = _valid_plan()
         plan["primary"]["steps"][1]["args"]["wait_fact"] = "animation_active"
         parse_validate(plan, SKILL_CATALOG, issued_stamp=STAMP)
+
+    def test_wave_three_schema_bounds_and_symbolic_inputs(self) -> None:
+        path = ("primary", "steps", 0)
+        steer = {
+            "op": "call_skill", "skill_id": "steer_drive", "max_frames": 4,
+            "args": {"steering": "right", "throttle": "medium", "horizon_frames": 4},
+        }
+        jump = {
+            "op": "call_skill", "skill_id": "platform_jump", "target_handle": "platform_1",
+            "args": {"lateral_direction": "left", "jump_style": "hold_short", "jump_control_id": "jump",
+                     "max_air_frames": 16, "require_landing": True},
+        }
+        phase = {
+            "op": "call_skill", "skill_id": "phase_timing", "target_handle": "phase_source_1", "max_frames": 1,
+            "args": {"action_control_id": "confirm", "action_kind": "release", "target_phase": "open_window",
+                     "tolerance_frames": 0, "max_wait_frames": 40},
+        }
+        hover = {
+            "op": "call_skill", "skill_id": "hover_and_scroll", "target_handle": "scroll_1",
+            "args": {"operation": "scroll_down", "scroll_extent": "small", "expected_reveal": "page_change"},
+        }
+        self.assertEqual(len(SKILL_CATALOG), len(set(SKILL_CATALOG)))
+        self.assertEqual(len(SKILL_CATALOG), 10)
+        for step in (steer, {**steer, "target_handle": "lane_1"}, jump, phase, hover):
+            targets = [step["target_handle"]] if "target_handle" in step else []
+            plan = parse_validate(self._mutate(path, step), SKILL_CATALOG, issued_stamp=STAMP, allowed_targets=targets)
+            self.assertEqual(plan.primary.steps[0].args, step["args"])
+            self.assertEqual(plan.primary.steps[0].target_handle, step.get("target_handle"))
+        for step, key, value in (
+            (steer, "steering", "forward"), (steer, "brake", "firm"), (steer, "horizon_frames", 5),
+            (steer, "horizon_frames", True), (steer, "radians", 0.5), (steer, "throttle", "sprint"),
+            (jump, "jump_style", "hold_forever"), (jump, "max_air_frames", 17),
+            (jump, "require_landing", 0), (jump, "jump_control_id", "space+shift"),
+            (jump, "target_x", 390), (phase, "action_kind", "hold"),
+            (phase, "action_control_id", []), (phase, "target_phase", "left"),
+            (phase, "tolerance_frames", True), (phase, "tolerance_frames", 3),
+            (phase, "max_wait_frames", 41), (phase, "action_frame", 25),
+            (hover, "operation", "click"), (hover, "operation", "hover_then_scroll"),
+            (hover, "scroll_extent", "medium"), (hover, "hover_observe_frames", "two"),
+            (hover, "expected_reveal", "buy"), (hover, "dy", 300),
+        ):
+            with self.subTest(skill=step["skill_id"], key=key), self.assertRaisesRegex(DSLValidationError, key):
+                raw = {**step, "args": {**step["args"], key: value}}
+                parse_validate(self._mutate(path, raw), SKILL_CATALOG, issued_stamp=STAMP)
+        for step in (jump, phase, hover):
+            with self.subTest(skill=step["skill_id"]):
+                without_target = {key: value for key, value in step.items() if key != "target_handle"}
+                with self.assertRaisesRegex(DSLValidationError, "target_handle"):
+                    parse_validate(self._mutate(path, without_target), SKILL_CATALOG, issued_stamp=STAMP)
+                with self.assertRaisesRegex(DSLValidationError, "Unknown target handle"):
+                    parse_validate(self._mutate(path, step), SKILL_CATALOG, issued_stamp=STAMP, allowed_targets=[])
 
     def test_1200_seeded_mutations_reach_the_intended_validation_branch(self) -> None:
         rng = random.Random(2026)

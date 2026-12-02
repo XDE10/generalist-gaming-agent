@@ -104,8 +104,8 @@
     hp = 6; maxHp = 6; dead = false;
     px = W * 0.5; py = H * 0.56;
     heroX = px; heroY = py;
-    xp = 0; need = 4; level = 1;
-    speed = 230; shots = 1; magnet = 90; fireRate = 0.42; fireCd = 0.25; bulletSpeed = 460;
+    xp = 0; need = 3; level = 1;
+    speed = 230; shots = 1; magnet = 180; fireRate = 0.36; fireCd = 0.2; bulletSpeed = 520;
     iframe = 0; spawnIn = 0.45; elapsed = 0;
     draft = null;
     enemies = []; bullets = []; gems = []; sparks = [];
@@ -260,9 +260,10 @@
     for (const g of gems) {
       const dx = px - g.x, dy = py - g.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d < magnet) { g.x += (dx / d) * 280 * dt; g.y += (dy / d) * 280 * dt; }
-      else { g.x += g.vx * dt; g.y += g.vy * dt; g.vx *= 0.92; g.vy *= 0.92; }
-      if (d < 16) {
+      const pull = d < magnet ? 380 : 170;
+      g.x += (dx / d) * pull * dt;
+      g.y += (dy / d) * pull * dt;
+      if (d < 20) {
         g.dead = true;
         xp += 1;
         score += 2;

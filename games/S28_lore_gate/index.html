@@ -270,11 +270,17 @@
   });
   window.addEventListener("keydown", (e) => {
     keys.add(e.code);
+    if (e.key === "Shift") keys.add("ShiftLeft");
+    if (e.key === "Control") keys.add("ControlLeft");
     if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
-    if (screen === "lore" && e.code === "Space" && !e.repeat) advance();
+    if (screen === "lore" && (e.code === "Space" || e.key === " ") && !e.repeat) advance();
     if (screen === "over" && e.code === "KeyR") { screen = "title"; phase = "menu"; dead = false; }
   });
-  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    if (e.key === "Shift") keys.delete("ShiftLeft");
+    if (e.key === "Control") keys.delete("ControlLeft");
+  });
   window.addEventListener("blur", () => keys.clear());
 
   window.__GGA_BENCH__ = {

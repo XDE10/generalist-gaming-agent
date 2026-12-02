@@ -75,7 +75,7 @@
   }
   function enemyRect() { return { x: W * 0.34, y: 78, w: W * 0.32, h: 230 }; }
   function handGeom() {
-    const n = Math.max(hand.length, 1);
+    const n = 4;
     const cw = 148, ch = 196, g = 16;
     const total = n * cw + (n - 1) * g;
     const x0 = (W - total) / 2;

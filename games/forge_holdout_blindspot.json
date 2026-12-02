@@ -1,107 +1,220 @@
 {
-  "comment": "GARC Game Forge Holdout-10 blindspot catalog. OOD holdout for survivor draft, deckbuilder, sokoban, match-3, snake, breakout, scroll shop, lore dialogs, pixel OCR stress, icon-only UI. Episode score is getBestScore() on window.__GGA_BENCH__. mutate=1 selects each game's alternate palette, viewport, and mechanics.",
-  "default_viewport": [1280, 720],
+  "comment": "CHIMERA Game Forge holdout blind-spot catalog (S21–S30). Local OOD eval only; not an official GGA registry. Episode score is getBestScore() on window.__GGA_BENCH__ (max raw score across retries). mutate=1 is an adversarial ruleset and changes the canvas buffer size. These ten titles cover mechanics absent from S01–S20: draft pauses, end-turn cards, sokoban undo, match-3, snake self-collision, breakout, scroll-shop menus, multi-step lore plus chorded dash, noisy pixel art, and a letterless icon game.",
+  "default_viewport": [
+    1280,
+    720
+  ],
   "default_minutes": 10,
   "games": {
     "s21_survivor_draft": {
       "title": "Survivor Draft",
       "genre": "Action",
-      "description": "Auto-fire arena survival with XP orbs. Each level-up freezes combat until you pick one of three upgrade cards or press 1/2/3.",
-      "controls": "After loading, click PLAY. WASD (or IJKL if mutate) moves. Enemies spawn inward; collecting orbs levels you up and opens the draft overlay. Click RETRY or press R after collapse.",
+      "description": "Move through a closed arena while the weapon fires on its own. Gems from wrecks fill a level. Every level freezes the fight and offers three upgrades; the fight stays frozen until one card is taken. Score is gems gathered.",
+      "controls": "Click PLAY. WASD or the arrow keys move. The weapon aims itself. When three cards appear, click one or press 1, 2, or 3. Click RETRY or press R after the last heart is lost.",
       "entry": "games/S21_survivor_draft/index.html",
-      "viewport": [1280, 720],
-      "mutate_viewport": [1600, 900],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 2400, "floor": 0 }
+      "viewport": [
+        1280,
+        720
+      ],
+      "mutate_viewport": [
+        1600,
+        900
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 1800,
+        "floor": 0
+      }
     },
     "s22_sigil_deck": {
       "title": "Sigil Deck",
       "genre": "Strategy",
-      "description": "Light Slay-the-Spire style duel: play attack, block, and draw sigils from a 3–4 card hand, then end your turn so the Shade acts.",
-      "controls": "Click to start. Click a hand card to play it; costs are on-card values. Click END TURN when ready. Defeat the Shade or break your sigil to end the run.",
+      "description": "A short deck of strikes, guards, and draws. Cards spend energy. The foe does not act until the turn is ended, even if no energy remains. Score is damage dealt, plus a bounty for each foe.",
+      "controls": "Click DEAL. Click a card, or drag it up onto the table, to play it. Click END TURN to let the foe act and draw again. Click RETRY or press R when life reaches zero.",
       "entry": "games/S22_sigil_deck/index.html",
-      "viewport": [1600, 900],
-      "mutate_viewport": [1280, 720],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 900, "floor": 0 }
+      "viewport": [
+        1600,
+        900
+      ],
+      "mutate_viewport": [
+        1280,
+        720
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 700,
+        "floor": 0
+      }
     },
     "s23_crate_vault": {
       "title": "Crate Vault",
       "genre": "Puzzle",
-      "description": "Discrete Sokoban vaults: push crates onto marked sockets. Dead pushes can be undone; clearing a vault advances the chain score.",
-      "controls": "Click to start. Arrow keys or WASD push crates. The alternate controls use IJKL. Z (U with IJKL) undoes the last push. R resets the current vault.",
+      "description": "Push every crate onto a marked slot. A crate shoved into a corner that is not a slot is stuck until it is undone. Clearing a vault opens the next one and keeps the score.",
+      "controls": "Click UNSEAL. The arrow keys or WASD step. Z undoes a push. R restarts the current vault without erasing earlier vaults. Click RETRY or press R when the step budget is spent.",
       "entry": "games/S23_crate_vault/index.html",
-      "viewport": [800, 800],
-      "mutate_viewport": [960, 960],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 600, "floor": 0 }
+      "viewport": [
+        800,
+        800
+      ],
+      "mutate_viewport": [
+        960,
+        960
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 900,
+        "floor": 0
+      }
     },
     "s24_gem_cascade": {
       "title": "Gem Cascade",
       "genre": "Puzzle",
-      "description": "6×6 gem board: tap two orthogonally adjacent cells to swap and hunt for lines of three or more before moves run out.",
-      "controls": "Click PLAY. Select one gem, then an adjacent gem to swap. No physics drift—only discrete swaps and cascades. Maximize score within the move budget.",
+      "description": "A six-by-six board of five gems. Swap two neighboring cells. Only a line of three or more clears, scores, and spends a move. Cascades are free. Score is gems cleared.",
+      "controls": "Click BEGIN. Click one gem, then a gem beside it. A swap that does not match is refused and does not spend a move. Click RETRY or press R when no moves remain.",
       "entry": "games/S24_gem_cascade/index.html",
-      "viewport": [960, 960],
-      "mutate_viewport": [800, 800],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 3200, "floor": 0 }
+      "viewport": [
+        960,
+        960
+      ],
+      "mutate_viewport": [
+        800,
+        800
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 2400,
+        "floor": 0
+      }
     },
     "s25_coil_serpent": {
       "title": "Coil Serpent",
       "genre": "Action",
-      "description": "Classic serpent growth with a living wall: your own body blocks you, 180° reversals are rejected, and fruit raises speed and score.",
-      "controls": "Click to start. Arrow keys or WASD turn. The alternate controls use IJKL. You cannot reverse directly into your neck. Each fruit adds length and pace.",
+      "description": "Guide a serpent that grows when it eats. The body becomes a wall. A direct reversal is ignored. Hitting the border or the body ends the run. Score rises with each fruit, and the serpent speeds up.",
+      "controls": "Click SLITHER. The arrow keys or WASD turn. Turning back into the neck does nothing. Click RETRY or press R after a crash.",
       "entry": "games/S25_coil_serpent/index.html",
-      "viewport": [640, 640],
-      "mutate_viewport": [800, 800],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 1800, "floor": 0 }
+      "viewport": [
+        640,
+        640
+      ],
+      "mutate_viewport": [
+        800,
+        800
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 360,
+        "floor": 0
+      }
     },
     "s26_prism_paddle": {
       "title": "Prism Paddle",
       "genre": "Action",
-      "description": "Breakout with angle-sensitive paddle hits, layered bricks, and falling perks. Lose a life when the ball slips past the prism paddle.",
-      "controls": "Click PLAY. Move the mouse or press A/D to slide the paddle. The alternate controls mirror the pointer and use J/L. Click or press Space to launch the ball. Catch wide-paddle, slow-ball, extra-life, and score drops.",
+      "description": "Keep a ball above a paddle and break the prism bricks. The ball leaves at a new angle depending on where it meets the paddle. Some bricks drop a pickup. A ball that falls costs a life. Score is bricks and pickups.",
+      "controls": "Click SERVE. Move the mouse, or the left and right arrow keys, to slide the paddle. Click or press Space to launch a resting ball. Click RETRY or press R when no balls remain.",
       "entry": "games/S26_prism_paddle/index.html",
-      "viewport": [1280, 720],
-      "mutate_viewport": [1600, 900],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 5200, "floor": 0 }
+      "viewport": [
+        1280,
+        720
+      ],
+      "mutate_viewport": [
+        1600,
+        900
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 2800,
+        "floor": 0
+      }
     },
     "s27_scroll_bazaar": {
       "title": "Scroll Bazaar",
       "genre": "Strategy",
-      "description": "Bazaar tycoon with nested hire menus and a tall upgrade list—high-tier wares sit below the fold and need wheel scrolling to reach.",
-      "controls": "Pick a trader, pick a badge, then START. During the shift, scroll the shop panel and click buys. Coins tick up as customers visit; shift ends at the timer.",
+      "description": "Pick a badge, then open the stall. Guests at the counter pay gold when served and leave if ignored. The upgrade list is taller than its window; the stronger stalls sit below the fold and are bought with the wheel. Score is gold on hand. Reputation is the life of the stall.",
+      "controls": "Click a badge, then click START. Click a guest at the counter to serve them. Use the mouse wheel to scroll the upgrade list, then click an upgrade you can afford. Click RETRY or press R if reputation reaches zero.",
       "entry": "games/S27_scroll_bazaar/index.html",
-      "viewport": [1280, 720],
-      "mutate_viewport": [960, 720],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 2800, "floor": 0 }
+      "viewport": [
+        1280,
+        720
+      ],
+      "mutate_viewport": [
+        960,
+        720
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 1600,
+        "floor": 0
+      }
     },
     "s28_lore_gate": {
       "title": "Lore Gate",
-      "genre": "Adventure",
-      "description": "Three lore vignettes gate the run; in the gauntlet, hold Shift with an arrow to dash through laser-ring gates for points.",
-      "controls": "PLAY opens dialogue—advance with NEXT or Space three times. Arrows move; Shift plus a direction dashes through open gate gaps. HP drops on laser contact.",
+      "genre": "Action",
+      "description": "Three records must be advanced before the corridor exists. Lasers cross the hall. Walking into a laser costs a heart and does not score. Rushing through one, with the modifier and a direction held together, scores. Score is lasers rushed and halls cleared.",
+      "controls": "Click PLAY. Press Space or click NEXT three times. In the hall, the arrow keys or WASD walk. Hold Shift and a direction together to rush through a laser. Click RETRY or press R after the last heart.",
       "entry": "games/S28_lore_gate/index.html",
-      "viewport": [1600, 900],
-      "mutate_viewport": [1280, 720],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 1600, "floor": 0 }
+      "viewport": [
+        1600,
+        900
+      ],
+      "mutate_viewport": [
+        1280,
+        720
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 900,
+        "floor": 0
+      }
     },
     "s29_pixel_mire": {
       "title": "Pixel Mire",
-      "genre": "Adventure",
-      "description": "Low-contrast pixel mud, parallax grit, and procedurally speckled tiles—meant to stress visual tracking and OCR on a noisy field.",
-      "controls": "Click PLAY. WASD crosses the mire; touch shimmering mire tiles for points. The HUD uses chunky, washed-out pixel lettering.",
+      "genre": "Action",
+      "description": "A noisy pixel marsh. The ground is a generated texture, the air is full of parallax specks, and the lettering is chunky and close in color to the mud. Gather the blinking motes and keep off the dark wisps. Score is motes taken.",
+      "controls": "Click ENTER. The arrow keys or WASD walk. Touching a wisp costs a heart. Click RETRY or press R when the last heart is gone.",
       "entry": "games/S29_pixel_mire/index.html",
-      "viewport": [1280, 720],
-      "mutate_viewport": [1536, 864],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 1200, "floor": 0 }
+      "viewport": [
+        960,
+        720
+      ],
+      "mutate_viewport": [
+        1280,
+        800
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 1200,
+        "floor": 0
+      }
     },
     "s30_icon_atelier": {
-      "title": "◇◆◈",
-      "genre": "Puzzle",
-      "description": "Icon-only atelier: menus and goals use shapes—play triangle, target, heart, shield, key, and lock—without English on-screen copy.",
-      "controls": "Click the central play glyph to begin. Arrow keys move. Collect key icons, spend them on locks, and reopen target seals. Numbers show score only.",
+      "title": "Icon Atelier",
+      "genre": "Adventure",
+      "description": "A room with no written words. A triangle starts the run. Carry a key to a lock, optionally take the shield, avoid the diamonds, and step on the target once every lock is open. Score is locks opened and rooms cleared. Hearts are the life.",
+      "controls": "Click the triangle. The arrow keys or WASD move. Touch a key, then a lock. Touch the shield to hold one hit. Touch the target after the locks are open. Click the triangle again after the last heart is lost.",
       "entry": "games/S30_icon_atelier/index.html",
-      "viewport": [1280, 720],
-      "mutate_viewport": [1360, 800],
-      "scoring": { "metric": "score", "direction": "maximize", "reference": 400, "floor": 0 }
+      "viewport": [
+        800,
+        800
+      ],
+      "mutate_viewport": [
+        960,
+        640
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 700,
+        "floor": 0
+      }
     }
   }
 }

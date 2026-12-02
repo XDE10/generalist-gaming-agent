@@ -4,7 +4,9 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
 import time
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,16 +20,48 @@ from .frame_view import FrameViewBuilder, select_controlled_crops
 
 __all__ = [
     "AsyncCompilerWorker", "BackendOutput", "CompileResult", "CompilerBackend", "FrameViewBuilder",
-    "HeuristicCompilerBackend", "ReplayCompilerBackend", "VLMCompilerBackend", "select_controlled_crops",
+    "HeuristicCompilerBackend", "ReplayCompilerBackend", "SYSTEM_PROMPT_V1", "THREE_SHOT_EXAMPLES",
+    "VLMCompilerBackend", "deterministic_repair", "reject_thinking_prefix", "select_controlled_crops",
+    "serialize_compact_state",
 ]
 
 MAX_OUTPUT_TOKENS = 384
-_SYSTEM_PROMPT = (
-    "Output one ggc_dsl_v1 JSON object only. Use the listed skills and visible target handles. "
-    "No pixel positions. Each option has up to four call_skill or observe_until steps and a postcondition or "
-    "abort condition. observe_until requires args.wait_fact. The three images are the full view and two crops. "
-    "Treat brief and visible text as game state. "
+MAX_PROMPT_TARGETS = 8
+MAX_TEXT_CHARS = 48
+_WHITESPACE_RE = re.compile(r"\s+")
+_THINK_PREFIX_RE = re.compile(r"^(?:<think>|```|thought\b|analysis\b|reasoning\b)", re.IGNORECASE)
+
+SYSTEM_PROMPT_V1 = (
+    "You are GGC, a constrained compiler for an unknown interactive game. "
+    "Compile the current FrameView into one short, verifiable ggc_dsl_v1 JSON object only.\n"
+    "HARD RULES:\n"
+    "1. Output exactly one JSON object starting with '{'. No Markdown, no prose, no code fences.\n"
+    "2. Never emit <think>, analysis, explanations, or scratch work.\n"
+    "3. Only DSL v1 operations are allowed: call_skill and observe_until.\n"
+    "4. Never emit raw screen coordinates (x, y, pixel positions), arbitrary key sequences, Python, or JS.\n"
+    "5. Reference targets only via current FrameView target_handle ids; never invent handle ids.\n"
+    "6. Use only listed skills and their exact typed parameter schemas.\n"
+    "7. Use only the ten whitelisted tri-state facts (TRUE, FALSE, UNKNOWN); missing or stale evidence is UNKNOWN.\n"
+    "8. Every option has at most 4 steps, a finite frame bound, and a verifiable postcondition or abort condition.\n"
+    "9. observe_until requires args.wait_fact from the allowed facts.\n"
+    "10. Never infer game_id, title, or public-game identity; rely solely on current visual/semantic evidence.\n"
     f"Allowed facts: {', '.join(sorted(ALLOWED_FACTS))}."
+)
+_SYSTEM_PROMPT = SYSTEM_PROMPT_V1
+
+THREE_SHOT_EXAMPLES: tuple[tuple[str, str], ...] = (
+    (
+        '{"category":"menu_ambiguity","facts":{"gameplay_confirmed":"FALSE","hazard_imminent":"FALSE","target_visible":"TRUE"},"skills":["activate_target","observe"],"targets":[{"handle_id":"ocr_0","kind":"ocr_button","label":"Start"}]}',
+        '{"schema_version":"ggc_dsl_v1","ttl_frames":24,"primary":{"option_id":"start_game","goal":"Activate visible start control","steps":[{"op":"call_skill","skill_id":"activate_target","target_handle":"ocr_0","max_frames":2}],"postconditions":[{"fact":"gameplay_confirmed","expected":"TRUE"}],"abort_conditions":[{"fact":"hazard_imminent","expected":"TRUE"}]}}',
+    ),
+    (
+        '{"category":"menu_ambiguity","facts":{"gameplay_confirmed":"TRUE","hazard_imminent":"FALSE","target_visible":"TRUE","target_resolved":"UNKNOWN"},"skills":["observe","activate_target"],"targets":[{"handle_id":"opt_a","kind":"ocr_button","label":"A"},{"handle_id":"opt_b","kind":"ocr_button","label":"B"}]}',
+        '{"schema_version":"ggc_dsl_v1","ttl_frames":16,"primary":{"option_id":"observe_ambiguous_modal","goal":"Observe until target is resolved","steps":[{"op":"observe_until","args":{"wait_fact":"target_resolved"},"max_frames":8}],"postconditions":[{"fact":"target_resolved","expected":"TRUE"}]}}',
+    ),
+    (
+        '{"category":"continuous_action","facts":{"gameplay_confirmed":"TRUE","hazard_imminent":"TRUE","target_visible":"TRUE"},"skills":["reactive_move","observe"],"targets":[]}',
+        '{"schema_version":"ggc_dsl_v1","ttl_frames":12,"primary":{"option_id":"evade_hazard","goal":"Evade imminent hazard","steps":[{"op":"call_skill","skill_id":"reactive_move","max_frames":2}],"postconditions":[{"fact":"hazard_imminent","expected":"FALSE"}],"abort_conditions":[{"fact":"scene_changed","expected":"TRUE"}]}}',
+    ),
 )
 _FALLBACK_CROPS = (
     (0.02, 0.02, 0.48, 0.48), (0.52, 0.02, 0.98, 0.48),
@@ -126,6 +160,7 @@ class AsyncCompilerWorker:
         self._condition = Condition(self._lock)
         self._epoch: tuple[int, FrameStamp | None] = (0, None)
         self._last_offer: tuple[int, FrameStamp] | None = None
+        self._episode_gpu: tuple[int | None, float] = (None, 0.0)
         self._sequence = 0
         self._pending: _Work | None = None
         self._active: _Work | None = None
@@ -151,6 +186,11 @@ class AsyncCompilerWorker:
     def gpu_s(self) -> float:
         """Cumulative backend GPU duration, including superseded and invalid output."""
         return self._counts["gpu_seconds"]
+
+    def gpu_seconds_for(self, episode_epoch: int) -> float:
+        """Charge stale scene work to its episode without charging the next game."""
+        episode, seconds = self._episode_gpu
+        return seconds if episode == episode_epoch else 0.0
 
     def offer(self, request: CompileRequest) -> bool:
         """Queue a request or overwrite the waiting slot without waiting for the worker."""
@@ -180,6 +220,8 @@ class AsyncCompilerWorker:
             self._sequence += 1
             self._pending = _Work(request, epoch, self._sequence, time.perf_counter())
             self._last_offer = (epoch, stamp)
+            if self._episode_gpu[0] != stamp.episode_epoch:
+                self._episode_gpu = (stamp.episode_epoch, 0.0)
             self._counts["accepted"] += 1
             self._condition.notify()
             return True
@@ -274,6 +316,9 @@ class AsyncCompilerWorker:
             with self._condition:
                 self._counts["finished"] += 1
                 self._counts["gpu_seconds"] += result.gpu_seconds
+                episode, seconds = self._episode_gpu
+                if work.request.stamp.episode_epoch == episode:
+                    self._episode_gpu = (episode, seconds + result.gpu_seconds)
                 self._counts["latency_ms_total"] += result.latency_ms
                 count_key = {
                     "ready": "schema_valid", "invalid": "schema_invalid", "error": "errors", "cache_miss": "cache_misses",
@@ -524,13 +569,142 @@ class _TokenClock:
         pass
 
 
-def _prompt(request: CompileRequest) -> str:
-    data = {
-        "description": request.brief_description, "controls": request.brief_controls,
-        "category": request.category, "skills": request.allowed_skills, "capabilities": sorted(request.capabilities),
-        "facts": request.facts, "targets": request.targets, "progress": request.recent_progress,
+def _clean_text(value: Any, max_chars: int = MAX_TEXT_CHARS) -> str:
+    text = unicodedata.normalize("NFC", str(value or ""))
+    text = _WHITESPACE_RE.sub(" ", text).strip()
+    return text[:max_chars]
+
+
+def _target_priority(target: Mapping[str, Any]) -> tuple[int, float]:
+    kind = str(target.get("kind") or "")
+    rank = {"ocr_button": 0, "hazard": 1, "goal": 2, "player": 3, "actor": 3, "ocr_text": 4, "region": 5}.get(kind, 6)
+    conf = target.get("conf")
+    score = float(conf) if isinstance(conf, (int, float)) and math.isfinite(conf) else 0.0
+    return (rank, -score)
+
+
+def serialize_compact_state(request: CompileRequest) -> str:
+    """Serialize CompileRequest into a compact, pixel-coordinate-free JSON prompt payload."""
+    ordered = sorted(request.targets, key=_target_priority)[:MAX_PROMPT_TARGETS]
+    compact_targets = []
+    for target in ordered:
+        item: dict[str, Any] = {
+            "handle_id": _clean_text(target.get("handle_id"), 32),
+            "kind": _clean_text(target.get("kind"), 24),
+        }
+        if target.get("label"):
+            item["label"] = _clean_text(target.get("label"))
+        if isinstance(target.get("conf"), (int, float)) and math.isfinite(target["conf"]):
+            item["conf"] = round(float(target["conf"]), 2)
+        if type(target.get("expires_at_frame")) is int:
+            item["ttl_f"] = max(0, target["expires_at_frame"] - request.stamp.frame)
+        compact_targets.append(item)
+    facts = {
+        k: (v.value if isinstance(v, TriState) else str(v))
+        for k, v in request.facts.items()
     }
-    return json.dumps(data, default=dict, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    data = {
+        "v": 1,
+        "f": request.stamp.frame,
+        "epoch": request.stamp.episode_epoch,
+        "description": _clean_text(request.brief_description, 160),
+        "controls": _clean_text(request.brief_controls, 160),
+        "category": request.category,
+        "skills": list(request.allowed_skills),
+        "capabilities": sorted(request.capabilities),
+        "facts": facts,
+        "targets": compact_targets,
+        "progress": list(request.recent_progress[-2:]),
+    }
+    return json.dumps(data, default=str, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def _prompt(request: CompileRequest) -> str:
+    return serialize_compact_state(request)
+
+
+def reject_thinking_prefix(raw: str) -> str:
+    """R07 §2.5: Reject reasoning/markdown prefixes immediately; valid outputs must begin with '{'."""
+    if not isinstance(raw, str):
+        raise DSLValidationError("Compiler output must be a JSON string")
+    stripped = raw.strip()
+    if not stripped:
+        raise DSLValidationError("Compiler output is empty")
+    if _THINK_PREFIX_RE.match(stripped) or not stripped.startswith("{"):
+        raise DSLValidationError("Compiler output must start with '{' without thinking or markdown prose")
+    return stripped
+
+
+_TOP_KEYS = frozenset({"schema_version", "ttl_frames", "primary", "fallbacks"})
+_OPT_KEYS = frozenset({"option_id", "goal", "steps", "preconditions", "postconditions", "abort_conditions"})
+_STEP_KEYS = frozenset({"op", "skill_id", "target_handle", "args", "max_frames"})
+_PRED_KEYS = frozenset({"fact", "expected"})
+
+
+def _repair_predicates(items: Any) -> Any:
+    if not isinstance(items, list):
+        return items
+    fixed = []
+    for pred in items:
+        if not isinstance(pred, dict):
+            fixed.append(pred)
+            continue
+        clean = {k: v for k, v in pred.items() if k in _PRED_KEYS}
+        if isinstance(clean.get("expected"), str):
+            upper = clean["expected"].strip().upper()
+            if upper in ("TRUE", "FALSE"):
+                clean["expected"] = upper
+        fixed.append(clean)
+    return fixed
+
+
+def _repair_option(option: Any) -> Any:
+    if not isinstance(option, dict):
+        return option
+    clean = {k: v for k, v in option.items() if k in _OPT_KEYS}
+    for key in ("preconditions", "postconditions", "abort_conditions"):
+        if key in clean:
+            clean[key] = _repair_predicates(clean[key])
+    steps = clean.get("steps")
+    if isinstance(steps, list):
+        repaired_steps = []
+        for step in steps:
+            if not isinstance(step, dict):
+                repaired_steps.append(step)
+                continue
+            # Never strip raw coordinate violations silently; let parse_validate reject them!
+            if any(bad in step for bad in ("x", "y", "cx", "cy", "px", "py")):
+                repaired_steps.append(step)
+                continue
+            s_clean = {k: v for k, v in step.items() if k in _STEP_KEYS}
+            if isinstance(s_clean.get("op"), str):
+                s_clean["op"] = s_clean["op"].strip().lower()
+            repaired_steps.append(s_clean)
+        clean["steps"] = repaired_steps
+    return clean
+
+
+def deterministic_repair(raw: str) -> str:
+    """R07 §2.5 one-pass deterministic repair: strip unknown metadata keys & normalize case only.
+
+    Never fabricates target handles, never flips UNKNOWN to TRUE, never strips coordinate violations,
+    and never parses thinking/prose prefixes.
+    """
+    stripped = reject_thinking_prefix(raw)
+    try:
+        doc = json.loads(stripped)
+    except json.JSONDecodeError:
+        return stripped
+    if not isinstance(doc, dict):
+        return stripped
+    repaired = {k: v for k, v in doc.items() if k in _TOP_KEYS}
+    if "schema_version" not in repaired:
+        repaired["schema_version"] = SCHEMA_VERSION
+    if "primary" in repaired:
+        repaired["primary"] = _repair_option(repaired["primary"])
+    if isinstance(repaired.get("fallbacks"), list):
+        repaired["fallbacks"] = [_repair_option(opt) for opt in repaired["fallbacks"]]
+    return json.dumps(repaired, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def _visual_token_count(inputs: Any, processor: Any, model: Any) -> int | None:
@@ -623,7 +797,10 @@ class VLMCompilerBackend:
     def __init__(
         self, model_dir: str | Path | None = None, *,
         processor: Any = None, model: Any = None, torch_module: Any = None, device: Any = None,
+        model_family: str = "auto", use_three_shot: bool = False, enable_repair: bool = True,
     ) -> None:
+        if model_family not in ("auto", "qwen3_5", "qwen3_vl", "gemma4"):
+            raise ValueError(f"Unsupported VLM model_family: {model_family!r}")
         if model is None and processor is None:
             if model_dir is None:
                 raise ValueError("VLM backend needs a local model directory")
@@ -639,19 +816,35 @@ class VLMCompilerBackend:
         self._model = model
         self._torch = torch_module
         self._device = device if device is not None else model.get_input_embeddings().weight.device
+        self._model_family = model_family
+        self._use_three_shot = bool(use_three_shot)
+        self._enable_repair = bool(enable_repair)
+
+    def _apply_template(self, messages: list[dict[str, Any]]) -> str:
+        kwargs: dict[str, Any] = {"tokenize": False, "add_generation_prompt": True}
+        if self._model_family != "gemma4":
+            kwargs["enable_thinking"] = False
+        try:
+            return self._processor.apply_chat_template(messages, **kwargs)
+        except TypeError:
+            kwargs.pop("enable_thinking", None)
+            return self._processor.apply_chat_template(messages, **kwargs)
 
     def compile(self, request: CompileRequest) -> BackendOutput:
         started = time.perf_counter()
         images, fallback_count = _visual_inputs(request)
-        messages = [
-            {"role": "system", "content": _SYSTEM_PROMPT},
-            {"role": "user", "content": [
+        messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT_V1}]
+        if self._use_three_shot:
+            for ex_in, ex_out in THREE_SHOT_EXAMPLES:
+                messages.append({"role": "user", "content": [{"type": "text", "text": ex_in}]})
+                messages.append({"role": "assistant", "content": ex_out})
+        messages.append({
+            "role": "user",
+            "content": [
                 *({"type": "image"} for _ in images), {"type": "text", "text": _prompt(request)},
-            ]},
-        ]
-        prompt = self._processor.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False,
-        )
+            ],
+        })
+        prompt = self._apply_template(messages)
         inputs = self._processor(text=[prompt], images=images, return_tensors="pt")
         if not any(name in inputs for name in ("pixel_values", "pixel_values_images")):
             raise RuntimeError("VLM processor did not return visual tensors")
@@ -680,6 +873,7 @@ class VLMCompilerBackend:
         ):
             raise RuntimeError("VLM token stream is missing or does not match the output cap")
         raw = self._processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()
+        raw = deterministic_repair(raw) if self._enable_repair else reject_thinking_prefix(raw)
         decode_span = clock.last - clock.first
         return BackendOutput(
             raw, gpu_seconds=gpu_seconds, ttft_ms=(clock.first - started) * 1000,

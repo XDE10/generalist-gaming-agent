@@ -9,10 +9,15 @@ from .contracts import ActionProposal, FrameView, TargetHandle, TriState
 
 SKILL_CATALOG: tuple[str, ...] = (
     "observe", "activate_target", "reactive_move", "aim_and_fire", "grid_step", "drag_throw",
+    "steer_drive", "platform_jump", "phase_timing", "hover_and_scroll",
 )
 CLICKABLE_KINDS = {"ocr_button", "ui_region", "entity", "pickup"}
 AIMABLE_KINDS = {"entity", "hazard"}
 DRAGGABLE_KINDS = {"entity", "pickup", "ui_region"}
+ACTOR_KINDS = {"hero", "player_candidate"}
+REGION_KINDS = {"region", "ui_region"}
+PHASE_SOURCE_KINDS = {"entity", "hazard", "region", "ui_region", "text", "ocr_text"}
+HOVER_KINDS = {"ocr_button", "button", "region", "ui_region", "text", "ocr_text"}
 MOVE_KEYS = (
     ("ArrowLeft", "a", -1, 0), ("ArrowRight", "d", 1, 0),
     ("ArrowUp", "w", 0, -1), ("ArrowDown", "s", 0, 1),
@@ -55,7 +60,7 @@ def next_grid_frame(view: FrameView) -> int | None:
 
 def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_frame: int) -> int | None:
     """Return the longest compiled lease across the current and remaining held states."""
-    if tool not in ("sequence", "click") or not can_preserve_inputs(view):
+    if tool not in ("sequence", "click", "scroll"):
         return None
     state = view.input_state
     if any(
@@ -76,6 +81,12 @@ def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_fra
                 held_states.append((step["keys"], step["buttons"], pointer))
 
         checked = validate(tool, params, *view.viewport)
+        release_only = tool == "sequence" and all(
+            not step.get("keys") and not step.get("buttons") and "x" not in step and "y" not in step
+            for step in checked["steps"]
+        )
+        if not release_only and not can_preserve_inputs(view):
+            return None
         compiler = Inputs(SimpleNamespace(viewport=view.viewport))
         worst = 0
         for held_keys, held_buttons, pointer in held_states:
@@ -88,6 +99,70 @@ def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_fra
     except (ImportError, KeyError, TypeError, ValueError):
         return None
     return worst
+
+
+def _current_evidence(view: FrameView, field: str) -> Mapping[str, Any]:
+    evidence = view.input_state.get(field)
+    if isinstance(evidence, Mapping) and type(evidence.get("source_frame")) is int:
+        if evidence["source_frame"] == view.stamp.frame:
+            return evidence
+    return {}
+
+
+def _control_key(view: FrameView, control_id: Any) -> str | None:
+    controls = view.input_state.get("verified_controls")
+    if not isinstance(controls, Mapping) or not isinstance(control_id, str):
+        return None
+    key = controls.get(control_id)
+    return key if isinstance(key, str) and key else None
+
+
+def _key_steps(holds: list[tuple[str, int]]) -> list[dict[str, Any]]:
+    steps = []
+    previous = 0
+    for until in sorted({frames for _, frames in holds}):
+        steps.append({"keys": [key for key, frames in holds if frames > previous],
+                      "duration_frames": until - previous})
+        previous = until
+    return steps
+
+
+def _predict_phase(samples: Any, phase: str, current_frame: int, needed: int, tolerance: int) -> int | None:
+    """Extrapolate the last measured period with an explicit sample-gap error bound."""
+    if not isinstance(samples, tuple) or not 4 <= len(samples) <= 8 or any(
+        not isinstance(sample, tuple) or len(sample) != 2 or type(sample[0]) is not int
+        or sample[0] < 0 or not _finite_in_range(sample[1], -1.0, 1.0)
+        for sample in samples
+    ):
+        return None
+    frames, values = zip(*samples)
+    if frames[-1] != current_frame or any(a >= b for a, b in zip(frames, frames[1:])):
+        return None
+    events: list[tuple[int, int]] = []
+    if phase == "open_window":
+        if not all(value in (0, 1) for value in values):
+            return None
+        events = [(frames[i], frames[i] - frames[i - 1] - 1)
+                  for i in range(1, len(frames)) if values[i - 1] == 0 and values[i] == 1]
+    else:
+        for i in range(1, len(frames) - 1):
+            rise, fall = values[i] - values[i - 1], values[i + 1] - values[i]
+            peak = rise > .001 and fall < -.001
+            trough = rise < -.001 and fall > .001
+            if (peak and phase in ("peak", "falling")) or (trough and phase in ("trough", "rising")):
+                gap_error = max(frames[i] - frames[i - 1], frames[i + 1] - frames[i]) - 1
+                events.append((frames[i], gap_error))
+    if len(events) < 2:
+        return None
+    periods = [b[0] - a[0] for a, b in zip(events, events[1:])]
+    period = periods[-1]
+    error = max(gap for _, gap in events) + max(periods) - min(periods)
+    if error > tolerance:
+        return None
+    last = events[-1][0]
+    cycles = max(1, (needed - last + period // 2) // period)
+    predicted = last + cycles * period
+    return predicted if abs(predicted - needed) + error <= tolerance else None
 
 
 class SkillExecutor:
@@ -180,6 +255,14 @@ class SkillExecutor:
             return self._grid_step(view, cfg, cap_frames)
         if skill_id in ("aim_and_fire", "drag_throw"):
             return self._pointer_skill(skill_id, view, cfg, target_handle, min(max_frames, commit))
+        if skill_id == "steer_drive":
+            return self._steer_drive(view, cfg, target_handle, cap_frames)
+        if skill_id == "platform_jump":
+            return self._platform_jump(view, cfg, target_handle, cap_frames)
+        if skill_id == "phase_timing":
+            return self._phase_timing(view, cfg, target_handle, cap_frames)
+        if skill_id == "hover_and_scroll":
+            return self._hover_and_scroll(view, cfg, target_handle, cap_frames)
         return None
 
     def _grid_step(self, view: FrameView, cfg: Mapping[str, Any], max_frames: int) -> ActionProposal:
@@ -197,6 +280,178 @@ class SkillExecutor:
         return self._bounded_sequence(
             skill_id, view, [{"keys": [key], "duration_frames": 1}], max_frames, direction,
         )
+
+    def _steer_drive(
+        self, view: FrameView, cfg: Mapping[str, Any], target_handle: str | None, max_frames: int,
+    ) -> ActionProposal:
+        skill_id = "steer_drive"
+        if not self._has_confirmed_keyboard(view) or view.facts.get("hazard_imminent") != TriState.FALSE:
+            return _abstain(skill_id, "driving_safety_unconfirmed")
+        proof = _current_evidence(view, "drive_evidence")
+        lane = proof.get("lane_handle")
+        if (target_handle is not None and target_handle != lane
+                or not self._live_target(view, lane, REGION_KINDS)
+                or not self._live_target(view, proof.get("vehicle_handle"), ACTOR_KINDS | {"entity"})):
+            return _abstain(skill_id, "vehicle_or_lane_unverified")
+        sign, confirmed = proof.get("steer_sign"), proof.get("steering_confirmed")
+        lane_error, heading_error = proof.get("lane_error"), proof.get("heading_error")
+        safe_frames = proof.get("safe_frames")
+        if (
+            type(sign) is not int or sign not in (-1, 1) or type(confirmed) is not bool
+            or not all(_finite_in_range(n, -1.0, 1.0) for n in (lane_error, heading_error))
+            or type(safe_frames) is not int or safe_frames < 1
+        ):
+            return _abstain(skill_id, "steering_calibration_unverified")
+
+        steering = cfg.get("steering")
+        throttle, brake = cfg.get("throttle", "coast"), cfg.get("brake", "none")
+        horizon, curvature = cfg.get("horizon_frames", 2), cfg.get("curvature_goal", "hold")
+        if (
+            steering not in ("left", "neutral", "right") or throttle not in ("coast", "low", "medium", "high")
+            or brake not in ("none", "light", "firm") or (throttle != "coast" and brake != "none")
+            or type(horizon) is not int or not 1 <= horizon <= 4
+            or curvature not in ("reduce", "hold", "increase")
+        ):
+            return _abstain(skill_id, "invalid_drive_arguments")
+        cap = min(horizon, max_frames, 4 if confirmed else 1)
+        error = 0.7 * lane_error + 0.3 * heading_error
+        direction = "neutral" if abs(error) < 0.05 else "left" if error < 0 else "right"
+        if steering != direction:
+            return _abstain(skill_id, "steering_conflicts_with_lane_evidence")
+        holds = []
+        if direction != "neutral":
+            key_direction = "left" if error * sign < 0 else "right"
+            key = _control_key(view, proof.get(f"{key_direction}_control_id"))
+            if key is None:
+                return _abstain(skill_id, "steering_control_unmapped")
+            gain = {"reduce": 0.75, "hold": 1.0, "increase": 1.25}[curvature]
+            holds.append((key, max(1, min(cap, math.ceil(abs(error) * gain * cap)))))
+        if throttle != "coast" or brake != "none":
+            control = "throttle" if brake == "none" else "brake"
+            key = _control_key(view, proof.get(f"{control}_control_id"))
+            power = {"low": 1, "medium": 2, "high": 4, "light": 1, "firm": 2}
+            if not confirmed or key is None or any(key == held for held, _ in holds):
+                return _abstain(skill_id, "drive_control_unverified")
+            holds.append((key, min(cap, power[throttle if brake == "none" else brake])))
+        if not holds:
+            return _abstain(skill_id, "no_drive_correction")
+        return self._bounded_sequence(skill_id, view, _key_steps(holds), min(cap, safe_frames), direction)
+
+    def _platform_jump(
+        self, view: FrameView, cfg: Mapping[str, Any], target_handle: str | None, max_frames: int,
+    ) -> ActionProposal:
+        skill_id = "platform_jump"
+        if not self._has_confirmed_keyboard(view) or view.facts.get("on_ground") != TriState.TRUE:
+            return _abstain(skill_id, "ground_contact_unconfirmed")
+        proof = _current_evidence(view, "jump_evidence")
+        if (
+            target_handle != proof.get("platform_handle") or not self._live_target(view, target_handle, REGION_KINDS | {"platform"})
+            or not self._live_target(view, proof.get("actor_handle"), ACTOR_KINDS)
+            or proof.get("reachable") is not True or proof.get("landing_safe") is not True
+        ):
+            return _abstain(skill_id, "landing_path_unverified")
+        style, lateral = cfg.get("jump_style"), cfg.get("lateral_direction", "none")
+        control = cfg.get("jump_control_id")
+        air_budget, air_frames = cfg.get("max_air_frames", 8), proof.get("air_frames")
+        if (
+            style not in ("tap", "hold_short", "hold_long") or lateral not in ("none", "left", "right")
+            or type(cfg.get("require_landing", True)) is not bool or type(air_budget) is not int
+            or not 1 <= air_budget <= 16 or type(air_frames) is not int or not 1 <= air_frames <= air_budget
+        ):
+            return _abstain(skill_id, "jump_horizon_unverified")
+        key = _control_key(view, control) if control == proof.get("jump_control_id") else None
+        holds = proof.get("hold_frames")
+        duration = holds.get(style) if isinstance(holds, Mapping) else None
+        allowed = {"tap": (1,), "hold_short": (2, 3), "hold_long": (3, 4)}[style]
+        if key is None or type(duration) is not int or duration not in allowed or duration > air_frames:
+            return _abstain(skill_id, "jump_control_unverified")
+        commands = [(key, duration)]
+        if lateral != "none":
+            side = _control_key(view, proof.get(f"{lateral}_control_id"))
+            lateral_safe = proof.get("lateral_safe", ())
+            if not isinstance(lateral_safe, (tuple, frozenset)) or lateral not in lateral_safe or side is None or side == key:
+                return _abstain(skill_id, "lateral_jump_unverified")
+            commands.append((side, min(2, duration)))
+        return self._bounded_sequence(skill_id, view, _key_steps(commands), max_frames, style)
+
+    def _phase_timing(
+        self, view: FrameView, cfg: Mapping[str, Any], target_handle: str | None, max_frames: int,
+    ) -> ActionProposal:
+        skill_id = "phase_timing"
+        if not self._has_confirmed_keyboard(view):
+            return _abstain(skill_id, "keyboard_gameplay_unconfirmed")
+        proof = _current_evidence(view, "phase_evidence")
+        source = self._live_target(view, target_handle, PHASE_SOURCE_KINDS)
+        if source is None or target_handle != proof.get("phase_source"):
+            return _abstain(skill_id, "phase_source_unverified")
+        control, action = cfg.get("action_control_id"), cfg.get("action_kind")
+        phase = cfg.get("target_phase")
+        tolerance, wait_limit = cfg.get("tolerance_frames", 1), cfg.get("max_wait_frames", 8)
+        key = _control_key(view, control) if control == proof.get("action_control_id") else None
+        frame, effect = view.stamp.frame, next_grid_frame(view)
+        latency = proof.get("latency_frames")
+        if key is None or type(latency) is not int or effect is None or latency != effect - frame:
+            return _abstain(skill_id, "phase_control_or_latency_unverified")
+        if (
+            action not in ("tap", "release", "confirm") or phase not in ("rising", "peak", "falling", "trough", "open_window")
+            or type(tolerance) is not int or not 0 <= tolerance <= 2
+            or type(wait_limit) is not int or not 1 <= wait_limit <= 40
+        ):
+            return _abstain(skill_id, "invalid_phase_arguments")
+        if action == "release" and not self._can_release_key(view, key, effect):
+            return _abstain(skill_id, "phase_release_state_unverified")
+        keys = [] if action == "release" else [key]
+        proposal = self._bounded_sequence(skill_id, view, [{"keys": keys, "duration_frames": 1}], max_frames, phase)
+        if proposal.abstained:
+            return proposal
+        # For a one-frame tap, any conflict-induced lease extension also delays the press.
+        last_possible_start = effect + proposal.lease_frames - 1
+        predictions = {
+            _predict_phase(proof.get("samples"), phase, frame, start + 1, tolerance)
+            for start in range(effect, last_possible_start + 1)
+        }
+        if None in predictions or len(predictions) != 1 or source.expires_at_frame < last_possible_start:
+            return _abstain(skill_id, "phase_window_unproven")
+        predicted = next(iter(predictions))
+        if not 0 < predicted - frame <= wait_limit:
+            return _abstain(skill_id, "phase_window_outside_horizon")
+        return proposal
+
+    def _hover_and_scroll(
+        self, view: FrameView, cfg: Mapping[str, Any], target_handle: str | None, max_frames: int,
+    ) -> ActionProposal:
+        skill_id = "hover_and_scroll"
+        if "mouse" not in view.capabilities or view.input_state.get("pointer_known") is not True:
+            return _abstain(skill_id, "pointer_state_unverified")
+        proof = _current_evidence(view, "hover_evidence")
+        target = self._live_target(view, target_handle, HOVER_KINDS)
+        if (
+            target is None or target_handle != proof.get("target_handle") or proof.get("hover_safe") is not True
+            or not (0.06 <= target.cx <= 0.94 and 0.06 <= target.cy <= 0.94)
+        ):
+            return _abstain(skill_id, "hover_target_unverified")
+        point = self._pointer_location(view, target.cx, target.cy)
+        operation, dwell = cfg.get("operation"), cfg.get("hover_observe_frames", 2)
+        if (
+            point is None or operation not in ("hover", "scroll_up", "scroll_down")
+            or type(dwell) is not int or not 1 <= dwell <= 4
+            or cfg.get("scroll_extent", "small") != "small"
+            or cfg.get("expected_reveal", "none") not in ("tooltip", "highlight", "page_change", "none")
+        ):
+            return _abstain(skill_id, "invalid_hover_arguments")
+        if operation == "hover":
+            return self._bounded_sequence(
+                skill_id, view, [{**point, "duration_frames": min(dwell, max_frames)}], max_frames, target.handle_id,
+            )
+        direction = "up" if operation == "scroll_up" else "down"
+        if proof.get("scrollable") is not True or proof.get(f"can_scroll_{direction}") is not True:
+            return _abstain(skill_id, "scroll_container_unverified")
+        effect = next_grid_frame(view)
+        params = {**point, "dy": -100 if direction == "up" else 100}
+        lease = None if effect is None else program_lease(view, "scroll", params, effect)
+        if lease is None or lease > 1:
+            return _abstain(skill_id, "scroll_prefix_unproven")
+        return ActionProposal("scroll", params, 1, f"skill:{skill_id}:{operation}:{target.handle_id}", skill_id)
 
     def _pointer_skill(
         self, skill_id: str, view: FrameView, cfg: Mapping[str, Any], target_handle: str | None, max_frames: int,
@@ -269,6 +524,40 @@ class SkillExecutor:
             target.kind in kinds and _finite_in_range(target.conf, 0.60, 1.0)
             and all(_finite_in_range(point, 0.0, 1.0) for point in (target.cx, target.cy))
             and all(_finite_in_range(size, 1e-6, 1.0) for size in (target.w, target.h))
+        )
+
+    @staticmethod
+    def _has_confirmed_keyboard(view: FrameView) -> bool:
+        return "keyboard" in view.capabilities and view.facts.get("gameplay_confirmed") == TriState.TRUE
+
+    @classmethod
+    def _live_target(cls, view: FrameView, handle: str | None, kinds: set[str]) -> TargetHandle | None:
+        target = cls._resolve_target(view, handle)
+        effect = next_grid_frame(view)
+        if target is None or effect is None or target.expires_at_frame < effect or not cls._trusted_target(target, kinds):
+            return None
+        source_frame = getattr(target, "source_frame", None)
+        if source_frame is not None and (type(source_frame) is not int or not 0 <= source_frame <= view.stamp.frame):
+            return None
+        return target
+
+    @staticmethod
+    def _can_release_key(view: FrameView, key: str, effect: int) -> bool:
+        state = view.input_state
+        program = state.get("program")
+        if (
+            state.get("keys") != (key,) or state.get("buttons") != () or not isinstance(program, tuple)
+            or any(state.get(f"{field}_known", True) is not True for field in ("keys", "buttons", "program"))
+        ):
+            return False
+        if not program:
+            return True
+        active_steps = [
+            step for step in program if isinstance(step, Mapping) and type(step.get("start_frame")) is int
+            and type(step.get("end_frame")) is int and step["start_frame"] < effect <= step["end_frame"]
+        ]
+        return bool(active_steps) and all(
+            step.get("keys") == (key,) and step.get("buttons") == () for step in active_steps
         )
 
     @staticmethod

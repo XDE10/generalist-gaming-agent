@@ -126,7 +126,7 @@ class MacroRuntime:
             return False
         self._pending = (self._offer, decision_id)
         self._offer = None
-        if proposal.tool in ("click", "sequence"):
+        if proposal.tool in ("click", "sequence", "scroll"):
             self._effect_frame = None
         self._calls_made += 1
         return True
@@ -183,7 +183,7 @@ class MacroRuntime:
                     return self.invalidate("unexpected_replacement")
                 self._pending = None
                 self._step_idx += 1
-                if dispatch.proposal.tool in ("click", "sequence") and dispatch.post_before == TriState.FALSE:
+                if dispatch.proposal.tool in ("click", "sequence", "scroll") and dispatch.post_before == TriState.FALSE:
                     self._effect_frame = dispatch.effect_frame
             elif frame >= dispatch.effect_frame * 2 - dispatch.frame:
                 return self.invalidate("receipt_timeout")

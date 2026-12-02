@@ -28,19 +28,24 @@ class CompilerController:
         self._last_stamp: FrameStamp | None = None
         self._high_urgency = False
         self._plan_failed = False
-        self._gpu_baseline = 0.0
 
     def reset_episode(self) -> None:
         self.worker.invalidate_epoch()
         self.builder.reset()
         self.progress.reset()
         self.router.reset()
-        self.macro.invalidate("episode_reset")
+        self.macro = MacroRuntime(self.skills)
         self._last_stamp = None
         self._high_urgency = False
         self._plan_failed = False
-        self._gpu_baseline = self.worker.gpu_s
         self._completions.clear()
+        self._turn_counts.clear()
+
+    def finish_episode(self) -> None:
+        """Cancel action authority and pending inference at a terminal observation."""
+        self.worker.invalidate_epoch()
+        self.router.discard_pending()
+        self.macro.invalidate("episode_terminal")
 
     def close(self) -> None:
         self.worker.close(timeout=5.0)
@@ -88,7 +93,7 @@ class CompilerController:
                 plan = completed.plan
         route = self.router.route(view, progress, has_valid_macro=self.macro.active or (plan is not None and may_act),
                                   inflight=self.worker.inflight,
-                                  measured_gpu_seconds=self.worker.gpu_s - self._gpu_baseline)
+                                  measured_gpu_seconds=self.worker.gpu_seconds_for(stamp.episode_epoch))
         self._turn_counts[route.mode.lower()] += 1
         if route.urgency == "HIGH":
             if not self._high_urgency:

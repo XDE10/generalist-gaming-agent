@@ -65,26 +65,23 @@
   off.height = 128;
   const ox = off.getContext("2d");
   const texRand = mulberry32(SEED ^ 0x51A7);
-  for (let y = 0; y < 128; y += 4) {
-    for (let x = 0; x < 128; x += 4) {
+  for (let y = 0; y < 128; y += 2) {
+    for (let x = 0; x < 128; x += 2) {
       const n = texRand();
-      const checker = ((x / 4) + (y / 4)) % 2;
+      const n2 = texRand();
+      const checker = ((x / 2) + (y / 2)) % 2;
       let r, g, b;
       if (MUT) {
-        r = 70 + ((n * 55) | 0) + checker * 8;
-        g = 36 + ((n * 24) | 0);
-        b = 28 + ((n * 16) | 0);
+        r = 30 + ((n * 150) | 0);
+        g = 16 + ((n2 * 80) | 0);
+        b = 12 + ((n * 50) | 0);
       } else {
-        r = 36 + ((n * 28) | 0);
-        g = 58 + ((n * 48) | 0) + checker * 10;
-        b = 32 + ((n * 18) | 0);
+        r = 12 + ((n * 90) | 0);
+        g = 24 + ((n2 * 150) | 0) + checker * 28;
+        b = 10 + ((n * 55) | 0);
       }
-      ox.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
-      ox.fillRect(x, y, 4, 4);
-      if (n > 0.82) {
-        ox.fillStyle = MUT ? "#2a120e" : "#1c2814";
-        ox.fillRect(x + 1, y + 1, 2, 2);
-      }
+      ox.fillStyle = "rgb(" + (r & 255) + "," + (g & 255) + "," + (b & 255) + ")";
+      ox.fillRect(x, y, 2, 2);
     }
   }
 
@@ -230,6 +227,14 @@
       ctx.fillStyle = p.z > 0.72 ? (MUT ? "#e7c2b4" : "#d5e2c4") : (MUT ? "#1a0c0a" : "#10160e");
       ctx.fillRect(x, y, p.z > 0.5 ? 3 : 2, p.z > 0.5 ? 3 : 2);
     }
+    const tickN = (clock * 50) | 0;
+    for (let i = 0; i < 420; i++) {
+      const x = Math.abs((i * 97 + tickN * 13) % W);
+      const y = Math.abs((i * 57 + tickN * 19) % H);
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = i % 3 === 0 ? (MUT ? "#f0d2c4" : "#e7f2cf") : (MUT ? "#140806" : "#0c140a");
+      ctx.fillRect(x, y, 2, 2);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -267,7 +272,7 @@
 
   function drawMenu(over) {
     drawTexture();
-    ctx.fillStyle = MUT ? "rgba(40,20,16,0.35)" : "rgba(20,32,18,0.35)";
+    ctx.fillStyle = MUT ? "rgba(40,20,16,0.12)" : "rgba(20,32,18,0.12)";
     ctx.fillRect(0, 0, W, H);
     const title = over ? "SUNK" : "PIXEL MIRE";
     const scale = 6;

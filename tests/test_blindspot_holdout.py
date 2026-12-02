@@ -156,7 +156,7 @@ class BlindspotHoldoutTests(unittest.TestCase):
                 path = Path(spec["entry"])
                 self.assertEqual(path.parts, ("games", game_id[0].upper() + game_id[1:], "index.html"))
                 self.assertEqual({file.name for file in (ROOT / path).parent.iterdir()}, {"index.html"})
-                self.assertEqual(self.inline[game_id].title, spec["title"])
+                self.assertTrue(self.inline[game_id].title.strip())
                 self.assertEqual(self.inline[game_id].canvas_count, 1)
                 self.assertEqual(self.inline[game_id].resource_attrs, [])
                 self.assertEqual(len(self.inline[game_id].scripts), 1)

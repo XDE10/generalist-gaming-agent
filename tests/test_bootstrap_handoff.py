@@ -235,6 +235,107 @@ class BootstrapAndLedgerHandoffTests(unittest.TestCase):
         self.assertIsNone(self._static_step(boot, play, 20, source=16))
         self.assertEqual(boot.handoff_trace[-1]["applied_frame"], 12)
 
+    def test_textless_playfield_confirms_only_after_consecutive_post_input_motion(self):
+        menu = np.full((160, 240, 3), 24, dtype=np.uint8)
+        cv2.rectangle(menu, (72, 60), (168, 99), (180, 180, 180), 2)
+        cv2.circle(menu, (120, 81), 14, (210, 210, 210), -1)
+        field = np.full_like(menu, 24)
+        cv2.line(field, (20, 122), (218, 55), (60, 205, 80), 3)
+
+        for variant in ("qualifying motion", "no receipt", "whole screen flash", "fade", "edge motion"):
+            with self.subTest(variant=variant):
+                boot = UIBootstrapEngine()
+                intro = boot.step(menu, "Press any key to begin.", 240, 160, 0, False, .2, frame=4)
+                self.assertEqual(intro[0], "press_key")
+                ack = None if variant == "no receipt" else _verdict("press_key", 8, 5)
+                boot.step(menu, "", 240, 160, 0, False, .4, last_action=ack, frame=8)
+                for index, frame in enumerate((12, 16, 20)):
+                    picture = field.copy()
+                    if variant == "whole screen flash":
+                        picture[:] = 45 + index * 65
+                    elif variant == "fade":
+                        picture = cv2.convertScaleAbs(field, alpha=.2 + index * .5)
+                    else:
+                        y = 82 if variant != "edge motion" else 4
+                        cv2.circle(picture, (88 + index * 22, y), 7, (245, 245, 245), -1)
+                    result = boot.step(picture, "", 240, 160, .045, False, frame / 20, frame=frame)
+                    if frame < 20 or variant != "qualifying motion":
+                        self.assertEqual(result[0], "skip")
+                if variant == "qualifying motion":
+                    self.assertIsNone(result)
+                    self.assertEqual(boot.handoff_trace[-1]["gameplay_signal"], "post_action_dynamics")
+                    self.assertEqual(boot.handoff_trace[-1]["applied_frame"], 8)
+                else:
+                    self.assertFalse(any(event["state"] == "CONFIRMED" for event in boot.handoff_trace))
+
+    def test_static_board_uses_non_hud_structure_and_three_grid_ocr_window(self):
+        for source, expected in ((12, True), (8, False), (11, False)):
+            with self.subTest(source=source):
+                boot, menu, board = self._start_static()
+                board[:] = 22
+                for x in range(44, 290, 24):
+                    cv2.line(board, (x, 45), (x, 140), (165, 165, 165), 2)
+                for y in range(45, 141, 16):
+                    cv2.line(board, (44, y), (286, y), (165, 165, 165), 2)
+                self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+                for frame in (12, 16, 20):
+                    result = boot.step(board, "", 1280, 720, 0, True, frame / 20, frame=frame)
+                    self.assertEqual(result[0], "skip")
+                result = boot.step(
+                    board, "", 1280, 720, 0, False, 1.2, frame=24,
+                    ocr_boxes=[OCRBox("BOARD", .95, .5, .45, .12, .09)], ocr_source_frame=source,
+                )
+                if expected:
+                    self.assertIsNone(result)
+                    self.assertEqual(boot.handoff_trace[-1]["gameplay_signal"], "static_board_transition")
+                else:
+                    self.assertTrue(boot.active)
+
+    def test_right_top_and_bottom_hud_geometry_without_recognized_text(self):
+        for y in (21, 166):
+            with self.subTest(y=y):
+                boot, menu, board = self._start_static()
+                board[:] = 22
+                cv2.rectangle(board, (36, 48), (225, 122), (170, 170, 170), -1)
+                cv2.putText(board, "09", (245 if y < 100 else 122, y), cv2.FONT_HERSHEY_SIMPLEX,
+                            .62, (240, 240, 240), 2)
+                self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+                result = self._static_step(boot, board, 12, "", source=12)
+                self.assertIsNone(result)
+                self.assertEqual(boot.handoff_trace[-1]["gameplay_signal"], "new_hud_geometry")
+
+    def test_corner_help_allows_novel_hud_but_centered_panel_and_terminal_block(self):
+        heading = {
+            "corner help": OCRBox("HELP", .99, .96, .85, .07, .03),
+            "centered settings": OCRBox("SETTINGS", .95, .52, .42, .17, .05),
+            "terminal": OCRBox("GAME OVER", .97, .52, .42, .19, .05),
+        }
+        for case, label in heading.items():
+            with self.subTest(case=case):
+                boot, menu, play = self._start_static()
+                self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+                result = boot.step(
+                    play, "", 1280, 720, 0, False, .6, frame=12, ocr_source_frame=12,
+                    ocr_boxes=[label, OCRBox("SCORE 0", .98, .08, .09, .14, .08)],
+                )
+                if case == "corner help":
+                    self.assertIsNone(result)
+                    self.assertEqual(boot.handoff_trace[-1]["gameplay_signal"], "new_hud_text")
+                else:
+                    self.assertEqual(result[0], "skip")
+                    self.assertNotEqual(boot.handoff_trace[-1]["state"], "CONFIRMED")
+
+    def test_prompt_pixels_overrule_ocr_miss_and_animated_background(self):
+        boot, menu, _ = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+        for index, frame in enumerate((12, 16, 20, 24)):
+            picture = menu.copy()
+            cv2.circle(picture, (53 + 24 * index, 68), 17, (220, 145, 80), -1)
+            cv2.putText(picture, "SCORE 0", (4, 20), cv2.FONT_HERSHEY_SIMPLEX, .55, (235, 235, 235), 2)
+            result = self._static_step(boot, picture, frame, source=frame)
+            self.assertEqual(result[0], "skip")
+            self.assertFalse(boot.handoff_trace[-1]["control_exit"])
+
     def test_busy_ocr_drops_old_page_and_automatically_runs_newest_queue(self):
         helper = OfflineOCRHelper()
         self.addCleanup(helper.close)
