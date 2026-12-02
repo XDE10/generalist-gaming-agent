@@ -8,12 +8,13 @@ Used identically by:
 Maintains strict P0 <130ms responsiveness:
 - Frame-accurate `ActionLedger` for zero-erasure input attribution
 - 20Hz light / 10Hz heavy `NeuralVirtualMod` (with uniform 1/8 gray light frames)
-- Clause-parsed + async offline OCR `UIBootstrapEngine` (OCR runs only during bootstrap)
+- Clause-parsed + async offline OCR for bootstrap, HUD and terminal screens
 - Shadow `DynamicsIdentifier` & protocol-validated safe fallback policy
 """
 from __future__ import annotations
 
 import math
+import re
 import time
 from collections import deque
 from typing import Any
@@ -23,13 +24,17 @@ try:
     from .dynamics_identifier import DynamicsIdentifier
     from .neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from .ocr_helper import OCRStamp, OfflineOCRHelper
-    from .ui_bootstrap import UIBootstrapEngine
+    from .ui_bootstrap import TERMINAL_UI, UIBootstrapEngine
 except ImportError:
     from action_ledger import ActionLedger
     from dynamics_identifier import DynamicsIdentifier
     from neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from ocr_helper import OCRStamp, OfflineOCRHelper
-    from ui_bootstrap import UIBootstrapEngine
+    from ui_bootstrap import TERMINAL_UI, UIBootstrapEngine
+
+_END_HEADING = re.compile(r"(?:game\s*over|defeat|victory|you (?:died|lose|win)|(?:final )?results|final score(?:\s*[:=]?\s*\d+)?)")
+_RETRY_LABEL = re.compile(r"(?:play again|try again|retry|restart|press \w+ to (?:retry|restart|play again))")
+_STRONG_END = re.compile(r"(?:game\s*over|defeat|you (?:died|lose))")
 
 
 def _infer_move_keys(controls: str) -> tuple[str, ...]:
@@ -82,6 +87,10 @@ class ChimeraAgent:
         self._hero_lock_turns: int = 0
         self._ttc_alert_turns: int = 0
         self._restarts: int = 0
+        self._gameplay_ocr_frame = -100
+        self._gameplay_observed_frame: int | None = None
+        self._gameplay_scene_start = 0
+        self._terminal_witness: tuple[int, str, float, float] | None = None
         self.skill_cards = None
         if enable_skill_cards:
             if __package__:
@@ -96,7 +105,8 @@ class ChimeraAgent:
                 from .game_compiler.controller import CompilerController
             else:
                 from game_compiler.controller import CompilerController
-            self._compiler = CompilerController(compiler_backend, compiler_route, skill_cards=self.skill_cards)
+            self._compiler = CompilerController(compiler_backend, compiler_route, skill_cards=self.skill_cards,
+                                                shadow=mode == "shadow")
 
     def _reset_episode(self, *, reset_ledger: bool = True) -> None:
         if reset_ledger:
@@ -115,6 +125,10 @@ class ChimeraAgent:
         self._hero_lock_turns = 0
         self._ttc_alert_turns = 0
         self._restarts = 0
+        self._gameplay_ocr_frame = -100
+        self._gameplay_observed_frame = None
+        self._gameplay_scene_start = 0
+        self._terminal_witness = None
         self._episode_ended = False
         if self._compiler is not None:
             self._compiler.reset_episode()
@@ -196,6 +210,47 @@ class ChimeraAgent:
             return ("sequence", {"steps": [{"keys": [k], "duration_frames": 4}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
         return ("skip", {}, "coded_probe_quiet")
 
+    def _terminal_screen(self, result: Any, cadence: int) -> bool:
+        """Require a terminal heading plus a retry affordance or repeated strong heading."""
+        if result is None:
+            return False
+        source = result.stamp.source_frame
+        labels = [(re.sub(r"\s+", " ", box.text.casefold().strip(" \t!.:")), box)
+                  for box in result.boxes[:48] if box.conf >= .79 and .12 <= box.cx <= .88
+                  and .12 <= box.cy <= .88]
+        retry = [(text, box) for text, box in labels if _RETRY_LABEL.fullmatch(text)]
+        headings = [(text, box) for text, box in labels if _END_HEADING.fullmatch(text)
+                    and (TERMINAL_UI.search(text) or text.startswith(("you ", "final ", "results")))]
+        if not headings:
+            if self._terminal_witness is not None and source > self._terminal_witness[0]:
+                self._terminal_witness = None
+            return False
+        text, box = max(headings, key=lambda candidate: candidate[1].conf)
+        if any(other.cy >= box.cy and abs(box.cx - other.cx) <= .30 for _, other in retry):
+            return True
+        previous = self._terminal_witness
+        self._terminal_witness = source, text, box.cx, box.cy
+        return (previous is not None and _STRONG_END.fullmatch(text) is not None and box.conf >= .90
+                and 0 < source - previous[0] <= 4 * cadence and text == previous[1]
+                and abs(box.cx - previous[2]) <= .04 and abs(box.cy - previous[3]) <= .04)
+
+    def _poll_gameplay_ocr(self, obs: Any, state: VirtualModState, frame: int, epoch: int, cadence: int) -> Any:
+        previous = self._gameplay_observed_frame
+        if state.scene_cut or previous is None:
+            self._gameplay_scene_start = frame
+            self._terminal_witness = None
+        menu_epoch = self.bootstrap.menu_generation
+        result = self.ocr.poll_stamped(epoch, menu_epoch, min_frame=max(self._gameplay_scene_start, frame - 2 * cadence))
+        if result is not None and result.stamp.source_frame > frame:
+            result = None
+        stride = 2 * cadence if self._compiler is not None or self._terminal_witness is not None else 3 * cadence
+        self._gameplay_observed_frame = frame
+        continuous = previous is not None and 0 < frame - previous <= 2 * cadence
+        if (state.scene_cut or continuous) and frame - self._gameplay_ocr_frame >= stride:
+            self.ocr.offer(OCRStamp(epoch, menu_epoch, frame), obs.image, reduced=2)
+            self._gameplay_ocr_frame = frame
+        return result
+
     def step(self, obs: Any, tools: list[Any]) -> Any:
         t0 = time.perf_counter()
         info = obs.info or {}
@@ -224,6 +279,10 @@ class ChimeraAgent:
             self.dynamics = DynamicsIdentifier()
             self._bootstrap_done_frame = None
             self._bootstrap_done_elapsed_s = None
+            self._gameplay_ocr_frame = -100
+            self._gameplay_observed_frame = None
+            self._gameplay_scene_start = ledger_meta["frame"]
+            self._terminal_witness = None
 
         # 2. Authoritative ActionLedger commit + 20Hz/10Hz NeuralVirtualMod perception
         st = self.mod.update(obs, ledger=self.ledger)
@@ -240,18 +299,30 @@ class ChimeraAgent:
         self.bootstrap.note_receipt(curr_frame, cadence, receipt=ledger_meta["receipt"])
         boot_cmd = None
         ocr_res = None
+        terminal_ocr = None
         duplicate = ledger_meta["duplicate_frame"]
+        if not duplicate and not self.bootstrap.active and st.picture_frame == curr_frame:
+            ocr_res = self._poll_gameplay_ocr(obs, st, curr_frame, episode_epoch, cadence)
+            if self._terminal_screen(ocr_res, cadence):
+                terminal_ocr = ocr_res
+                self.bootstrap.trigger_reentry()
+                self._restarts += 1
+                self.ocr.reset_generation()
+                self._gameplay_scene_start = curr_frame
+                self._gameplay_observed_frame = None
+                self._terminal_witness = None
+                self.dynamics = DynamicsIdentifier()
         if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
             menu_ep = self.bootstrap.menu_generation
             ocr_age_grids = 3 if self.bootstrap._awaiting_verification else 2
             min_f = max(self.bootstrap.ocr_min_frame, curr_frame - ocr_age_grids * cadence)
-            ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=min_f)
+            ocr_res = terminal_ocr or self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=min_f)
             ocr_boxes = list(ocr_res.boxes) if ocr_res is not None else []
             ocr_fresh = ocr_res is not None
             ocr_src_frame = ocr_res.stamp.source_frame if ocr_res is not None else None
             ocr_stale = (ocr_res is None) or (curr_frame - ocr_res.stamp.source_frame >= cadence)
 
-            if self.sync_ocr_on_menu:
+            if self.sync_ocr_on_menu and terminal_ocr is None:
                 if ocr_stale or st.scene_cut or self.bootstrap._awaiting_verification:
                     full_bgr = decode_jpeg_bgr(obs.image, reduced=1)
                     ocr_boxes = self.ocr.detect_sync(full_bgr)
@@ -315,8 +386,9 @@ class ChimeraAgent:
                     boot_cmd is None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
                     and st.picture_frame == curr_frame
                 ),
+                track_frames=self.mod.recent_track_frames(curr_frame - 8 * cadence),
             )
-            if self.mode == "compiler" and compiler_proposal is not None:
+            if self.mode == "compiler" and compiler_proposal is not None and boot_cmd is None:
                 tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),
                                              compiler_proposal.evidence)
 
@@ -365,6 +437,7 @@ class ChimeraAgent:
             "p50_mod_ms": round(float(np.percentile(self._mod_times_ms, 50)) if self._mod_times_ms else 0.0, 2),
             "hero_lock_turns": self._hero_lock_turns,
             "ttc_alert_turns": self._ttc_alert_turns,
+            "restarts": self._restarts,
             "grid_hits": self.ledger.grid_hits,
             "grid_misses": self.ledger.grid_misses,
             "receipt_hits": self.ledger.receipt_hits,

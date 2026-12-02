@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from collections import Counter, deque
+from dataclasses import replace
 from typing import Any
 
 from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend
 from .contracts import ActionProposal, FrameStamp, FrameView, TriState
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
-from .progress import ProgressLedger
+from .progress import ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
 from .skills import SKILL_CATALOG, SkillExecutor, can_preserve_inputs, program_lease, release_inputs
@@ -18,17 +19,26 @@ class CompilerController:
     """Use the same verification and guarded executor for live and shadow modes."""
 
     def __init__(self, backend: CompilerBackend | None, route_policy: str = "uubr",
-                 skill_cards: SkillCardStore | None = None) -> None:
+                 skill_cards: SkillCardStore | None = None, *, shadow: bool = False) -> None:
+        backend = backend if backend is not None else HeuristicCompilerBackend()
+        self._heuristic = isinstance(backend, HeuristicCompilerBackend)
+        self._online_heuristic = self._heuristic and not backend.fixed_grid_direction
+        self._shadow = shadow
         self.builder = FrameViewBuilder()
         self.progress = ProgressLedger()
-        self.router = UUBRRouter(policy=route_policy, max_gpu_seconds_per_episode=8.0)
-        self.skills = SkillExecutor()
+        self.bandit = SkillPortfolioBandit()
+        self.router = UUBRRouter(
+            policy=route_policy, max_gpu_seconds_per_episode=8.0,
+            cooldown_frames=8 if self._online_heuristic else 24,
+            max_consults_per_episode=1500 if self._online_heuristic else 24,
+        )
+        self.skills = SkillExecutor(require_online_evidence=self._online_heuristic)
         self.macro = MacroRuntime(self.skills)
         self.skill_cards = skill_cards
         self._offered_card_signature: MechanismSignature | None = None
         self._pending_card: tuple[int, str, MechanismSignature] | None = None
         self._card_backoff_until = 0
-        self.worker = AsyncCompilerWorker(backend if backend is not None else HeuristicCompilerBackend())
+        self.worker = AsyncCompilerWorker(backend)
         self._turn_counts: Counter[str] = Counter()
         self._completions: deque[dict[str, Any]] = deque(maxlen=64)
         self._last_stamp: FrameStamp | None = None
@@ -40,6 +50,7 @@ class CompilerController:
         self.worker.invalidate_epoch()
         self.builder.reset()
         self.progress.reset()
+        self.bandit.reset()
         self.router.reset()
         self.macro = MacroRuntime(self.skills)
         self._last_stamp = None
@@ -55,6 +66,7 @@ class CompilerController:
         self.worker.invalidate_epoch()
         self.router.discard_pending()
         self.macro.invalidate("episode_terminal")
+        self.bandit.discard_pending()
         self._finish_pending_card(failure_mode="interrupted")
 
     def close(self) -> None:
@@ -86,10 +98,10 @@ class CompilerController:
 
     def tick(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
-        small_bgr: Any, *, can_control: bool,
+        small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
     ) -> ActionProposal | None:
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
-                                  plan_failed=self._plan_failed)
+                                  plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
         self._offered_card_signature = None
         cancelled = None
@@ -98,12 +110,19 @@ class CompilerController:
             self.router.discard_pending(new_scene=True)
             cancelled = self.macro.invalidate("scene_changed")
             self._finish_pending_card(failure_mode="interrupted")
+            self.bandit.discard_pending()
             self._card_backoff_until = 0
             self._plan_failed = False
             self._high_urgency = False
         self._last_stamp = stamp
         receipt = ledger.last_receipt
-        progress = self.progress.observe(view, receipt)
+        progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        self.bandit.observe(progress, stamp.frame)
+        effects = frozenset(event.decision_id for event in progress if event.decision_id is not None and (
+            event.channel == "effect_observed" or event.channel == "score_delta" and event.after > event.before
+        ))
+        if effects:
+            view = replace(view, facts={**view.facts, "input_effect_seen": TriState.TRUE})
         may_act = can_control and view.facts["gameplay_confirmed"] == TriState.TRUE
         completed = self.worker.poll_result(stamp)
         plan = None
@@ -119,7 +138,7 @@ class CompilerController:
         route = self.router.route(view, progress, has_valid_macro=self.macro.active or (plan is not None and may_act),
                                   inflight=self.worker.inflight,
                                   measured_gpu_seconds=self.worker.gpu_seconds_for(stamp.episode_epoch),
-                                  hold_consult=stamp.frame < self._card_backoff_until)
+                                  hold_consult=stamp.frame < self._card_backoff_until, stalled=self.bandit.stalled)
         self._turn_counts[route.mode.lower()] += 1
         if route.urgency == "HIGH":
             if not self._high_urgency:
@@ -140,22 +159,34 @@ class CompilerController:
             return cancelled
         if route.mode == "REQUEST_COMPILE" and state.picture_frame == stamp.frame:
             progress_context = self.progress.recent()
-            if self.skill_cards is None:
-                request = self.builder.request(obs, view, small_bgr, progress_context)
-            else:
+            preferences = self.bandit.preferences(stamp.frame)
+            priors = {}
+            if self.skill_cards is not None:
                 signature = self._signature(view, obs, bootstrap)
                 priors = self.skill_cards.ranking_prior(signature)
-                ordered = tuple(sorted(SKILL_CATALOG, key=lambda skill: -priors.get(skill, 0.0)))
-                if ordered != SKILL_CATALOG:
-                    self._turn_counts["skill_card_reranks"] += 1
-                request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered)
+            if priors:
+                self._turn_counts["skill_card_reranks"] += 1
+            ordered = tuple(sorted(SKILL_CATALOG, key=lambda skill: -(
+                priors.get(skill, 0.) + preferences.get(skill, 0.)
+            )))
+            request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered,
+                                           option_preferences=preferences, include_crops=not self._heuristic)
             if request is not None and self.worker.offer(request):
                 self.router.mark_dispatched(stamp.frame)
+                if route.reason == "skill_stall":
+                    self.bandit.clear_stall()
+                    self._turn_counts["stall_recompiles"] += 1
+                    cancelled = self.macro.invalidate("skill_stall")
+                    if cancelled is not None and not can_preserve_inputs(view):
+                        return cancelled
         if not may_act:
             cancelled = self.macro.invalidate("control_unavailable") if self.macro.active else None
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
 
+        if (plan is not None and self._online_heuristic and not self._shadow
+                and plan.primary.option_id == "observe_scene"):
+            plan = None
         if plan is not None and not self.macro.active:
             if self.macro.start(plan, view, expires_at_frame=completed.expires_at_frame):
                 self._turn_counts["plans_started"] += 1
@@ -163,7 +194,16 @@ class CompilerController:
             else:
                 self._turn_counts["plans_abstained"] += 1
                 self._plan_failed = True
-        proposal = self.macro.tick(view, receipt)
+        proposal = self.macro.tick(view, receipt, effect_decisions=effects)
+        if (proposal is None and not self.macro.active and self._online_heuristic
+                and view.facts.get("hazard_imminent") == TriState.FALSE):
+            key = view.input_state.get("probe_key")
+            if key:
+                steps = [{"keys": [key], "duration_frames": 1}, {"keys": [], "duration_frames": 0}]
+                cadence = view.input_state["grid_frames"]
+                upcoming = (stamp.frame // cadence + 1) * cadence
+                if program_lease(view, "sequence", {"steps": steps}, upcoming) == 1:
+                    proposal = ActionProposal("sequence", {"steps": steps}, 1, f"evidence_probe:{key}")
         if self.skill_cards is not None:
             outcome = self.macro.effect_outcome
             if outcome is not None and self._pending_card is not None and outcome[0] == self._pending_card[0]:
@@ -191,8 +231,15 @@ class CompilerController:
         if shadow:
             self._turn_counts["shadow_only_proposals"] += 1
             self._turn_counts["shadow_agreements"] += int(exact)
+        elif exact and proposal.evidence.startswith("evidence_probe:") and self._last_stamp is not None:
+            key = proposal.evidence.removeprefix("evidence_probe:")
+            self.builder.evidence.note_probe(key, self._last_stamp.frame)
+            self._turn_counts["evidence_probes"] += 1
         elif exact and self.macro.mark_dispatched(proposal, decision_id):
             self._turn_counts["proposals_dispatched"] += 1
+            if proposal.tool in {"click", "sequence", "scroll"} and self._last_stamp is not None:
+                self.bandit.record_action(decision_id, proposal.skill_id, self._last_stamp.frame,
+                                          option_id=self.macro.option_id)
             if self._offered_card_signature is not None:
                 self._finish_pending_card(failure_mode="interrupted")
                 self._pending_card = decision_id, proposal.skill_id, self._offered_card_signature

@@ -381,17 +381,21 @@ class _VisualMetrics:
         }
 
 
-def _capture_request(builder, obs, agent, capture: Callable) -> None:
+def _snapshot_request(builder, obs, agent):
     state = getattr(agent, "_last_state", None)
     if state is None or state.picture_frame != obs.frame or not obs.image:
-        return
+        return None
     ledger, bootstrap = agent.ledger, agent.bootstrap
     ocr = agent.ocr.poll_stamped(ledger.episode_epoch, bootstrap.menu_generation, max(0, obs.frame - 2 * CADENCE))
     small = agent.mod.last_small_bgr
     view = builder.build(obs, ledger, state, ocr, bootstrap, small)
     controller = getattr(agent, "_compiler", None)
     progress = controller.progress.recent() if controller is not None else ()
-    request = builder.request(obs, view, small, progress)
+    return builder.request(obs, view, small, progress)
+
+
+def _capture_request(builder, obs, agent, capture: Callable) -> None:
+    request = _snapshot_request(builder, obs, agent)
     if request is not None:
         capture(request)
 

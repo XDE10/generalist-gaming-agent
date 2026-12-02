@@ -27,6 +27,7 @@ RUNTIME_FILES = (
     "src/game_compiler/contracts.py",
     "src/game_compiler/controller.py",
     "src/game_compiler/dsl.py",
+    "src/game_compiler/evidence_extractor.py",
     "src/game_compiler/frame_view.py",
     "src/game_compiler/macro.py",
     "src/game_compiler/progress.py",

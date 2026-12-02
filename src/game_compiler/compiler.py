@@ -413,57 +413,128 @@ def _observation() -> dict[str, Any]:
 
 
 class HeuristicCompilerBackend:
-    """Deterministic local compiler for bootstrap, grid and reactive paths."""
+    """Compile short options from current proof and scene-local strategy credit."""
 
-    def __init__(self, *, grid_direction: str = "right") -> None:
-        if grid_direction not in {"up", "down", "left", "right"}:
+    def __init__(self, *, grid_direction: str | None = None) -> None:
+        if grid_direction is not None and grid_direction not in {"up", "down", "left", "right"}:
             raise ValueError(f"Unknown deterministic grid direction: {grid_direction!r}")
         self._grid_direction = grid_direction
+
+    @property
+    def fixed_grid_direction(self) -> bool:
+        return self._grid_direction is not None
 
     def compile(self, request: CompileRequest) -> str:
         skills = request.allowed_skills
         facts = request.facts
-        can_move = (
-            "keyboard" in request.capabilities and facts.get("gameplay_confirmed") == TriState.TRUE
-            and facts.get("hazard_imminent") == TriState.FALSE
-        )
         primary = _observation()
+        evidence = getattr(request, "evidence", {})
+        preferences = getattr(request, "option_preferences", {})
         visible = _current_target_expiries(request)
+        candidates: list[tuple[float, dict[str, Any]]] = []
+        gameplay = facts.get("gameplay_confirmed") == TriState.TRUE
+        keyboard, mouse = ("keyboard" in request.capabilities, "mouse" in request.capabilities)
+        safe = facts.get("hazard_imminent") == TriState.FALSE
+        cadence = evidence.get("grid_frames", 4)
+
+        def offer(skill, option_id, goal, priority, *, args=None, target=None, lease=2, pre=(),
+                  post="input_effect_seen", guarded=True):
+            if skill not in skills or (target is not None and visible.get(target, -1) < request.stamp.frame + 2 * cadence):
+                return
+            step = {"op": "call_skill", "skill_id": skill, "max_frames": lease}
+            if args:
+                step["args"] = args
+            if target is not None:
+                step["target_handle"] = target
+            preconditions = [_predicate("gameplay_confirmed"), _predicate("hazard_imminent", False), *pre]
+            if post == "input_effect_seen":
+                preconditions.append(_predicate(post, False))
+            options = {
+                "option_id": option_id, "goal": goal, "max_calls": 1,
+                "preconditions": preconditions,
+                "invariants": [_predicate("gameplay_confirmed"), _predicate("hazard_imminent", False)] if guarded else [],
+                "steps": [step], "postconditions": [_predicate(post)],
+                "abort_conditions": [_predicate("hazard_imminent"), _predicate("scene_changed")],
+            }
+            # Several observation grids may elapse while a stamped OCR gain is confirmed.
+            # Hold inputs released while waiting for that same action's independent evidence.
+            if post == "input_effect_seen":
+                options["steps"].append({
+                    "op": "observe_until", "args": {"wait_fact": post}, "max_frames": 8,
+                })
+            score = priority + .35 * preferences.get(skill, 0.) + .65 * preferences.get(option_id, 0.)
+            candidates.append((score, options))
+
         if (
             request.category == "menu_ambiguity" and "activate_target" in skills
-            and "mouse" in request.capabilities and facts.get("hazard_imminent") != TriState.TRUE
+            and mouse and facts.get("hazard_imminent") != TriState.TRUE
         ):
-            candidates = [
+            buttons = [
                 target for target in request.targets
                 if target.get("kind") == "ocr_button" and target.get("handle_id") in visible
                 and type(target.get("conf")) in (int, float) and 0.80 <= target["conf"] <= 1
             ]
-            if len(candidates) == 1:
+            if len(buttons) == 1:
                 primary = {
                     "option_id": "activate_visible_button", "goal": "Activate the sole confirmed menu control",
-                    "steps": [{"op": "call_skill", "skill_id": "activate_target", "target_handle": candidates[0]["handle_id"], "max_frames": 2}],
+                    "steps": [{"op": "call_skill", "skill_id": "activate_target", "target_handle": buttons[0]["handle_id"], "max_frames": 2}],
                     "postconditions": [_predicate("gameplay_confirmed")],
                     "abort_conditions": [_predicate("hazard_imminent")],
                 }
-        elif (
-            request.category == "static_board" and "grid_step" in skills and can_move
-            and facts.get("animation_active") == TriState.FALSE
-        ):
-            primary = {
-                "option_id": "grid_step", "goal": "Take a single step when the board is ready",
-                "preconditions": [_predicate("animation_active", False)],
-                "steps": [{
-                    "op": "call_skill", "skill_id": "grid_step", "max_frames": 1,
-                    "args": {"direction": self._grid_direction, "lockout_safe": True},
-                }],
-                "postconditions": [_predicate("animation_active")], "abort_conditions": [_predicate("hazard_imminent")],
-            }
-        elif request.category == "continuous_action" and "reactive_move" in skills and can_move:
-            primary = {
-                "option_id": "reactive_move", "goal": "React to local motion evidence briefly",
-                "steps": [{"op": "call_skill", "skill_id": "reactive_move", "max_frames": 2}],
-                "postconditions": [_predicate("target_resolved")], "abort_conditions": [_predicate("hazard_imminent")],
-            }
+        elif gameplay and safe:
+            if keyboard and facts.get("animation_active") == TriState.FALSE:
+                directions = evidence.get("grid_directions", ())
+                for rank, direction in enumerate(directions):
+                    if evidence.get("verified_controls", {}).get(f"move_{direction}"):
+                        offer("grid_step", f"grid_{direction}", "Explore a reachable neighboring board cell",
+                              .90 - rank * .05, args={"direction": direction, "lockout_safe": True},
+                              lease=1, pre=(_predicate("animation_active", False),))
+                if not directions and self._grid_direction is not None and request.category == "static_board":
+                    offer("grid_step", "grid_step", "Take a single step when the board is ready", .70,
+                          args={"direction": self._grid_direction, "lockout_safe": True}, lease=1,
+                          pre=(_predicate("animation_active", False),), post="animation_active", guarded=False)
+            if mouse:
+                by_handle = {target["handle_id"]: target for target in request.targets if "handle_id" in target}
+                for handle in evidence.get("aim_handles", ())[:4]:
+                    target = by_handle.get(handle, {})
+                    predictive = all(type(target.get(axis)) in (int, float) for axis in ("vx", "vy"))
+                    offer("aim_and_fire", "aim_visible_threat", "Fire a short pulse at a tracked threat", .95,
+                          args={"fire_frames": 1, "prediction_s": .2 if predictive else 0.}, target=handle)
+                hover = evidence.get("hover_evidence", {})
+                if hover.get("hover_safe") and not hover.get("pointer_at_target"):
+                    offer("hover_and_scroll", "hover_inspect", "Reveal an interior control without clicking", .42,
+                          target=hover.get("target_handle"), args={"operation": "hover", "hover_observe_frames": 1})
+            if keyboard:
+                phase = evidence.get("phase_evidence", {})
+                if phase.get("target_phase"):
+                    offer("phase_timing", "timed_action", "Tap in the measured periodic window", 1.05,
+                          target=phase.get("phase_source"), lease=1, pre=(_predicate("phase_window_ready"),),
+                          args={"action_control_id": phase["action_control_id"], "action_kind": "tap",
+                                "target_phase": phase["target_phase"], "tolerance_frames": 2})
+                jump = evidence.get("jump_evidence", {})
+                if jump.get("landing_safe"):
+                    offer("platform_jump", "proven_jump", "Jump within the measured landing envelope", .55,
+                          target=jump.get("platform_handle"), lease=1, pre=(_predicate("on_ground"),),
+                          args={"jump_control_id": jump["jump_control_id"], "jump_style": "tap",
+                                "max_air_frames": jump["air_frames"]})
+                drive = evidence.get("drive_evidence", {})
+                if drive.get("steering_confirmed"):
+                    error = .7 * drive["lane_error"] + .3 * drive["heading_error"]
+                    if abs(error) >= .05:
+                        steer = "left" if error < 0 else "right"
+                        offer("steer_drive", f"drive_{steer}", "Correct toward the observed lane center", .79,
+                              target=drive.get("lane_handle"), lease=1,
+                              args={"steering": steer, "horizon_frames": 1})
+                move = evidence.get("observed_move_key")
+                direction = evidence.get("move_direction")
+                if move and direction and move == evidence.get("verified_controls", {}).get(f"move_{direction}"):
+                    offer("reactive_move", f"seek_{direction}", "Move toward a visible objective or a less visited area",
+                          .74, args={"key_hint": move})
+            best_score, best = max(candidates, key=lambda candidate: candidate[0], default=(0., primary))
+            if best_score > 0:
+                primary = best
+            elif not self.fixed_grid_direction:
+                primary = {**primary, "steps": [{"op": "call_skill", "skill_id": "observe", "max_frames": 1}]}
         doc = {"schema_version": SCHEMA_VERSION, "ttl_frames": 40, "primary": primary}
         if primary["option_id"] != "observe_scene":
             doc["fallbacks"] = [_observation()]
@@ -631,6 +702,26 @@ def serialize_compact_state(request: CompileRequest) -> str:
         "targets": compact_targets,
         "progress": list(request.recent_progress[-2:]),
     }
+    context = request.evidence
+    affordances = {}
+    if context.get("verified_controls"):
+        affordances["control_ids"] = sorted(context["verified_controls"])
+    if context.get("grid_directions"):
+        affordances["grid_directions"] = context["grid_directions"]
+    for kind in ("aim", "drag"):
+        if context.get(f"{kind}_handles"):
+            affordances[kind] = context[f"{kind}_handles"][:4]
+    for kind, keys in (
+        ("phase", ("phase_source", "action_control_id", "target_phase", "latency_frames")),
+        ("hover", ("target_handle", "scrollable", "can_scroll_up", "can_scroll_down")),
+        ("drive", ("lane_handle", "vehicle_handle", "steering_confirmed")),
+        ("jump", ("platform_handle", "actor_handle", "jump_control_id", "air_frames")),
+    ):
+        proof = context.get(f"{kind}_evidence", {})
+        if proof:
+            affordances[kind] = {key: proof[key] for key in keys if key in proof}
+    if affordances:
+        data["affordances"] = affordances
     return compact_json_dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 

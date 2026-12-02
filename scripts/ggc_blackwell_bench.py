@@ -38,6 +38,7 @@ from src.game_compiler.compiler import (
 from src.game_compiler.contracts import CompileRequest, FrameStamp, FrameView, TriState
 from src.game_compiler.dsl import ALLOWED_FACTS, DSLValidationError, _parse_predicates, _parse_step, parse_validate
 from src.game_compiler.skills import SKILL_CATALOG
+from src.game_forge.wild_corpus import DIALOGUE_MODAL, FORGE_MODAL_POOL, WILD_POOL
 from src.telemetry_json import dumps as report_json_dumps
 
 MAX_NEW_TOKENS = MAX_OUTPUT_TOKENS
@@ -74,19 +75,43 @@ def _read_rows(manifest: Path, expected_count: int | None = None) -> list[dict[s
     return rows
 
 
+def _row_pool(row: dict) -> str:
+    return row.get("source_pool", WILD_POOL if row.get("dataset_version") == WILD_DATASET_VERSION else "frozen_fixture")
+
+
 def read_manifest(manifest: Path, expected_count: int | None = None) -> list[dict[str, Any]]:
     rows = _read_rows(manifest, expected_count)
     versions = {row.get("dataset_version", "v1") for row in rows}
     if versions == {WILD_DATASET_VERSION}:
         minimum = WILD_MINIMUM if expected_count is None else expected_count
-        categories = {row["category"] for row in rows}
+        wild = [row for row in rows if _row_pool(row) == WILD_POOL]
+        categories = {row["category"] for row in wild}
         missing = WILD_REQUIRED_CATEGORIES - categories if expected_count is None else set()
         unknown = categories - WILD_CATEGORIES
-        if len(rows) < minimum or missing or unknown:
+        supplement = [row for row in rows if _row_pool(row) != WILD_POOL]
+        if any(
+            _row_pool(row) != FORGE_MODAL_POOL or row["category"] != DIALOGUE_MODAL
+            or row.get("capture", {}).get("evaluation_only") is not True
+            or row["capture"].get("source_forge_catalog") not in {"main", "blindspot"}
+            or not row["capture"].get("source_file", "").startswith(f"memory://{FORGE_MODAL_POOL}/")
+            for row in supplement
+        ):
+            raise ValueError(f"Unexpected Forge source pool or provenance in {manifest}")
+        wrong_wild_source = any(str(row.get("capture", {}).get("source_file", "")).startswith(
+            f"memory://{FORGE_MODAL_POOL}/") for row in wild)
+        wild_count_minimum = WILD_MINIMUM if expected_count is None else 0
+        if len(rows) < minimum or len(wild) < wild_count_minimum or missing or unknown or wrong_wild_source:
             raise ValueError(
                 f"Expected at least {minimum} wild requests, found {len(rows)}. "
                 f"Missing categories={sorted(missing)}, unknown categories={sorted(unknown)}"
             )
+        if supplement:
+            for field, owner in (("image_sha256", None), ("pixel_sha256", "capture"), ("source_sha256", "capture")):
+                values = [(row if owner is None else row.get(owner, {})).get(field) for row in rows]
+                if not all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) for value in values):
+                    raise ValueError(f"Missing screenshot identity in augmented corpus: {field}")
+                if len(set(values)) != len(rows):
+                    raise ValueError(f"Duplicate screenshot in augmented corpus: {field}")
         return rows
     if versions != {"v1"}:
         raise ValueError(f"Unknown or mixed corpus version in {manifest}: {versions}")
@@ -102,6 +127,14 @@ def read_calibration_manifest(manifest: Path, formal_rows: list[dict]) -> list[d
     rows = _read_rows(manifest, CALIBRATION_WARMUP_COUNT + 1)
     if [row["calibration_stage"] for row in rows] != ["cold", *(["warmup"] * CALIBRATION_WARMUP_COUNT)]:
         raise ValueError("Calibration manifest must specify one cold row followed by ten warmup rows")
+    if any(_row_pool(row) == FORGE_MODAL_POOL or str(row.get("capture", {}).get("source_file", "")).startswith(
+        f"memory://{FORGE_MODAL_POOL}/") for row in rows):
+        raise ValueError("Forge supplements are restricted to the formal evaluation pool")
+    if any(_row_pool(row) == FORGE_MODAL_POOL for row in formal_rows):
+        formal_pixels = {row["capture"]["pixel_sha256"] for row in formal_rows}
+        calibration_pixels = {row["capture"].get("pixel_sha256") for row in rows}
+        if None in calibration_pixels or len(calibration_pixels) != len(rows) or formal_pixels & calibration_pixels:
+            raise ValueError("Augmented corpus must use decoded calibration pixels disjoint from formal evaluation")
 
     for fields, calibration, formal in (
         (("request_id", "image_path", "image_sha256"), rows, formal_rows),
@@ -261,6 +294,9 @@ def check_corpus(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         visual_inputs = sum(pool.map(verify_entry, entries))
     coverage = dict(Counter(row["category"] for row in rows))
+    by_pool = defaultdict(Counter)
+    for row in rows:
+        by_pool[_row_pool(row)][row["category"]] += 1
     if version == WILD_DATASET_VERSION:
         coverage = dict.fromkeys(sorted(WILD_CATEGORIES), 0) | coverage
     summary = {
@@ -270,6 +306,7 @@ def check_corpus(
         "formal_count": len(rows),
         "calibration_count": len(calibration),
         "scenario_counts": coverage,
+        "scenario_counts_by_source_pool": {pool: dict(counts) for pool, counts in by_pool.items()},
         "source_games": len({row["capture"]["source_game_id"] for row in rows}),
         "verified_pngs": len({row["image_sha256"] for _, row in entries}),
         "visual_inputs": visual_inputs,
@@ -304,7 +341,7 @@ def request_from_row(row: dict[str, Any]) -> CompileRequest:
         viewport=tuple(row["viewport"]), facts=row["facts"], targets=tuple(row["targets"]),
         recent_progress=tuple(row["recent_progress"]), allowed_skills=tuple(row["allowed_skills"]),
         category=row["category"], capabilities=frozenset(row.get("capabilities", ())),
-        scene_hash=row.get("scene_hash", ""),
+        scene_hash=row.get("scene_hash", ""), evidence=row.get("evidence", {}),
     )
 
 
@@ -453,6 +490,7 @@ def compile_one(
     return {
         "request_id": row["request_id"],
         "category": row["category"],
+        "source_pool": _row_pool(row),
         **verdict,
         "raw": raw,
         "model_family": family,
@@ -583,7 +621,8 @@ def _replay_protocols(manifest: Path, rows: list[dict]) -> list[tuple[dict, list
     for row in rows:
         capture = row["capture"]
         key = (
-            capture.get("source_game_id"), capture.get("source_seed"), capture.get("source_mutate"),
+            _row_pool(row), capture.get("source_forge_catalog"), capture.get("source_game_id"),
+            capture.get("source_seed"), capture.get("source_mutate"),
             row["stamp"]["episode_epoch"], tuple(row["viewport"]),
         )
         groups[key].append(row)
@@ -807,6 +846,14 @@ def run_benchmark(
         "peak_allocated_gib": max(profile["peak_allocated_gib"] for profile in profiles),
         "peak_reserved_gib": max(profile["peak_reserved_gib"] for profile in profiles),
         "results": formal_results,
+    }
+    results_by_pool = defaultdict(list)
+    for result in formal_results:
+        results_by_pool[result["source_pool"]].append(result)
+    formal["by_source_pool"] = {
+        pool: {**summarize_results(results), "unique_requests": len({row["request_id"] for row in results}),
+               "scenario_counts": dict(Counter(row["category"] for row in rows if _row_pool(row) == pool))}
+        for pool, results in results_by_pool.items()
     }
     gates = {
         "first_pass_at_least_98pct": formal["first_pass_rates"]["total_first_pass_compliance"] >= .98,

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
@@ -177,7 +178,7 @@ class ActionLedger:
     ) -> None:
         self._pending_intent = {
             "tool": str(tool),
-            "params": dict(params or {}),
+            "params": deepcopy(params or {}),
             "source_frame": self._prev_obs_frame if source_frame is None else int(source_frame),
             "decision_id": decision_id,
             "epoch": self.epoch,
@@ -325,6 +326,7 @@ class ActionLedger:
             "dropped": dropped,
             "matched_decision_id": matched_decision_id,
             "matched_tool": matched_tool,
+            "matched_params": pending["params"] if matched_tool is not None and pending is not None else None,
             "source_frame": source_frame,
             "next_grid_hit": next_grid_hit,
         }

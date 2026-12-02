@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 from .contracts import CompileRequest, FrameStamp, FrameView, TargetHandle, TriState
+from .evidence_extractor import OnlineEvidenceExtractor
 from .progress import ProgressEvent
 from .skills import SKILL_CATALOG
 
@@ -106,9 +107,12 @@ class FrameViewBuilder:
 
     def __init__(self) -> None:
         self._brief: str | None = None
+        self.evidence = OnlineEvidenceExtractor()
         self.reset()
 
     def reset(self) -> None:
+        self.evidence.reset()
+        self.observed_effect = None
         self._generation = None
         self._scene_epoch = 0
         self._last_scene_cut: int | None = None
@@ -130,7 +134,7 @@ class FrameViewBuilder:
 
     def build(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
-        small_bgr: np.ndarray | None = None, *, plan_failed: bool = False,
+        small_bgr: np.ndarray | None = None, *, plan_failed: bool = False, track_frames: tuple = (),
     ) -> FrameView:
         info = obs.info or {}
         frame = int(obs.frame or 0)
@@ -194,6 +198,15 @@ class FrameViewBuilder:
         hero = next((target for target in targets if target.kind == "hero"), None)
         if hero is not None:
             metrics.update({"hero_cx": hero.cx, "hero_cy": hero.cy})
+        online = self.evidence.extract(
+            stamp, state, ledger, brief=brief, move_keys=move_keys, capabilities=capabilities, targets=targets,
+            pointer=post.pointer, pointer_known=post.pointer_known, viewport=viewport, small_bgr=small_bgr,
+            cadence=cadence, gameplay=confirmed, picture_current=is_current, track_frames=track_frames,
+        )
+        self.observed_effect = online.effect
+        if "animation_active" in online.facts:
+            self._animation = online.facts["animation_active"]
+        targets = (*targets, *online.targets)
         nearest = self._nearest_threat(state, targets, hero, metrics) if is_current else None
         if nearest is not None:
             hazard_imminent = TriState.TRUE if nearest <= 0.45 else TriState.FALSE
@@ -224,6 +237,7 @@ class FrameViewBuilder:
             "scene_changed": TriState.TRUE if changed else TriState.FALSE,
             "plan_failed": TriState.TRUE if plan_failed else TriState.FALSE,
             "running_program_safe": running_safe,
+            **online.facts,
         }
         input_state = {
             "keys": keys, "buttons": buttons, "pointer": post.pointer if post.pointer_known else None,
@@ -232,6 +246,7 @@ class FrameViewBuilder:
             "pointer_known": post.pointer_known, "program_known": program is not None,
             "allowed_move_keys": move_keys, "allowed_click_buttons": ("left",),
             "ledger": _receipt_summary(receipt, frame, keys, buttons, program),
+            **online.inputs,
         }
         return FrameView(stamp, viewport, capabilities, targets, facts, metrics, input_state)
 
@@ -288,16 +303,21 @@ class FrameViewBuilder:
                 continue
             kind = (
                 "hero" if entity.eid == state.hero_id else
-                "hazard" if entity.eid in hazard_ids else "entity"
+                "hazard" if entity.eid in hazard_ids or getattr(entity, "is_hazard_candidate", False) else "entity"
             )
+            measured_speed = entity.age >= 3 and (state.camera_confidence >= .25 or state.motion_ratio <= .04)
             target = _target(
                 f"track_{entity.eid}", kind, kind, (entity.x, entity.y, entity.w, entity.h),
-                min(.95, .60 + .055 * entity.age), stamp, stamp.frame + 3 * cadence, (entity.vx, entity.vy),
+                min(.95, .60 + .055 * entity.age), stamp, stamp.frame + 3 * cadence,
+                (entity.vx, entity.vy) if measured_speed else (None, None),
             )
             if target is not None:
                 tracked.append(target)
         self._entity_targets = tuple(tracked)
-        return tuple((*targets, *tracked)[:_EVIDENCE_BUDGET])
+        # Keep the controlled actor available even when the OCR result is dense.
+        actor = tuple(target for target in tracked if target.kind == "hero")
+        others = tuple(target for target in tracked if target.kind != "hero")
+        return (*actor, *targets[:6], *others)[:_EVIDENCE_BUDGET]
 
     @staticmethod
     def _nearest_threat(state, targets, hero, metrics) -> float | None:
@@ -330,7 +350,8 @@ class FrameViewBuilder:
 
     def request(
         self, obs: Any, view: FrameView, small_bgr: np.ndarray | None, progress: tuple[ProgressEvent, ...],
-        *, allowed_skills: tuple[str, ...] = SKILL_CATALOG,
+        *, allowed_skills: tuple[str, ...] = SKILL_CATALOG, option_preferences: Mapping[str, float] | None = None,
+        include_crops: bool = True,
     ) -> CompileRequest | None:
         image = getattr(obs, "image", None)
         if type(image) is not bytes or not image:
@@ -344,7 +365,7 @@ class FrameViewBuilder:
         else:
             category = "continuous_action"
         crop_start = time.perf_counter()
-        crops = select_scored_crops(view, small_bgr)
+        crops = select_scored_crops(view, small_bgr) if include_crops else ()
         crop_compute_ms = (time.perf_counter() - crop_start) * 1000
         return CompileRequest(
             f"{stamp.episode_epoch}:{stamp.scene_epoch}:{stamp.frame}", stamp,
@@ -355,6 +376,12 @@ class FrameViewBuilder:
             image_jpeg=image, capabilities=view.capabilities, scene_hash=self._scene_hash, category=category,
             ledger=view.input_state.get("ledger", {}), crop_witnesses=tuple(asdict(crop) for crop in crops),
             source_timestamp_s=_number(getattr(obs, "elapsed_s", None)), crop_compute_ms=crop_compute_ms,
+            evidence={key: view.input_state[key] for key in (
+                "verified_controls", "verified_control_evidence", "observed_move_key", "move_direction",
+                "grid_directions", "aim_handles", "drag_handles", "phase_evidence", "hover_evidence",
+                "drive_evidence", "jump_evidence", "grid_frames",
+            ) if key in view.input_state},
+            option_preferences=option_preferences or {},
         )
 
 

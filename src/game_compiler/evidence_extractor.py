@@ -1,0 +1,811 @@
+"""Bounded, scene-local visual and input evidence from already decoded observations."""
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter, deque
+from dataclasses import dataclass, field
+from typing import Any
+
+import cv2
+import numpy as np
+
+from .contracts import FrameStamp, TargetHandle, TriState
+from .progress import ObservedEffect
+from .skills import GRID_KEYS, _predict_phase
+
+_DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+_KEY = r"(Space(?:bar)?|Enter|Return|Arrow(?:Left|Right|Up|Down)|Shift|Control|Ctrl|[a-z0-9])"
+_PURPOSES = {
+    "jump_btn": r"jump|hop",
+    "timing_btn": r"time|timing|beat|rhythm|release at|hit (?:the )?(?:window|mark|target)",
+    "action_btn": r"fire|shoot|attack|interact|activate",
+    "steer_left": r"steer left|turn left",
+    "steer_right": r"steer right|turn right",
+}
+_KEY_HINTS = {
+    control: (
+        re.compile(rf"\b(?:press|tap|hold|use)\s+{_KEY}\b\s+(?:to |for )?(?:{verb})\b", re.I),
+        re.compile(rf"\b(?:{verb})\b\s*(?:with|using|[:=—–-])\s*{_KEY}\b", re.I),
+        re.compile(rf"\b{_KEY}\b\s+(?:{verb})\b", re.I),
+    ) for control, verb in _PURPOSES.items()
+}
+_MENU = re.compile(r"\b(?:start|begin|restart|retry|play again|game over)\b", re.I)
+_STEER = re.compile(r"\b(?:steer|steering|turn left|turn right)\b", re.I)
+_FIRE = re.compile(r"\b(?:fire|shoot|attack)\b", re.I)
+_POINTER = re.compile(r"\b(?:mouse|click|pointer|left button)\b", re.I)
+_AIM_LABEL = re.compile(r"(?:enemy|hostile|target|opponent)(?:\s+\d+)?", re.I)
+_DRAG = re.compile(r"\b(?:drag|pull and release|slingshot)\b", re.I)
+_SCROLL = re.compile(r"\b(?:scroll|wheel)\b", re.I)
+_NORMAL_KEYS = {"spacebar": "Space", "space": "Space", "return": "Enter", "enter": "Enter",
+                "shift": "Shift", "ctrl": "Control", "control": "Control",
+                **{key.lower(): key for key, _ in GRID_KEYS.values()}}
+_SIZE = (96, 72)
+_EDGE_KERNEL = np.ones((3, 3), np.uint8)
+_MAX_TARGETS = 12
+_MIN_MOVE = .009
+
+
+@dataclass
+class EvidenceSnapshot:
+    inputs: dict[str, Any] = field(default_factory=dict)
+    facts: dict[str, TriState] = field(default_factory=dict)
+    targets: tuple[TargetHandle, ...] = ()
+    effect: ObservedEffect | None = None
+
+
+@dataclass
+class _Sample:
+    frame: int
+    actor: TargetHandle | None
+    camera_still: bool
+    gray: np.ndarray | None
+    ground: tuple[int, int, int] | None
+    motion: float
+
+    def offset(self, before: _Sample | None) -> tuple[float, float] | None:
+        if before is None or not self.camera_still or not before.camera_still or not self.actor or not before.actor:
+            return None
+        if self.actor.handle_id != before.actor.handle_id:
+            return None
+        return self.actor.cx - before.actor.cx, self.actor.cy - before.actor.cy
+
+
+@dataclass
+class _Action:
+    owner: int
+    frame: int
+    latency: int
+    tool: str
+    params: dict[str, Any]
+    before: _Sample
+    drift: tuple[float, float] | None
+    point: tuple[float, float] | None
+    duration: int | None
+    key: str | None
+    drag_end: tuple[float, float] | None
+    anchor: TargetHandle | None
+    viewport: tuple[int, int]
+
+
+@dataclass
+class _Calibration:
+    count: int = 0
+    frame: int = 0
+    latency: int = 0
+    samples: deque[float] = field(default_factory=lambda: deque(maxlen=4))
+
+
+def _inside(x: float, y: float) -> bool:
+    return .06 <= x <= .94 and .06 <= y <= .94
+
+
+def _bounds(target: TargetHandle, padding: float = 0.) -> tuple[float, float, float, float]:
+    return (target.cx - target.w / 2 - padding, target.cy - target.h / 2 - padding,
+            target.cx + target.w / 2 + padding, target.cy + target.h / 2 + padding)
+
+
+def _covers(target: TargetHandle, x: float, y: float, padding: float = 0.) -> bool:
+    left, top, right, bottom = _bounds(target, padding)
+    return left <= x <= right and top <= y <= bottom
+
+
+def _candidate_keys(brief: str, move_keys: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+    clauses = [clause for clause in re.split(r"[.!?;\n]", brief.lower()) if not _MENU.search(clause)]
+    directions = " ".join(clauses)
+    steering = bool(_STEER.search(directions))
+    found = {f"move_{direction}": tuple(key for key in keys if key in move_keys)
+             for direction, keys in GRID_KEYS.items() if not steering or direction in ("up", "down")}
+    if steering:
+        for direction in ("left", "right"):
+            found[f"steer_{direction}"] = tuple(key for key in GRID_KEYS[direction] if key in move_keys)
+    for control, patterns in _KEY_HINTS.items():
+        mentions = [match.group(1).lower() for clause in clauses for index, reg in enumerate(patterns)
+                    for match in reg.finditer(clause) if index < 2 or len(match.group(1)) > 1]
+        if mentions:
+            found[control] = tuple(dict.fromkeys(_NORMAL_KEYS.get(key, key) for key in mentions))
+    # A key with conflicting semantics is ambiguous even if one effect looks plausible.
+    count = Counter(key for keys in found.values() for key in keys)
+    return {control: usable for control, keys in found.items()
+            if (usable := tuple(key for key in keys if count[key] == 1))}
+
+
+def _thumbnail(image: np.ndarray | None) -> np.ndarray | None:
+    if image is None or image.ndim != 3 or image.shape[2] != 3 or not image.size:
+        return None
+    stride = max(1, max(image.shape[:2]) // 256)
+    small = cv2.resize(image[::stride, ::stride], _SIZE, interpolation=cv2.INTER_AREA)
+    return cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+
+
+def _ground(gray: np.ndarray | None, hero: TargetHandle | None) -> tuple[int, int, int] | None:
+    if gray is None or hero is None:
+        return None
+    w, h = _SIZE
+    x, feet = round(hero.cx * w), round((hero.cy + hero.h / 2) * h)
+    if not 5 <= x < w - 5 or not 2 <= feet < h - 4:
+        return None
+    band = gray[feet - 1:feet + 4].astype(np.int16)
+    for row, edge in enumerate(np.abs(np.diff(band, axis=0)) >= 26):
+        if np.all(edge[x - 3:x + 4]):
+            left, right = x - 3, x + 4
+            while left > 0 and edge[left - 1]:
+                left -= 1
+            while right < w and edge[right]:
+                right += 1
+            if right - left >= 10:
+                return left, right, feet + row
+    return None
+
+
+def _grid_lines(gray: np.ndarray, axis: int) -> tuple[int, ...]:
+    signal = (np.abs(np.diff(gray.astype(np.int16), axis=axis)) > 24).mean(axis=1 - axis)
+    peaks = np.flatnonzero(signal >= max(.22, float(signal.mean()) * 1.8)) + 1
+    if not 4 <= len(peaks) <= 24:
+        return ()
+    lines = tuple(int(run[0] + (run[-1] - run[0]) // 2)
+                  for run in np.split(peaks, np.flatnonzero(np.diff(peaks) > 2) + 1))
+    gaps = np.diff(lines)
+    if len(lines) < 4 or min(gaps) < 4 or max(gaps) - min(gaps) > 2:
+        return ()
+    return lines
+
+
+def _region(handle: str, kind: str, stamp: FrameStamp, cadence: int,
+            center: tuple[float, float], size: tuple[float, float]) -> TargetHandle:
+    return TargetHandle(handle, kind, kind, *center, *size, .85, stamp.frame + 3 * cadence,
+                        stamp.scene_epoch, stamp.episode_epoch, source_frame=stamp.frame)
+
+
+def _keydown(params: dict[str, Any], tool: str) -> tuple[str | None, int | None]:
+    if tool == "sequence":
+        steps = params.get("steps", ())
+        if not isinstance(steps, (tuple, list)) or len(steps) > 8:
+            return None, None
+        active = [step for step in steps if step.get("keys") or step.get("buttons")]
+        if len(active) == 1 and not active[0].get("buttons") and len(active[0].get("keys", ())) == 1:
+            return active[0]["keys"][0], active[0].get("duration_frames")
+    elif tool in ("press_key", "key_down"):
+        return params.get("key"), None
+    elif tool == "hold_keys" and len(params.get("keys", ())) == 1:
+        return params["keys"][0], None
+    return None, None
+
+
+class OnlineEvidenceExtractor:
+    """Calibrate controls on isolated, receipt-backed exposures inside one scene."""
+
+    def __init__(self) -> None:
+        self._brief: tuple[str, tuple[str, ...]] | None = None
+        self._candidates: dict[str, tuple[str, ...]] = {}
+        self.reset()
+
+    def reset(self) -> None:
+        self._stamp: FrameStamp | None = None
+        self._prev: _Sample | None = None
+        self._drift: tuple[float, float] | None = None
+        self._pending: _Action | None = None
+        self._calibration: dict[tuple[str, str], _Calibration] = {}
+        self._track_history: deque[tuple[int, dict[str, tuple[float, float]]]] = deque(maxlen=8)
+        self._quiet = 0
+        self._animation = TriState.UNKNOWN
+        self._grounded = 0
+        self._jump: tuple[_Action, int, float] | None = None
+        self._jump_arc: tuple[int, float, float] | None = None
+        self._scrolled: dict[tuple[str, str], int] = {}
+        self._dragged: dict[str, int] = {}
+        self._visits: Counter[tuple[int, int]] = Counter()
+        self._probes: dict[str, tuple[int, int]] = {}
+        self._sample_frame = -1
+
+    def extract(
+        self, stamp: FrameStamp, state: Any, ledger: Any, *, brief: str = "",
+        move_keys: tuple[str, ...] = (), capabilities: frozenset[str] = frozenset(),
+        targets: tuple[TargetHandle, ...] = (), pointer: tuple[int, int] | None = None,
+        pointer_known: bool = False, small_bgr: np.ndarray | None = None, cadence: int = 4,
+        viewport: tuple[int, int] = (0, 0), gameplay: bool = True, picture_current: bool = True,
+        track_frames: tuple = (),
+    ) -> EvidenceSnapshot:
+        out = EvidenceSnapshot()
+        if self._stamp is None or not stamp.same_generation(self._stamp) or stamp.frame < self._stamp.frame:
+            self.reset()
+        self._stamp = stamp
+        if (not gameplay or not picture_current or state.scene_cut or state.death_suspected
+                or state.respawn_suspected or stamp.frame <= self._sample_frame):
+            return out
+        if self._brief != (brief, move_keys):
+            self._brief = brief, move_keys
+            self._candidates = _candidate_keys(brief, move_keys)
+            self._calibration.clear()
+            self._pending = None
+        frame = stamp.frame
+        if frame - self._sample_frame > 2 * cadence:
+            self._prev = self._drift = self._pending = self._jump = None
+            self._quiet = self._grounded = 0
+            self._animation = TriState.UNKNOWN
+            self._track_history.clear()
+        self._sample_frame = frame
+        gray = _thumbnail(small_bgr)
+        hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
+        camera_speed = math.hypot(state.bg_vx, state.bg_vy)
+        still = (camera_speed < .045 and (state.camera_confidence >= .25 or state.motion_ratio <= .04))
+        current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None, state.motion_ratio)
+        previous = self._prev
+        displacement = current.offset(previous)
+        self._prev = current
+        self._quiet = self._quiet + 1 if previous is not None and current.motion <= .012 else 0
+        animation = (TriState.TRUE if current.motion >= .025 else TriState.FALSE if self._quiet >= 2
+                     else self._animation if self._quiet else TriState.UNKNOWN)
+        if displacement is not None and math.hypot(*displacement) >= _MIN_MOVE:
+            animation = TriState.TRUE
+        out.facts["animation_active"] = animation
+        self._animation = animation
+        grounded = previous is not None and current.ground is not None and previous.ground is not None and (
+            abs(current.ground[2] - previous.ground[2]) <= 1 and displacement is not None
+            and abs(displacement[1]) < .012
+        )
+        self._grounded = self._grounded + 1 if grounded else 0
+        if self._grounded:
+            out.facts["on_ground"] = TriState.TRUE
+        self._advance_jump(current)
+
+        nearby = tuple(t for t in targets[:_MAX_TARGETS] if t.is_current(stamp) and t.conf >= .75)
+        if "mouse" in capabilities and still:
+            panel = self._panel(gray, nearby, stamp, cadence)
+            if panel is not None:
+                nearby = (*nearby, panel)
+                out.targets += (panel,)
+            hover = self._hover_target(nearby, pointer, pointer_known, viewport, gray)
+        else:
+            hover = None
+        receipt = ledger.last_receipt
+        out.facts["input_effect_seen"] = TriState.UNKNOWN
+        if previous is not None and gray is not None and previous.gray is not None:
+            # This is a fresh baseline after observing a known neutral interval.
+            previous_input = ledger.pre_input(frame)
+            if (previous_input.keys_known and previous_input.buttons_known and not previous_input.keys
+                    and not previous_input.buttons and not receipt.get("dropped") and receipt.get("ok") is not False):
+                out.facts["input_effect_seen"] = TriState.FALSE
+        out.effect = self._observe_action(stamp, ledger, current, nearby, hover, cadence)
+        if out.effect is not None:
+            out.facts["input_effect_seen"] = TriState.TRUE
+        self._note_action(receipt, current, viewport, cadence, displacement, nearby)
+        self._drift = displacement
+
+        verified, metadata = self._verified(frame)
+        out.inputs.update(verified_controls=verified, verified_control_evidence=metadata)
+        if hover is not None:
+            proof = {"source_frame": frame, "target_handle": hover.handle_id, "hover_safe": True, "scrollable": False}
+            proof["pointer_at_target"] = pointer is not None and min(viewport) > 0 and (
+                abs(hover.cx - pointer[0] / viewport[0]) < .015
+                and abs(hover.cy - pointer[1] / viewport[1]) < .015
+            )
+            if _SCROLL.search(brief):
+                for direction in ("up", "down"):
+                    if self._scrolled.get((hover.handle_id, direction), -100) >= frame - 32:
+                        proof.update(scrollable=True, **{f"can_scroll_{direction}": True})
+            out.inputs["hover_evidence"] = proof
+        if gray is not None and still:
+            self._target_evidence(out, stamp, nearby, hero, current, brief, verified, capabilities, cadence)
+            self._probe_hint(out, current, nearby, brief, verified)
+        if still:
+            self._phase(out, stamp, nearby, metadata, track_frames, cadence)
+        else:
+            self._track_history.clear()
+        return out
+
+    def _verified(self, frame: int) -> tuple[dict, dict]:
+        keys, evidence = {}, {}
+        for (control, key), cal in self._calibration.items():
+            if cal.count < 2 or frame - cal.frame > 400:
+                continue
+            if control in evidence and evidence[control]["source_frame"] >= cal.frame:
+                continue
+            keys[control] = key
+            evidence[control] = {"source_frame": cal.frame, "confidence": min(.98, .76 + cal.count * .06),
+                                 "latency_frames": cal.latency}
+        return keys, evidence
+
+    def _note_action(self, receipt, current, viewport, cadence, displacement, targets) -> None:
+        frame = current.frame
+        if receipt.get("dropped") or receipt.get("ok") is False:
+            self._pending = self._jump = None
+            return
+        tool = receipt.get("matched_tool")
+        if tool == "skip":
+            return
+        if receipt.get("matched") is not True or receipt.get("ok") is not True:
+            if receipt.get("invalid_reason") and receipt.get("invalid_reason") != "duplicate_frame":
+                self._pending = None
+            return
+        self._pending = None
+        owner, source = receipt.get("matched_decision_id"), receipt.get("source_frame")
+        params = receipt.get("matched_params")
+        if (tool not in {"sequence", "press_key", "hold_keys", "key_down", "click", "move", "drag", "scroll"}
+                or receipt.get("target_frame") != frame or type(owner) is not int or type(source) is not int
+                or not 0 < frame - source <= cadence or not isinstance(params, dict)):
+            return
+        key, duration = _keydown(params, tool)
+        point = drag_end = anchor = None
+        step = params
+        if tool == "sequence":
+            step = next((s for s in params.get("steps", ()) if "x" in s and "y" in s), {})
+        if min(viewport) > 0:
+            width, height = viewport
+            if type(step.get("x")) is int and type(step.get("y")) is int:
+                point = step["x"] / width, step["y"] / height
+            end = ()
+            if tool == "drag" and params.get("button", "left") == "left":
+                end = params.get("x2"), params.get("y2")
+            elif tool == "sequence":
+                path = [(row.get("x"), row.get("y")) for row in params.get("steps", ())
+                        if row.get("buttons") in (["left"], ("left",))]
+                if len(path) == 2:
+                    end = path[-1]
+            if point is not None and len(end) == 2 and all(type(v) is int for v in end):
+                drag_end = end[0] / width, end[1] / height
+                anchor = next((t for t in targets if t.kind in {"entity", "pickup", "ui_region"}
+                               and _covers(t, *point)), None)
+        if key or point:
+            self._pending = _Action(owner, frame, frame - source, tool, params, current,
+                                    displacement, point, duration, key, drag_end, anchor, viewport)
+
+    def _observe_action(self, stamp, ledger, current, targets, hover, cadence):
+        action, frame = self._pending, stamp.frame
+        if action is None or not 0 < frame - action.frame <= min(8, cadence * 2):
+            self._pending = None
+            return None
+        self._pending = None
+        receipt = ledger.last_receipt
+        if (receipt.get("dropped") or receipt.get("ok") is False
+                or receipt.get("invalid_reason") not in (None, "duplicate_frame")
+                or receipt.get("matched") is True and receipt.get("matched_tool") != "skip"
+                and receipt.get("target_frame") != frame):
+            return None
+        exposure = tuple(ledger.pre_input(f) for f in range(action.frame + 1, frame + 1))
+        if not all(row.keys_known and row.buttons_known for row in exposure):
+            return None
+        if action.key:
+            keys = (action.key,)
+            if not any(row.keys == keys for row in exposure) or any(
+                row.buttons or row.keys not in ((), keys) for row in exposure
+            ):
+                return None
+            effect = self._key_effect(action, current, frame)
+        else:
+            if any(row.keys for row in exposure) or action.point is None or not _inside(*action.point):
+                return None
+            x, y = action.point
+            width, height = action.viewport
+            if not any(row.pointer_known and row.pointer is not None
+                       and abs(row.pointer[0] / width - x) <= .005
+                       and abs(row.pointer[1] / height - y) <= .005 for row in exposure):
+                return None
+            effect = self._pointer_effect(action, current, targets, hover, exposure)
+        if effect is None:
+            return None
+        return ObservedEffect(stamp, action.owner, 0., effect, (action.frame, frame), .90)
+
+    def _key_effect(self, action: _Action, current: _Sample, frame: int) -> float | None:
+        control = next((name for name, keys in self._candidates.items() if action.key in keys), None)
+        if control is None:
+            return None
+        before = action.before
+        delta = current.offset(before)
+        effect = None
+        if control.startswith("move_") and delta is not None and action.drift is not None:
+            dx, dy = delta
+            ux, uy = _DIRECTIONS[control[5:]]
+            along, lateral = dx * ux + dy * uy, dx * uy + dy * ux
+            prior = action.drift[0] * ux + action.drift[1] * uy
+            if along >= _MIN_MOVE and along - abs(prior) >= .006 and abs(lateral) <= along * .5:
+                effect = along
+            elif along < -_MIN_MOVE and along < prior - .006:
+                self._calibration.pop((control, action.key), None)
+        elif control.startswith("steer_") and delta is not None and action.drift is not None:
+            px, py = action.drift
+            dx, dy = delta
+            norms = math.hypot(px, py) * math.hypot(dx, dy)
+            if norms > .00012 and px * dx + py * dy > .55 * norms:
+                turn = (px * dy - py * dx) / norms
+                if turn * (-1 if control == "steer_left" else 1) >= .22:
+                    effect = abs(turn)
+        elif control == "jump_btn" and before.ground is not None and delta is not None:
+            if delta[1] < -.014 and abs(delta[0]) <= .012 and (
+                action.drift is not None and abs(action.drift[1]) <= .01
+            ):
+                self._jump = (action, frame, -delta[1])
+                effect = -delta[1]
+        elif control in ("timing_btn", "action_btn") and before.motion <= .012 and current.camera_still:
+            if before.actor is not None:
+                effect = self._local_change(before, current, before.actor.cx, before.actor.cy)
+            elif control == "timing_btn" and before.gray is not None and current.gray is not None:
+                # An independently verified change must be local, rather than a full-screen cut.
+                fraction = float(np.mean(cv2.absdiff(before.gray, current.gray) >= 28))
+                effect = fraction if .018 <= fraction <= .12 else None
+        if effect is not None:
+            cal = self._calibration.setdefault((control, action.key), _Calibration())
+            if cal.latency != action.latency or frame - cal.frame > 400:
+                cal.count = 0
+                cal.samples.clear()
+            cal.count = min(8, cal.count + 1)
+            cal.frame, cal.latency = frame, action.latency
+            cal.samples.append(effect)
+        return effect
+
+    def _advance_jump(self, current: _Sample) -> None:
+        if self._jump is None:
+            return
+        action, last, rise = self._jump
+        delta = current.offset(action.before)
+        elapsed = current.frame - action.frame
+        if delta is None or elapsed > 16 or abs(delta[0]) > .015:
+            self._jump = None
+        elif (current.frame > last and current.ground is not None and action.before.ground is not None
+              and abs(current.ground[2] - action.before.ground[2]) <= 1 and abs(delta[1]) < .012):
+            if action.duration == 1:
+                self._jump_arc = (elapsed, rise, action.before.actor.w)
+            self._jump = None
+        else:
+            self._jump = (action, last, max(rise, -delta[1]))
+
+    @staticmethod
+    def _local_change(before: _Sample, current: _Sample, x: float, y: float) -> float | None:
+        if before.gray is None or current.gray is None:
+            return None
+        w, h = _SIZE
+        px, py = round(x * w), round(y * h)
+        change = cv2.absdiff(before.gray, current.gray) >= 28
+        patch = change[max(0, py - 7):py + 8, max(0, px - 8):px + 9]
+        if not patch.size:
+            return None
+        area = float(patch.mean())
+        background = (np.count_nonzero(change) - np.count_nonzero(patch)) / (w * h - patch.size)
+        return area if area >= .12 and background <= .06 and area > 3 * background else None
+
+    def _pointer_effect(self, action, current, targets, hover, exposure) -> float | None:
+        x, y = action.point
+        if not current.camera_still or not action.before.camera_still:
+            return None
+        if action.tool == "scroll":
+            if hover and _covers(hover, x, y, .02):
+                delta = action.params.get("dy")
+                if type(delta) is int and delta and self._scroll_shift(action.before.gray, current.gray, hover, delta):
+                    self._scrolled[hover.handle_id, "down" if delta > 0 else "up"] = current.frame
+                    return 1.
+            return None
+        if not any(row.buttons for row in exposure):
+            if hover and _covers(hover, x, y, .02) and any(
+                row.pointer_known and row.pointer is not None for row in exposure
+            ):
+                return self._local_change(action.before, current, x, y)
+            return None
+        if not any(row.buttons == ("left",) for row in exposure):
+            return None
+        if any(row.buttons not in ((), ("left",)) for row in exposure):
+            return None
+        effect = self._local_change(action.before, current, x, y)
+        if action.anchor is not None and action.drag_end is not None and _inside(*action.drag_end):
+            target = next((t for t in targets if t.handle_id == action.anchor.handle_id), None)
+            if target is not None:
+                dx, dy = target.cx - action.anchor.cx, target.cy - action.anchor.cy
+                planned_x, planned_y = action.drag_end[0] - x, action.drag_end[1] - y
+                length = math.hypot(planned_x, planned_y)
+                if length >= .018 and abs(dx * planned_y - dy * planned_x) < .015 * length:
+                    if dx * planned_x + dy * planned_y >= .012 * length:
+                        self._dragged[target.handle_id] = current.frame
+                        effect = math.hypot(dx, dy)
+        return effect
+
+    @staticmethod
+    def _scroll_shift(before, current, target, delta) -> bool:
+        if before is None or current is None:
+            return False
+        w, h = _SIZE
+        left, top, right, bottom = _bounds(target)
+        a, b = max(0, round(left * w)), min(w, round(right * w))
+        c, d = max(0, round(top * h)), min(h, round(bottom * h))
+        if b - a < 6 or d - c < 10:
+            return False
+        old, new = before[c:d, a:b].astype(np.int16), current[c:d, a:b].astype(np.int16)
+        unshifted = float(np.abs(old[3:-3] - new[3:-3]).mean())
+        diff = cv2.absdiff(before, current)
+        outside = int(diff.sum()) - int(diff[c:d, a:b].sum())
+        if unshifted < 10 or outside > 5 * (diff.size - old.size):
+            return False
+        errors = {shift: float(np.abs(old[3 + shift:d - c - 3 + shift] - new[3:-3]).mean())
+                  for shift in (-3, -2, -1, 1, 2, 3)}
+        best = min(errors, key=errors.get)
+        return best * delta > 0 and errors[best] < .55 * unshifted
+
+    @staticmethod
+    def _panel(gray, targets, stamp, cadence):
+        text = tuple(t for t in targets if t.kind in {"ocr_button", "ocr_text"} and _inside(t.cx, t.cy))
+        if gray is None or len(text) < 2:
+            return None
+        edge = cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, _EDGE_KERNEL)
+        _, edge = cv2.threshold(edge, 28, 255, cv2.THRESH_BINARY)
+        contours, _ = cv2.findContours(edge, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        if len(contours) > 160:
+            return None
+        w, h = _SIZE
+        regions = []
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:12]:
+            x, y, width, height = cv2.boundingRect(contour)
+            if not (.15 * w <= width <= .85 * w and .18 * h <= height <= .85 * h
+                    and 0 < x < x + width < w and 0 < y < y + height < h
+                    and cv2.contourArea(contour) >= .72 * width * height):
+                continue
+            covered = [t for t in text if x < t.cx * w < x + width and y < t.cy * h < y + height]
+            if len(covered) < 2 or max(t.cy for t in covered) - min(t.cy for t in covered) < .08:
+                continue
+            handle = "online_panel_" + "_".join(str(round(v / 4)) for v in (x, y, width, height))
+            regions.append((width * height, _region(handle, "ui_region", stamp, cadence,
+                                                    ((x + width / 2) / w, (y + height / 2) / h),
+                                                    (width / w, height / h))))
+        return min(regions, key=lambda row: row[0])[1] if regions else None
+
+    @staticmethod
+    def _hover_target(targets, pointer, known, viewport, gray):
+        if not known or gray is None or min(viewport) <= 0:
+            return None
+        x, y = (.5, .5) if pointer is None else (pointer[0] / viewport[0], pointer[1] / viewport[1])
+        candidates = [target for target in targets if target.kind in {"ocr_button", "ocr_text", "ui_region"}
+                      and _inside(target.cx, target.cy) and .012 <= target.w <= .75 and .012 <= target.h <= .75]
+        return min(candidates, key=lambda t: (
+            not _covers(t, x, y), t.kind != "ui_region", t.kind == "ocr_text", (t.cx - x) ** 2 + (t.cy - y) ** 2,
+        ), default=None)
+
+    def _probe_hint(self, out, current, targets, brief, verified) -> None:
+        if self._pending is not None or out.facts.get("input_effect_seen") != TriState.FALSE:
+            return
+        if any(t.kind in {"hazard", "ocr_button", "ui_region"} for t in targets):
+            return
+        for control in ("jump_btn", "timing_btn", "action_btn"):
+            keys = self._candidates.get(control, ())
+            if len(keys) != 1 or control in verified:
+                continue
+            key = keys[0]
+            count, last = self._probes.get(key, (0, -100))
+            if count >= 3 or current.frame - last < 16:
+                continue
+            if control == "jump_btn":
+                if not self._grounded or current.actor is None or current.ground is None:
+                    continue
+                left, right, height = current.ground
+                foot = current.actor.cx * _SIZE[0]
+                x = round(foot)
+                space = current.gray[max(0, height - 22):max(0, height - 8), x - 4:x + 5]
+                if min(foot - left, right - foot) < 8 or not space.size or int(space.max()) - int(space.min()) > 22:
+                    continue
+            elif control == "timing_btn":
+                if current.motion > .012 or not any(t.kind == "entity" for t in targets):
+                    continue
+            elif current.actor is None or current.motion > .012 or not re.search(r"\b(?:fire|shoot)\b", brief, re.I):
+                continue
+            out.inputs["probe_key"] = key
+            return
+
+    def note_probe(self, key: str, frame: int) -> None:
+        count, _ = self._probes.get(key, (0, -100))
+        self._probes[key] = count + 1, frame
+
+    def _phase(self, out, stamp, targets, verified, track_frames, cadence) -> None:
+        frame = stamp.frame
+        timing = verified.get("timing_btn")
+        eligible = tuple(t for t in targets if t.kind == "entity" and t.source_frame == frame)[:6]
+        self._track_history.append((frame, {t.handle_id: (t.cx, t.cy) for t in eligible}))
+        expected = (frame // cadence + 1) * cadence - frame
+        if timing is None or timing["latency_frames"] != expected:
+            return
+        for target in eligible:
+            samples = [(f, positions[target.handle_id]) for f, positions in self._track_history
+                       if target.handle_id in positions]
+            if track_frames:
+                eid = int(target.handle_id[6:]) if target.handle_id.startswith("track_") and target.handle_id[6:].isdigit() else None
+                actual = [(row.frame_idx, (x, y)) for row in track_frames[-18:]
+                          if self._track_history[0][0] <= row.frame_idx <= frame
+                          for entity, x, y, *_ in row.entities if entity == eid]
+                if len(actual) >= len(samples) and actual[-1][0] == frame:
+                    samples = actual
+            if len(samples) < 5 or samples[-1][0] != frame:
+                continue
+            xs, ys = zip(*(position for _, position in samples))
+            if max(xs) - min(xs) >= max(2 * (max(ys) - min(ys)), .035):
+                values = xs
+            elif max(ys) - min(ys) >= max(2 * (max(xs) - min(xs)), .035):
+                values = ys
+            else:
+                continue
+            low, high = min(values), max(values)
+            for phase, sign in (("peak", 1), ("trough", -1)):
+                extrema = [i for i in range(1, len(values) - 1)
+                           if sign * (values[i] - values[i - 1]) >= .003
+                           and sign * (values[i] - values[i + 1]) >= .003]
+                if len(extrema) < 2 or abs(values[extrema[-1]] - values[extrema[-2]]) > .20 * (high - low):
+                    continue
+                relevant = {i + offset for i in extrema[-2:] for offset in (-1, 0, 1)}
+                relevant.add(len(samples) - 1)
+                indices = sorted(relevant)
+                normalized = tuple((samples[i][0], min(1., max(-1., 2 * (values[i] - low) / (high - low) - 1)))
+                                   for i in indices)
+                if normalized[-1][0] - normalized[0][0] > 8 * cadence:
+                    continue
+                ready = _predict_phase(normalized, phase, frame, frame + expected + 1, 2) is not None
+                out.facts["phase_window_ready"] = TriState.TRUE if ready else TriState.FALSE
+                out.inputs["phase_evidence"] = {"source_frame": frame, "phase_source": target.handle_id,
+                                                "action_control_id": "timing_btn", "latency_frames": expected,
+                                                "samples": normalized, "target_phase": phase}
+                if ready:
+                    return
+
+    def _target_evidence(self, out, stamp, targets, hero, current, brief, verified, capabilities, cadence):
+        frame = stamp.frame
+        nearby = tuple(t for t in targets if t.kind in {"entity", "hazard", "pickup", "ui_region"}
+                       and t.source_frame == frame and _inside(t.cx, t.cy))
+        if "mouse" in capabilities:
+            clauses = re.split(r"[.!?;\n]", brief)
+            if any(_FIRE.search(clause) and _POINTER.search(clause) and not _MENU.search(clause) for clause in clauses):
+                labels = tuple(t for t in targets if t.kind == "ocr_text" and _AIM_LABEL.fullmatch(t.label.strip()))
+                out.inputs["aim_handles"] = tuple(
+                    t.handle_id for t in nearby if t.vx is not None and t.vy is not None and (
+                        t.kind == "hazard" or t.kind == "entity" and any(
+                            abs(label.cx - t.cx) <= t.w / 2 + .025
+                            and .0 <= t.cy - label.cy <= t.h / 2 + .035 for label in labels
+                        )
+                    )
+                )
+            if _DRAG.search(brief):
+                out.inputs["drag_handles"] = tuple(t.handle_id for t in nearby
+                                                   if self._dragged.get(t.handle_id, -100) >= frame - 32)
+        if hero is None:
+            return
+        self._visits[int(hero.cx * 10), int(hero.cy * 10)] += 1
+        self._movement(out, nearby, hero, verified)
+        if out.facts.get("animation_active") == TriState.FALSE:
+            grid = self._grid_directions(current.gray, nearby, hero, verified)
+            if grid:
+                out.inputs["grid_directions"] = grid
+        self._platform(out, stamp, hero, current, verified, cadence, nearby)
+        self._drive(out, stamp, hero, current.gray, verified, cadence)
+
+    def _movement(self, out, targets, hero, verified) -> None:
+        hazards = tuple(t for t in targets if t.kind == "hazard")
+        goals = tuple(t for t in targets if t.kind in {"pickup", "entity"}
+                      and .045 <= math.hypot(t.cx - hero.cx, t.cy - hero.cy) <= .45
+                      and all(math.hypot(t.cx - h.cx, t.cy - h.cy) >= .12 for h in hazards))
+        goal = min(goals, key=lambda t: (t.kind != "pickup", math.hypot(t.cx - hero.cx, t.cy - hero.cy)), default=None)
+        options = []
+        for direction, (dx, dy) in _DIRECTIONS.items():
+            key = verified.get(f"move_{direction}")
+            x, y = hero.cx + .075 * dx, hero.cy + .075 * dy
+            if (key is None or not _inside(x, y) or any(
+                math.hypot(x - h.cx, y - h.cy) < .14
+                and math.hypot(x - h.cx, y - h.cy) < math.hypot(hero.cx - h.cx, hero.cy - h.cy)
+                for h in hazards
+            )):
+                continue
+            gain = 0. if goal is None else dx * (goal.cx - hero.cx) + dy * (goal.cy - hero.cy)
+            options.append((gain - .025 * self._visits[int(x * 10), int(y * 10)], direction, key))
+        if options:
+            _, direction, key = max(options)
+            out.inputs.update(observed_move_key=key, move_direction=direction)
+
+    def _grid_directions(self, gray, targets, hero, verified) -> tuple[str, ...]:
+        cols, rows = _grid_lines(gray, 1), _grid_lines(gray, 0)
+        if not cols or not rows:
+            return ()
+        w, h = _SIZE
+        x, y = hero.cx * w, hero.cy * h
+        col = next((i for i in range(len(cols) - 1) if cols[i] < x < cols[i + 1]), None)
+        row = next((i for i in range(len(rows) - 1) if rows[i] < y < rows[i + 1]), None)
+        if col is None or row is None:
+            return ()
+        cells = []
+        for r in range(max(0, row - 2), min(row + 3, len(rows) - 1)):
+            for c in range(max(0, col - 2), min(col + 3, len(cols) - 1)):
+                mx, my = (cols[c] + cols[c + 1]) / (2 * w), (rows[r] + rows[r + 1]) / (2 * h)
+                if (r, c) == (row, col) or any(_covers(t, mx, my, .015) for t in targets):
+                    continue
+                patch = gray[rows[r] + 2:rows[r + 1] - 1, cols[c] + 2:cols[c + 1] - 1]
+                if patch.size and int(patch.max()) - int(patch.min()) <= 14:
+                    cells.append((r, c, mx, my, int(patch.flat[0])))
+        if not cells:
+            return ()
+        common, frequency = Counter(cell[-1] // 8 for cell in cells).most_common(1)[0]
+        if frequency < 3:
+            return ()
+        available = {(r, c): (mx, my) for r, c, mx, my, tone in cells if tone // 8 == common}
+        choices = []
+        for direction, (dx, dy) in _DIRECTIONS.items():
+            key = verified.get(f"move_{direction}")
+            cal = self._calibration.get((f"move_{direction}", key))
+            pitch = (cols[col + 1] - cols[col]) / w if dx else (rows[row + 1] - rows[row]) / h
+            destination = available.get((row + dy, col + dx))
+            if (destination is not None and cal is not None and len(cal.samples) >= 2
+                    and all(abs(distance - pitch) <= .25 * pitch for distance in cal.samples)):
+                mx, my = destination
+                choices.append((self._visits[int(mx * 10), int(my * 10)], direction))
+        return tuple(direction for _, direction in sorted(choices))
+
+    def _platform(self, out, stamp, hero, current, verified, cadence, nearby) -> None:
+        if (self._grounded < 1 or self._jump_arc is None or "jump_btn" not in verified or current.ground is None
+                or current.gray is None or any(t.kind == "hazard" for t in nearby)):
+            return
+        air_frames, rise, actor_width = self._jump_arc
+        x0, x1, y = current.ground
+        w, h = _SIZE
+        foot = hero.cx * w
+        if (min(foot - x0, x1 - foot) < max(4, hero.w * w) or abs(hero.w - actor_width) > .25 * actor_width
+                or hero.cy - rise - hero.h / 2 < .06):
+            return
+        top, bottom = round((hero.cy - rise - hero.h / 2) * h), round((hero.cy - hero.h / 2) * h)
+        left, right = round((hero.cx - hero.w / 2) * w), round((hero.cx + hero.w / 2) * w)
+        sky = current.gray[top:bottom, left:right + 1]
+        if not sky.size or int(sky.max()) - int(sky.min()) > 22:
+            return
+        platform = _region("online_platform", "region", stamp, cadence,
+                           ((x0 + x1) / (2 * w), y / h), ((x1 - x0) / w, 2 / h))
+        out.targets += (platform,)
+        out.inputs["jump_evidence"] = {"source_frame": stamp.frame, "actor_handle": hero.handle_id,
+                                      "platform_handle": platform.handle_id, "jump_control_id": "jump_btn",
+                                      "reachable": True, "landing_safe": True, "air_frames": air_frames,
+                                      "hold_frames": {"tap": 1}}
+
+    def _drive(self, out, stamp, hero, gray, verified, cadence) -> None:
+        if not {"steer_left", "steer_right"} <= verified.keys() or self._drift is None:
+            return
+        dx, dy = self._drift
+        if math.hypot(dx, dy) < .01 or abs(dx) > .60 * abs(dy):
+            return
+        w, h = _SIZE
+        x, y = round(hero.cx * w), round(hero.cy * h)
+        ahead = y + (-8 if dy < 0 else 8)
+        if not (2 <= min(ahead, y) and max(ahead, y) < h - 2 and 4 <= x < w - 4):
+            return
+        walls = []
+        for row in (y, ahead):
+            signal = np.abs(np.diff(gray[row - 1:row + 2].astype(np.int16), axis=1)).min(axis=0)
+            edges = np.flatnonzero(signal >= 28) + 1
+            left = max((int(edge) for edge in edges if edge < x - 3), default=0)
+            right = min((int(edge) for edge in edges if edge > x + 3), default=w)
+            if not 0 < left < right < w or not max(14, 3 * hero.w * w) <= right - left <= w * .55:
+                return
+            walls.append((left, right))
+        (left, right), (front_left, front_right) = walls
+        if abs((right - left) - (front_right - front_left)) > 5:
+            return
+        midpoint, front = (left + right) / 2, (front_left + front_right) / 2
+        if min(x - left, right - x, x - front_left, front_right - x) <= max(4, hero.w * w):
+            return
+        lane = _region("online_lane", "region", stamp, cadence, (midpoint / w, (y + ahead) / (2 * h)),
+                       ((right - left) / w, abs(ahead - y) / h))
+        sign = 1 if dy < 0 else -1
+        out.targets += (lane,)
+        out.inputs["drive_evidence"] = {
+            "source_frame": stamp.frame, "vehicle_handle": hero.handle_id, "lane_handle": lane.handle_id,
+            "steering_confirmed": True, "steer_sign": sign, "safe_frames": 1,
+            "lane_error": max(-1., min(1., (midpoint - x) / ((right - left) / 2))),
+            "heading_error": max(-1., min(1., ((front - midpoint) / 8 - dx / abs(dy)) / 2)),
+            "left_control_id": "steer_left", "right_control_id": "steer_right",
+        }

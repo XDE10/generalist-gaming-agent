@@ -10,6 +10,7 @@ import shutil
 import sys
 import threading
 import time
+from collections.abc import Callable
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -516,7 +517,7 @@ def _configure_game(stack: ExitStack, case: ForgeCase, spec: dict[str, Any], res
 
 
 def _play(game: Any, agent: Any, case: ForgeCase, result: EpisodeResult, recorder: _TruthRecorder | None,
-          cadence: int) -> None:
+          cadence: int, capture: Callable | None = None) -> None:
     from PIL import Image
 
     checked_dimensions = set()
@@ -570,16 +571,20 @@ def _play(game: Any, agent: Any, case: ForgeCase, result: EpisodeResult, recorde
                     if list(image.size) != result.viewport_expected:
                         result.errors.append(f"observation dimensions {image.size} at frame {frame}")
                 checked_dimensions.add(truth["document_epoch"])
+            if capture is not None and truth is not None:
+                capture(obs, agent, truth["phase"])
     game._driver.result(timeout=15)
     result.turns = len(result.decision_trace)
 
 
-def run_episode(case: ForgeCase, mode: str | None = None) -> EpisodeResult:
+def run_episode(case: ForgeCase, mode: str | None = None, *, capture: Callable | None = None) -> EpisodeResult:
     """Run one case. Each ProcessPool worker owns one active episode at a time."""
     if mode is not None:
         case = replace(case, mode=mode)
     if case.mode not in {"idle", "rule", "shadow", "compiler"}:
         raise ValueError(f"unknown Forge mode {case.mode!r}")
+    if capture is not None and (case.mode == "idle" or not case.collect_truth_each_step):
+        raise ValueError("Forge captures require an active agent and stamped observations")
     compiling = case.mode in {"shadow", "compiler"}
     if compiling and case.compiler_backend not in {"heuristic", "replay"}:
         raise ValueError(f"unsupported Forge compiler backend {case.compiler_backend!r}")
@@ -624,7 +629,10 @@ def run_episode(case: ForgeCase, mode: str | None = None) -> EpisodeResult:
                 recorder = _TruthRecorder(browser, viewport, case.episode_frames)
                 recorder.install(stack, game, CADENCE)
             game.initialize({"minutes": case.episode_frames / (FPS * 60)})
-            _play(game, agent, case, result, recorder, CADENCE)
+            if capture is None:
+                _play(game, agent, case, result, recorder, CADENCE)
+            else:
+                _play(game, agent, case, result, recorder, CADENCE, capture)
         except Exception as exc:
             result.errors.append(f"{type(exc).__name__}: {exc}")
         finally:

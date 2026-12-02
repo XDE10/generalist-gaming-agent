@@ -134,6 +134,8 @@ class CompileRequest:
     crop_witnesses: tuple[Mapping[str, Any], ...] = ()
     source_timestamp_s: float | None = None
     crop_compute_ms: float | None = None
+    evidence: Mapping[str, Any] = field(default_factory=dict)
+    option_preferences: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "viewport", tuple(self.viewport))
@@ -145,6 +147,8 @@ class CompileRequest:
         object.__setattr__(self, "capabilities", frozenset(self.capabilities))
         object.__setattr__(self, "ledger", _freeze(self.ledger))
         object.__setattr__(self, "crop_witnesses", _freeze(self.crop_witnesses))
+        object.__setattr__(self, "evidence", _freeze(self.evidence))
+        object.__setattr__(self, "option_preferences", _freeze(self.option_preferences))
         if self.image_jpeg is not None and not isinstance(self.image_jpeg, bytes):
             raise TypeError("CompileRequest.image_jpeg must be immutable bytes")
 

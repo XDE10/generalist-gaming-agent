@@ -62,6 +62,7 @@ class ForensicRecord:
     camera_confidence: float = 0.0
     action_known: bool = False
     reused_picture: bool = False
+    tracks_updated: bool = False
 
 
 @dataclass
@@ -171,6 +172,11 @@ class NeuralVirtualMod:
     @property
     def last_small_bgr(self) -> np.ndarray | None:
         return self._last_small_bgr
+
+    def recent_track_frames(self, min_frame: int) -> tuple[ForensicRecord, ...]:
+        """Return actual track updates, excluding held and repeated pictures."""
+        return tuple(row for row in self._forensic_ring
+                     if row.frame_idx >= min_frame and row.tracks_updated)
 
     def _estimate_ego_motion_ransac(
         self, prev_g: np.ndarray, curr_g: np.ndarray
@@ -488,6 +494,7 @@ class NeuralVirtualMod:
         heavy_offsets = {len(frames) - 3, len(frames) - 1} if recent_count >= 4 else {len(frames) - 1}
         for frame_offset, (sample_frame_idx, (ts, jpeg)) in enumerate(frames):
             reused_picture = jpeg == self._last_picture_jpeg
+            tracks_updated = False
             self._last_picture_frame, self._last_picture_jpeg = sample_frame_idx, jpeg
             frame_input = active_ledger.pre_input(sample_frame_idx)
             frame_action_known = frame_input.keys_known
@@ -602,6 +609,7 @@ class NeuralVirtualMod:
                     motion_ratio = max(motion_ratio, light_motion_ratio, heavy_motion_ratio)
                     if not frame_scene_cut:
                         self._update_tracks(dets, dt, heavy_action_dir if heavy_action_known else None)
+                        tracks_updated = not reused_picture
                 else:
                     motion_ratio = max(motion_ratio, light_motion_ratio)
 
@@ -627,12 +635,13 @@ class NeuralVirtualMod:
                 entities=[
                     (e.eid, e.x, e.y, e.w, e.h, e.bgr)
                     for e in self._tracks.values()
-                    if frame_hero is None or e.eid != frame_hero.eid
+                    if e.missed == 0 and (frame_hero is None or e.eid != frame_hero.eid)
                 ],
                 action_dir=frame_action_dir,
                 camera_confidence=camera_confidence,
                 action_known=frame_action_known,
                 reused_picture=reused_picture,
+                tracks_updated=tracks_updated,
             ))
             while self._forensic_ring and float(ts) - self._forensic_ring[0].elapsed_s > 3.0:
                 self._forensic_ring.popleft()

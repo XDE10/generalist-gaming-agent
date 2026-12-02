@@ -57,6 +57,10 @@ class MacroRuntime:
         return self._last_reason
 
     @property
+    def option_id(self) -> str | None:
+        return self._active.option.option_id if self._active else None
+
+    @property
     def precondition_names(self) -> tuple[str, ...]:
         return tuple(pred.fact for pred in self._active.option.preconditions) if self._active else ()
 
@@ -153,7 +157,9 @@ class MacroRuntime:
         self._last_reason = f"completed:{option.option_id}"
         self.complete_count += 1
 
-    def tick(self, view: FrameView, receipt: Mapping[str, Any]) -> ActionProposal | None:
+    def tick(
+        self, view: FrameView, receipt: Mapping[str, Any], *, effect_decisions: frozenset[int] = frozenset(),
+    ) -> ActionProposal | None:
         self.effect_outcome = None
         self.abstained_skill = None
         if self._active is None:
@@ -205,9 +211,13 @@ class MacroRuntime:
 
         if self._effect_frame is not None and frame <= self._effect_frame:
             return self._safe_wait(view, f"macro:await_effect:{opt.option_id}")
+        effect_required = any(pred.fact == "input_effect_seen" and pred.expected == TriState.TRUE
+                              for pred in opt.postconditions)
+        own_effect = self._effect_decision_id in effect_decisions
         if (
             self._effect_frame is not None and opt.postconditions
             and self._eval_all(opt.postconditions, view.facts) == TriState.TRUE
+            and (not effect_required or own_effect)
         ):
             self._complete(opt)
             return None
@@ -222,7 +232,8 @@ class MacroRuntime:
                 self._observe_started_frame = frame
             elapsed = frame - self._observe_started_frame
             wait_fact = prim.args["wait_fact"]
-            if elapsed <= prim.max_frames and view.facts.get(wait_fact) == TriState.TRUE:
+            if (elapsed <= prim.max_frames and view.facts.get(wait_fact) == TriState.TRUE
+                    and (wait_fact != "input_effect_seen" or self._effect_frame is None or own_effect)):
                 self._step_idx += 1
                 self._observe_started_frame = None
                 continue

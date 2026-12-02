@@ -168,6 +168,9 @@ def _predict_phase(samples: Any, phase: str, current_frame: int, needed: int, to
 class SkillExecutor:
     """Stateless, deterministic P0 skill executor shared identically by Rule and Compiler."""
 
+    def __init__(self, *, require_online_evidence: bool = False) -> None:
+        self._require_online_evidence = require_online_evidence
+
     def propose(
         self,
         skill_id: str,
@@ -274,6 +277,13 @@ class SkillExecutor:
         direction = cfg.get("direction")
         candidates = GRID_KEYS.get(direction, ()) if isinstance(direction, str) else ()
         allowed = view.input_state.get("allowed_move_keys", ())
+        controls = view.input_state.get("verified_controls", {})
+        verified = controls.get(f"move_{direction}")
+        if self._require_online_evidence and (
+                verified not in candidates or direction not in view.input_state.get("grid_directions", ())):
+            return _abstain(skill_id, "current_grid_neighbor_unverified")
+        if verified in candidates:
+            candidates = (verified,)
         key = next((key for key in candidates if key in allowed), None) if isinstance(allowed, (tuple, frozenset)) else None
         if key is None:
             return _abstain(skill_id, "direction_unmapped")
@@ -392,6 +402,8 @@ class SkillExecutor:
         latency = proof.get("latency_frames")
         if key is None or type(latency) is not int or effect is None or latency != effect - frame:
             return _abstain(skill_id, "phase_control_or_latency_unverified")
+        if self._require_online_evidence and phase != proof.get("target_phase"):
+            return _abstain(skill_id, "phase_target_changed")
         if (
             action not in ("tap", "release", "confirm") or phase not in ("rising", "peak", "falling", "trough", "open_window")
             or type(tolerance) is not int or not 0 <= tolerance <= 2
@@ -468,6 +480,9 @@ class SkillExecutor:
         kinds = AIMABLE_KINDS if skill_id == "aim_and_fire" else DRAGGABLE_KINDS
         if not self._trusted_target(target, kinds):
             return _abstain(skill_id, "target_untrusted")
+        required_handles = "aim_handles" if skill_id == "aim_and_fire" else "drag_handles"
+        if self._require_online_evidence and target_handle not in view.input_state.get(required_handles, ()):
+            return _abstain(skill_id, "current_pointer_affordance_unverified")
 
         if skill_id == "aim_and_fire":
             fire = cfg.get("fire_frames")

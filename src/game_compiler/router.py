@@ -86,6 +86,7 @@ class UUBRRouter:
         inflight: bool = False,
         measured_gpu_seconds: float | None = None,
         hold_consult: bool = False,
+        stalled: bool = False,
     ) -> RouteDecision:
         frame = view.stamp.frame
         if self._episode != view.stamp.episode_epoch:
@@ -110,6 +111,7 @@ class UUBRRouter:
             view.facts.get("gameplay_confirmed", TriState.UNKNOWN) == TriState.UNKNOWN
             or view.facts.get("plan_failed") == TriState.TRUE
             or had_scene_shift
+            or stalled
             or not has_valid_macro
         )
         uncertainty = "HIGH" if unexplained else "LOW"
@@ -134,6 +136,10 @@ class UUBRRouter:
                 self._offered = view.stamp
                 return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "periodic_consult")
             return RouteDecision("REUSE" if has_valid_macro else "REACTIVE", urgency, uncertainty, branching, "periodic_between_ticks")
+
+        if stalled and urgency == "LOW" and budget_ok and view.facts.get("gameplay_confirmed") == TriState.TRUE:
+            self._offered = view.stamp
+            return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "skill_stall")
 
         if has_valid_macro and uncertainty == "LOW":
             return RouteDecision("REUSE", urgency, uncertainty, branching, "reuse_verified_macro")
