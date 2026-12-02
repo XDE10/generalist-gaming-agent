@@ -23,6 +23,7 @@ if str(GGA_ROOT) not in sys.path:
 from src.chimera_agent import ChimeraAgent
 from src.dynamics_identifier import ProbeSample
 from src.game_compiler.compiler import BackendOutput
+from src.game_compiler.contracts import TriState
 from src.game_compiler.dsl import parse_validate
 from src.game_compiler.skills import SKILL_CATALOG
 from src.game_lifecycle import LifecycleState
@@ -84,9 +85,9 @@ def picture(size: tuple[int, int], episode: int) -> bytes:
 
 @unittest.skipUnless(HAS_GGA, "official API 1.3 is supplied via GGA_ROOT")
 class SequentialAgentStabilityTests(unittest.TestCase):
-    def agent(self, mode: str, backend=None) -> ChimeraAgent:
+    def agent(self, mode: str, backend=None, **options) -> ChimeraAgent:
         agent = ChimeraAgent(mode=mode, enable_ocr=False, capture_hud=True,
-                             compiler_backend=backend, compiler_route="periodic")
+                             compiler_backend=backend, compiler_route="periodic", **options)
         self.addCleanup(agent.close)
         agent.ocr._enabled = True
         agent.ocr._detect_jpeg_bytes = lambda *_: [OCRBox("PLAY", 0.96, 0.5, 0.5, 0.32, 0.21)]
@@ -161,10 +162,19 @@ class SequentialAgentStabilityTests(unittest.TestCase):
         self.assertEqual(controller.macro._calls_made, 1)
 
     def test_one_agent_per_mode_runs_thirty_two_sequential_episodes(self):
+        from src.game_compiler.skill_cards import MECHANISMS, MechanismSignature, SkillOutcome
+
+        anchor = MechanismSignature(capabilities=("mouse",), mechanics=("drag",),
+                                    facts={"gameplay_confirmed": TriState.TRUE})
+        mechanic_catalogue = sorted(MECHANISMS)
         for mode in ("rule", "shadow", "compiler"):
             backend = None if mode == "rule" else ControlledBackend()
-            agent = self.agent(mode, backend)
+            agent = self.agent(
+                mode, backend, enable_skill_cards=mode != "rule",
+                skill_card_mode="active" if mode == "compiler" else "shadow", skill_card_capacity=8,
+            )
             controller = agent._compiler
+            store = agent.skill_cards
             previous_epoch = 0
             old_generation = None
             for episode in range(32):
@@ -172,6 +182,7 @@ class SequentialAgentStabilityTests(unittest.TestCase):
                     size, controls = VIEWPORTS[episode % len(VIEWPORTS)], CONTROLS[episode % len(CONTROLS)]
                     jpeg = picture(size, episode)
                     self.assertIs(agent._compiler, controller)
+                    self.assertIs(agent.skill_cards, store)
                     _, first = self.step(agent, size, controls, jpeg, 0)
                     epoch = agent.ledger.episode_epoch
                     self.assertEqual(epoch, previous_epoch + 1)
@@ -192,6 +203,13 @@ class SequentialAgentStabilityTests(unittest.TestCase):
                     if old_generation is not None:
                         self.assertIsNone(agent.ocr.poll_stamped(*old_generation))
                     if controller is not None:
+                        old_card = [card for card in store.suggest(anchor) if card.skill_id == "drag_throw"]
+                        self.assertEqual([card.effects for card in old_card], [episode] if episode else [])
+                        prior = store.ranking_prior(anchor)
+                        if mode == "compiler" and episode:
+                            self.assertGreater(prior["drag_throw"], 0)
+                        else:
+                            self.assertFalse(prior)
                         self.assertFalse(controller.macro.active)
                         self.assertEqual(controller.macro._calls_made, 0)
                         self.assertEqual(controller.stats()["macro_aborts"], 0)
@@ -203,6 +221,7 @@ class SequentialAgentStabilityTests(unittest.TestCase):
                         self.assertLessEqual(controller.router.consult_count, 1)
                         self.assertTrue(controller.worker.drain(2))
                     else:
+                        self.assertIsNone(store)
                         self.assertNotIn("compiler_stats", agent.telemetry_summary())
 
                     agent.ocr.offer(OCRStamp(epoch, agent.bootstrap.menu_generation, 0), jpeg)
@@ -238,6 +257,17 @@ class SequentialAgentStabilityTests(unittest.TestCase):
                         view = controller.progress._prev_view
                         self.seed_macro(controller, view)
                         controller._turn_counts["plans_started"] += 1
+                        store.record(SkillOutcome(anchor, "drag_throw", effect_observed=True))
+                        different = MechanismSignature(
+                            capabilities=("keyboard",),
+                            mechanics=tuple(name for bit, name in enumerate(mechanic_catalogue)
+                                            if episode & (1 << bit)),
+                        )
+                        store.record(SkillOutcome(different, "observe", effect_observed=False))
+                        serialized = json.loads(store.to_json())["cards"]
+                        self.assertLessEqual(len(serialized), 8)
+                        self.assertNotIn("episode_epoch", json.dumps(serialized))
+                        self.assertNotIn("handle_id", json.dumps(serialized))
                     self.seed_visual_state(agent)
                     old_generation = (epoch, agent.bootstrap.menu_generation)
                     self.assertTrue(agent.ocr.offer(OCRStamp(*old_generation, frame), jpeg))

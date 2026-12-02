@@ -22,6 +22,7 @@ from .dsl import DSLValidationError, parse_validate
 from .macro import MacroRuntime, MacroSpec
 from .progress import ObservedEffect, ProgressEvent, ProgressLedger
 from .router import RouteDecision, UUBRRouter
+from .skill_cards import MechanismSignature, SkillCard, SkillCardStore, SkillOutcome
 from .skills import SKILL_CATALOG, SkillExecutor
 
 __all__ = [
@@ -37,13 +38,17 @@ __all__ = [
     "HeuristicCompilerBackend",
     "MacroRuntime",
     "MacroSpec",
+    "MechanismSignature",
     "ObservedEffect",
     "ProgressEvent",
     "ProgressLedger",
     "ReplayCompilerBackend",
     "RouteDecision",
     "SKILL_CATALOG",
+    "SkillCard",
+    "SkillCardStore",
     "SkillExecutor",
+    "SkillOutcome",
     "TargetHandle",
     "TriState",
     "UUBRRouter",

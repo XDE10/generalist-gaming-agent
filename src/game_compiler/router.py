@@ -85,6 +85,7 @@ class UUBRRouter:
         has_valid_macro: bool,
         inflight: bool = False,
         measured_gpu_seconds: float | None = None,
+        hold_consult: bool = False,
     ) -> RouteDecision:
         frame = view.stamp.frame
         if self._episode != view.stamp.episode_epoch:
@@ -120,6 +121,7 @@ class UUBRRouter:
 
         budget_ok = (
             not inflight
+            and not hold_consult
             and self._outstanding is None
             and self.consult_count < self.max_consults_per_episode
             and self.gpu_seconds < self.max_gpu_seconds_per_episode

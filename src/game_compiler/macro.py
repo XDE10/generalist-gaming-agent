@@ -35,6 +35,8 @@ class MacroRuntime:
         self._last_reason: str = "idle"
         self.abort_count: int = 0
         self.complete_count: int = 0
+        self.effect_outcome: tuple[int, bool] | None = None
+        self.abstained_skill: str | None = None
         self._reset_steps()
 
     def _reset_steps(self) -> None:
@@ -44,6 +46,7 @@ class MacroRuntime:
         self._offer: _Dispatch | None = None
         self._pending: tuple[_Dispatch, int] | None = None
         self._effect_frame: int | None = None
+        self._effect_decision_id: int | None = None
 
     @property
     def active(self) -> bool:
@@ -52,6 +55,10 @@ class MacroRuntime:
     @property
     def last_reason(self) -> str:
         return self._last_reason
+
+    @property
+    def precondition_names(self) -> tuple[str, ...]:
+        return tuple(pred.fact for pred in self._active.option.preconditions) if self._active else ()
 
     def invalidate(self, reason: str) -> ActionProposal | None:
         was_active = self._active is not None
@@ -128,6 +135,7 @@ class MacroRuntime:
         self._offer = None
         if proposal.tool in ("click", "sequence", "scroll"):
             self._effect_frame = None
+            self._effect_decision_id = None
         self._calls_made += 1
         return True
 
@@ -138,12 +146,16 @@ class MacroRuntime:
         return release_inputs(reason)
 
     def _complete(self, option: OptionSpec) -> None:
+        if self._effect_decision_id is not None:
+            self.effect_outcome = self._effect_decision_id, True
         self._active = None
         self._reset_steps()
         self._last_reason = f"completed:{option.option_id}"
         self.complete_count += 1
 
     def tick(self, view: FrameView, receipt: Mapping[str, Any]) -> ActionProposal | None:
+        self.effect_outcome = None
+        self.abstained_skill = None
         if self._active is None:
             return None
         self._offer = None
@@ -185,6 +197,7 @@ class MacroRuntime:
                 self._step_idx += 1
                 if dispatch.proposal.tool in ("click", "sequence", "scroll") and dispatch.post_before == TriState.FALSE:
                     self._effect_frame = dispatch.effect_frame
+                    self._effect_decision_id = decision_id
             elif frame >= dispatch.effect_frame * 2 - dispatch.frame:
                 return self.invalidate("receipt_timeout")
             else:
@@ -220,6 +233,8 @@ class MacroRuntime:
                 and self._eval_all(opt.postconditions, view.facts) == TriState.TRUE):
             self._complete(opt)
             return None
+        if self._effect_decision_id is not None and self._eval_all(opt.postconditions, view.facts) == TriState.FALSE:
+            self.effect_outcome = self._effect_decision_id, False
         reason = "max_calls_reached" if self._calls_made >= opt.max_calls else "postcondition_not_met"
         return self.invalidate(reason)
 
@@ -232,6 +247,7 @@ class MacroRuntime:
             max_frames=prim.max_frames,
         )
         if prop is None or prop.abstained:
+            self.abstained_skill = prim.skill_id
             return self.invalidate(f"skill_abstained:{prim.skill_id}")
 
         effect_frame = next_grid_frame(view)

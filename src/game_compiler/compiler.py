@@ -879,6 +879,20 @@ def _check_device_residency(model: Any) -> dict[str, Any]:
     }
 
 
+def require_kaggle_blackwell(torch: Any) -> dict[str, Any]:
+    """Verify the supported single-device offline submission profile."""
+    if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
+        raise RuntimeError("Expected one visible RTX PRO 6000 Blackwell 96 GB device")
+    gpu = torch.cuda.get_device_properties(0)
+    memory_gib = gpu.total_memory / 2**30
+    capability = (gpu.major, gpu.minor)
+    if (not re.search(r"\bRTX\s+PRO\s+6000\b.*\bBlackwell\b", gpu.name, re.I)
+            or not 92 <= memory_gib <= 97 or capability != (12, 0)
+            or not torch.cuda.is_bf16_supported()):
+        raise RuntimeError("Visible CUDA device is outside the supported Blackwell profile")
+    return {"name": gpu.name, "memory_gib": memory_gib, "capability": list(capability)}
+
+
 def _load_offline_vlm(model_dir: Path, torch: Any) -> tuple[Any, Any, dict[str, Any]]:
     if not model_dir.is_dir():
         raise FileNotFoundError(f"Local VLM mount unavailable: {model_dir}")

@@ -330,6 +330,7 @@ class FrameViewBuilder:
 
     def request(
         self, obs: Any, view: FrameView, small_bgr: np.ndarray | None, progress: tuple[ProgressEvent, ...],
+        *, allowed_skills: tuple[str, ...] = SKILL_CATALOG,
     ) -> CompileRequest | None:
         image = getattr(obs, "image", None)
         if type(image) is not bytes or not image:
@@ -350,7 +351,7 @@ class FrameViewBuilder:
             str(info.get("description", ""))[:512], str(info.get("controls", ""))[:512],
             view.viewport, {fact: value.value for fact, value in view.facts.items()},
             tuple(asdict(target) for target in view.targets), tuple(asdict(event) for event in progress[-8:]),
-            SKILL_CATALOG, crop_boxes=tuple(crop.box for crop in crops),
+            allowed_skills, crop_boxes=tuple(crop.box for crop in crops),
             image_jpeg=image, capabilities=view.capabilities, scene_hash=self._scene_hash, category=category,
             ledger=view.input_state.get("ledger", {}), crop_witnesses=tuple(asdict(crop) for crop in crops),
             source_timestamp_s=_number(getattr(obs, "elapsed_s", None)), crop_compute_ms=crop_compute_ms,

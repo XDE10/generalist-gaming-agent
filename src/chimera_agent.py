@@ -52,6 +52,9 @@ class ChimeraAgent:
         capture_hud: bool = False,
         compiler_backend: Any = None,
         compiler_route: str = "uubr",
+        enable_skill_cards: bool = False,
+        skill_card_mode: str = "shadow",
+        skill_card_capacity: int = 64,
     ) -> None:
         if mode not in {"rule", "shadow", "compiler"}:
             raise ValueError(f"unknown ChimeraAgent mode {mode!r}")
@@ -79,13 +82,21 @@ class ChimeraAgent:
         self._hero_lock_turns: int = 0
         self._ttc_alert_turns: int = 0
         self._restarts: int = 0
+        self.skill_cards = None
+        if enable_skill_cards:
+            if __package__:
+                from .game_compiler.skill_cards import SkillCardStore
+            else:
+                from game_compiler.skill_cards import SkillCardStore
+            self.skill_cards = SkillCardStore(mode=skill_card_mode, capacity=skill_card_capacity)
+            self.skill_cards.begin_episode()
         self._compiler = None
         if mode != "rule":
             if __package__:
                 from .game_compiler.controller import CompilerController
             else:
                 from game_compiler.controller import CompilerController
-            self._compiler = CompilerController(compiler_backend, compiler_route)
+            self._compiler = CompilerController(compiler_backend, compiler_route, skill_cards=self.skill_cards)
 
     def _reset_episode(self, *, reset_ledger: bool = True) -> None:
         if reset_ledger:
@@ -107,6 +118,8 @@ class ChimeraAgent:
         self._episode_ended = False
         if self._compiler is not None:
             self._compiler.reset_episode()
+        if self.skill_cards is not None:
+            self.skill_cards.begin_episode()
 
     def close(self) -> None:
         try:
@@ -114,6 +127,26 @@ class ChimeraAgent:
                 self._compiler.close()
         finally:
             self.ocr.close()
+
+    def _record_bootstrap_skill(self, candidate: Any, controls: str, frame: int) -> None:
+        if candidate is None or candidate.tool != "click" or not self.bootstrap.handoff_trace:
+            return
+        result = self.bootstrap.handoff_trace[-1]
+        applied = result.get("applied_frame")
+        if result["state"] != "CONFIRMED" or type(applied) is not int or applied >= frame:
+            return
+        if __package__:
+            from .game_compiler.frame_view import _controls
+            from .game_compiler.skill_cards import SkillOutcome, mechanism_signature
+        else:
+            from game_compiler.frame_view import _controls
+            from game_compiler.skill_cards import SkillOutcome, mechanism_signature
+
+        capabilities, _ = _controls(controls)
+        facts = {"target_visible": "TRUE"} if candidate.source.startswith("ocr_") else {}
+        signature = mechanism_signature(capabilities | {"mouse"}, controls, facts,
+                                        multi_step_menu=bool(self.bootstrap._dialogue_steps))
+        self.skill_cards.record(SkillOutcome(signature, "activate_target", effect_observed=True))
 
     def _safe_action(self, tool: str, params: dict[str, Any], width: int, height: int, meta: dict[str, Any]) -> Any:
         from gga.protocol import Action, validate
@@ -225,6 +258,7 @@ class ChimeraAgent:
                     ocr_fresh = True
                     ocr_src_frame = curr_frame
 
+            card_candidate = self.bootstrap._pending_candidate if self.skill_cards is not None else None
             boot_cmd = self.bootstrap.step(
                 self.mod.last_small_bgr,
                 controls,
@@ -239,6 +273,8 @@ class ChimeraAgent:
                 ocr_source_frame=ocr_src_frame,
                 cadence=cadence,
             )
+            if card_candidate is not None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain:
+                self._record_bootstrap_skill(card_candidate, controls, curr_frame)
             if (
                 self.bootstrap.active and not self.sync_ocr_on_menu
                 and (ocr_stale or st.scene_cut or menu_ep != self.bootstrap.menu_generation)
@@ -345,4 +381,6 @@ class ChimeraAgent:
         }
         if self._compiler is not None:
             summary["compiler_stats"] = self._compiler.stats()
+        if self.skill_cards is not None:
+            summary["skill_cards"] = self.skill_cards.stats()
         return summary
