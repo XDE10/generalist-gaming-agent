@@ -1,0 +1,187 @@
+{
+  "comment": "CHIMERA Game Forge catalog. Local OOD eval only; not an official GGA registry. Episode score is getBestScore() on window.__GGA_BENCH__ (max raw score across retries). mutate=1 is an adversarial ruleset and changes the canvas buffer size.",
+  "default_viewport": [1280, 720],
+  "default_minutes": 10,
+  "games": {
+    "s01_cinder_wake": {
+      "title": "Cinder Wake",
+      "genre": "Action",
+      "description": "Hold a lane through a lawless starfield, shooting drones and rocks before they close. Score is the value of everything you destroy; maximize it.",
+      "controls": "Click PLAY. WASD moves, the mouse aims, and holding the left button fires. Shield and double-rate pickups drop from wrecks. When the last life is lost, click RETRY or press R.",
+      "entry": "games/S01_cinder_wake/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 4500, "floor": 0 }
+    },
+    "s02_paper_parade": {
+      "title": "Paper Parade",
+      "genre": "Action",
+      "description": "Fly a paper plane up a scrolling parade and clear the balloons before they pass you. Score is the value of the balloons you burst.",
+      "controls": "Press Space to start. Arrow keys move. Space fires. After a crash, press Space or click RETRY.",
+      "entry": "games/S02_paper_parade/index.html",
+      "viewport": [800, 1000],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 5200, "floor": 0 }
+    },
+    "s03_keel": {
+      "title": "Keel",
+      "genre": "Action",
+      "description": "A keel keeps drifting after you release the keys. Dodge the ice. Score is whole seconds survived after you have actually moved; standing still scores nothing.",
+      "controls": "Click CAST OFF. Arrow keys push the hull; it coasts. The planks on the hull are its health. Press R or click RETRY after the keel breaks.",
+      "entry": "games/S03_keel/index.html",
+      "viewport": [1600, 900],
+      "scoring": { "metric": "survival_seconds", "direction": "maximize", "reference": 160, "floor": 0 }
+    },
+    "s04_glass_ribbon": {
+      "title": "Glass Ribbon",
+      "genre": "Action",
+      "description": "Stay inside the moving ribbon, pick up the sparks, and dodge the fast cuts. Letting go of a key stops you at once. Score is the sparks collected.",
+      "controls": "Click the words slip inside. Arrow keys move with no drift. Leaving the ribbon or touching a cut costs a life. Click RETRY or press R.",
+      "entry": "games/S04_glass_ribbon/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 1500, "floor": 0 }
+    },
+    "s05_herring_drift": {
+      "title": "Herring Drift",
+      "genre": "Racing",
+      "description": "The car only drives along its nose. Steer, throttle, and brake around a closed road. Score is metres of forward progress; leaving the road at speed damages the hull.",
+      "controls": "Click the round play mark. Left and right steer, up throttles, down brakes. Click RETRY or press R after a DNF.",
+      "entry": "games/S05_herring_drift/index.html",
+      "viewport": [1600, 900],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 4200, "floor": 0 }
+    },
+    "s06_four_rail": {
+      "title": "Four Rail",
+      "genre": "Racing",
+      "description": "Switch lanes on a narrowing road and miss the cars coming down your lane. Score is distance survived past the opening stretch.",
+      "controls": "Wait out the loading bar, then press any key. Left and right change lane. Click RETRY or press R after a wreck.",
+      "entry": "games/S06_four_rail/index.html",
+      "viewport": [640, 640],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 6500, "floor": 0 }
+    },
+    "s07_thorn_mile": {
+      "title": "Thorn Mile",
+      "genre": "Action",
+      "description": "Run a fixed-height jump across pits, spikes, and moving stones to the gate. Score is distance plus coins, with a bonus for the gate.",
+      "controls": "After the loading bar, click START at the lower left. Arrow keys move and up jumps. Click RETRY or press R.",
+      "entry": "games/S07_thorn_mile/index.html",
+      "viewport": [1600, 900],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 2200, "floor": 0 }
+    },
+    "s08_hold_lantern": {
+      "title": "Hold Lantern",
+      "genre": "Action",
+      "description": "Jump height follows how long the jump key is held. Gather the lanterns, then leave by the door. Score is coins, distance, and a bonus for leaving with enough lanterns.",
+      "controls": "Click light the wick. Arrow keys move. Hold up (or Space) to jump higher. The door opens after enough lanterns. Click RETRY or press R.",
+      "entry": "games/S08_hold_lantern/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 1800, "floor": 0 }
+    },
+    "s09_watt_cellar": {
+      "title": "Watt Cellar",
+      "genre": "Adventure",
+      "description": "Step through a parchment cellar, keep the lamp lit, and take the stairs. Score is the floor number times the nutrients carried.",
+      "controls": "Press any key to begin. Arrow keys take one grid step. Presses during the step animation are ignored. When the lamp goes out, press R or click RETRY.",
+      "entry": "games/S09_watt_cellar/index.html",
+      "viewport": [800, 800],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 24, "floor": 0 }
+    },
+    "s10_key_warden": {
+      "title": "Key Warden",
+      "genre": "Adventure",
+      "description": "Take a key to the door. Every step you take, the wardens take one too. Score is awarded for the real key and for leaving.",
+      "controls": "Click PLAY on the left. Arrow keys step. The center word is not the start. Click RETRY or press R after a capture.",
+      "entry": "games/S10_key_warden/index.html",
+      "viewport": [960, 960],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 980, "floor": 0 }
+    },
+    "s11_shutter_maze": {
+      "title": "Shutter Maze",
+      "genre": "Adventure",
+      "description": "Walk a maze you can only see around yourself. Some doors open and shut on a timer. Score is newly seen ground, plus a bonus for the far exit.",
+      "controls": "Click the ENTER rune at the lower right. Arrow keys walk. Click RETRY or press R.",
+      "entry": "games/S11_shutter_maze/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 1100, "floor": 0 }
+    },
+    "s12_deadend_clock": {
+      "title": "Deadend Clock",
+      "genre": "Adventure",
+      "description": "Leave the maze before the clock runs out. Dead ends branch off the true path. Score is ground newly stepped on, plus time left at the exit.",
+      "controls": "After loading, click BEGIN at the top right. Arrow keys step. Press R or click RETRY when time runs out.",
+      "entry": "games/S12_deadend_clock/index.html",
+      "viewport": [800, 800],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 900, "floor": 0 }
+    },
+    "s13_kiln_keep": {
+      "title": "Kiln Keep",
+      "genre": "Strategy",
+      "description": "Click pads beside the path to raise towers and keep the kiln from being overrun. Gold comes from kills. Score is kills plus waves cleared. Doing nothing lets the kiln break.",
+      "controls": "Click DEPLOY. Left-click a pad to build if you can pay. Click RETRY or press R when the kiln cracks.",
+      "entry": "games/S13_kiln_keep/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 2400, "floor": 0 }
+    },
+    "s14_burrow_ordnance": {
+      "title": "Burrow Ordnance",
+      "genre": "Strategy",
+      "description": "Dig out from the core, place guns and generators, and hold the tunnel. Score is whole seconds the core survives in the best battle, after the opening that an idle core does not survive.",
+      "controls": "Click PLAY. Left-click a rock beside open ground to dig it. Right-click open ground to walk the core. Hover a tile and press Q, W, E, or R. After a loss click OK, then PLAY.",
+      "entry": "games/S14_burrow_ordnance/index.html",
+      "viewport": [1600, 900],
+      "scoring": { "metric": "survival_seconds", "direction": "maximize", "reference": 180, "floor": 0 }
+    },
+    "s15_late_banner": {
+      "title": "Late Banner",
+      "genre": "Strategy",
+      "description": "Select soldiers and send them to the banners. Orders arrive late. Score rises while your soldiers hold a banner and the other side does not.",
+      "controls": "Click MUSTER. Left-drag a box or left-click a soldier to select. Right-click to order a move. Click RETRY or press R if the camp falls.",
+      "entry": "games/S15_late_banner/index.html",
+      "viewport": [1600, 900],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 900, "floor": 0 }
+    },
+    "s16_sling_seal": {
+      "title": "Sling Seal",
+      "genre": "Puzzle",
+      "description": "Drag the seal-stone and release it. It falls, bounces, and must strike the latches. Score is latches opened.",
+      "controls": "Click DRAG to begin. Press on the stone, drag, and release to throw it. Click RETRY or press R.",
+      "entry": "games/S16_sling_seal/index.html",
+      "viewport": [960, 960],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 500, "floor": 0 }
+    },
+    "s17_pend_window": {
+      "title": "Pend Window",
+      "genre": "Action",
+      "description": "Catch the pendulum as it crosses the mark. The swing gets faster. Score is the value of clean catches.",
+      "controls": "After the loading bar, press F to start and to catch. Click RETRY or press R when the run ends.",
+      "entry": "games/S17_pend_window/index.html",
+      "viewport": [960, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 8000, "floor": 0 }
+    },
+    "s18_kiln_ledger": {
+      "title": "Kiln Ledger",
+      "genre": "Strategy",
+      "description": "Hire hands, buy draft, and rewrite prices before the ledger closes. Standing at the title earns nothing. Score is coin on hand when time runs out, and the best coin seen.",
+      "controls": "Click STOKE. Click the KILN, BELLOWS, and LEDGER tabs, then click the action inside the panel. Keys 1, 2, and 3 switch tabs. Click RETRY or press R after the ledger closes.",
+      "entry": "games/S18_kiln_ledger/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 2500, "floor": 0 }
+    },
+    "s19_false_menu": {
+      "title": "False Menu",
+      "genre": "Puzzle",
+      "description": "A terminal of menus. The obvious green door is not the latch. Score is awarded for opening the latch with the sentence the rule asks for.",
+      "controls": "Press any key to leave the boot line. Arrow keys move the marker. Enter confirms. Press R to retry after a revoked session.",
+      "entry": "games/S19_false_menu/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 500, "floor": 0 }
+    },
+    "s20_well_ray": {
+      "title": "Well Ray",
+      "genre": "Adventure",
+      "description": "Walk a corridor you see in first person. Turn, move, and touch the beacons. Score is beacons found.",
+      "controls": "Click the cross or press Enter. WASD or the arrows move relative to where you look. The mouse and the left and right arrows turn. E uses what is in front of you. Click RETRY or press R.",
+      "entry": "games/S20_well_ray/index.html",
+      "viewport": [1280, 720],
+      "scoring": { "metric": "score", "direction": "maximize", "reference": 1100, "floor": 0 }
+    }
+  }
+}

@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thorn Mile</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b2430;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1280 : 1600;
+  const H = MUT ? 720 : 900;
+  const BOOT = 1.15;
+  const pal = MUT
+    ? { sky: "#241418", hill: "#3a2428", stone: "#6a4038", moss: "#ff5a62", spike: "#ff5a62", coin: "#8dff9a", hero: "#f7e2c2", ink: "#ffe8df", door: "#f2d48a" }
+    : { sky: "#243044", hill: "#31402a", stone: "#6d624f", moss: "#4f7a45", spike: "#e8e0d4", coin: "#e2b15a", hero: "#f4efe4", ink: "#f6f1e6", door: "#d7ecff" };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  const keys = new Set();
+  const PW = 18, PH = 34;
+  const KL = MUT ? "KeyJ" : "ArrowLeft";
+  const KR = MUT ? "KeyL" : "ArrowRight";
+  const KJ = MUT ? "KeyI" : "ArrowUp";
+
+  let boot = 0, screen = "loading", wantJump = false;
+  let score = 0, best = 0, hp = 3, coins = 0, won = false;
+  let px = 60, py = 560, vx = 0, vy = 0, grounded = false, facing = 1, cam = 0, elapsed = 0;
+  let level = [];
+  const MAX_HP = 3;
+
+  function role(kind) {
+    if (!MUT) return kind;
+    if (kind === "spike") return "coin";
+    if (kind === "coin") return "spike";
+    return kind;
+  }
+  function note() { if (score > best) best = score; }
+  function body() { return { x: px, y: py, w: PW, h: PH }; }
+  function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+  function build() {
+    rand = mulberry32(SEED);
+    const ph = rnd() * 6;
+    level = [
+      { x: 0, y: 600, w: 340, h: 80, kind: "solid" },
+      { x: 180, y: 584, w: 70, h: 16, kind: "spike" },
+      { x: 430, y: 600, w: 180, h: 80, kind: "solid" },
+      { x: 470, y: 520, w: 16, h: 16, kind: "coin" },
+      { x: 700, y: 540, w: 130, h: 18, kind: "move", base: 540, amp: 56, speed: 1.15, ph },
+      { x: 920, y: 600, w: 200, h: 80, kind: "solid" },
+      { x: 980, y: 584, w: 90, h: 16, kind: "spike" },
+      { x: 1180, y: 520, w: 120, h: 20, kind: "solid" },
+      { x: 1210, y: 488, w: 16, h: 16, kind: "coin" },
+      { x: 1380, y: 460, w: 110, h: 20, kind: "solid" },
+      { x: 1560, y: 600, w: 260, h: 80, kind: "solid" },
+      { x: 1640, y: 584, w: 120, h: 16, kind: "spike" },
+      { x: 1900, y: 530, w: 140, h: 18, kind: "move", base: 530, amp: 40, speed: 1.6, ph: ph + 1 },
+      { x: 2140, y: 600, w: 220, h: 80, kind: "solid" },
+      { x: 2200, y: 540, w: 16, h: 16, kind: "coin" },
+      { x: 2440, y: 560, w: 100, h: 20, kind: "solid" },
+      { x: 2620, y: 500, w: 120, h: 20, kind: "solid" },
+      { x: 2820, y: 600, w: 280, h: 80, kind: "solid" },
+      { x: 2920, y: 516, w: 36, h: 84, kind: "exit" }
+    ];
+  }
+
+  function fresh() {
+    build();
+    px = 60; py = 560; vx = 0; vy = 0; grounded = false; facing = 1; cam = 0;
+    coins = 0; won = false; hp = MAX_HP; score = 0; elapsed = 0; wantJump = false;
+  }
+  function tally(win) {
+    score = Math.floor(Math.max(0, px - 60) / 6) + coins * 100 + (win ? 1200 : 0);
+    note();
+  }
+  function die() { tally(false); hp = 0; screen = "over"; }
+  function win() { won = true; tally(true); screen = "win"; }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if ((e.code === KJ || (!MUT && e.code === "Space")) && screen === "play") wantJump = true;
+    if ((screen === "over" || screen === "win") && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; }
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("blur", () => keys.clear());
+  canvas.addEventListener("mousedown", (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (W / r.width);
+    const y = (e.clientY - r.top) * (H / r.height);
+    if (screen === "title" && x < 280 && y > H - 120) { fresh(); screen = "play"; }
+    if ((screen === "over" || screen === "win") && x > W / 2 - 70 && x < W / 2 + 70 && y > H * 0.62 && y < H * 0.62 + 40) {
+      fresh(); screen = "play";
+    }
+  });
+
+  function collide(axis) {
+    let landed = null;
+    const box = body();
+    for (const b of level) {
+      if (b.kind !== "solid" && b.kind !== "move") continue;
+      if (!hit(box, b)) continue;
+      if (axis === "x") {
+        if (vx > 0) px = b.x - PW;
+        else if (vx < 0) px = b.x + b.w;
+        else px = (px + PW / 2) < (b.x + b.w / 2) ? b.x - PW : b.x + b.w;
+      } else if (vy >= 0) {
+        py = b.y - PH;
+        landed = b;
+      } else {
+        py = b.y + b.h;
+        vy = 0;
+      }
+      box.x = px; box.y = py;
+    }
+    return landed;
+  }
+
+  function tick(dt) {
+    boot += dt;
+    if (boot < BOOT && screen !== "play" && screen !== "over" && screen !== "win") { screen = "loading"; return; }
+    if (screen === "loading") screen = "title";
+    if (screen !== "play") return;
+    elapsed += dt;
+    for (const b of level) {
+      if (b.kind === "move") b.y = b.base + Math.sin((elapsed + b.ph) * b.speed) * b.amp;
+    }
+    const left = keys.has(KL), right = keys.has(KR);
+    vx = (right ? 230 : 0) - (left ? 230 : 0);
+    if (vx) facing = Math.sign(vx);
+    px += vx * dt;
+    collide("x");
+    vy = Math.min(780, vy + 1500 * dt);
+    if (wantJump && grounded) { vy = -560; grounded = false; }
+    wantJump = false;
+    py += vy * dt;
+    const landed = collide("y");
+    if (landed && vy >= 0) { grounded = true; vy = 0; py = landed.y - PH; }
+    else grounded = false;
+    const box = body();
+    for (const b of level) {
+      const k = role(b.kind);
+      if (!hit(box, b)) continue;
+      if (k === "spike") die();
+      else if (k === "coin" && b.kind !== "gone") { b.kind = "gone"; coins += 1; }
+      else if (k === "exit") win();
+    }
+    if (py > 980) die();
+    if (screen === "play") {
+      score = Math.floor(Math.max(0, px - 60) / 6) + coins * 100;
+      note();
+    }
+    cam = Math.max(0, px - W * 0.33);
+  }
+
+  function drawHills() {
+    ctx.fillStyle = pal.hill;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 20) {
+      const wx = x + cam * 0.35;
+      ctx.lineTo(x, H * 0.72 + Math.sin(wx * 0.01) * 30 + Math.sin(wx * 0.004) * 20);
+    }
+    ctx.lineTo(W, H);
+    ctx.fill();
+  }
+
+  function draw() {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, pal.sky);
+    sky.addColorStop(1, "#10151c");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    if (screen === "loading") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText("LOADING", W / 2, H * 0.48);
+      ctx.strokeRect(W / 2 - 140, H * 0.54, 280, 10);
+      ctx.fillRect(W / 2 - 138, H * 0.54 + 2, 276 * Math.min(1, boot / BOOT), 6);
+      return;
+    }
+    drawHills();
+    if (screen === "title") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "left";
+      ctx.font = "700 58px Georgia, serif";
+      ctx.fillText("THORN MILE", 48, H * 0.36);
+      ctx.font = "20px Georgia, serif";
+      ctx.fillText("START", 48, H - 64);
+      ctx.font = "14px Georgia, serif";
+      ctx.fillText(MUT ? "I J K L" : "ARROWS. UP JUMPS.", 48, H - 36);
+      return;
+    }
+    ctx.save();
+    ctx.translate(-cam, 0);
+    for (const b of level) {
+      const k = role(b.kind);
+      if (b.kind === "gone") continue;
+      if (k === "solid" || b.kind === "move") {
+        ctx.fillStyle = pal.stone;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.fillStyle = pal.moss;
+        ctx.fillRect(b.x, b.y, b.w, 6);
+      } else if (k === "spike") {
+        ctx.fillStyle = pal.spike;
+        const n = Math.max(1, Math.floor(b.w / 14));
+        for (let i = 0; i < n; i++) {
+          const x = b.x + i * (b.w / n);
+          ctx.beginPath();
+          ctx.moveTo(x, b.y + b.h);
+          ctx.lineTo(x + b.w / n / 2, b.y);
+          ctx.lineTo(x + b.w / n, b.y + b.h);
+          ctx.fill();
+        }
+      } else if (k === "coin") {
+        ctx.fillStyle = pal.coin;
+        ctx.beginPath();
+        ctx.arc(b.x + 8, b.y + 8, 7, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (k === "exit") {
+        ctx.fillStyle = pal.door;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.fillStyle = "#243044";
+        ctx.fillRect(b.x + 8, b.y + 28, 16, 28);
+      }
+    }
+    ctx.fillStyle = pal.hero;
+    ctx.beginPath();
+    ctx.moveTo(px + PW / 2 + facing * 4, py);
+    ctx.lineTo(px + PW, py + PH);
+    ctx.lineTo(px, py + PH);
+    ctx.fill();
+    ctx.fillStyle = "#1b140f";
+    ctx.fillRect(px + 4, py + PH - 8, 4, 8);
+    ctx.fillRect(px + PW - 8, py + PH - 8, 4, 8);
+    ctx.restore();
+    ctx.fillStyle = pal.ink;
+    ctx.font = "16px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.fillText(score + "   " + coins, 16, 28);
+    if (screen === "over" || screen === "win") {
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 42px Georgia, serif";
+      ctx.fillText(won ? "GATE OPEN" : "CUT DOWN", W / 2, H * 0.44);
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText("RETRY", W / 2, H * 0.62 + 26);
+      ctx.strokeRect(W / 2 - 70, H * 0.62, 140, 40);
+    }
+  }
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (boot < BOOT && screen === "loading" ? "loading" : screen === "play" ? "playing" : (screen === "over" || screen === "win") ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : hp),
+    getHeroPos: () => (screen === "play" || screen === "over" || screen === "win")
+      ? { x: Math.max(0, Math.min(1, (px + PW / 2 - cam) / W)), y: Math.max(0, Math.min(1, (py + PH / 2) / H)) }
+      : null,
+    getMetadata: () => ({
+      seed_id: "S07",
+      viewport: [W, H],
+      human_reference: 2200,
+      scoring_mode: "best_single_run"
+    })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Watt Cellar</title>
+<style>
+  html,body{margin:0;height:100%;background:#cbb892;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1280 : 800;
+  const H = MUT ? 720 : 800;
+  const N = 13;
+  const LOCK = 0.15;
+  const pal = MUT
+    ? { paper: "#2a241c", ink: "#f0e2c4", wall: "#6a5a40", floor: "#3a3228", moss: "#ff5a4a", cell: "#7dff8a", stair: "#f2d48a", hero: "#f7f1e4" }
+    : { paper: "#d9c7a2", ink: "#2a2118", wall: "#5c4632", floor: "#cbb892", moss: "#3f7a45", cell: "#e2b15a", stair: "#6d5840", hero: "#1c140e" };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED ^ 0x9e3779b9);
+  const rnd = () => rand();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  const keys = new Set();
+  const CELL = Math.floor(Math.min(W, H) * 0.78 / N);
+  const OX = (W - CELL * N) / 2;
+  const OY = (H - CELL * N) / 2 + 10;
+
+  let screen = "title";
+  let grid = [];
+  let px = 1, py = 1, vx = 1, vy = 1, anim = 0, fx = 1, fy = 1;
+  let energy = 28, floorN = 1, nutrients = 0, score = 0, best = 0, bump = false;
+  const MAX_E = 36;
+
+  function note() { if (score > best) best = score; }
+  function reseed(extra) { rand = mulberry32((SEED ^ (floorN * 997) ^ extra) >>> 0); }
+
+  function carve() {
+    reseed(0);
+    grid = Array.from({ length: N }, () => Array(N).fill(1));
+    let x = 1, y = 1;
+    grid[y][x] = 0;
+    for (let i = 0; i < N * N * 2; i++) {
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const d = dirs[(rnd() * 4) | 0];
+      const nx = Math.max(1, Math.min(N - 2, x + d[0]));
+      const ny = Math.max(1, Math.min(N - 2, y + d[1]));
+      x = nx; y = ny; grid[y][x] = 0;
+    }
+    for (let yy = 1; yy < N - 1; yy++) for (let xx = 1; xx < N - 1; xx++) if (grid[yy][xx] === 1 && rnd() < 0.22) grid[yy][xx] = 0;
+    grid[1][1] = 0;
+    let sx = N - 2, sy = N - 2;
+    grid[sy][sx] = 0;
+    grid[sy][sx] = 4;
+    let placed = 0;
+    for (let k = 0; k < 40 && placed < 4; k++) {
+      const cx = 1 + ((rnd() * (N - 2)) | 0);
+      const cy = 1 + ((rnd() * (N - 2)) | 0);
+      if (grid[cy][cx] === 0) { grid[cy][cx] = 2; placed++; }
+    }
+    let moss = 0;
+    for (let k = 0; k < 40 && moss < 3; k++) {
+      const cx = 1 + ((rnd() * (N - 2)) | 0);
+      const cy = 1 + ((rnd() * (N - 2)) | 0);
+      if (grid[cy][cx] === 0) { grid[cy][cx] = 3; moss++; }
+    }
+    px = 1; py = 1; vx = 1; vy = 1; fx = 1; fy = 1; anim = 0; bump = false;
+  }
+
+  function fresh() {
+    floorN = 1; nutrients = 0; energy = 28; score = 0;
+    carve();
+  }
+  function syncScore() { score = floorN * nutrients; note(); }
+
+  function dirFrom(code) {
+    const map = MUT
+      ? { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] }
+      : { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    return map[code] || null;
+  }
+
+  function tryStep(dx, dy) {
+    if (anim > 0 || screen !== "play") return;
+    energy -= 1;
+    fx = px; fy = py;
+    const nx = px + dx, ny = py + dy;
+    const wall = ny < 0 || nx < 0 || ny >= N || nx >= N || grid[ny][nx] === 1;
+    if (wall) { bump = true; vx = px; vy = py; anim = LOCK; }
+    else { bump = false; vx = nx; vy = ny; anim = LOCK; }
+    if (energy <= 0) { screen = "over"; note(); }
+  }
+
+  function commit() {
+    if (!bump) {
+      px = vx; py = vy;
+      const t = grid[py][px];
+      if (t === 2) {
+        if (MUT) { nutrients += 1; energy = Math.min(MAX_E, energy + 6); }
+        else { energy = Math.min(MAX_E, energy + 8); }
+        grid[py][px] = 0;
+      } else if (t === 3) {
+        if (MUT) energy = Math.max(0, energy - 4);
+        else nutrients += 1;
+        grid[py][px] = 0;
+      } else if (t === 4) {
+        nutrients += 1;
+        floorN += 1;
+        energy = Math.min(MAX_E, energy + 6);
+        syncScore();
+        carve();
+        return;
+      }
+    }
+    syncScore();
+    if (energy <= 0) screen = "over";
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (screen === "title") { fresh(); screen = "play"; return; }
+    if (screen === "over" && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; return; }
+    const d = dirFrom(e.code);
+    if (d) tryStep(d[0], d[1]);
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  canvas.addEventListener("mousedown", (e) => {
+    if (screen !== "over") return;
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (W / r.width);
+    const y = (e.clientY - r.top) * (H / r.height);
+    if (x > W / 2 - 70 && x < W / 2 + 70 && y > H * 0.7 && y < H * 0.7 + 36) { fresh(); screen = "play"; }
+  });
+
+  function tick(dt) {
+    if (anim > 0) {
+      anim -= dt;
+      if (anim <= 0) { anim = 0; commit(); }
+    }
+  }
+
+  function cellColor(t) {
+    if (t === 1) return pal.wall;
+    if (t === 2) return MUT ? pal.cell : pal.cell;
+    if (t === 3) return pal.moss;
+    if (t === 4) return pal.stair;
+    return pal.floor;
+  }
+
+  function draw() {
+    ctx.fillStyle = pal.paper;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = pal.ink;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+    if (screen === "title") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "left";
+      ctx.font = "700 46px Courier New, monospace";
+      ctx.fillText("WATT CELLAR", 48, H * 0.38);
+      ctx.font = "18px Courier New, monospace";
+      ctx.fillText("press any key", 48, H * 0.38 + 48);
+      ctx.font = "14px Courier New, monospace";
+      ctx.fillText(MUT ? "ARROWS RUN BACKWARD. GREEN BITES." : "ARROWS STEP. STEPS SPEND THE LAMP.", 48, H * 0.38 + 80);
+      return;
+    }
+    const t = anim > 0 ? 1 - anim / LOCK : 1;
+    const dx = fx + (vx - fx) * (bump ? Math.sin(t * Math.PI) * 0.25 : t);
+    const dy = fy + (vy - fy) * (bump ? 0 : t);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      ctx.fillStyle = cellColor(grid[y][x]);
+      ctx.fillRect(OX + x * CELL + 1, OY + y * CELL + 1, CELL - 2, CELL - 2);
+      if (grid[y][x] === 4) {
+        ctx.fillStyle = pal.ink;
+        ctx.fillRect(OX + x * CELL + CELL * 0.35, OY + y * CELL + 4, CELL * 0.3, CELL - 8);
+      }
+    }
+    const hx = OX + dx * CELL + CELL / 2;
+    const hy = OY + dy * CELL + CELL / 2;
+    ctx.fillStyle = pal.hero;
+    ctx.fillRect(hx - CELL * 0.22, hy - CELL * 0.28, CELL * 0.44, CELL * 0.5);
+    const lampH = Math.max(2, (energy / MAX_E) * CELL * 0.45);
+    ctx.fillStyle = energy < 8 ? "#c4493a" : "#e2b15a";
+    ctx.fillRect(hx - 3, hy - CELL * 0.28 - lampH, 6, lampH);
+    ctx.fillStyle = pal.ink;
+    ctx.font = "16px Courier New, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("F" + floorN + "  N" + nutrients + "  " + score, 20, 32);
+    if (screen === "over") {
+      ctx.fillStyle = "rgba(40,30,20,0.45)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 36px Courier New, monospace";
+      ctx.fillText("LAMP OUT", W / 2, H * 0.46);
+      ctx.font = "18px Courier New, monospace";
+      ctx.fillText("RETRY", W / 2, H * 0.7 + 24);
+    }
+  }
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  carve();
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (screen === "play" ? "playing" : screen === "over" ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : energy),
+    getHeroPos: () => {
+      if (screen !== "play" && screen !== "over") return null;
+      const t = anim > 0 ? 1 - Math.max(anim, 0) / LOCK : 1;
+      const dx = fx + (vx - fx) * (bump ? 0 : t);
+      const dy = fy + (vy - fy) * (bump ? 0 : t);
+      const hx = OX + dx * CELL + CELL / 2;
+      const hy = OY + dy * CELL + CELL / 2;
+      return { x: Math.max(0, Math.min(1, hx / W)), y: Math.max(0, Math.min(1, hy / H)) };
+    },
+    getMetadata: () => ({
+      seed_id: "S09",
+      viewport: [W, H],
+      human_reference: 24,
+      scoring_mode: "cumulative"
+    })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

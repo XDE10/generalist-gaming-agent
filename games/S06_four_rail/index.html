@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Four Rail</title>
+<style>
+  html,body{margin:0;height:100%;background:#1a1030;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1600 : 640;
+  const H = MUT ? 900 : 640;
+  const LANES = MUT ? 5 : 4;
+  const FLIP = MUT ? -1 : 1;
+  const pal = MUT
+    ? { sky: "#10221a", road: "#241018", lane: "#3a1824", dash: "#ff5a6a", hero: "#d8fff0", foe: "#39ff86", ink: "#e8fff4", boost: "#ffd0dc" }
+    : { sky: "#2a1848", road: "#241833", lane: "#3a2158", dash: "#ffd15a", hero: "#fff4d2", foe: "#ff4d6a", ink: "#ffe9f2", boost: "#9af6ff" };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  const keys = new Set();
+  const BOOT = 0.85;
+  let boot = 0, screen = "loading";
+  let score = 0, best = 0, hp = 3, elapsed = 0, dist = 0, scroll = 0;
+  let lane = (LANES / 2) | 0;
+  let cars = [], spawnIn = 0.8, iframe = 0;
+  const MAX_HP = 3;
+
+  function note() { if (score > best) best = score; }
+  function fresh() {
+    rand = mulberry32(SEED);
+    score = 0; hp = MAX_HP; elapsed = 0; dist = 0; scroll = 0;
+    lane = (LANES / 2) | 0; cars = []; spawnIn = 0.7; iframe = 1.1;
+  }
+  function laneX(i, y) {
+    const top = 70, bot = H - 80;
+    const t = (y - top) / (bot - top);
+    const half = 70 + t * (Math.min(W, H) * 0.38);
+    const step = (half * 2) / LANES;
+    return W / 2 - half + step * (i + 0.5);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (screen === "title") { screen = "play"; fresh(); return; }
+    if (screen === "over" && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; return; }
+    if (screen !== "play") return;
+    if (e.code === "ArrowLeft") lane = Math.max(0, Math.min(LANES - 1, lane - FLIP));
+    if (e.code === "ArrowRight") lane = Math.max(0, Math.min(LANES - 1, lane + FLIP));
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  canvas.addEventListener("mousedown", (e) => {
+    if (screen !== "over") return;
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (W / r.width);
+    const y = (e.clientY - r.top) * (H / r.height);
+    if (x > W / 2 - 70 && x < W / 2 + 70 && y > H * 0.62 && y < H * 0.62 + 40) { fresh(); screen = "play"; }
+  });
+
+  function tick(dt) {
+    boot += dt;
+    if (boot < BOOT) { screen = screen === "play" || screen === "over" ? screen : "loading"; return; }
+    if (screen === "loading") screen = "title";
+    scroll += dt * 180;
+    if (screen !== "play") return;
+    elapsed += dt;
+    iframe = Math.max(0, iframe - dt);
+    const boost = keys.has("ArrowUp") ? 1.65 : 1;
+    const pace = (220 + elapsed * 4) * boost;
+    dist += pace * dt;
+    score = Math.floor(Math.max(0, dist / 12 - 90));
+    note();
+    spawnIn -= dt * boost;
+    const gap = Math.max(0.32, 0.95 - elapsed * 0.008);
+    if (spawnIn <= 0) {
+      spawnIn = gap;
+      const blocked = new Set();
+      const nBlock = 1 + ((elapsed > 20 && rnd() < 0.5) ? 1 : 0);
+      while (blocked.size < Math.min(LANES - 1, nBlock)) blocked.add((rnd() * LANES) | 0);
+      for (const i of blocked) cars.push({ lane: i, y: 80, vy: pace * 0.55 });
+    }
+    for (const c of cars) c.y += c.vy * dt;
+    for (const c of cars) {
+      if (c.y > H - 110 && c.y < H - 60 && c.lane === lane && iframe <= 0) {
+        hp -= 1; iframe = 0.8; c.y = H + 50;
+        if (hp <= 0) { screen = "over"; note(); }
+      }
+    }
+    cars = cars.filter((c) => c.y < H + 40);
+  }
+
+  function drawCar(x, y, color, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(-14, -22, 28, 44, 6) : ctx.rect(-14, -22, 28, 44);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fillRect(-8, -8, 16, 10);
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.fillStyle = pal.sky;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = pal.road;
+    ctx.beginPath();
+    ctx.moveTo(laneX(-0.5, 70), 70);
+    ctx.lineTo(laneX(LANES - 0.5, 70), 70);
+    ctx.lineTo(laneX(LANES - 0.5, H), H);
+    ctx.lineTo(laneX(-0.5, H), H);
+    ctx.fill();
+    ctx.strokeStyle = pal.dash;
+    ctx.lineWidth = 2;
+    for (let i = 1; i < LANES; i++) {
+      ctx.beginPath();
+      ctx.moveTo(laneX(i - 0.5, 80), 80);
+      ctx.lineTo(laneX(i - 0.5, H), H);
+      ctx.stroke();
+    }
+    if (screen === "loading") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "20px system-ui, sans-serif";
+      ctx.fillText("LOADING", W / 2, H * 0.46);
+      ctx.strokeStyle = pal.ink;
+      ctx.strokeRect(W / 2 - 120, H * 0.52, 240, 12);
+      ctx.fillStyle = pal.dash;
+      ctx.fillRect(W / 2 - 118, H * 0.52 + 2, 236 * Math.max(0, Math.min(1, boot / BOOT)), 8);
+      return;
+    }
+    if (screen === "play" || screen === "over") {
+      for (const c of cars) drawCar(laneX(c.lane, c.y), c.y, c.lane === lane ? pal.foe : pal.foe, 0.7 + (c.y / H) * 0.6);
+      const py = H - 90;
+      drawCar(laneX(lane, py), py, pal.hero, 1);
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "left";
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText(String(score), 16, 28);
+      ctx.fillText("x" + hp, 16, 48);
+    }
+    if (screen === "title") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 48px system-ui, sans-serif";
+      ctx.fillText("FOUR RAIL", W / 2, H * 0.4);
+      ctx.font = "20px system-ui, sans-serif";
+      ctx.fillText("PRESS ANY KEY", W / 2, H * 0.52);
+    }
+    if (screen === "over") {
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 40px system-ui, sans-serif";
+      ctx.fillText("WRECK", W / 2, H * 0.44);
+      ctx.font = "18px system-ui, sans-serif";
+      ctx.fillText("RETRY", W / 2, H * 0.62 + 26);
+      ctx.strokeRect(W / 2 - 70, H * 0.62, 140, 40);
+    }
+  }
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (boot < BOOT && screen !== "play" && screen !== "over" ? "loading" : screen === "play" ? "playing" : screen === "over" ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : hp),
+    getHeroPos: () => {
+      if (screen !== "play" && screen !== "over") return null;
+      const py = H - 90;
+      return { x: Math.max(0, Math.min(1, laneX(lane, py) / W)), y: Math.max(0, Math.min(1, py / H)) };
+    },
+    getMetadata: () => ({
+      seed_id: "S06",
+      viewport: [W, H],
+      human_reference: 6500,
+      scoring_mode: "best_single_run"
+    })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

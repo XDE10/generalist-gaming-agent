@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keel</title>
+<style>
+  html,body{margin:0;height:100%;background:#07141c;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 640 : 1600;
+  const H = MUT ? 640 : 900;
+  const pal = MUT
+    ? { sea0: "#1a0d0c", sea1: "#3a2018", ice: "#ff5a4a", foam: "#ffd0c4", hull: "#d7c4a4", plank: "#ff5a4a", lost: "#3a2018", good: "#ff5a4a", bad: "#7dff8a", ink: "#ffe8dc" }
+    : { sea0: "#06202c", sea1: "#0e4a62", ice: "#d7f4ff", foam: "#e8fbff", hull: "#c47a3a", plank: "#f2d2a2", lost: "#5a3218", good: "#9dffb0", bad: "#ff5a6a", ink: "#e7f7ff" };
+  const KU = MUT ? "ArrowDown" : "ArrowUp";
+  const KD = MUT ? "ArrowUp" : "ArrowDown";
+  const KL = MUT ? "ArrowRight" : "ArrowLeft";
+  const KR = MUT ? "ArrowLeft" : "ArrowRight";
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  const keys = new Set();
+  const mouse = { x: 0, y: 0 };
+  let screen = "title";
+  let score = 0, best = 0, hp = 5, elapsed = 0, moved = 0;
+  let px = W * 0.5, py = H * 0.5, vx = 0, vy = 0, heading = -Math.PI / 2, iframe = 0, spawnIn = 1.4;
+  let bergs = [], shards = [], wake = [];
+  const MAX_HP = 5;
+  const origin = { x: W * 0.5, y: H * 0.5 };
+
+  function reseed() { rand = mulberry32(SEED); }
+  function note() { if (score > best) best = score; }
+
+  function makeBergs() {
+    bergs = [];
+    for (let i = 0; i < 7; i++) {
+      bergs.push({ x: rnd() * W, y: rnd() * H, r: 30 + rnd() * 50, p: rnd() * 6, drift: 8 + rnd() * 16 });
+    }
+  }
+
+  function fresh() {
+    reseed();
+    makeBergs();
+    score = 0; hp = MAX_HP; elapsed = 0; moved = 0;
+    px = origin.x; py = origin.y; vx = 0; vy = 0; heading = -Math.PI / 2;
+    iframe = 0; spawnIn = 1.5; shards = []; wake = [];
+  }
+
+  function spawnShard() {
+    const side = (rnd() * 4) | 0;
+    let x = 0, y = 0;
+    if (side === 0) { x = rnd() * W; y = -30; }
+    else if (side === 1) { x = W + 30; y = rnd() * H; }
+    else if (side === 2) { x = rnd() * W; y = H + 30; }
+    else { x = -30; y = rnd() * H; }
+    const speed = Math.min(460, 90 + elapsed * 9);
+    const a = Math.atan2(py - y, px - x);
+    const lethal = MUT ? rnd() < 0.72 : true;
+    shards.push({
+      x, y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      spin: (rnd() - 0.5) * 4,
+      rot: rnd() * 6,
+      rad: 14 + rnd() * 8,
+      lethal,
+      armed: true
+    });
+  }
+
+  function hurt() {
+    if (iframe > 0) return;
+    hp -= 1;
+    iframe = 0.85;
+    if (hp <= 0) { screen = "over"; note(); }
+  }
+
+  function canvasPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+  }
+  canvas.addEventListener("mousemove", (e) => { const p = canvasPos(e); mouse.x = p.x; mouse.y = p.y; });
+  canvas.addEventListener("mousedown", (e) => {
+    const p = canvasPos(e);
+    if (screen === "title") {
+      const dx = p.x - W * 0.5, dy = p.y - (H * 0.62);
+      if (dx * dx + dy * dy < 54 * 54) { fresh(); screen = "play"; }
+    } else if (screen === "over") {
+      if (p.x > W / 2 - 80 && p.x < W / 2 + 80 && p.y > H * 0.66 && p.y < H * 0.66 + 46) { fresh(); screen = "play"; }
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (screen === "over" && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; }
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("blur", () => keys.clear());
+
+  function tick(dt) {
+    for (const b of bergs) {
+      b.p += dt * 0.4;
+      b.x += Math.sin(b.p) * b.drift * dt;
+      b.y += Math.cos(b.p * 0.7) * 10 * dt;
+      if (b.x < -40) b.x = W + 40;
+      if (b.x > W + 40) b.x = -40;
+    }
+    if (screen !== "play") return;
+    elapsed += dt;
+    iframe = Math.max(0, iframe - dt);
+    const ax = (keys.has(KR) ? 1 : 0) - (keys.has(KL) ? 1 : 0);
+    const ay = (keys.has(KD) ? 1 : 0) - (keys.has(KU) ? 1 : 0);
+    vx += ax * 760 * dt;
+    vy += ay * 760 * dt;
+    const drag = Math.exp(-0.72 * dt);
+    vx *= drag; vy *= drag;
+    const sp = Math.hypot(vx, vy);
+    const cap = 340;
+    if (sp > cap) { vx = vx / sp * cap; vy = vy / sp * cap; }
+    px += vx * dt; py += vy * dt;
+    if (px < 20) { px = 20; vx *= -0.2; }
+    if (px > W - 20) { px = W - 20; vx *= -0.2; }
+    if (py < 20) { py = 20; vy *= -0.2; }
+    if (py > H - 20) { py = H - 20; vy *= -0.2; }
+    if (sp > 20) heading = Math.atan2(vy, vx);
+    moved = Math.max(moved, Math.hypot(px - origin.x, py - origin.y));
+    if (moved > 100) {
+      score = Math.floor(Math.max(0, elapsed - 2.5));
+      note();
+    } else score = 0;
+    wake.push({ x: px, y: py, life: 0.8 });
+    if (wake.length > 40) wake.shift();
+    for (const w of wake) w.life -= dt;
+    wake = wake.filter((w) => w.life > 0);
+
+    spawnIn -= dt;
+    const gap = Math.max(0.28, 1.15 - elapsed * 0.012);
+    if (spawnIn <= 0 && shards.length < 16) { spawnIn = gap; spawnShard(); }
+    for (const s of shards) {
+      const boost = 1 + elapsed * 0.01;
+      s.x += s.vx * boost * dt;
+      s.y += s.vy * boost * dt;
+      s.rot += s.spin * dt;
+      if (s.armed && s.lethal && Math.hypot(s.x - px, s.y - py) < s.rad + 16) {
+        s.armed = false;
+        const a = Math.atan2(py - s.y, px - s.x);
+        vx += Math.cos(a) * 180;
+        vy += Math.sin(a) * 180;
+        hurt();
+      } else if (s.armed && !s.lethal && Math.hypot(s.x - px, s.y - py) < s.rad + 16) {
+        s.armed = false;
+        hp = Math.min(MAX_HP, hp + 1);
+      }
+    }
+    shards = shards.filter((s) => s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60);
+  }
+
+  function drawHull() {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(heading);
+    ctx.fillStyle = pal.hull;
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.quadraticCurveTo(6, 16, -18, 10);
+    ctx.lineTo(-18, -10);
+    ctx.quadraticCurveTo(6, -16, 22, 0);
+    ctx.fill();
+    for (let i = 0; i < MAX_HP; i++) {
+      ctx.fillStyle = i < hp ? pal.plank : pal.lost;
+      ctx.fillRect(-12 + (i % 5) * 5, -5, 4, 10);
+    }
+    ctx.fillStyle = pal.ink;
+    ctx.fillRect(8, -1.5, 8, 3);
+    ctx.restore();
+  }
+
+  function draw() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, pal.sea0);
+    g.addColorStop(1, pal.sea1);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    for (const b of bergs) {
+      ctx.fillStyle = pal.ice;
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y - b.r);
+      ctx.lineTo(b.x + b.r * 0.8, b.y + b.r * 0.3);
+      ctx.lineTo(b.x - b.r * 0.2, b.y + b.r * 0.7);
+      ctx.lineTo(b.x - b.r, b.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (screen === "play" || screen === "over") {
+      for (const w of wake) {
+        ctx.globalAlpha = w.life;
+        ctx.fillStyle = pal.foam;
+        ctx.fillRect(w.x, w.y, 3, 3);
+      }
+      ctx.globalAlpha = 1;
+      for (const s of shards) {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.fillStyle = s.lethal ? pal.bad : pal.good;
+        ctx.beginPath();
+        ctx.moveTo(s.rad, 0);
+        ctx.lineTo(s.rad * 0.2, s.rad * 0.8);
+        ctx.lineTo(-s.rad, s.rad * 0.2);
+        ctx.lineTo(-s.rad * 0.4, -s.rad);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      if (!(iframe > 0 && Math.sin(iframe * 36) > 0)) drawHull();
+      ctx.fillStyle = pal.ink;
+      ctx.font = "16px Georgia, serif";
+      ctx.textAlign = "left";
+      ctx.fillText(String(score), 16, 28);
+    }
+    if (screen === "title") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 72px Georgia, serif";
+      ctx.fillText("KEEL", W / 2, H * 0.36);
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText(MUT ? "GREEN ICE CUTS THE HULL. RED ICE FEEDS IT." : "SHE KEEPS DRIFTING AFTER YOU LET GO.", W / 2, H * 0.36 + 36);
+      ctx.beginPath();
+      ctx.arc(W / 2, H * 0.62, 54, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = pal.ink;
+      ctx.stroke();
+      ctx.font = "700 16px Georgia, serif";
+      ctx.fillText("CAST", W / 2, H * 0.62 - 4);
+      ctx.fillText("OFF", W / 2, H * 0.62 + 16);
+    }
+    if (screen === "over") {
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 48px Georgia, serif";
+      ctx.fillText("KEEL BROKEN", W / 2, H * 0.42);
+      ctx.font = "20px Georgia, serif";
+      ctx.fillText(score + " SECONDS ADRIFT", W / 2, H * 0.42 + 40);
+      ctx.strokeRect(W / 2 - 80, H * 0.66, 160, 46);
+      ctx.fillText("RETRY", W / 2, H * 0.66 + 30);
+    }
+  }
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  makeBergs();
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (screen === "play" ? "playing" : screen === "over" ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : hp),
+    getHeroPos: () => (screen === "play" || screen === "over")
+      ? { x: Math.max(0, Math.min(1, px / W)), y: Math.max(0, Math.min(1, py / H)) }
+      : null,
+    getMetadata: () => ({
+      seed_id: "S03",
+      viewport: [W, H],
+      human_reference: 160,
+      scoring_mode: "survival_seconds"
+    })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pend Window</title>
+<style>
+  html,body{margin:0;height:100%;background:#140e12;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1600 : 960;
+  const H = MUT ? 900 : 720;
+  const KEY = MUT ? "KeyJ" : "KeyF";
+  const pal = MUT
+    ? { bg: "#10160f", arm: "#d7ffe4", sweet: "#ff5a4a", ink: "#f3fff6", miss: "#7dff8a" }
+    : { bg: "#160e14", arm: "#f0d8c8", sweet: "#7dba6a", ink: "#f6ece4", miss: "#c4493a" };
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  let boot = 0, screen = "loading";
+  let score = 0, best = 0, hp = 5, elapsed = 0, combo = 0, lastHit = -10, hitThis = false, wasIn = false;
+  const BOOT = 0.6;
+  const MAX_HP = 5;
+
+  function note() { if (score > best) best = score; }
+  function fresh() { score = 0; hp = MAX_HP; elapsed = 0; combo = 0; lastHit = -10; hitThis = false; wasIn = false; }
+  function angle() {
+    const tempo = 0.85 + elapsed * 0.012;
+    return Math.sin(elapsed * tempo * Math.PI * 2) * 1.15;
+  }
+  function inWindow(a) { return Math.abs(a) < (MUT ? 0.16 : 0.22); }
+
+  window.addEventListener("keydown", (e) => {
+    if (["Space", "KeyF", "KeyJ"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    if (screen === "loading") return;
+    if (screen === "title" && (e.code === KEY || e.code === "Space")) { fresh(); screen = "play"; return; }
+    if (screen === "over" && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; return; }
+    if (screen !== "play" || e.code !== KEY) return;
+    const a = angle();
+    if (elapsed - lastHit < 0.18) return;
+    lastHit = elapsed;
+    if (inWindow(a)) {
+      const perfect = Math.abs(a) < 0.08;
+      combo += 1;
+      hitThis = true;
+      score += (perfect ? 100 : 45) + combo * 5;
+      note();
+    } else {
+      combo = 0;
+      hp -= 1;
+      if (hp <= 0) { screen = "over"; note(); }
+    }
+  });
+  canvas.addEventListener("mousedown", (e) => {
+    if (screen !== "over") return;
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (W / r.width);
+    const y = (e.clientY - r.top) * (H / r.height);
+    if (x > W / 2 - 70 && x < W / 2 + 70 && y > H * 0.66 && y < H * 0.66 + 36) { fresh(); screen = "play"; }
+  });
+
+  function tick(dt) {
+    boot += dt;
+    if (boot < BOOT && screen === "loading") return;
+    if (screen === "loading") screen = "title";
+    if (screen !== "play") return;
+    elapsed += dt;
+    const inside = inWindow(angle());
+    if (inside) wasIn = true;
+    else if (wasIn) {
+      wasIn = false;
+      if (!hitThis) {
+        combo = 0;
+        hp -= 1;
+        if (hp <= 0) { screen = "over"; note(); }
+      }
+      hitThis = false;
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = 90, len = Math.min(W, H) * 0.42;
+    if (screen === "loading") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText("LOADING", cx, H * 0.5);
+      ctx.strokeRect(cx - 90, H * 0.54, 180, 8);
+      ctx.fillRect(cx - 88, H * 0.54 + 2, 176 * Math.min(1, boot / BOOT), 4);
+      return;
+    }
+    const a = screen === "play" ? angle() : Math.sin(boot) * 0.8;
+    const bx = cx + Math.sin(a) * len;
+    const by = cy + Math.cos(a) * len;
+    ctx.strokeStyle = pal.sweet;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy + len, 36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = pal.arm;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.fillStyle = pal.arm;
+    ctx.beginPath();
+    ctx.arc(bx, by, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.ink;
+    ctx.textAlign = "center";
+    if (screen === "title") {
+      ctx.font = "700 42px Georgia, serif";
+      ctx.fillText("PEND WINDOW", cx, H * 0.72);
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText("PRESS " + (MUT ? "J" : "F"), cx, H * 0.72 + 36);
+    }
+    if (screen === "play") {
+      ctx.textAlign = "left";
+      ctx.font = "16px Georgia, serif";
+      ctx.fillText(score + "   " + hp, 16, 28);
+    }
+    if (screen === "over") {
+      ctx.textAlign = "center";
+      ctx.font = "700 40px Georgia, serif";
+      ctx.fillText("DROPPED", cx, H * 0.5);
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText("RETRY", cx, H * 0.66 + 24);
+    }
+  }
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (boot < BOOT && screen === "loading" ? "loading" : screen === "play" ? "playing" : screen === "over" ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : hp),
+    getHeroPos: () => {
+      if (screen !== "play") return null;
+      const len = Math.min(W, H) * 0.42;
+      const a = angle();
+      return {
+        x: Math.max(0, Math.min(1, (W / 2 + Math.sin(a) * len) / W)),
+        y: Math.max(0, Math.min(1, (90 + Math.cos(a) * len) / H))
+      };
+    },
+    getMetadata: () => ({ seed_id: "S17", viewport: [W, H], human_reference: 8000, scoring_mode: "cumulative" })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

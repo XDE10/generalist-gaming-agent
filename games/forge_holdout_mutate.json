@@ -1,0 +1,29 @@
+{
+  "comment": "OOD holdout sweep: Forge catalog v2 with ?seed=42&mutate=1.",
+  "mutate_query": "seed=42&mutate=1",
+  "default_seed": 42,
+  "registry": "games/forge_games.json",
+  "holdout_group": "forge_mutate_v2",
+  "games": [
+    {"seed_id": "S01", "game_id": "s01_cinder_wake", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S02", "game_id": "s02_paper_parade", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S03", "game_id": "s03_keel", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S04", "game_id": "s04_glass_ribbon", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S05", "game_id": "s05_herring_drift", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S06", "game_id": "s06_four_rail", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S07", "game_id": "s07_thorn_mile", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S08", "game_id": "s08_hold_lantern", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S09", "game_id": "s09_watt_cellar", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S10", "game_id": "s10_key_warden", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S11", "game_id": "s11_shutter_maze", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S12", "game_id": "s12_deadend_clock", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S13", "game_id": "s13_kiln_keep", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S14", "game_id": "s14_burrow_ordnance", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S15", "game_id": "s15_late_banner", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S16", "game_id": "s16_sling_seal", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S17", "game_id": "s17_pend_window", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S18", "game_id": "s18_kiln_ledger", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S19", "game_id": "s19_false_menu", "url_suffix": "?seed=42&mutate=1"},
+    {"seed_id": "S20", "game_id": "s20_well_ray", "url_suffix": "?seed=42&mutate=1"}
+  ]
+}

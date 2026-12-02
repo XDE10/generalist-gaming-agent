@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Herring Drift</title>
+<style>
+  html,body{margin:0;height:100%;background:#10140f;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+  #playbtn{position:absolute;left:50%;top:64%;transform:translate(-50%,-50%);cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<svg id="playbtn" width="96" height="96" viewBox="0 0 96 96" aria-label="Play">
+  <circle cx="48" cy="48" r="44" fill="#1b2416" stroke="#e6d3a1" stroke-width="3"/>
+  <polygon points="40,30 70,48 40,66" fill="#e6d3a1"/>
+</svg>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 640 : 1600;
+  const H = MUT ? 640 : 900;
+  const STEER = MUT ? -1 : 1;
+  const LOOK = MUT ? -1 : 1;
+  const pal = MUT
+    ? { grass: "#8d1d2a", road: "#1f8a45", edge: "#f2e2b0", car: "#f4f1e8", ink: "#f6edd6", dust: "#e7ffcf" }
+    : { grass: "#1c3d28", road: "#2c3138", edge: "#c4493a", car: "#f2efe6", ink: "#f3ecdc", dust: "#d9d2c3" };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  const keys = new Set();
+  const svg = document.getElementById("playbtn");
+
+  const AX = 1680, AY = 980, ROAD = 210;
+  function trackPoint(t) {
+    const a = t * Math.PI * 2;
+    const wob = 1 + 0.08 * Math.sin(a * 3 + SEED * 0.0001);
+    return { x: Math.cos(a) * AX * wob, y: Math.sin(a) * AY * wob };
+  }
+  function nearest(x, y) {
+    let bestT = 0, bestD = 1e12, bestP = trackPoint(0);
+    for (let i = 0; i < 160; i++) {
+      const t = i / 160;
+      const p = trackPoint(t);
+      const d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+      if (d < bestD) { bestD = d; bestT = t; bestP = p; }
+    }
+    return { t: bestT, d: Math.sqrt(bestD), p: bestP };
+  }
+
+  let screen = "title";
+  let score = 0, best = 0, hp = 4;
+  let x = AX, y = 0, heading = Math.PI / 2, vx = 0, vy = 0;
+  let progress = 0, lastT = 0, hurtCd = 0, elapsed = 0, dust = [];
+  const MAX_HP = 4;
+
+  function showPlay(on) { if (svg) svg.style.display = on ? "block" : "none"; }
+  function note() { if (score > best) best = score; }
+  function fresh() {
+    rand = mulberry32(SEED);
+    const p = trackPoint(0);
+    x = p.x; y = p.y; heading = Math.PI / 2; vx = 0; vy = 0;
+    progress = 0; lastT = 0; hurtCd = 0; elapsed = 0; hp = MAX_HP; score = 0; dust = [];
+    showPlay(false);
+  }
+
+  if (svg) svg.addEventListener("click", () => { if (screen === "title") { fresh(); screen = "play"; } });
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (screen === "over" && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; }
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("blur", () => keys.clear());
+  canvas.addEventListener("mousedown", (e) => {
+    if (screen !== "over") return;
+    const r = canvas.getBoundingClientRect();
+    const mx = (e.clientX - r.left) * (W / r.width);
+    const my = (e.clientY - r.top) * (H / r.height);
+    if (mx > W / 2 - 80 && mx < W / 2 + 80 && my > H * 0.66 && my < H * 0.66 + 44) { fresh(); screen = "play"; }
+  });
+
+  function tick(dt) {
+    if (screen !== "play") return;
+    elapsed += dt;
+    hurtCd = Math.max(0, hurtCd - dt);
+    const steer = ((keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0)) * STEER;
+    const throttle = (keys.has("ArrowUp") ? 520 : 0) - (keys.has("ArrowDown") ? 780 : 0);
+    heading += steer * 2.15 * dt;
+    const fx = Math.cos(heading), fy = Math.sin(heading);
+    vx += fx * throttle * dt;
+    vy += fy * throttle * dt;
+    const fwd = vx * fx + vy * fy;
+    const lx = vx - fx * fwd, ly = vy - fy * fwd;
+    const grip = 2.4;
+    vx -= lx * Math.min(1, grip * dt);
+    vy -= ly * Math.min(1, grip * dt);
+    const info = nearest(x, y);
+    const off = Math.max(0, info.d - ROAD);
+    const drag = Math.exp(-(0.28 + off * 0.004) * dt);
+    vx *= drag; vy *= drag;
+    x += vx * dt; y += vy * dt;
+    if (Math.hypot(lx, ly) > 80) dust.push({ x, y, life: 0.4 });
+    if (dust.length > 30) dust.shift();
+    for (const d of dust) d.life -= dt;
+    dust = dust.filter((d) => d.life > 0);
+
+    let dT = info.t - lastT;
+    if (dT > 0.5) dT -= 1;
+    if (dT < -0.5) dT += 1;
+    if (dT > 0 && info.d < ROAD * 1.4) progress += dT;
+    lastT = info.t;
+    score = Math.floor(progress * 1000);
+    note();
+
+    if (info.d > ROAD && Math.hypot(vx, vy) > 160 && hurtCd <= 0) {
+      hp -= 1; hurtCd = 0.9;
+      const nx = (x - info.p.x) / (info.d || 1);
+      const ny = (y - info.p.y) / (info.d || 1);
+      x = info.p.x + nx * (ROAD - 8);
+      y = info.p.y + ny * (ROAD - 8);
+      vx *= 0.35; vy *= 0.35;
+      if (hp <= 0) { screen = "over"; showPlay(false); note(); }
+    }
+  }
+
+  function draw() {
+    const camX = x - W / 2 + Math.cos(heading) * 90 * LOOK;
+    const camY = y - H / 2 + Math.sin(heading) * 90 * LOOK;
+    ctx.fillStyle = pal.grass;
+    ctx.fillRect(0, 0, W, H);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    for (let i = 0; i <= 180; i++) {
+      const p = trackPoint(i / 180);
+      const sx = p.x - camX, sy = p.y - camY;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.strokeStyle = pal.road;
+    ctx.lineWidth = ROAD * 2;
+    ctx.stroke();
+    ctx.strokeStyle = pal.edge;
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.setLineDash([18, 22]);
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (screen === "play" || screen === "over") {
+      for (const d of dust) {
+        ctx.globalAlpha = d.life * 2;
+        ctx.fillStyle = pal.dust;
+        ctx.fillRect(d.x - camX, d.y - camY, 4, 4);
+      }
+      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.translate(x - camX, y - camY);
+      ctx.rotate(heading);
+      ctx.fillStyle = pal.car;
+      ctx.fillRect(-16, -8, 32, 16);
+      ctx.fillStyle = "#222";
+      ctx.fillRect(4, -6, 8, 12);
+      ctx.fillStyle = pal.edge;
+      ctx.fillRect(14, -6, 3, 4);
+      ctx.fillRect(14, 2, 3, 4);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = pal.ink;
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    if (screen === "play" || screen === "over") {
+      ctx.beginPath();
+      ctx.arc(70, H - 70, 36, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      const spd = Math.hypot(vx, vy);
+      ctx.beginPath();
+      ctx.moveTo(70, H - 70);
+      ctx.lineTo(70 + Math.cos(spd / 700 * Math.PI * 1.4 - 2.4) * 28, H - 70 + Math.sin(spd / 700 * Math.PI * 1.4 - 2.4) * 28);
+      ctx.stroke();
+      ctx.fillText(score + " m", 120, H - 62);
+      ctx.fillText("HULL " + hp, 120, H - 40);
+    }
+    if (screen === "title") {
+      ctx.textAlign = "center";
+      ctx.font = "700 64px system-ui, sans-serif";
+      ctx.fillText("HERRING", W / 2, H * 0.32);
+      ctx.font = "italic 28px system-ui, sans-serif";
+      ctx.fillText("DRIFT", W / 2, H * 0.32 + 40);
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText(MUT ? "WHEEL IS REVERSED. RED IS THE LINE." : "LEFT RIGHT STEER. UP THROTTLE. DOWN BRAKE.", W / 2, H * 0.46);
+    }
+    if (screen === "over") {
+      ctx.textAlign = "center";
+      ctx.font = "700 46px system-ui, sans-serif";
+      ctx.fillText("DNF", W / 2, H * 0.42);
+      ctx.font = "18px system-ui, sans-serif";
+      ctx.strokeRect(W / 2 - 80, H * 0.66, 160, 44);
+      ctx.fillText("RETRY", W / 2, H * 0.66 + 28);
+    }
+  }
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  showPlay(true);
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (screen === "play" ? "playing" : screen === "over" ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : hp),
+    getHeroPos: () => {
+      if (screen !== "play" && screen !== "over") return null;
+      const camX = x - W / 2 + Math.cos(heading) * 90 * LOOK;
+      const camY = y - H / 2 + Math.sin(heading) * 90 * LOOK;
+      return {
+        x: Math.max(0, Math.min(1, (x - camX) / W)),
+        y: Math.max(0, Math.min(1, (y - camY) / H))
+      };
+    },
+    getMetadata: () => ({
+      seed_id: "S05",
+      viewport: [W, H],
+      human_reference: 4200,
+      scoring_mode: "cumulative"
+    })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

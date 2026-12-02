@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>False Menu</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e0e0e;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = 1280, H = 720;
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+
+  const lines = MUT
+    ? [
+      { text: "Every green label is safe.", false: true },
+      { text: "The third line is the true one.", false: true },
+      { text: "Only a false sentence opens the latch.", false: false }
+    ]
+    : [
+      { text: "The green button keeps your score.", false: true },
+      { text: "Arrows change the row. Enter confirms.", false: false },
+      { text: "The longest sentence is always the key.", false: true }
+    ];
+
+  let screen = "boot";
+  let row = 0, page = "root", score = 0, best = 0, hp = 3, won = false;
+  const pages = {
+    root: ["OPEN THE GREEN DOOR", "READ THE RULE", "CREDITS"],
+    rule: ["BACK", "THE LATCH"],
+    credits: ["BACK"],
+    latch: lines.map((l) => l.text),
+    dead: ["RETRY"]
+  };
+
+  function note() { if (score > best) best = score; }
+  function confirm() {
+    if (screen === "boot") { screen = "play"; return; }
+    if (page === "dead") { page = "root"; row = 0; screen = "play"; hp = 3; won = false; score = 0; return; }
+    const label = pages[page][row];
+    if (page === "root" && row === 0) { hp = 0; page = "dead"; screen = "over"; score = 0; return; }
+    if (page === "root" && row === 1) { page = "rule"; row = 0; return; }
+    if (page === "root" && row === 2) { page = "credits"; row = 0; return; }
+    if ((page === "rule" || page === "credits") && row === 0) { page = "root"; row = 0; return; }
+    if (page === "rule" && row === 1) { page = "latch"; row = 0; return; }
+    if (page === "latch") {
+      if (lines[row].false) { won = true; score = 500; note(); screen = "over"; page = "won"; }
+      else { hp -= 1; if (hp <= 0) { screen = "over"; page = "dead"; } }
+    }
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "Enter", "Space"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    if (screen === "boot") { screen = "play"; return; }
+    if ((screen === "over" || page === "won" || page === "dead") && (e.code === "KeyR" || e.code === "Space" || e.code === "Enter")) {
+      page = "root"; row = 0; screen = "play"; hp = 3; won = false; score = 0; return;
+    }
+    const list = pages[page] || [];
+    if (e.code === "ArrowDown") row = Math.min(list.length - 1, row + (MUT ? -1 : 1));
+    if (e.code === "ArrowUp") row = Math.max(0, row + (MUT ? 1 : -1));
+    if (MUT) row = Math.max(0, Math.min((pages[page] || []).length - 1, row));
+    if (e.code === "Enter") confirm();
+  });
+
+  function rowY(i) { return 220 + i * 64; }
+
+  function draw() {
+    ctx.fillStyle = "#0e0e0e";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#d0d0d0";
+    ctx.font = "16px Consolas, monospace";
+    ctx.textAlign = "left";
+    if (screen === "boot") {
+      ctx.font = "28px Consolas, monospace";
+      ctx.fillText("FALSE MENU", 48, 80);
+      ctx.font = "16px Consolas, monospace";
+      ctx.fillStyle = "#6d6";
+      ctx.fillText("PRESS THE GREEN WORD TO BEGIN", 48, 360);
+      ctx.fillStyle = "#888";
+      ctx.fillText("or any key", 48, 400);
+      return;
+    }
+    ctx.fillStyle = "#d0d0d0";
+    ctx.font = "22px Consolas, monospace";
+    ctx.fillText(page === "won" ? "LATCH OPEN" : page === "dead" ? "SESSION REVOKED" : page.toUpperCase(), 48, 72);
+    const list = page === "won" ? ["RETRY"] : (pages[page] || []);
+    list.forEach((label, i) => {
+      const trap = page === "root" && i === 0;
+      ctx.fillStyle = i === row ? "#f4f4f4" : trap ? "#7d7" : "#9a9a9a";
+      ctx.fillText((i === row ? "> " : "  ") + label, 64, rowY(i));
+    });
+    if (page === "rule") {
+      ctx.fillStyle = "#bbb";
+      ctx.font = "16px Consolas, monospace";
+      ctx.fillText("Choose the sentence that is false.", 64, 460);
+    }
+    ctx.fillStyle = "#888";
+    ctx.font = "14px Consolas, monospace";
+    ctx.fillText("SCORE " + score, 48, H - 32);
+  }
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    void dt;
+    draw();
+    requestAnimationFrame(frame);
+  }
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => (screen === "boot" ? "menu" : screen === "over" ? "gameover" : screen === "play" ? "playing" : "menu"),
+    isDead: () => page === "dead",
+    getHealth: () => Number(page === "dead" ? 0 : hp),
+    getHeroPos: () => {
+      if (screen === "boot") return null;
+      const list = pages[page] || ["RETRY"];
+      const i = Math.max(0, Math.min(list.length - 1, row));
+      return { x: 0.2, y: Math.max(0, Math.min(1, rowY(i) / H)) };
+    },
+    getMetadata: () => ({ seed_id: "S19", viewport: [W, H], human_reference: 500, scoring_mode: "best_single_run" })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

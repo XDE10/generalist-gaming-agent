@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Late Banner</title>
+<style>
+  html,body{margin:0;height:100%;background:#10140f;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const hasSeed = params.has("seed");
+  const SEED = hasSeed ? (Number(params.get("seed")) >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1280 : 1600;
+  const H = MUT ? 720 : 900;
+  const DELAY = MUT ? 0.85 : 0.4;
+  const pal = MUT
+    ? { bg: "#1a140c", unit: "#f0e6d4", foe: "#7dff8a", point: "#ff5a4a", bad: "#7dff8a", ink: "#f6efe4", box: "rgba(255,255,255,0.25)" }
+    : { bg: "#12160f", unit: "#f4f1e4", foe: "#c4493a", point: "#7dba6a", bad: "#c4493a", ink: "#f3ecdf", box: "rgba(255,255,255,0.25)" };
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W; canvas.height = H;
+  const mouse = { x: 0, y: 0, down: false, x0: 0, y0: 0 };
+  let screen = "title";
+  let units, foes, points, score = 0, hp = 8, elapsed = 0, drag = null;
+  const MAX_HP = 8;
+
+  function fresh() {
+    units = [
+      { x: 180, y: H * 0.35, tx: 180, ty: H * 0.35, wait: 0, sel: false },
+      { x: 180, y: H * 0.5, tx: 180, ty: H * 0.5, wait: 0, sel: false },
+      { x: 220, y: H * 0.42, tx: 220, ty: H * 0.42, wait: 0, sel: false },
+      { x: 150, y: H * 0.58, tx: 150, ty: H * 0.58, wait: 0, sel: false }
+    ];
+    foes = [
+      { x: W - 180, y: H * 0.3, tx: W * 0.62, ty: H * 0.32 },
+      { x: W - 160, y: H * 0.7, tx: W * 0.7, ty: H * 0.68 }
+    ];
+    points = [
+      { x: W * 0.62, y: H * 0.32, r: 46, good: !MUT },
+      { x: W * 0.7, y: H * 0.68, r: 46, good: true }
+    ];
+    score = 0; hp = MAX_HP; elapsed = 0; drag = null;
+  }
+  function note() { if (score > best) best = score; }
+  function pos(e) {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - r.left) * (W / r.width);
+    mouse.y = (e.clientY - r.top) * (H / r.height);
+  }
+  canvas.addEventListener("mousemove", pos);
+  canvas.addEventListener("mousedown", (e) => {
+    pos(e);
+    if (screen === "title" && mouse.x > W * 0.5 - 100 && mouse.x < W * 0.5 + 100 && mouse.y > H * 0.55 && mouse.y < H * 0.55 + 40) {
+      fresh(); screen = "play"; return;
+    }
+    if (screen === "over" && mouse.x > W / 2 - 70 && mouse.x < W / 2 + 70 && mouse.y > H * 0.62 && mouse.y < H * 0.62 + 36) {
+      fresh(); screen = "play"; return;
+    }
+    if (screen !== "play") return;
+    if (e.button === 0) { mouse.down = true; mouse.x0 = mouse.x; mouse.y0 = mouse.y; drag = true; }
+    if (e.button === 2) {
+      for (const u of units) if (u.sel) { u.tx = mouse.x; u.ty = mouse.y; u.wait = DELAY; }
+    }
+  });
+  window.addEventListener("mouseup", (e) => {
+    if (e.button !== 0 || !drag || screen !== "play") { mouse.down = false; drag = null; return; }
+    const x1 = Math.min(mouse.x0, mouse.x), x2 = Math.max(mouse.x0, mouse.x);
+    const y1 = Math.min(mouse.y0, mouse.y), y2 = Math.max(mouse.y0, mouse.y);
+    const tiny = (x2 - x1) < 8 && (y2 - y1) < 8;
+    for (const u of units) {
+      if (tiny) u.sel = Math.hypot(u.x - mouse.x, u.y - mouse.y) < 16;
+      else u.sel = u.x > x1 && u.x < x2 && u.y > y1 && u.y < y2;
+    }
+    if (MUT && tiny) {
+      let far = null, bd = -1;
+      for (const u of units) {
+        const d = Math.hypot(u.x - mouse.x, u.y - mouse.y);
+        if (d < 80 && d > bd) { bd = d; far = u; }
+      }
+      for (const u of units) u.sel = u === far;
+    }
+    drag = null; mouse.down = false;
+  });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("keydown", (e) => {
+    if (screen === "over" && !e.repeat && (e.code === "KeyR" || e.code === "Space")) { fresh(); screen = "play"; }
+  });
+
+  function tick(dt) {
+    if (screen !== "play") return;
+    elapsed += dt;
+    for (const u of units) {
+      u.wait = Math.max(0, u.wait - dt);
+      if (u.wait > 0) continue;
+      const d = Math.hypot(u.tx - u.x, u.ty - u.y);
+      if (d > 2) { u.x += ((u.tx - u.x) / d) * 140 * dt; u.y += ((u.ty - u.y) / d) * 140 * dt; }
+    }
+    for (const f of foes) {
+      const d = Math.hypot(f.tx - f.x, f.ty - f.y) || 1;
+      f.x += ((f.tx - f.x) / d) * 70 * dt;
+      f.y += ((f.ty - f.y) / d) * 70 * dt;
+      if (d < 8) { f.tx = 80 + (SEED % 200); f.ty = H * 0.5; }
+    }
+    for (const p of points) {
+      const held = units.some((u) => Math.hypot(u.x - p.x, u.y - p.y) < p.r);
+      const enemy = foes.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < p.r);
+      if (held && !enemy) score += (p.good ? 10 : -8) * dt;
+      if (enemy && !held) hp -= dt * 0.35;
+    }
+    score = Math.max(0, score);
+    note();
+    if (hp <= 0) { hp = 0; screen = "over"; note(); }
+  }
+
+  function draw() {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    if (screen === "title") {
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 52px system-ui, sans-serif";
+      ctx.fillText("LATE BANNER", W / 2, H * 0.4);
+      ctx.strokeRect(W / 2 - 100, H * 0.55, 200, 40);
+      ctx.font = "20px system-ui, sans-serif";
+      ctx.fillText("MUSTER", W / 2, H * 0.55 + 26);
+      return;
+    }
+    if (!units) return;
+    for (const p of points) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.strokeStyle = p.good ? pal.point : pal.bad;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    for (const f of foes) { ctx.fillStyle = pal.foe; ctx.fillRect(f.x - 8, f.y - 8, 16, 16); }
+    for (const u of units) {
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, 10, 0, Math.PI * 2);
+      ctx.fillStyle = pal.unit;
+      ctx.fill();
+      if (u.sel) { ctx.strokeStyle = pal.ink; ctx.stroke(); }
+      if (u.wait > 0) { ctx.fillStyle = pal.ink; ctx.fillRect(u.x - 8, u.y - 18, 16 * (1 - u.wait / DELAY), 3); }
+    }
+    if (drag) {
+      ctx.strokeStyle = pal.box;
+      ctx.strokeRect(Math.min(mouse.x0, mouse.x), Math.min(mouse.y0, mouse.y), Math.abs(mouse.x - mouse.x0), Math.abs(mouse.y - mouse.y0));
+    }
+    ctx.fillStyle = pal.ink;
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(Math.floor(score) + "   CAMP " + Math.ceil(hp), 16, 26);
+    if (screen === "over") {
+      ctx.fillStyle = "rgba(0,0,0,0.5)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = "center";
+      ctx.font = "40px system-ui, sans-serif";
+      ctx.fillText("ROUTED", W / 2, H * 0.44);
+      ctx.font = "18px system-ui, sans-serif";
+      ctx.fillText("RETRY", W / 2, H * 0.62 + 24);
+    }
+  }
+  let best = 0;
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score || 0),
+    getBestScore: () => Number(best || 0),
+    getPhase: () => (screen === "play" ? "playing" : screen === "over" ? "gameover" : "menu"),
+    isDead: () => screen === "over",
+    getHealth: () => Number(screen === "over" ? 0 : (hp == null ? MAX_HP : hp)),
+    getHeroPos: () => {
+      if (!units || (screen !== "play" && screen !== "over")) return null;
+      const u = units.find((x) => x.sel) || units[0];
+      return { x: u.x / W, y: u.y / H };
+    },
+    getMetadata: () => ({ seed_id: "S15", viewport: [W, H], human_reference: 900, scoring_mode: "cumulative" })
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
