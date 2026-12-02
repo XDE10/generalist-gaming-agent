@@ -226,6 +226,10 @@ class UIBootstrapEngine:
                 self.reentry_mode = False
                 self._last_attempt_frame = None
                 return None
+            if self.verification_streak == 1:
+                # Keep the original pre-action frame as the comparison baseline for
+                # the second confirmation observation.
+                return ("wait", {"duration_ms": 100}, "verify_transition")
 
         # 3. Pick highest-scoring untried candidate
         cands = self.build_candidates(controls, bgr_small, full_w, full_h, is_reentry=self.reentry_mode)
