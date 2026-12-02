@@ -1,1 +1,73 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Foundry Loop</title><style>body{margin:0;background:#191b25;color:#f7f1df;font:18px system-ui}main{max-width:720px;margin:5vh auto;padding:24px}h1{color:#ffbf69}section{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}button{padding:20px;border:2px solid #f6bd60;border-radius:12px;background:#303849;color:white;font-size:18px;cursor:pointer}button:active{transform:scale(.98)}#stats{padding:16px;background:#252d3d;border-radius:12px;margin:16px 0}</style><main><h1>FOUNDRY LOOP</h1><div id="stats">Press START to begin.</div><section><button id="start">START / RESTART</button><button id="mine">MINE ORE</button><button id="sell">SELL ORE</button><button id="drill">UPGRADE DRILL</button><button id="auto">BUY AUTO DRILL</button><button id="boost">OVERDRIVE</button></section><p>Mine ore, sell it, and reinvest. Credits are the score.</p></main><script>(()=>{"use strict";let seed=+(new URLSearchParams(location.search).get("seed")||23),rng=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};let phase="menu",credits=0,ore=0,drill=1,auto=0,stability=100,started=0,boostUntil=0,best=+(localStorage.foundryBest||0);const $=id=>document.getElementById(id),stats=$("stats");function update(){let t=phase==="playing"?(Date.now()-started)/1000:0;stats.textContent="CREDITS "+Math.floor(credits)+"   ORE "+Math.floor(ore)+"   DRILL "+drill+"   AUTO "+auto+"   STABILITY "+stability+"   BEST "+best+"   TIME "+Math.max(0,600-Math.floor(t))+"s";if(phase==="playing"&&t>=600){phase="terminal";best=Math.max(best,Math.floor(credits));localStorage.foundryBest=best;}}function start(){phase="playing";credits=0;ore=0;drill=1;auto=0;stability=100;started=Date.now();boostUntil=0;update()}$("start").onclick=start;$("mine").onclick=()=>{if(phase==="playing")ore+=drill*(Date.now()<boostUntil?3:1)};$("sell").onclick=()=>{if(phase==="playing"&&ore>=1){let n=Math.floor(ore);ore-=n;credits+=n*(2+Math.floor(drill/2));}};$("drill").onclick=()=>{let cost=20*drill;if(phase==="playing"&&credits>=cost){credits-=cost;drill++}};$("auto").onclick=()=>{let cost=80*(auto+1);if(phase==="playing"&&credits>=cost){credits-=cost;auto++}};$("boost").onclick=()=>{if(phase==="playing"&&credits>=50){credits-=50;boostUntil=Date.now()+5000}};setInterval(()=>{if(phase==="playing"){ore+=auto*drill*.25;stability=Math.max(0,stability-.01);update()}},250);setInterval(()=>{if(phase==="playing"&&stability<=0){phase="terminal";best=Math.max(best,Math.floor(credits));localStorage.foundryBest=best;}update()},1000);window.__GGA_BENCH__={getScore:()=>Math.floor(credits),getBestScore:()=>best,getPhase:()=>phase,isDead:()=>phase==="terminal",getHealth:()=>stability,getHeroPos:()=>null,getMetadata:()=>({id:"s32_foundry_loop",title:"Foundry Loop",viewport:[720,480],seed})};update();})();</script></html>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foundry Loop</title>
+<style>
+body{margin:0;background:#191b25;color:#f7f1df;font:17px system-ui}
+main{max-width:720px;margin:0 auto;padding:18px 24px;box-sizing:border-box}
+h1{color:#ffbf69;margin:8px 0 14px}section{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+button{padding:16px;border:2px solid #f6bd60;border-radius:12px;background:#303849;color:white;font-size:17px;cursor:pointer}
+button:active{transform:scale(.98)}#stats{padding:14px;background:#252d3d;border-radius:12px;margin:14px 0;line-height:1.5}
+p{margin:14px 0;font-size:15px}
+</style>
+<main>
+<h1>FOUNDRY LOOP</h1>
+<div id="stats">Press START to begin.</div>
+<section>
+<button id="start">START / RESTART</button><button id="mine">MINE ORE</button>
+<button id="sell">SELL ORE</button><button id="drill">UPGRADE DRILL</button>
+<button id="auto">BUY AUTO DRILL</button><button id="boost">OVERDRIVE</button>
+</section>
+<p>Mine ore, sell it, and reinvest. Score is your current credits; BEST records your peak.</p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const rawSeed = new URLSearchParams(location.search).get("seed");
+  const initialSeed = rawSeed !== null && Number.isFinite(Number(rawSeed)) ? Number(rawSeed) >>> 0 : 23;
+  let phase = "menu", credits = 0, ore = 0, drill = 1, auto = 0, stability = 100;
+  let started = 0, accountedAt = 0, elapsed = 0, boostUntil = 0, best = 0;
+  const $ = id => document.getElementById(id), stats = $("stats");
+  function note() { best = Math.max(best, Math.floor(credits)); }
+  function advance() {
+    if (phase !== "playing") return;
+    const now = Math.min(Date.now(), started + 600000), dt = Math.max(0,(now - accountedAt) / 1000);
+    accountedAt = now; elapsed = (now - started) / 1000;
+    ore += auto * drill * dt; stability = Math.max(0, stability - .04 * dt);
+    note();
+    if (elapsed >= 600 || stability <= 0) phase = "terminal";
+  }
+  function update() {
+    if (phase === "menu") { stats.textContent = "Press START to begin. Mine ore and sell it for credits."; return; }
+    stats.textContent = (phase === "terminal" ? "RUN ENDED · " : "") +
+      "CREDITS " + Math.floor(credits) + "   ORE " + Math.floor(ore) + "   DRILL " + drill +
+      "   AUTO " + auto + "   STABILITY " + Math.ceil(stability) + "   BEST " + best +
+      "   TIME " + Math.max(0,600 - Math.floor(elapsed)) + "s";
+    $("drill").textContent = "UPGRADE DRILL (" + 20 * drill + ")";
+    $("auto").textContent = "BUY AUTO DRILL (" + 80 * (auto + 1) + ")";
+    $("boost").textContent = "OVERDRIVE (50)";
+  }
+  function start() {
+    advance(); note(); phase = "playing"; credits = 0; ore = 0; drill = 1; auto = 0; stability = 100;
+    started = Date.now(); accountedAt = started; elapsed = 0; boostUntil = 0; update();
+  }
+  function action(callback) { advance(); if (phase === "playing") callback(); note(); update(); }
+  $("start").onclick = start;
+  $("mine").onclick = () => action(() => { ore += drill * (Date.now() < boostUntil ? 3 : 1); });
+  $("sell").onclick = () => action(() => {
+    const n = Math.floor(ore); ore -= n; credits += n * (2 + Math.floor(drill / 2));
+  });
+  $("drill").onclick = () => action(() => { const cost = 20 * drill; if (credits >= cost) { credits -= cost; drill++; } });
+  $("auto").onclick = () => action(() => { const cost = 80 * (auto + 1); if (credits >= cost) { credits -= cost; auto++; } });
+  $("boost").onclick = () => action(() => { if (credits >= 50) { credits -= 50; boostUntil = Date.now() + 5000; } });
+  setInterval(() => { advance(); update(); },250);
+  window.__GGA_BENCH__ = {
+    getScore: () => Math.floor(credits), getBestScore: () => best, getPhase: () => phase === "terminal" ? "gameover" : phase,
+    isDead: () => phase === "terminal", getHealth: () => stability, getHeroPos: () => null,
+    getMetadata: () => ({id:"s32_foundry_loop",title:"Foundry Loop",viewport:[720,480],seed:initialSeed,seed_id:"S32",human_reference:5000})
+  };
+  update();
+})();
+</script>
+</html>

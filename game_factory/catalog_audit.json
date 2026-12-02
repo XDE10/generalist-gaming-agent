@@ -1,0 +1,3174 @@
+{
+  "schema_version": "game-factory-catalog-audit-v1",
+  "audit_date": "2026-12-02",
+  "source_commit_before_audit": "b97a39da73632284ae1a77f35f2f88c59713d707",
+  "catalog_entries": 273,
+  "catalog_sha256": "2e48862043624ee06a1a80581d803eced100bbc87e26ec6db0c5f88567687a51",
+  "previous_catalog_entries": 244,
+  "source_group_counts": {
+    "acquired_source_game": 1,
+    "additional_named_external_candidate": 5,
+    "author_or_mechanism_neighbor": 26,
+    "autopilot_benign_realtime_40": 40,
+    "fredygames_48_candidate_pool": 47,
+    "gameworld_browser_snapshot_examples": 23,
+    "gga_public_practice": 4,
+    "js13k_54_substitute": 54,
+    "report1_additional_candidate": 1,
+    "report1_named_benchmark": 5,
+    "report2_additional_browser_candidate": 3,
+    "report2_named_benchmark": 1,
+    "report3_benchmark_environment": 37,
+    "report3_dataset": 4,
+    "report3_nearest_neighbor": 37,
+    "report3_research_game_example": 7,
+    "verified_source_candidate": 2
+  },
+  "resource_type_counts": {
+    "benchmark": 5,
+    "competition": 11,
+    "competition_series": 5,
+    "dataset": 6,
+    "environment": 10,
+    "environment_and_dataset": 1,
+    "environment_suite": 3,
+    "game": 218,
+    "game_mod": 1,
+    "game_series": 7,
+    "model_and_dataset": 1,
+    "platform": 1,
+    "research_resource": 4
+  },
+  "acquisition_status_counts": {
+    "metadata_only": 267,
+    "source_files_imported": 1,
+    "source_repo_verified": 5
+  },
+  "license_spdx_counts": {
+    "MIT": 6,
+    "unknown": 267
+  },
+  "multi_value_separator": "|",
+  "report_sha256": {
+    "report.txt": "120ccfb84c59d682d8bd44b29b61248beb79d8aaefcba4b4d9a18b42511ad57a",
+    "deep-research-report.md": "6eeb397d3cdb8d95c8113afa82222e6f07b014181a124a9e85da8e1f50abd327",
+    "report2.txt": "44ad1cae492ccfbf957ed3fc040767730d019911289aaa82f74b1c885ece1184",
+    "report3.md": "b23bb4d81c8940d48b6919edd1387fa4a56ee419b88fa8b0add1444fd216fdbb"
+  },
+  "scope": [
+    "Consolidates deduplicated named resource records: candidate games, mechanism neighbors, research-game examples, datasets, environments, benchmarks and competitions from the four supplied reports.",
+    "A resource row is not necessarily an independent game: datasets, suites, competitions and underlying games can overlap, and unresolved same-name identities may be kept separate. Count resource_type=game for game records, not verified independent binaries.",
+    "Series references remain series-level rows. Mentioning numbered sequels without separate resource descriptions does not trigger speculative expansion.",
+    "Unknown license remains metadata_only. Only six sources already checked in acquisition_manifest.json retain a verified license, and only js13kGames/pulse is imported.",
+    "No new public-web/license verification was performed by this report reconciliation. Report-provided source links are leads, not assertions that every URL or game currently works.",
+    "This is a bounded report catalog, not an exhaustive inventory of all comparable games or any hidden GGA set."
+  ],
+  "known_limitations": [
+    "The reports name 23 of the claimed 34 GameWorld snapshots; the other 11 have not been invented.",
+    "The FredyGames table contains 48 rows with Freaky Towers repeated: 47 unique reported names.",
+    "Pulse and Pulse (FredyGames reference) are deliberately separate source records until identity is resolved. The imported identity is only js13kGames/pulse; the FredyGames Phaser description remains unknown-license metadata-only.",
+    "Some broad or generic names (e.g. 2048, Mario Game, game series) do not identify a precise implementation. Repository identity and rights need checking before acquisition.",
+    "Some source links are secondary pages supplied by the reports. Their license claims do not promote a row to a verified license.",
+    "CrafterDojo/CrafterPlay are retained as separately named research resources; their exact package/dataset boundaries are not independently verified.",
+    "Snapshot/source equivalence for Captain Callisto versus The Adventures of Captain Callisto remains to be verified during acquisition."
+  ],
+  "exclusions": [
+    {
+      "title": "Off-Line (Allan)",
+      "source": "report3.md",
+      "reason": "Explicit disambiguation foil, not the gllms/dolorfox game or a proposed mechanism-neighbor candidate. Never merge this identity into Off Line."
+    },
+    {
+      "title": "Street Fighter III",
+      "source": "report3.md",
+      "reason": "Explicitly excluded from the cited Orak edition; recorded here rather than counted as an included Orak training resource."
+    },
+    {
+      "title": "Paper Parade",
+      "source": "report2.txt",
+      "reason": "Mentioned only to identify an already-existing local S01-S20 Forge game, outside this external-resource catalog."
+    },
+    {
+      "title": "Tianchi reinforcement learning training camp",
+      "source": "report3.md",
+      "reason": "Training-course page, explicitly not a matching game AI competition."
+    },
+    {
+      "title": "Kaggle Santa competitions",
+      "source": "report3.md",
+      "reason": "Explicitly described as optimization puzzles outside the report's game-agent resource scope."
+    },
+    {
+      "title": "Unlisted js13k / Ludum Dare / itch / FredyGames / hunted-list titles",
+      "source": "deep-research-report.md",
+      "reason": "Source ecosystems and collection counts are future discovery targets, not evidence of specific unnamed games."
+    },
+    {
+      "title": "Unnamed Godot/Phaser/Unity demos",
+      "source": "report2.txt",
+      "reason": "The report points to demo collections but does not enumerate additional distinct game titles beyond the named candidates retained."
+    }
+  ],
+  "revisions": [
+    {
+      "action": "merge_alias",
+      "from": "Holy Invasion of Privacy, Badman!",
+      "into": "What Did I Do to Deserve This, My Lord?",
+      "evidence": "report3.md:123"
+    },
+    {
+      "action": "separate_unresolved_identity",
+      "title": "Pulse (FredyGames reference)",
+      "resource_type": "game",
+      "source_reports": [
+        "deep-research-report.md"
+      ],
+      "from": "Pulse"
+    },
+    {
+      "action": "add",
+      "title": "Super Stardust Ultra",
+      "resource_type": "game",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Brogue",
+      "resource_type": "game",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Mystery Dungeon",
+      "resource_type": "game_series",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "KeeperFX",
+      "resource_type": "game_mod",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Trichromat",
+      "resource_type": "game",
+      "source_reports": [
+        "report.txt"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Hungry Geese",
+      "resource_type": "competition",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Tencent Kaiwu AI Competition / AI Arena",
+      "resource_type": "competition_series",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Honor of Kings",
+      "resource_type": "game",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "farama-minari/atari",
+      "resource_type": "dataset",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "p-doom/atari-pong-dataset",
+      "resource_type": "dataset",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "MineRL demonstration dataset",
+      "resource_type": "dataset",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "BabyAI",
+      "resource_type": "environment",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "TextWorld",
+      "resource_type": "environment",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Baba Is AI",
+      "resource_type": "environment",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "caseploeg/nethack-repro",
+      "resource_type": "dataset",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Super Mario",
+      "resource_type": "game_series",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Pokémon",
+      "resource_type": "game_series",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "StarCraft II",
+      "resource_type": "game",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "2048",
+      "resource_type": "game",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Minecraft",
+      "resource_type": "game",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Sonic the Hedgehog series",
+      "resource_type": "game_series",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "Generalist Gaming Agent",
+      "resource_type": "competition",
+      "source_reports": [
+        "report.txt",
+        "report2.txt",
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "NeurIPS 2020 Procgen Competition",
+      "resource_type": "competition",
+      "source_reports": [
+        "report3.md"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "GameWorld",
+      "resource_type": "benchmark",
+      "source_reports": [
+        "report.txt",
+        "report2.txt"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "GameWorld-RT",
+      "resource_type": "benchmark",
+      "source_reports": [
+        "report.txt"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "AFK-Bench",
+      "resource_type": "benchmark",
+      "source_reports": [
+        "report.txt"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "AutoPILOT",
+      "resource_type": "research_resource",
+      "source_reports": [
+        "report.txt"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "GGA Open Jam Games Test Set",
+      "resource_type": "dataset",
+      "source_reports": [
+        "report.txt",
+        "report2.txt"
+      ]
+    },
+    {
+      "action": "add",
+      "title": "NitroGen",
+      "resource_type": "research_resource",
+      "source_reports": [
+        "report2.txt"
+      ]
+    }
+  ],
+  "evidence_locations": {
+    "13C Gauntlet": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "13th Floor": [
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          72,
+          79
+        ]
+      }
+    ],
+    "2D Whale World": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          49
+        ]
+      }
+    ],
+    "999 Mazes DX": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "9 Lives": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Achievement Unlocked": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "A Cozy Winterwalk": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          85
+        ]
+      }
+    ],
+    "A Dance of Fire and Ice": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          38
+        ]
+      }
+    ],
+    "ADOM": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          112
+        ]
+      }
+    ],
+    "ALE / Gymnasium Atari": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          286
+        ]
+      }
+    ],
+    "Another Gentleman's Adventure": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "APOLLO": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Assemblox": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          97
+        ]
+      }
+    ],
+    "Asteroid Capitalist": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          7,
+          22,
+          38,
+          54,
+          152
+        ]
+      },
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          5
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          17,
+          44,
+          67
+        ]
+      },
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          17,
+          26,
+          79,
+          286
+        ]
+      }
+    ],
+    "Asteroids": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          90,
+          96,
+          170,
+          286
+        ]
+      }
+    ],
+    "Atom Clicker": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          67
+        ]
+      }
+    ],
+    "Backout": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Backspace - Return to Planet Figadore": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "BALROG": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          291
+        ]
+      }
+    ],
+    "BitTrip": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Blarglike: Ascend. Detonate. Bloom.": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          7,
+          24,
+          95,
+          153,
+          179
+        ]
+      },
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          5,
+          32,
+          72
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          17,
+          47,
+          71
+        ]
+      },
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          18,
+          38,
+          42,
+          43,
+          44,
+          99,
+          112,
+          162,
+          166,
+          251,
+          283,
+          292,
+          323,
+          324
+        ]
+      }
+    ],
+    "Blast 13 Kilobytes": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Block Coding Games": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          84
+        ]
+      }
+    ],
+    "Boing Kat": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Botzone": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          271,
+          301
+        ]
+      }
+    ],
+    "Boxel Rebound": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Breakout": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Bridge The Gap": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "CannonSmash Web": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          50,
+          91,
+          132,
+          161
+        ]
+      }
+    ],
+    "Captain Callisto": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42,
+          65
+        ]
+      }
+    ],
+    "Captain Katamov": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Cat Out!": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "CaveBots": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          7,
+          26,
+          46,
+          97,
+          154,
+          177,
+          179
+        ]
+      },
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          5,
+          72
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          17,
+          25,
+          48,
+          51,
+          71,
+          73
+        ]
+      },
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          19,
+          49,
+          53,
+          54,
+          55,
+          114,
+          122,
+          123,
+          163,
+          165,
+          307,
+          325,
+          326,
+          327
+        ]
+      }
+    ],
+    "CELESTE Classic": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36,
+          38
+        ]
+      }
+    ],
+    "Cellular: Automata": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          57
+        ]
+      }
+    ],
+    "Chess": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          268
+        ]
+      }
+    ],
+    "Chrome Dino": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Chronotron": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Clean Line": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          55
+        ]
+      }
+    ],
+    "Cogmind": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          18,
+          109
+        ]
+      }
+    ],
+    "Constellation Z": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          48
+        ]
+      }
+    ],
+    "Core Ball": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Crabjuice": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Craftax": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          284
+        ]
+      }
+    ],
+    "Crafter": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          13,
+          283,
+          284,
+          285,
+          291
+        ]
+      }
+    ],
+    "CrafterDojo": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          285
+        ]
+      }
+    ],
+    "CrafterPlay": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          285
+        ]
+      }
+    ],
+    "Creeper World": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          126
+        ]
+      }
+    ],
+    "Crimsonland": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          17,
+          85
+        ]
+      }
+    ],
+    "Cruel Mines": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          75
+        ]
+      }
+    ],
+    "Cubefield": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Dank Tomb": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "DataFountain game agent track": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          272
+        ]
+      }
+    ],
+    "DEATHATRON": [
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          52
+        ]
+      }
+    ],
+    "Debbie’s Diner Derby": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Deserter": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Diep.io": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          17,
+          87
+        ]
+      }
+    ],
+    "Dig Dug": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          134
+        ]
+      }
+    ],
+    "Dive and Pick": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Dodge That Shit": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Domination": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9,
+          30,
+          32,
+          53,
+          67
+        ]
+      }
+    ],
+    "Doodle Jump": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Dot Dash Mash": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          63
+        ]
+      }
+    ],
+    "Dr1v3n Wild": [
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          79
+        ]
+      }
+    ],
+    "Dungeon Cleanup Puzzle": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "Dungeon Crawl Stone Soup": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          112
+        ]
+      }
+    ],
+    "Dungeon Keeper": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          124,
+          125
+        ]
+      }
+    ],
+    "Dusk Child": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Echo Chamber": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          42,
+          91,
+          132,
+          153
+        ]
+      }
+    ],
+    "Edge Surf": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Egg": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Eggdog Extended": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Exit Path": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Falling Down": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Far From Ground Control": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Fat Kids on Trampoline": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Final Bastion": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          69,
+          132,
+          154
+        ]
+      }
+    ],
+    "Five Floors to Victory": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "Flappy Bird": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Floppy Defense": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          46,
+          91,
+          132,
+          154
+        ]
+      }
+    ],
+    "Fluid Mix": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          64
+        ]
+      }
+    ],
+    "Foosan": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          53
+        ]
+      }
+    ],
+    "Freaky Towers": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          47,
+          89,
+          160
+        ]
+      }
+    ],
+    "Free Rider HD": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          154
+        ]
+      }
+    ],
+    "Frogfall": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Galactic Survey Corps – Web Edition": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "Gatepaint": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          83,
+          158
+        ]
+      }
+    ],
+    "GeoDash": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Geometry Wars": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          17,
+          86
+        ]
+      }
+    ],
+    "Give Up": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Glitch Blob": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Glitched 15": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Goblin Tower 13k": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Golf Sunday": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Gomoku": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          60,
+          159
+        ]
+      }
+    ],
+    "Google Research Football": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          266,
+          293
+        ]
+      }
+    ],
+    "Google Snake": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Gravity Golf": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Grid Garden": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          72
+        ]
+      }
+    ],
+    "GVGAI": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          13,
+          189,
+          196
+        ]
+      }
+    ],
+    "Gym Retro": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          201,
+          295
+        ]
+      }
+    ],
+    "Halite": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          13,
+          265
+        ]
+      }
+    ],
+    "Hanafuda Koi-Koi": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          61
+        ]
+      }
+    ],
+    "Hexa Battle": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          73,
+          132
+        ]
+      }
+    ],
+    "Houseki Gem Puzzles": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          62
+        ]
+      }
+    ],
+    "Hyperspace": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Interdimensional Spike": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "It's a Lovely Day for a Drive": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "I've Lost My Parents": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "JunoJS": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Kaggle ConnectX": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          13,
+          263,
+          311
+        ]
+      }
+    ],
+    "King of Drift": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Lazer Car": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "ld59-game": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          97
+        ]
+      }
+    ],
+    "Let's Part, E": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          81
+        ]
+      }
+    ],
+    "Line Rider": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          153
+        ]
+      }
+    ],
+    "Lo-Fi Room": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Looper": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Low Battery 2": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          45
+        ]
+      }
+    ],
+    "Lux AI": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          264
+        ]
+      }
+    ],
+    "Mario Game": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Master of 13k Suns": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Mazocarta": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          43,
+          91,
+          159
+        ]
+      }
+    ],
+    "Mindustry": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          19,
+          122,
+          165
+        ]
+      }
+    ],
+    "MineDojo": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          289
+        ]
+      }
+    ],
+    "MineRL BASALT": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          208
+        ]
+      }
+    ],
+    "MineRL Diamond": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          208
+        ]
+      }
+    ],
+    "MiniHack": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          169,
+          291,
+          292
+        ]
+      }
+    ],
+    "Moss Moss": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Motherload": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          127
+        ]
+      }
+    ],
+    "Mr. Platformer": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Neon Rumble": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          44
+        ]
+      }
+    ],
+    "NEONSTORM": [
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          52
+        ]
+      }
+    ],
+    "NetHack": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          18,
+          108,
+          166,
+          168,
+          246,
+          250,
+          252,
+          291,
+          292,
+          297
+        ]
+      }
+    ],
+    "NetHack Challenge": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          246
+        ]
+      }
+    ],
+    "NLD": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          168,
+          292
+        ]
+      }
+    ],
+    "NLE": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          108,
+          168,
+          248,
+          249,
+          292
+        ]
+      }
+    ],
+    "No Heroes Allowed!": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          123
+        ]
+      }
+    ],
+    "Nova Drift": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          97
+        ]
+      }
+    ],
+    "NS-Shaft": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Obstacle Tower": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          237,
+          294
+        ]
+      }
+    ],
+    "Off Line": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          7,
+          28,
+          99,
+          155,
+          175
+        ]
+      },
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          5,
+          9,
+          70,
+          72
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          17,
+          49,
+          65,
+          66,
+          71
+        ]
+      },
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          20,
+          63,
+          67,
+          68,
+          69,
+          70,
+          73,
+          136,
+          164,
+          305,
+          328,
+          329,
+          330
+        ]
+      }
+    ],
+    "Offroaders 2": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Öoo (demo)": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "OpenAI Retro Contest": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          13,
+          198
+        ]
+      }
+    ],
+    "OpenAI VPT": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          282
+        ]
+      }
+    ],
+    "Orak Game Agent Challenge 2025": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          226
+        ]
+      }
+    ],
+    "OvO": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Pac-Man": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "PepperTown": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          68
+        ]
+      }
+    ],
+    "Petty Kingdoms": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9,
+          30,
+          32,
+          54,
+          67
+        ]
+      }
+    ],
+    "pico sonic": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Pixel Dungeon": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          18,
+          107,
+          112,
+          166
+        ]
+      }
+    ],
+    "Plankter": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          74
+        ]
+      }
+    ],
+    "PolyTrack": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Potion's 11": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "PRAXIS FIGHTER X": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          38
+        ]
+      }
+    ],
+    "Procgen": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          13,
+          217,
+          224,
+          288
+        ]
+      }
+    ],
+    "Protect the Base": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Pulse": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "PUP": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Quizzity": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          77,
+          157
+        ]
+      }
+    ],
+    "Race the Sun": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          20,
+          147
+        ]
+      }
+    ],
+    "Radius Raid": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9,
+          38,
+          63
+        ]
+      }
+    ],
+    "Rainbow Dash": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Ranger Down": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Ray Ardent Science Ninja": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Refuel the Factory": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Restless Wing Syndrome": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Reversal Rooms": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Reverse Ground Battle": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Reversiology": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          59
+        ]
+      }
+    ],
+    "Road": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Road Closed": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          51,
+          91,
+          132,
+          155
+        ]
+      }
+    ],
+    "Robotron: 2084": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          88
+        ]
+      }
+    ],
+    "Rocket League 2D": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "Rogue": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          110
+        ]
+      }
+    ],
+    "Rogue Reversal": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Run 3": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      },
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          20,
+          145
+        ]
+      }
+    ],
+    "Sciara of Colors": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "ScriptCross": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          86
+        ]
+      }
+    ],
+    "SELF": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Shapeblocks": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Shattered Pixel Dungeon": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          18,
+          107,
+          166
+        ]
+      }
+    ],
+    "SHIFT 2": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Shiren the Wanderer": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          112
+        ]
+      }
+    ],
+    "SHRUBNAUT": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Signalworks": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          78
+        ]
+      }
+    ],
+    "Sky Run": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Slope": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          20,
+          144
+        ]
+      }
+    ],
+    "Smash TV": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          89
+        ]
+      }
+    ],
+    "Smol Ame": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Snowmen Attack": [
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          73
+        ]
+      }
+    ],
+    "Sopwith Back": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Space Invaders - Reimagined": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Space Trader Classic": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          65
+        ]
+      }
+    ],
+    "speedloop": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Spider Swing": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          71,
+          132,
+          156
+        ]
+      }
+    ],
+    "Star-Crasher": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Starship Toggle": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Stay Off the Line": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "SteamWorld Dig": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          133
+        ]
+      }
+    ],
+    "Sugoroku": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          76
+        ]
+      }
+    ],
+    "Sulka": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Super Bunny Strikes Back": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Super Mega Squid": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          87,
+          132,
+          156
+        ]
+      }
+    ],
+    "Super Motherload": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          127
+        ]
+      }
+    ],
+    "Super++ Section": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Super Stardust HD": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          90
+        ]
+      }
+    ],
+    "Temple Run 2": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "TEMPRES": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Tenka World Conquest": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          58
+        ]
+      }
+    ],
+    "Terraform": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "THAT ONE TIME THAT I SAVED THE TOWN": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "The King Is Back": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          80
+        ]
+      }
+    ],
+    "Theo's Escape": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "The Rainbow Is Right There": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9,
+          28,
+          51
+        ]
+      }
+    ],
+    "The Sun And Moon": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "The Unicorn's Trial": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "This Is The Only Level": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Tiny Tactics": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          52,
+          132
+        ]
+      }
+    ],
+    "Tiny Truck Racing": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Tir": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Trackmania": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          156
+        ]
+      }
+    ],
+    "typing is fishing": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          95
+        ]
+      }
+    ],
+    "UFO Swamp Odyssey": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Undefended": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          70,
+          132,
+          154
+        ]
+      }
+    ],
+    "Unicorn Castle Defense": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "Unity Obstacle Tower Challenge": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          237
+        ]
+      }
+    ],
+    "Venience World": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          88
+        ]
+      }
+    ],
+    "Vex 3": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "VimMonsters Academy": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          79
+        ]
+      }
+    ],
+    "ViZDoom": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          254,
+          257
+        ]
+      }
+    ],
+    "ViZDoom Competitions": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          254
+        ]
+      }
+    ],
+    "War for the Overworld": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          125
+        ]
+      }
+    ],
+    "What Did I Do to Deserve This, My Lord?": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          19,
+          61,
+          123
+        ]
+      }
+    ],
+    "Where We're Going, We Do Need Roads": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          9
+        ]
+      }
+    ],
+    "William and Sly": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          36
+        ]
+      }
+    ],
+    "Word Pluck": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          82
+        ]
+      }
+    ],
+    "Word Tracer": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          66
+        ]
+      }
+    ],
+    "World's Hardest Game": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "World's Hardest Game 2": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "ZigZag": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          20,
+          146
+        ]
+      }
+    ],
+    "Pulse (FredyGames reference)": [
+      {
+        "report": "deep-research-report.md",
+        "text_field": null,
+        "line_numbers": [
+          56,
+          91,
+          132,
+          152
+        ]
+      }
+    ],
+    "Super Stardust Ultra": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          90
+        ]
+      }
+    ],
+    "Brogue": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          112
+        ]
+      }
+    ],
+    "Mystery Dungeon": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          112
+        ]
+      }
+    ],
+    "KeeperFX": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          124
+        ]
+      }
+    ],
+    "Trichromat": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          64
+        ]
+      }
+    ],
+    "Hungry Geese": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          267
+        ]
+      }
+    ],
+    "Tencent Kaiwu AI Competition / AI Arena": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          270
+        ]
+      }
+    ],
+    "Honor of Kings": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          270
+        ]
+      }
+    ],
+    "farama-minari/atari": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          287
+        ]
+      }
+    ],
+    "p-doom/atari-pong-dataset": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          287
+        ]
+      }
+    ],
+    "MineRL demonstration dataset": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          212,
+          290
+        ]
+      }
+    ],
+    "BabyAI": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          291
+        ]
+      }
+    ],
+    "TextWorld": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          291
+        ]
+      }
+    ],
+    "Baba Is AI": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          291
+        ]
+      }
+    ],
+    "caseploeg/nethack-repro": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          297
+        ]
+      }
+    ],
+    "Super Mario": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          230
+        ]
+      }
+    ],
+    "Pokémon": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          230
+        ]
+      }
+    ],
+    "StarCraft II": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          230
+        ]
+      }
+    ],
+    "2048": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          230
+        ]
+      }
+    ],
+    "Minecraft": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          212,
+          213,
+          214,
+          282,
+          283,
+          289,
+          290
+        ]
+      }
+    ],
+    "Sonic the Hedgehog series": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          202
+        ]
+      }
+    ],
+    "Generalist Gaming Agent": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          45,
+          46,
+          47,
+          52,
+          55,
+          70
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          5,
+          25,
+          40,
+          41,
+          42,
+          44,
+          49,
+          56,
+          58,
+          71,
+          73,
+          76
+        ]
+      },
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          1,
+          4,
+          6,
+          13,
+          173,
+          175,
+          179,
+          195,
+          204,
+          214,
+          223,
+          233,
+          242,
+          251,
+          259,
+          268,
+          279,
+          282,
+          297,
+          308,
+          311
+        ]
+      }
+    ],
+    "NeurIPS 2020 Procgen Competition": [
+      {
+        "report": "report3.md",
+        "text_field": null,
+        "line_numbers": [
+          217
+        ]
+      }
+    ],
+    "GameWorld": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          40,
+          42,
+          49,
+          50
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          76
+        ]
+      }
+    ],
+    "GameWorld-RT": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42
+        ]
+      }
+    ],
+    "AFK-Bench": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          42,
+          64
+        ]
+      }
+    ],
+    "AutoPILOT": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          34,
+          48,
+          50
+        ]
+      }
+    ],
+    "GGA Open Jam Games Test Set": [
+      {
+        "report": "report.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          47,
+          55
+        ]
+      },
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          25,
+          58
+        ]
+      }
+    ],
+    "NitroGen": [
+      {
+        "report": "report2.txt",
+        "text_field": "full_report",
+        "line_numbers": [
+          76
+        ]
+      }
+    ]
+  }
+}

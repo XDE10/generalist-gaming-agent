@@ -16,7 +16,7 @@
       "license_evidence": "Upstream LICENSE file checked; GitHub repository license metadata checked.",
       "source_imported": true,
       "runtime_dependencies": [],
-      "offline_status": "self_contained_source; awaiting browser lockstep smoke",
+      "offline_status": "self_contained_source; browser_network_isolation_test_in_ci; official_GGA_lockstep_pending",
       "local_path": "games/external/pulse/"
     },
     {

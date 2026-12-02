@@ -49,4 +49,15 @@ jobs:
           cat /tmp/game-factory-http.log
           exit 1
       - name: Run real browser interaction smoke
+        env:
+          GAME_FACTORY_SCREENSHOTS: runs/game_factory/browser-smoke
         run: node scripts/smoke_game_factory_browser.mjs
+      - name: Upload browser inspection screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave10-browser-smoke-${{ github.sha }}
+          path: runs/game_factory/browser-smoke/*.png
+          if-no-files-found: warn
+          retention-days: 7
+

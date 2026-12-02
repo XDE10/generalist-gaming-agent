@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +22,7 @@ def build(official_path: Path, output_path: Path) -> Path:
     official = json.loads(official_path.read_text(encoding="utf-8"))
     wave = json.loads(WAVE10.read_text(encoding="utf-8"))
     merged: dict[str, Any] = {
+        **official,
         "comment": str(official.get("comment", "")) + " | local Game Factory Wave 10 overlay; not official hidden games.",
         "default_viewport": official.get("default_viewport", wave.get("default_viewport", [1280, 720])),
         "default_minutes": official.get("default_minutes", wave.get("default_minutes", 10)),
@@ -30,10 +31,16 @@ def build(official_path: Path, output_path: Path) -> Path:
     overlap = set(merged["games"]) & set(wave["games"])
     if overlap:
         raise ValueError(f"Wave 10 IDs collide with official registry: {sorted(overlap)}")
+    games_root = (ROOT / "games").resolve()
     for game_id, row in wave["games"].items():
-        entry = str(row["entry"]).lstrip("/")
-        if not entry.startswith("games/"):
+        entry = str(row["entry"])
+        path = PurePosixPath(entry)
+        if (path.is_absolute() or "\\" in entry or ".." in path.parts
+                or not path.parts or path.parts[0] != "games"):
             raise ValueError(f"Wave 10 entry must be repo-relative under games/: {entry}")
+        resolved = (ROOT / entry).resolve()
+        if not resolved.is_relative_to(games_root) or not resolved.is_file():
+            raise ValueError(f"Wave 10 entry must resolve to an existing file under games/: {entry}")
         merged["games"][game_id] = {
             **row,
             "entry": entry,
@@ -59,3 +66,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
