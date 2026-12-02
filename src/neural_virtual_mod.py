@@ -133,6 +133,7 @@ class NeuralVirtualMod:
         self._prev_gray: np.ndarray | None = None  # last heavy (10 Hz) grayscale frame
         self._light_prev_gray: np.ndarray | None = None
         self._prev_t: float | None = None          # timestamp of last heavy frame
+        self._heavy_update_count: int = 0
         self._last_action_dir: tuple[float, float] = (0.0, 0.0)
         self._camera_causal_score: float = 0.0
         self._thumb_history: deque[tuple[float, np.ndarray]] = deque(maxlen=120)
@@ -484,6 +485,7 @@ class NeuralVirtualMod:
                 self._camera_causal_score *= 0.5
 
             if frame_offset in heavy_offsets:
+                self._heavy_update_count += 1
                 scale = self.proc_width / float(sw_raw)
                 sh = max(64, int(round(sh_raw * scale)))
                 small = (
