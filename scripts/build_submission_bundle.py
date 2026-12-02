@@ -37,6 +37,7 @@ RUNTIME_FILES = (
     "src/game_compiler/policy_engine.py",
     "src/game_compiler/progress.py",
     "src/game_compiler/router.py",
+    "src/game_compiler/safety_shield.py",
     "src/game_compiler/skill_cards.py",
     "src/game_compiler/skills.py",
     "src/game_lifecycle.py",

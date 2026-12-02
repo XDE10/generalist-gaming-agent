@@ -24,7 +24,7 @@ from typing import Any
 try:
     from .action_ledger import ActionLedger
     from .dynamics_identifier import DynamicsIdentifier
-    from .game_compiler.contracts import FrameStamp
+    from .game_compiler.contracts import ActionProposal, FrameStamp
     from .game_compiler.identify import OnlineCausalIdentifier
     from .game_compiler.memory import BestScoreRunManager, GameMemory
     from .game_compiler.progress import NumericHUDTracker
@@ -34,7 +34,7 @@ try:
 except ImportError:
     from action_ledger import ActionLedger
     from dynamics_identifier import DynamicsIdentifier
-    from game_compiler.contracts import FrameStamp
+    from game_compiler.contracts import ActionProposal, FrameStamp
     from game_compiler.identify import OnlineCausalIdentifier
     from game_compiler.memory import BestScoreRunManager, GameMemory
     from game_compiler.progress import NumericHUDTracker
@@ -114,7 +114,8 @@ class ChimeraAgent:
         self._gameplay_scene_epoch = 0
         self._game_counter = 0
         self.game_memory = GameMemory()
-        self.run_memory = self.game_memory.on_new_game(self._game_counter)
+        self.game_memory.on_new_game(self._game_counter)
+        self.run_memory = self.game_memory.run
         self.run_manager = BestScoreRunManager()
         self.identifier = OnlineCausalIdentifier()
         self._action_hasher = hashlib.blake2b(digest_size=12)
@@ -181,7 +182,8 @@ class ChimeraAgent:
         self._hud.reset()
         self._historical_best = None
         self._game_counter += 1
-        self.run_memory = self.game_memory.on_new_game(self._game_counter)
+        self.game_memory.on_new_game(self._game_counter)
+        self.run_memory = self.game_memory.run
         self.identifier = OnlineCausalIdentifier()
         self._action_hasher = hashlib.blake2b(digest_size=12)
         self._reset_gameplay_tracking()
@@ -252,18 +254,19 @@ class ChimeraAgent:
         # 2. Balanced coded control probing (+X, empty, -X, empty, +Y, empty, -Y, empty)
         #    for clean lagged hero/camera/dynamics identification without pinning keys!
         phase = self._turn % 8
+        hold = 3 if self.mode == "compiler" else 4
         if phase == 0:
             k = move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": 4}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
+            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
         if phase == 2:
             k = move_keys[2] if len(move_keys) > 2 else move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": 4}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
+            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
         if phase == 4:
             k = move_keys[1] if len(move_keys) > 1 else move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": 4}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
+            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
         if phase == 6:
             k = move_keys[3] if len(move_keys) > 3 else move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": 4}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
+            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
         return ("skip", {}, "coded_probe_quiet")
 
     def _terminal_screen(self, result: Any, cadence: int) -> bool:
@@ -383,7 +386,8 @@ class ChimeraAgent:
             self.ocr.reset_generation()
             # Reset transient dynamics estimator while preserving GameMemory across in-game restarts!
             self.dynamics = DynamicsIdentifier()
-            self.run_memory = self.game_memory.on_restart(ledger_meta["frame"])
+            self.game_memory.on_restart(ledger_meta["frame"])
+            self.run_memory = self.game_memory.run
             self._bootstrap_done_frame = None
             self._bootstrap_done_elapsed_s = None
             self._historical_best = self._hud.best_score
@@ -422,7 +426,8 @@ class ChimeraAgent:
                 self._historical_best = self._hud.best_score
                 self._reset_gameplay_tracking(curr_frame)
                 self.dynamics = DynamicsIdentifier()
-                self.run_memory = self.game_memory.on_restart(curr_frame)
+                self.game_memory.on_restart(curr_frame)
+                self.run_memory = self.game_memory.run
         if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
             menu_ep = self.bootstrap.menu_generation
             ocr_age_grids = 3 if self.bootstrap._awaiting_verification else 2
@@ -491,13 +496,20 @@ class ChimeraAgent:
 
         compiler_proposal = None
         if self._compiler is not None and not duplicate:
+            can_control = (
+                boot_cmd is None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
+                and st.picture_frame == curr_frame
+            )
+            controller_options = {}
+            if self.mode == "compiler" and can_control and tool_name != "skip":
+                lease = sum(step.get("duration_frames", 0) for step in params.get("steps", ()))
+                controller_options["fallback"] = ActionProposal(tool_name, params, max(1, lease), reason)
+                tool_name, params, reason = ("skip", {}, "compiler_hold")
             compiler_proposal = self._compiler.tick(
                 obs, self.ledger, st, ocr_res, self.bootstrap, self.mod.last_small_bgr,
-                can_control=(
-                    boot_cmd is None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
-                    and st.picture_frame == curr_frame
-                ),
+                can_control=can_control,
                 track_frames=self.mod.recent_track_frames(curr_frame - 8 * cadence),
+                **controller_options,
             )
             if self.mode != "shadow" and compiler_proposal is not None and boot_cmd is None:
                 tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),

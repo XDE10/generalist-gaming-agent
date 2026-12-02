@@ -28,9 +28,11 @@ from PIL import Image
 
 try:
     from .action_ledger import ActionLedger, direction_from_keys
+    from .game_compiler.safety_shield import contact_radius, first_contact_time
     from .game_lifecycle import GameLifecycle
 except ImportError:  # direct src/ import in the Kaggle submission
     from action_ledger import ActionLedger, direction_from_keys
+    from game_compiler.safety_shield import contact_radius, first_contact_time
     from game_lifecycle import GameLifecycle
 
 
@@ -467,7 +469,9 @@ class NeuralVirtualMod:
         # Clean coherent entity tracks -> TRACKING
         return "TRACKING" if stable_count >= 1 else "SYMBOLIC"
 
-    def _compute_hero_and_ttc(self) -> tuple[int | None, list[tuple[int, float, float, float]]]:
+    def _compute_hero_and_ttc(
+        self, viewport: tuple[int, int] = (1, 1),
+    ) -> tuple[int | None, list[tuple[int, float, float, float]]]:
         hero_id = None
         best_score = 0.22
         for tr in self._tracks.values():
@@ -489,27 +493,19 @@ class NeuralVirtualMod:
         if hero_id is not None and hero_id in self._tracks:
             hero = self._tracks[hero_id]
             hero.is_hero = True
-            hr = 0.5 * math.hypot(hero.w, hero.h)
-            for tr in self._tracks.values():
-                if tr.eid == hero_id or tr.age < 2:
-                    continue
-                rx, ry = tr.x - hero.x, tr.y - hero.y
-                rvx, rvy = tr.vx - hero.vx, tr.vy - hero.vy
-                rv2 = rvx * rvx + rvy * rvy
-                if rv2 < 1e-5:
-                    continue
-                t_star = -(rx * rvx + ry * rvy) / rv2
-                if 0.0 <= t_star <= 0.60:
-                    cx = rx + rvx * t_star
-                    cy = ry + rvy * t_star
-                    dist = math.hypot(cx, cy)
-                    thresh = hr + 0.5 * math.hypot(tr.w, tr.h) + 0.018
-                    if dist < thresh:
-                        ix = hero.x + hero.vx * t_star
-                        iy = hero.y + hero.vy * t_star
-                        alerts.append((tr.eid, t_star, ix, iy))
-            alerts.sort(key=lambda a: a[1])
-        return hero_id, alerts[:5]
+            tracks = [tr for tr in self._tracks.values() if tr.eid != hero_id and tr.age >= 2]
+            if tracks:
+                scale = np.asarray(viewport, dtype=np.float64)
+                offsets = np.asarray([(tr.x - hero.x, tr.y - hero.y) for tr in tracks]) * scale
+                velocities = np.asarray([(tr.vx - hero.vx, tr.vy - hero.vy) for tr in tracks]) * scale
+                sizes = np.asarray([(tr.w, tr.h) for tr in tracks]) * scale
+                radii = contact_radius(np.asarray((hero.w, hero.h)) * scale, sizes, 0.018 * min(viewport))
+                for tr, t_contact in zip(tracks, first_contact_time(offsets, velocities, radii)):
+                    if 0.0 <= t_contact <= 0.65:
+                        t = float(t_contact)
+                        alerts.append((tr.eid, t, hero.x + hero.vx * t, hero.y + hero.vy * t))
+                alerts.sort(key=lambda a: a[1])
+        return hero_id, alerts
 
     def update(self, obs: Any, ledger: ActionLedger | None = None) -> VirtualModState:
         t0 = time.perf_counter()
@@ -727,7 +723,8 @@ class NeuralVirtualMod:
                 thumb = cv2.resize(last_small, (120, 75), interpolation=cv2.INTER_AREA)
                 self._thumb_history.append((float(obs.elapsed_s), thumb))
 
-        hero_id, alerts = self._compute_hero_and_ttc()
+        viewport = (full_w, full_h) if full_w > 0 and full_h > 0 else (1, 1)
+        hero_id, alerts = self._compute_hero_and_ttc(viewport)
         stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
         mode = self._classify_perception_mode(motion_ratio, stable_count)
         lifecycle_event = self._lifecycle.update(

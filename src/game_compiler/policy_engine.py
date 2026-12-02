@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import time
+from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal, Mapping
+from typing import Any, Literal
 
 import numpy as np
+
+from .contracts import TriState
+from .safety_shield import first_contact_time
 
 SCHEMA_VERSION = "ggc_policy_v2"
 MAX_JSON_BYTES = 8192
@@ -103,7 +108,7 @@ class PolicyWorldState:
     viewport_wh: tuple[int, int]
     hero_xy: np.ndarray
     hero_vel: np.ndarray
-    verified_controls: dict[str, dict[str, Any]]
+    verified_controls: Mapping[str, Mapping[str, Any]]
     threats: np.ndarray
     rewards: np.ndarray
     static_targets: tuple[dict[str, Any], ...]
@@ -112,9 +117,10 @@ class PolicyWorldState:
     modal_open: bool
     awaiting_commit: bool
     grid_hash: int
-    grid_valid_dirs: Mapping[str, int]
+    grid_valid_dirs: Mapping[str, int | None]
     scene_hash: int
     facts: Mapping[str, Any]
+    grid_adjacency: Mapping[int, Mapping[str, int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -279,17 +285,42 @@ def validate_policy_spec(raw: bytes | str | dict[str, Any]) -> tuple[PolicySpec 
     return spec, []
 
 
-def _fact_truth(facts: Mapping[str, Any], key: str) -> bool | int | float | str | None:
-    if key not in facts:
-        return None
-    return facts[key]
+def _as_tristate(value: Any) -> TriState | None:
+    if isinstance(value, (bool, np.bool_)):
+        return TriState.TRUE if value else TriState.FALSE
+    if isinstance(value, str) and value in (TriState.TRUE, TriState.FALSE, TriState.UNKNOWN):
+        return TriState(value)
+    return None
+
+
+def fact_is_true(facts: Mapping[str, Any], key: str) -> bool:
+    return _as_tristate(facts.get(key)) is TriState.TRUE
+
+
+def fact_is_false(facts: Mapping[str, Any], key: str) -> bool:
+    return _as_tristate(facts.get(key)) is TriState.FALSE
+
+
+def fact_is_unknown(facts: Mapping[str, Any], key: str) -> bool:
+    value = _as_tristate(facts.get(key))
+    return value is None or value is TriState.UNKNOWN
 
 
 def _rule_matches(rule: PolicyRule, facts: Mapping[str, Any]) -> bool:
-    actual = _fact_truth(facts, rule.when_fact)
-    if actual is None:
-        return False
+    actual = facts.get(rule.when_fact)
     expected = rule.when_value
+    actual_state = _as_tristate(actual)
+    expected_state = _as_tristate(expected)
+    if expected_state is not None:
+        if rule.when_op == "eq":
+            if expected_state is TriState.UNKNOWN:
+                return fact_is_unknown(facts, rule.when_fact)
+            return actual_state is expected_state
+        if rule.when_op == "ne":
+            return not fact_is_unknown(facts, rule.when_fact) and actual_state is not expected_state
+        return False
+    if actual is None or actual_state is not None:
+        return False
     if rule.when_op == "eq":
         return actual == expected
     if rule.when_op == "ne":
@@ -306,10 +337,24 @@ def _rule_matches(rule: PolicyRule, facts: Mapping[str, Any]) -> bool:
     return False
 
 
-def _control_key(controls: Mapping[str, dict[str, Any]], role: str, default: str) -> str:
-    entry = controls.get(role) or {}
-    key = entry.get("key")
-    return str(key) if isinstance(key, str) and key else default
+def _control_key(controls: Mapping[str, Mapping[str, Any]], *roles: str) -> str | None:
+    for role in roles:
+        entry = controls.get(role)
+        key = entry.get("key") if isinstance(entry, Mapping) else None
+        if isinstance(key, str) and key:
+            return key
+    return None
+
+
+def _skip(kind: str, rule_id: str | None, reason: str) -> PolicyDecision:
+    return PolicyDecision("skip", {}, rule_id, kind, reason, 0.0)
+
+
+def _clickable_targets(world: PolicyWorldState) -> list[dict[str, Any]]:
+    return [
+        target for target in world.static_targets
+        if fact_is_true(target, "clickable") and int(target.get("cooldown_until", 0)) <= world.frame
+    ]
 
 
 def _sequence_steps(keys: list[str], hold_frames: int = 2) -> dict[str, Any]:
@@ -334,31 +379,16 @@ def _min_ttc_for_action(
     hero_xy: np.ndarray,
     hero_vel: np.ndarray,
     threats: np.ndarray,
-    action_vel: np.ndarray,
+    action_vel: np.ndarray | None,
     horizon: int,
     margin: float,
 ) -> float:
     if threats.size == 0:
         return float(horizon)
-    best = float(horizon)
-    pos = hero_xy.astype(np.float64)
-    for f in range(1, horizon + 1):
-        pos = pos + action_vel
-        for row in threats:
-            tx, ty, tvx, tvy, rad = row
-            tpos = np.array([tx + tvx * f, ty + tvy * f], dtype=np.float64)
-            dist = np.linalg.norm(pos - tpos) - float(rad) - margin
-            if dist <= 0:
-                return float(f - 1)
-            if dist < best * 10:
-                pass
-        for row in threats:
-            tx, ty, tvx, tvy, rad = row
-            tpos = np.array([tx + tvx * f, ty + tvy * f], dtype=np.float64)
-            dist = np.linalg.norm(pos - tpos) - float(rad) - margin
-            if dist < best:
-                best = max(0.0, dist / (np.linalg.norm(action_vel - np.array([tvx, tvy])) + 1e-6))
-    return min(float(horizon), best)
+    velocity = hero_vel if action_vel is None else action_vel
+    contact_frames = first_contact_time(threats[:, :2] - hero_xy, threats[:, 2:4] - velocity,
+                                        threats[:, 4] + margin)
+    return min(float(horizon), float(np.min(contact_frames)))
 
 
 def _dist_nearest_reward(hero_xy: np.ndarray, rewards: np.ndarray) -> float:
@@ -376,8 +406,19 @@ def _collision_imminent(
     horizon: int,
     margin: float,
 ) -> bool:
-    ttc = _min_ttc_for_action(hero_xy, hero_vel, threats, hero_vel, horizon, margin)
+    ttc = _min_ttc_for_action(hero_xy, hero_vel, threats, None, horizon, margin)
     return ttc < horizon * 0.35
+
+
+def _movement_candidates(world: PolicyWorldState) -> list[tuple[list[str], np.ndarray]]:
+    speed = max(float(np.linalg.norm(world.hero_vel)), 0.005 * _diag(world.viewport_wh))
+    directions = (("left", -speed, 0.0), ("right", speed, 0.0), ("up", 0.0, -speed), ("down", 0.0, speed))
+    candidates = []
+    for direction, vx, vy in directions:
+        key = _control_key(world.verified_controls, f"move_{direction}")
+        if key is not None:
+            candidates.append(([key], np.array([vx, vy])))
+    return candidates
 
 
 def _evade_decision(
@@ -388,24 +429,15 @@ def _evade_decision(
 ) -> PolicyDecision:
     H = int(spec.params["ttc_horizon_frames"])
     margin = float(spec.params["dodge_margin_px"])
-    keys = {
-        "left": _control_key(world.verified_controls, "move_left", "ArrowLeft"),
-        "right": _control_key(world.verified_controls, "move_right", "ArrowRight"),
-        "up": _control_key(world.verified_controls, "move_up", "ArrowUp"),
-        "down": _control_key(world.verified_controls, "move_down", "ArrowDown"),
-    }
-    speed = max(4.0, float(np.linalg.norm(world.hero_vel)) or 8.0)
-    candidates: list[tuple[str, list[str], float]] = []
-    for klist, vec in (
-        ([keys["left"]], np.array([-speed, 0.0])),
-        ([keys["right"]], np.array([speed, 0.0])),
-        ([keys["up"]], np.array([0.0, -speed])),
-        ([keys["down"]], np.array([0.0, speed])),
-        ([], world.hero_vel.astype(np.float64)),
-    ):
-        ttc = _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, vec, H, margin)
-        candidates.append((klist, vec, ttc))
-    klist, _, util = max(candidates, key=lambda c: c[2])
+    moves = _movement_candidates(world)
+    if not moves:
+        return _skip("constant_velocity", rule_id, "no_verified_direction")
+    candidates = [([], world.hero_vel), *moves]
+    klist, util = max(
+        ((keys, _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, velocity, H, margin))
+         for keys, velocity in candidates),
+        key=lambda candidate: candidate[1],
+    )
     return PolicyDecision(
         tool="sequence",
         params=_sequence_steps(klist, 2),
@@ -417,8 +449,8 @@ def _evade_decision(
 
 
 def _fire_primary_decision(world: PolicyWorldState, rule_id: str | None) -> PolicyDecision | None:
-    primary = _control_key(world.verified_controls, "primary_action", " ")
-    if world.threats.size == 0:
+    primary = _control_key(world.verified_controls, "primary_action", "action_btn")
+    if primary is None or world.threats.size == 0:
         return None
     hero = world.hero_xy
     best_idx = int(np.argmin(np.linalg.norm(world.threats[:, :2] - hero, axis=1)))
@@ -451,26 +483,20 @@ def exec_constant_velocity(
     danger = world.min_ttc_frames < H * 0.4 or _collision_imminent(
         world.hero_xy, world.hero_vel, world.threats, H, margin
     )
-    if danger or world.facts.get("hazard_imminent"):
+    if danger or fact_is_true(world.facts, "hazard_imminent"):
         return _evade_decision(world, spec, rule_id, "evade_max_ttc")
 
     fire = _fire_primary_decision(world, rule_id)
     if fire is not None and w_r >= 0.5:
         return fire
 
-    keys = {
-        "left": _control_key(world.verified_controls, "move_left", "ArrowLeft"),
-        "right": _control_key(world.verified_controls, "move_right", "ArrowRight"),
-    }
-    speed = max(4.0, float(np.linalg.norm(world.hero_vel)) or 8.0)
+    moves = _movement_candidates(world)
+    if not moves:
+        return _skip("constant_velocity", rule_id, "no_verified_direction")
     reward_dist = _dist_nearest_reward(world.hero_xy, world.rewards)
     best_util = -1e9
-    best_keys: list[str] = [keys["right"]]
-    for klist, vel in (
-        ([keys["left"]], np.array([-speed, 0.0])),
-        ([keys["right"]], np.array([speed, 0.0])),
-        ([], world.hero_vel),
-    ):
+    best_keys: list[str] = []
+    for klist, vel in [([], world.hero_vel), *moves]:
         ttc = _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, vel, H, margin)
         sim_pos = world.hero_xy + vel * min(8, H)
         rd = _dist_nearest_reward(sim_pos, world.rewards) if world.rewards.size else reward_dist
@@ -492,9 +518,11 @@ def exec_constant_velocity(
 def exec_incremental(world: PolicyWorldState, spec: PolicySpec, rule_id: str | None = None) -> PolicyDecision:
     roi_min = int(spec.params["roi_min_samples"])
     w_explore = float(spec.weights["explore"])
-    candidates = [t for t in world.static_targets if t.get("clickable", True)]
+    candidates = _clickable_targets(world)
     if not candidates:
-        base = _control_key(world.verified_controls, "primary_action", " ")
+        base = _control_key(world.verified_controls, "primary_action", "action_btn")
+        if base is None:
+            return _skip("incremental", rule_id, "no_verified_action")
         return PolicyDecision(
             tool="sequence",
             params=_sequence_steps([base], 1),
@@ -543,58 +571,42 @@ def exec_grid(
     visited: set[int],
     rule_id: str | None = None,
 ) -> PolicyDecision:
+    if not world.grid_valid_dirs:
+        return _skip("grid", rule_id, "no_grid_neighbors")
     budget_us = min(2000, int(spec.params["bfs_budget_us"]))
     horizon = int(spec.params["bfs_horizon"])
-    key_map = {
-        "up": _control_key(world.verified_controls, "move_up", "ArrowUp"),
-        "down": _control_key(world.verified_controls, "move_down", "ArrowDown"),
-        "left": _control_key(world.verified_controls, "move_left", "ArrowLeft"),
-        "right": _control_key(world.verified_controls, "move_right", "ArrowRight"),
-    }
     start = time.perf_counter_ns()
     visited.add(world.grid_hash)
-    queue: list[tuple[int, list[str]]] = [(world.grid_hash, [])]
-    best_dir: list[str] = []
+    queue: deque[tuple[int, str | None, int]] = deque([(world.grid_hash, None, 0)])
     seen: set[int] = {world.grid_hash}
 
     while queue and (time.perf_counter_ns() - start) / 1000 <= budget_us:
-        _, path = queue.pop(0)
-        if len(path) >= horizon:
+        node, first_key, depth = queue.popleft()
+        if depth >= horizon:
             continue
-        for direction, nxt in world.grid_valid_dirs.items():
-            if nxt in visited or nxt in seen:
+        edges = world.grid_valid_dirs if node == world.grid_hash else world.grid_adjacency.get(node, {})
+        for direction, nxt in edges.items():
+            key = _control_key(world.verified_controls, f"move_{direction}")
+            if key is None or nxt in seen:
                 continue
-            if not best_dir:
-                best_dir = [direction]
-            if nxt not in visited:
-                best_dir = [direction]
-                break
+            initial_key = key if first_key is None else first_key
+            if nxt is None or nxt not in visited:
+                return PolicyDecision(
+                    tool="sequence",
+                    params=_sequence_steps([initial_key], 1),
+                    rule_id=rule_id,
+                    executor_kind="grid",
+                    reason="grid_advance",
+                    utility=float(spec.weights["explore"]),
+                )
             seen.add(nxt)
-            queue.append((nxt, path + [direction]))
-        if best_dir and world.grid_valid_dirs.get(best_dir[0], -1) not in visited:
-            break
-
-    if not best_dir:
-        for direction in ("right", "down", "left", "up"):
-            if direction in world.grid_valid_dirs:
-                best_dir = [direction]
-                break
-
-    d0 = best_dir[0] if best_dir else "right"
-    k = key_map.get(d0, "ArrowRight")
-    return PolicyDecision(
-        tool="sequence",
-        params=_sequence_steps([k], 1),
-        rule_id=rule_id,
-        executor_kind="grid",
-        reason="grid_advance",
-        utility=float(spec.weights["explore"]),
-    )
+            queue.append((nxt, initial_key, depth + 1))
+    return _skip("grid", rule_id, "no_verified_grid_route")
 
 
 def exec_kinematic(world: PolicyWorldState, spec: PolicySpec, rule_id: str | None = None) -> PolicyDecision:
-    on_ground = bool(world.facts.get("on_ground", True))
-    jump_key = _control_key(world.verified_controls, "jump", "ArrowUp")
+    on_ground = fact_is_true(world.facts, "on_ground")
+    jump_key = _control_key(world.verified_controls, "jump", "jump_btn")
     margin = float(spec.params["dodge_margin_px"])
     hero_x = float(world.hero_xy[0])
     threat_front = None
@@ -607,7 +619,7 @@ def exec_kinematic(world: PolicyWorldState, spec: PolicySpec, rule_id: str | Non
     x_hi = hero_x + margin * 3.5
     need_jump = threat_front is not None and x_lo <= threat_front <= x_hi
     hold = 3 if need_jump else 2
-    if on_ground and (need_jump or world.facts.get("phase_window_ready")):
+    if jump_key is not None and on_ground and (need_jump or fact_is_true(world.facts, "phase_window_ready")):
         return PolicyDecision(
             tool="sequence",
             params=_sequence_steps([jump_key], hold),
@@ -616,7 +628,9 @@ def exec_kinematic(world: PolicyWorldState, spec: PolicySpec, rule_id: str | Non
             reason="platform_jump",
             utility=1.2,
         )
-    lateral = _control_key(world.verified_controls, "move_right", "ArrowRight")
+    lateral = _control_key(world.verified_controls, "move_right")
+    if lateral is None:
+        return _skip("kinematic", rule_id, "no_verified_action")
     return PolicyDecision(
         tool="sequence",
         params=_sequence_steps([lateral], 2),
@@ -633,13 +647,15 @@ def exec_turn_based(
     tried: dict[str, int],
     rule_id: str | None = None,
 ) -> PolicyDecision:
-    targets = [t for t in world.static_targets if t.get("clickable", True)]
+    targets = _clickable_targets(world)
     for t in targets:
         tid = str(t.get("id", t.get("x", 0)))
-        if tried.get(tid, 0) >= 1:
+        track_trials = t.get("track_trials") is True
+        if not track_trials and tried.get(tid, 0) >= 1:
             continue
         if float(t.get("delta_score", 0)) > 0 or int(t.get("samples", 0)) == 0:
-            tried[tid] = tried.get(tid, 0) + 1
+            if not track_trials:
+                tried[tid] = tried.get(tid, 0) + 1
             drag = t.get("drag_to")
             if drag is not None:
                 dx, dy = drag
@@ -677,14 +693,7 @@ def exec_turn_based(
                 reason="commit_turn",
                 utility=1.0,
             )
-    return PolicyDecision(
-        tool="skip",
-        params={},
-        rule_id=rule_id,
-        executor_kind="turn_based",
-        reason="no_action",
-        utility=0.0,
-    )
+    return _skip("turn_based", rule_id, "no_action")
 
 
 def _ui_score(t: dict[str, Any], vw: tuple[int, int]) -> float:
@@ -703,16 +712,9 @@ def exec_ui_stack(
     rule_id: str | None = None,
 ) -> PolicyDecision:
     if not world.modal_open:
-        return PolicyDecision(
-            tool="skip",
-            params={},
-            rule_id=rule_id,
-            executor_kind="ui_stack",
-            reason="no_modal",
-            utility=0.0,
-        )
+        return _skip("ui_stack", rule_id, "no_modal")
     ranked = sorted(
-        [t for t in world.static_targets if t.get("clickable", True)],
+        _clickable_targets(world),
         key=lambda t: _ui_score(t, world.viewport_wh),
         reverse=True,
     )
@@ -728,7 +730,9 @@ def exec_ui_stack(
             reason="ui_affordance",
             utility=_ui_score(t, world.viewport_wh),
         )
-    primary = _control_key(world.verified_controls, "primary_action", "Enter")
+    primary = _control_key(world.verified_controls, "primary_action", "action_btn")
+    if primary is None:
+        return _skip("ui_stack", rule_id, "no_verified_action")
     return PolicyDecision(
         tool="sequence",
         params=_sequence_steps([primary], 1),
@@ -775,7 +779,10 @@ class PolicyExecutor:
 
     def reset_scene(self, scene_hash: int) -> None:
         if scene_hash != self.last_scene_hash:
+            if self.last_scene_hash != -1:
+                self.visited_hashes.clear()
             self.turn_trials.clear()
+            self.ui_failed.clear()
             self.last_scene_hash = scene_hash
 
     def step(self, world_state: PolicyWorldState, spec: PolicySpec) -> PolicyDecision | None:
@@ -806,13 +813,13 @@ def _infer_model_class(world: PolicyWorldState, identified: str | None) -> str:
         return str(identified)
     if world.modal_open:
         return "ui_stack"
-    if world.awaiting_commit or world.facts.get("animation_active"):
+    if world.awaiting_commit or fact_is_true(world.facts, "animation_active"):
         return "turn_based"
     if world.grid_valid_dirs:
         return "grid"
-    if world.static_targets and not world.threats.size:
+    if _clickable_targets(world) and not world.threats.size:
         return "incremental"
-    if world.facts.get("on_ground") is not None and world.threats.size:
+    if not fact_is_unknown(world.facts, "on_ground") and world.threats.size:
         return "kinematic"
     return "constant_velocity"
 
@@ -831,7 +838,7 @@ def compile_heuristic_policy(
     }
     params = _default_params()
     rules: tuple[PolicyRule, ...] = ()
-    if world_state.facts.get("hazard_imminent"):
+    if fact_is_true(world_state.facts, "hazard_imminent"):
         rules = (
             PolicyRule(
                 id="p0_evade",

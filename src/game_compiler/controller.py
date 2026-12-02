@@ -1,9 +1,13 @@
 """Coordinate live compiler proposals without moving inference onto Agent.step()."""
 from __future__ import annotations
 
+import os
 from collections import Counter, deque
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
+
+import numpy as np
 
 from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend
 from .contracts import ActionProposal, FrameStamp, FrameView, TriState
@@ -13,8 +17,9 @@ from .macro import MacroRuntime
 from .policy_engine import PolicyExecutor, PolicyWorldState, compile_heuristic_policy
 from .progress import ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
+from .safety_shield import SafetyShield, click_target, clickable_targets, collect_contact_tracks
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
-from .skills import SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
+from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
 
 
 @dataclass(slots=True)
@@ -49,6 +54,50 @@ class _PlanInbox:
         return p, "ok"
 
 
+@dataclass(slots=True)
+class _ClickTrial:
+    samples: int = 0
+    score_gain: float = 0.0
+    failures: int = 0
+    cooldown_until: int = 0
+
+
+@dataclass(slots=True)
+class _ClickOutcome:
+    target: str
+    deadline: int
+    effect: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _GridPosition:
+    node: int
+    x: float
+    y: float
+
+
+@dataclass(slots=True)
+class _GridMove:
+    origin: _GridPosition
+    direction: str
+    decision_id: int
+    deadline: int
+    accepted: bool = False
+
+
+def _verified_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
+    envelope = current_record(view.input_state.get("verified_controls"), "verified_controls", view.stamp)
+    controls = envelope.get("controls", {})
+    if not isinstance(controls, Mapping):
+        return {}
+    verified = {}
+    for role, raw in controls.items():
+        witness = current_record(raw, "verified_controls", view.stamp)
+        if isinstance(role, str) and isinstance(witness.get("key"), str) and witness["key"]:
+            verified[role] = witness
+    return verified
+
+
 class CompilerController:
     """Use the same verification and guarded executor for live and shadow modes."""
 
@@ -79,6 +128,7 @@ class CompilerController:
         self._turn_counts: Counter[str] = Counter()
         self._completions: deque[dict[str, Any]] = deque(maxlen=64)
         self._last_stamp: FrameStamp | None = None
+        self._last_viewport: tuple[int, int] | None = None
         self._high_urgency = False
         self._plan_failed = False
         self._skill_backoff: dict[str, int] = {}
@@ -87,7 +137,14 @@ class CompilerController:
         self._policy_executor = PolicyExecutor()
         self._active_policy: Any = None
         self._policy_installed_frame: int = -1
-        self._policy_game_epoch: int = -1
+        self._policy_generation: tuple[int, int] | None = None
+        self._click_generation: tuple[int, int] | None = None
+        self._click_trials: dict[str, _ClickTrial] = {}
+        self._pending_clicks: dict[int, _ClickOutcome] = {}
+        self._offered_click: tuple[ActionProposal, str, int] | None = None
+        self._grid_edges: dict[int, dict[str, int | None]] = {}
+        self._offered_grid: tuple[ActionProposal, _GridPosition, str] | None = None
+        self._pending_grid: _GridMove | None = None
 
     def reset_episode(self) -> None:
         self._finish_pending_card(failure_mode="interrupted")
@@ -98,6 +155,7 @@ class CompilerController:
         self.router.reset()
         self.macro = MacroRuntime(self.skills)
         self._last_stamp = None
+        self._last_viewport = None
         self._high_urgency = False
         self._plan_failed = False
         self._completions.clear()
@@ -109,9 +167,15 @@ class CompilerController:
         self._inbox.clear()
         self._active_policy = None
         self._policy_installed_frame = -1
-        self._policy_game_epoch = -1
-        if self._policy_executor is not None and hasattr(self._policy_executor, "reset"):
-            self._policy_executor.reset()
+        self._policy_generation = None
+        self._policy_executor = PolicyExecutor()
+        self._click_generation = None
+        self._click_trials.clear()
+        self._pending_clicks.clear()
+        self._offered_click = None
+        self._grid_edges.clear()
+        self._offered_grid = None
+        self._pending_grid = None
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
@@ -138,12 +202,8 @@ class CompilerController:
 
     def _reflex(self, view: FrameView) -> ActionProposal:
         candidate = self.skills.propose("reactive_move", view, max_frames=2)
-        cadence = view.input_state["grid_frames"]
-        effect_frame = (view.stamp.frame // cadence + 1) * cadence
         if candidate is not None and not candidate.abstained:
-            compiled = program_lease(view, candidate.tool, candidate.action_params(), effect_frame)
-            if compiled is not None and compiled <= candidate.lease_frames:
-                return candidate
+            return candidate
         if can_preserve_inputs(view):
             return ActionProposal("skip", {}, 1, "high_urgency:observe", "reactive_move")
         return release_inputs("high_urgency:release", "reactive_move")
@@ -151,11 +211,18 @@ class CompilerController:
     def tick(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
+        fallback: ActionProposal | None = None,
     ) -> ActionProposal | None:
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
+        fps = max(1.0, float((obs.info or {}).get("fps", 20) or 20))
+        if fps != 20.0:
+            view = replace(view, metrics={**view.metrics, "fps": fps})
+        self._last_viewport = view.viewport
         self._offered_card_signature = None
+        self._offered_click = None
+        self._offered_grid = None
         cancelled = None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
             self.worker.invalidate_epoch()
@@ -167,6 +234,8 @@ class CompilerController:
             self._plan_failed = False
             self._high_urgency = False
             self._skill_backoff.clear()
+            self._grid_edges.clear()
+            self._pending_grid = None
             if self._inbox.plan is not None:
                 self._turn_counts["plan_drop:scene_changed"] += 1
                 self._inbox.clear()
@@ -174,6 +243,8 @@ class CompilerController:
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        self._observe_clicks(stamp, progress)
+        self._observe_grid(view, progress)
         self.bandit.observe(progress, stamp.frame)
         effects = frozenset(event.decision_id for event in progress if event.decision_id is not None and (
             event.channel == "effect_observed" or event.channel == "score_delta" and event.after > event.before
@@ -222,7 +293,7 @@ class CompilerController:
             self._finish_pending_card(failure_mode="interrupted")
             if can_control:
                 self._turn_counts["local_reflex"] += 1
-                return self._reflex(view)
+                return self._guard_proposal(view, state, self._reflex(view), fps)
             if not can_preserve_inputs(view):
                 return cancelled or high_cancel
             return None
@@ -300,12 +371,13 @@ class CompilerController:
                 cadence = max(1, int(view.input_state["grid_frames"]))
                 hold = max(1, min(3, cadence - 1))
                 steps = [{"keys": [key], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]
-                upcoming = (stamp.frame // cadence + 1) * cadence
-                lease = program_lease(view, "sequence", {"steps": steps}, upcoming)
-                if lease is not None and lease <= hold:
-                    proposal = ActionProposal("sequence", {"steps": steps}, hold, f"evidence_probe:{key}")
-        if proposal is None and not self.macro.active and self._online_heuristic and not self._shadow:
+                proposal = ActionProposal("sequence", {"steps": steps}, hold, f"evidence_probe:{key}")
+        if (proposal is None and not self.macro.active and self._online_heuristic and not self._shadow
+                and os.environ.get("GGC_DISABLE_CPG") != "1"):
             proposal = self._step_cpg_policy(view, state, stamp)
+        if proposal is None and not self.macro.active:
+            proposal = fallback
+        proposal = self._guard_proposal(view, state, proposal, fps)
         if self.skill_cards is not None:
             outcome = self.macro.effect_outcome
             if outcome is not None and self._pending_card is not None and outcome[0] == self._pending_card[0]:
@@ -327,124 +399,215 @@ class CompilerController:
             self._plan_failed = True
         return proposal
 
-    def _step_cpg_policy(self, view: FrameView, state: Any, stamp: FrameStamp) -> ActionProposal | None:
-        """Run sticky ggc_policy_v2 closed-loop 20 FPS executor (<2 ms CPU) with lease verification."""
-        import numpy as np
-
-        w = int(getattr(state, "width", 1280) or 1280)
-        h = int(getattr(state, "height", 720) or 720)
-        cadence = max(1, int(view.input_state.get("grid_frames", 4) or 4))
-        hero_xy = np.array([w * 0.5, h * 0.5], dtype=np.float64)
-        hero_vel = np.array([0.0, 0.0], dtype=np.float64)
-        threats_list: list[list[float]] = []
-        rewards_list: list[list[float]] = []
-        entities = getattr(state, "entities", ()) or ()
-        hero_id = getattr(state, "hero_id", None)
-        for ent in entities:
-            ex = float(ent.x) * w
-            ey = float(ent.y) * h
-            evx = float(ent.vx) * w / 20.0
-            evy = float(ent.vy) * h / 20.0
-            rad = max(6.0, 0.5 * max(float(ent.w) * w, float(ent.h) * h))
-            if hero_id is not None and ent.eid == hero_id:
-                hero_xy = np.array([ex, ey], dtype=np.float64)
-                hero_vel = np.array([evx, evy], dtype=np.float64)
-            elif getattr(ent, "is_hazard_candidate", False):
-                threats_list.append([ex, ey, evx, evy, rad])
+    def _observe_clicks(self, stamp: FrameStamp, progress: tuple) -> None:
+        generation = stamp.episode_epoch, stamp.scene_epoch
+        if generation != self._click_generation:
+            self._click_generation = generation
+            self._click_trials.clear()
+            self._pending_clicks.clear()
+        for event in progress:
+            pending = self._pending_clicks.get(event.decision_id)
+            if pending is None or event.channel not in {"effect_observed", "score_delta"}:
+                continue
+            trial = self._click_trials[pending.target]
+            if event.channel == "score_delta":
+                trial.score_gain += event.after - event.before
+                pending.effect |= event.after > event.before
             else:
-                rewards_list.append([ex, ey, 0.6])
+                pending.effect = True
+        for decision, pending in tuple(self._pending_clicks.items()):
+            if stamp.frame >= pending.deadline:
+                trial = self._click_trials[pending.target]
+                if pending.effect:
+                    trial.failures = 0
+                else:
+                    trial.failures += 1
+                    trial.cooldown_until = stamp.frame + (4 << min(4, trial.failures))
+                del self._pending_clicks[decision]
+
+    @staticmethod
+    def _grid_position(view: FrameView, grid: Mapping) -> _GridPosition | None:
+        actor = next((t for t in view.targets if t.kind == "hero" and t.is_current(view.stamp)
+                      and t.source_frame == view.stamp.frame), None)
+        if actor is None:
+            return None
+        # The extractor confirms available directions but does not emit cell IDs.
+        # Use the fresh screen position to recognize revisited nodes in this scene.
+        observed_node = round(actor.cx * 64) + 65 * round(actor.cy * 64)
+        return _GridPosition(grid.get("node", observed_node), actor.cx, actor.cy)
+
+    def _observe_grid(self, view: FrameView, progress: tuple) -> None:
+        move = self._pending_grid
+        if move is None:
+            return
+        move.accepted |= any(event.decision_id == move.decision_id and event.channel == "action_accepted"
+                             for event in progress)
+        grid = current_record(view.input_state.get("grid_evidence"), "grid_evidence", view.stamp)
+        destination = self._grid_position(view, grid) if move.accepted and grid else None
+        if destination is not None and destination.node != move.origin.node:
+            dx, dy = destination.x - move.origin.x, destination.y - move.origin.y
+            forward, lateral = {
+                "left": (-dx, dy), "right": (dx, dy), "up": (-dy, dx), "down": (dy, dx),
+            }[move.direction]
+            if forward >= .012 and abs(lateral) <= .5 * forward:
+                self._grid_edges.setdefault(move.origin.node, {})[move.direction] = destination.node
+                self._pending_grid = None
+        if view.stamp.frame >= move.deadline:
+            self._pending_grid = None
+
+    def _reject_cpg_lease(self, reason: str) -> None:
+        self._turn_counts["cpg_lease_rejected"] += 1
+        self._turn_counts[f"lease_reject:{reason}"] += 1
+
+    def _guard_proposal(
+        self, view: FrameView, state: Any, proposal: ActionProposal | None, fps: float,
+    ) -> ActionProposal | None:
+        controls = _verified_controls(view)
+        guarded = SafetyShield.filter(view, state, proposal, controls, fps=fps)
+        if guarded is not proposal:
+            self._turn_counts["safety_shield_interventions"] += 1
+            if self.macro.active:
+                self.macro.invalidate("safety_shield")
+                self._finish_pending_card(failure_mode="interrupted")
+        if guarded is None or guarded.tool in {"skip", "wait"}:
+            return guarded
+
+        cpg = guarded.evidence.startswith("cpg:")
+        target = click_target(view, guarded)
+        trial = self._click_trials.get(target.handle_id) if target is not None else None
+        if trial is not None and view.stamp.frame < trial.cooldown_until:
+            if self.macro.active:
+                self.macro.invalidate("click_cooldown")
+            return SafetyShield.safe_fallback(view, "click_cooldown")
+        effect_frame = next_grid_frame(view)
+        reason = None
+        if effect_frame is None:
+            reason = "invalid_grid_cadence"
+        elif guarded.tool not in {"sequence", "click", "scroll"}:
+            reason = "unsupported_tool"
+        else:
+            lease = program_lease(view, guarded.tool, guarded.action_params(), effect_frame)
+            if lease is None:
+                reason = "unsafe_or_invalid_program"
+            elif lease > guarded.lease_frames:
+                reason = "duration_exceeded"
+        if reason is not None:
+            if cpg:
+                self._reject_cpg_lease(reason)
+            if self.macro.active:
+                self.macro.invalidate(f"lease_reject:{reason}")
+            return SafetyShield.safe_fallback(view, f"lease_reject:{reason}")
+        if target is not None:
+            self._offered_click = guarded, target.handle_id, max(8, 2 * int(view.input_state["grid_frames"]))
+        if cpg and guarded.skill_id == "grid":
+            grid = current_record(view.input_state.get("grid_evidence"), "grid_evidence", view.stamp)
+            keys = tuple(key for step in guarded.params.get("steps", ()) for key in step.get("keys", ()))
+            origin = self._grid_position(view, grid) if grid else None
+            if origin is not None and len(keys) == 1:
+                for direction in GRID_KEYS:
+                    if controls.get(f"move_{direction}", {}).get("key") == keys[0]:
+                        self._offered_grid = guarded, origin, direction
+                        break
+        return guarded
+
+    def _step_cpg_policy(self, view: FrameView, state: Any, stamp: FrameStamp) -> ActionProposal | None:
+        """Offer a CPG action for the shared safety and lease checks."""
+        w, h = view.viewport
+        cadence = max(1, int(view.input_state.get("grid_frames", 4) or 4))
+        fps = view.metrics.get("fps", 20.0)
+        contacts = collect_contact_tracks(state, view.viewport)
+        hero_xy = contacts.hero_xy if contacts.hero_xy is not None else np.zeros(2)
+        threats = contacts.threats.copy()
+        threats[:, 2:4] /= fps
+        threat_handles = {f"track_{eid}" for eid in contacts.threat_ids}
+        rewards = np.array([
+            (target.cx * w, target.cy * h, target.conf)
+            for target in view.targets if target.kind == "pickup" and target.is_current(stamp)
+            and target.handle_id not in threat_handles
+        ], dtype=float).reshape(-1, 3)
         mouse_allowed = "mouse" in view.capabilities
-        static_targets: list[dict[str, Any]] = []
-        if mouse_allowed:
-            for idx, prop in enumerate(getattr(state, "static_proposals", ()) or ()):
-                px = float(prop.x) * w
-                py = float(prop.y) * h
-                static_targets.append({
-                    "id": f"sp_{prop.pid}_{idx}",
-                    "x": px,
-                    "y": py,
-                    "w": float(prop.w) * w,
-                    "h": float(prop.h) * h,
-                    "clickable": prop.kind_hint == "ui_rect",
-                    "contrast": float(prop.contrast),
-                    "cost": 1.0,
-                    "delta_score": 0.0,
-                    "samples": 0,
-                })
-            for tgt in view.targets[:8]:
-                tx = float(tgt.cx) * w
-                ty = float(tgt.cy) * h
+        static_targets = []
+        effect_frame = next_grid_frame(view)
+        if mouse_allowed and effect_frame is not None:
+            for tgt in clickable_targets(view, effect_frame=effect_frame):
+                trial = self._click_trials.get(tgt.handle_id)
                 static_targets.append({
                     "id": tgt.handle_id,
-                    "x": tx,
-                    "y": ty,
-                    "w": max(8.0, float(tgt.w) * w),
-                    "h": max(8.0, float(tgt.h) * h),
+                    "x": min(w - 1, tgt.cx * w),
+                    "y": min(h - 1, tgt.cy * h),
+                    "w": tgt.w * w,
+                    "h": tgt.h * h,
                     "clickable": True,
-                    "contrast": 40.0,
+                    "contrast": tgt.conf,
                     "cost": 1.0,
-                    "delta_score": 0.0,
-                    "samples": 0,
+                    "delta_score": trial.score_gain / trial.samples if trial and trial.samples else 0.0,
+                    "samples": trial.samples if trial else 0,
+                    "cooldown_until": trial.cooldown_until if trial else 0,
+                    "track_trials": True,
                 })
-        raw_controls = view.input_state.get("verified_controls") or {}
-        verified_controls: dict[str, dict[str, Any]] = {}
-        if isinstance(raw_controls, dict):
-            cmap = raw_controls.get("value") if isinstance(raw_controls.get("value"), dict) else raw_controls
-            for role, info in cmap.items():
-                if isinstance(info, str):
-                    verified_controls[str(role)] = {"key": info}
-                elif isinstance(info, dict) and isinstance(info.get("key"), str):
-                    verified_controls[str(role)] = info
+        verified_controls = _verified_controls(view)
         if not verified_controls and not static_targets:
-            # Wait for causal control verification or real clickable targets before CPG takes over.
             return None
         alerts = getattr(state, "ttc_alerts", ()) or ()
-        min_ttc_frames = min((float(a[1]) * 20.0 for a in alerts), default=99.0)
+        min_ttc_frames = min((float(a[1]) * fps for a in alerts), default=float("inf"))
         scene_hash_hex = getattr(state, "scene_hash", "") or "0"
         try:
             scene_hash_int = int(scene_hash_hex, 16)
-        except ValueError:
+        except (TypeError, ValueError):
             scene_hash_int = 0
+        grid = current_record(view.input_state.get("grid_evidence"), "grid_evidence", stamp)
+        position = self._grid_position(view, grid) if grid else None
+        grid_hash = grid.get("node", position.node if position is not None else scene_hash_int)
+        grid_dirs = grid.get("neighbors")
+        if not isinstance(grid_dirs, Mapping):
+            known_edges = self._grid_edges.get(grid_hash, {})
+            grid_dirs = {direction: known_edges.get(direction) for direction in grid.get("directions", ())}
+        grid_adjacency = grid.get("adjacency")
+        if grid_dirs:
+            self._grid_edges[grid_hash] = dict(grid_dirs)
         ws = PolicyWorldState(
             frame=stamp.frame,
             cadence=float(cadence),
             viewport_wh=(w, h),
             hero_xy=hero_xy,
-            hero_vel=hero_vel,
+            hero_vel=contacts.hero_velocity / fps,
             verified_controls=verified_controls,
-            threats=np.array(threats_list, dtype=np.float64) if threats_list else np.zeros((0, 5), dtype=np.float64),
-            rewards=np.array(rewards_list, dtype=np.float64) if rewards_list else np.zeros((0, 3), dtype=np.float64),
+            threats=threats,
+            rewards=rewards,
             static_targets=tuple(static_targets[:16]),
             hud_slope=0.0,
             min_ttc_frames=min_ttc_frames,
             modal_open=False,
             awaiting_commit=False,
-            grid_hash=scene_hash_int,
-            grid_valid_dirs={},
-            scene_hash=scene_hash_int,
-            facts={k: (v.value if hasattr(v, "value") else v) for k, v in view.facts.items()},
+            grid_hash=grid_hash,
+            grid_valid_dirs=grid_dirs,
+            grid_adjacency=grid_adjacency if isinstance(grid_adjacency, Mapping) else self._grid_edges,
+            scene_hash=stamp.scene_epoch,
+            facts=view.facts,
         )
+        generation = stamp.episode_epoch, stamp.scene_epoch
         need_compile = (
             self._active_policy is None
-            or self._policy_game_epoch != stamp.episode_epoch
+            or self._policy_generation != generation
             or stamp.frame - self._policy_installed_frame >= int(self._active_policy.ttl_frames)
+            or (bool(grid_dirs) and self._active_policy.model_class != "grid")
             or (bool(verified_controls) and self._active_policy.model_class in {"turn_based", "ui_stack"} and not mouse_allowed)
         )
         if need_compile:
             self._active_policy = compile_heuristic_policy(ws)
             self._policy_installed_frame = stamp.frame
-            self._policy_game_epoch = stamp.episode_epoch
+            self._policy_generation = generation
             self._turn_counts["cpg_compiles"] += 1
         decision = self._policy_executor.step(ws, self._active_policy)
+        if decision is not None and decision.executor_kind == "grid" and self._pending_grid is not None:
+            return ActionProposal("skip", {}, 1, "grid:await_observation")
         if decision is None or decision.tool == "skip":
             return None
         if decision.tool in {"click", "drag"} and not mouse_allowed:
             return None
-        upcoming = (stamp.frame // cadence + 1) * cadence
-        lease = program_lease(view, decision.tool, decision.params, upcoming)
-        if lease is None or lease > max(4, cadence):
-            self._turn_counts["cpg_lease_rejected"] += 1
-            return None
+        lease = min(max(4, cadence), max(1, sum(
+            step.get("duration_frames", 0) for step in decision.params.get("steps", ())
+        ))) if decision.tool == "sequence" else 2
         self._turn_counts["policy_engine_proposals"] += 1
         return ActionProposal(
             decision.tool,
@@ -455,12 +618,42 @@ class CompilerController:
         )
 
     def record_action(self, proposal: ActionProposal, action: Any, decision_id: int, *, shadow: bool) -> None:
+        cpg = proposal.evidence.startswith("cpg:")
+        selected = action.meta.get("reason", proposal.evidence) == proposal.evidence
         exact = (proposal.tool == action.tool and proposal.action_params() == action.params
                  and not action.meta.get("validated_fallback"))
+        if cpg and selected and not exact and not action.meta.get("validated_fallback") and proposal.tool == action.tool:
+            try:
+                from gga.protocol import validate
+
+                if self._last_viewport is not None:
+                    exact = validate(proposal.tool, proposal.action_params(), *self._last_viewport) == action.params
+            except (ImportError, TypeError, ValueError):
+                pass
         if shadow:
             self._turn_counts["shadow_only_proposals"] += 1
             self._turn_counts["shadow_agreements"] += int(exact)
-        elif exact and proposal.evidence.startswith("evidence_probe:") and self._last_stamp is not None:
+            return
+        if cpg and selected:
+            if exact:
+                self._turn_counts["cpg_dispatched"] += 1
+                self._turn_counts["proposals_dispatched"] += 1
+                if self._offered_grid is not None and self._last_stamp is not None:
+                    offered, origin, direction = self._offered_grid
+                    if offered is proposal:
+                        self._pending_grid = _GridMove(origin, direction, decision_id, self._last_stamp.frame + 12)
+                        self._offered_grid = None
+            else:
+                self._reject_cpg_lease("protocol_validation")
+        if exact and selected and self._offered_click is not None and self._last_stamp is not None:
+            offered, target, window = self._offered_click
+            if offered is proposal:
+                trial = self._click_trials.setdefault(target, _ClickTrial())
+                trial.samples += 1
+                trial.cooldown_until = self._last_stamp.frame + window
+                self._pending_clicks[decision_id] = _ClickOutcome(target, trial.cooldown_until)
+                self._offered_click = None
+        if exact and proposal.evidence.startswith("evidence_probe:") and self._last_stamp is not None:
             key = proposal.evidence.removeprefix("evidence_probe:")
             self.builder.evidence.note_probe(key, self._last_stamp.frame)
             self._turn_counts["evidence_probes"] += 1
