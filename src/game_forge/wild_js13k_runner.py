@@ -414,17 +414,58 @@ def _bootstrap_summary(agent: Any) -> tuple[str, int | None]:
     return state, getattr(agent, "_bootstrap_done_frame", None)
 
 
+_VALID_BENCH_PHASES = frozenset({"loading", "menu", "playing", "gameover"})
+
+
+def _read_bench_truth(game: Any) -> dict[str, Any] | None:
+    """Evaluator-only readout of window.__GGA_BENCH__.getState() (never exposed to Agent)."""
+    raw: Any = None
+    if hasattr(game, "bench_truth") and callable(game.bench_truth):
+        raw = game.bench_truth()
+    else:
+        browser = getattr(game, "_browser", None)
+        page = getattr(browser, "_page", None) or getattr(browser, "page", None)
+        if page is not None and hasattr(page, "evaluate"):
+            raw = page.evaluate(
+                "() => (window.__GGA_BENCH__ && typeof window.__GGA_BENCH__.getState === 'function')"
+                " ? window.__GGA_BENCH__.getState() : null"
+            )
+    if not isinstance(raw, dict):
+        return None
+    phase = str(raw.get("phase", "")).strip().lower()
+    if phase not in _VALID_BENCH_PHASES:
+        raise ValueError(f"invalid __GGA_BENCH__ phase: {phase!r}")
+    score = raw.get("score")
+    best = raw.get("best_score", score)
+    ref = raw.get("human_reference")
+    if not isinstance(best, (int, float)) or isinstance(best, bool) or not math.isfinite(float(best)):
+        raise ValueError(f"invalid __GGA_BENCH__ best_score: {best!r}")
+    if score is not None and (not isinstance(score, (int, float)) or isinstance(score, bool) or not math.isfinite(float(score))):
+        raise ValueError(f"invalid __GGA_BENCH__ score: {score!r}")
+    norm = None
+    if isinstance(ref, (int, float)) and not isinstance(ref, bool) and math.isfinite(float(ref)) and float(ref) > 0:
+        norm = round(max(0.0, float(best)) / float(ref), 6)
+    return {
+        "phase": phase,
+        "score": float(score) if score is not None else float(best),
+        "best_score": float(best),
+        "human_reference": float(ref) if isinstance(ref, (int, float)) and not isinstance(ref, bool) else None,
+        "normalized_score": norm,
+        "seed_id": raw.get("seed_id"),
+    }
+
+
 def _result(
     spec: WildGame, frames: int, seed: int, mode: str, decisions: list[dict[str, Any]],
     end_frame: int | None, errors: list[str], agent: Any, visual: _VisualMetrics,
-    capture_error: str | None = None,
+    capture_error: str | None = None, bench_truth: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     grids = summarize_grid(decisions, frames, CADENCE)
     opportunities = sum(grid["status"] != "terminal" for grid in grids)
     hits = sum(grid["status"] == "hit" for grid in grids)
     latencies = [decision["step_ms"] for decision in decisions]
     bootstrap_state, bootstrap_done_frame = _bootstrap_summary(agent)
-    return {
+    out = {
         "game_id": spec.game_id, "family": spec.family, "mode": mode, "seed": seed,
         "ok": not errors, "error": "; ".join(errors) if errors else None, "viewport": list(spec.viewport),
         "turns": len(decisions), "frames_run": end_frame,
@@ -435,12 +476,17 @@ def _result(
         "bootstrap_state": bootstrap_state, "bootstrap_done_frame": bootstrap_done_frame,
         "capture_error": capture_error, "worker_pid": os.getpid(), **visual.report(),
     }
+    if bench_truth is not None:
+        out["bench_truth"] = bench_truth
+        out["best_score"] = bench_truth["best_score"]
+        out["normalized_score"] = bench_truth["normalized_score"]
+    return out
 
 
 def run_episode(
     spec: WildGame, *, frames: int = 240, seed: int = 42, mode: str = "rule",
     game_factory: Callable[[WildGame], Any] | None = None, agent_factory: Callable[[str], Any] | None = None,
-    capture: Callable | None = None,
+    capture: Callable | None = None, bench_truth: bool = False,
 ) -> dict[str, Any]:
     """Run one case; factory injection allows exercising the full episode loop without Chromium."""
     if type(frames) is not int or frames <= 0 or type(seed) is not int or not 0 <= seed < 2**32:
@@ -508,7 +554,11 @@ def run_episode(
             browser = getattr(game, "_browser", None)
             if browser is not None and browser.episode_frame != frames:
                 raise RuntimeError(f"official browser clock ended at frame {browser.episode_frame}, expected {frames}")
+            truth_data = _read_bench_truth(game) if bench_truth else None
+            if bench_truth and truth_data is None:
+                raise RuntimeError("missing window.__GGA_BENCH__ truth readout")
         except Exception as exc:
+            truth_data = None
             errors.append(f"{type(exc).__name__}: {exc}")
         finally:
             if game is not None:
@@ -526,18 +576,19 @@ def run_episode(
                     errors.append(f"agent cleanup: {type(exc).__name__}: {exc}")
 
     return _result(spec, frames, seed, mode, decisions, end_frame, errors, agent, visual,
-                   capture_errors[0] if capture_errors else None)
+                   capture_errors[0] if capture_errors else None, bench_truth=truth_data)
 
 
 def _run_case(
-    game: WildGame, frames: int, seed: int, mode: str, capture_candidates: int,
+    game: WildGame, frames: int, seed: int, mode: str, capture_candidates: int, bench_truth: bool = False,
 ) -> tuple[dict[str, Any], tuple[CorpusCapture, ...]]:
     collector = None if not capture_candidates else CorpusCollector(
         game.game_id, game.family, seed, mode, max_candidates=capture_candidates,
         source_digest=hashlib.sha256(game.entry.read_bytes()).hexdigest(),
     )
     report = run_episode(game, frames=frames, seed=seed, mode=mode,
-                         capture=collector.add if collector is not None else None)
+                         capture=collector.add if collector is not None else None,
+                         bench_truth=bench_truth)
     return report, tuple(collector.captures) if collector is not None else ()
 
 
@@ -561,6 +612,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=Path("runs/wild_js13k/summary.json"))
     parser.add_argument("--export-vlm-corpus", type=Path, metavar="OUT")
     parser.add_argument("--corpus-limit", type=int, default=300)
+    parser.add_argument("--bench-truth", action="store_true",
+                        help="read evaluator-only window.__GGA_BENCH__.getState() score truth")
     args = parser.parse_args(argv)
     if (args.frames <= 0 or args.workers <= 0 or not 0 <= args.seed < 2**32
             or (args.limit is not None and args.limit <= 0) or args.corpus_limit <= 0):
@@ -580,7 +633,7 @@ def main(argv: list[str] | None = None) -> int:
         max_workers=min(args.workers, len(games)), mp_context=multiprocessing.get_context("spawn"),
         initializer=_init_worker,
     ) as pool:
-        futures = {pool.submit(_run_case, game, args.frames, args.seed, args.mode, capture_candidates): game for game in games}
+        futures = {pool.submit(_run_case, game, args.frames, args.seed, args.mode, capture_candidates, args.bench_truth): game for game in games}
         for future in as_completed(futures):
             game = futures[future]
             try:
