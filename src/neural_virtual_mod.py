@@ -242,8 +242,13 @@ class NeuralVirtualMod:
         """On SCENE_CUT after active gameplay, attribute blame to closest entity to Hero 0.1-0.4s ago."""
         if len(self._forensic_ring) < 4:
             return
-        # Look back 2..8 snapshots before the cut
-        window = list(self._forensic_ring)[-8:-1]
+        # Select records by real elapsed time, not API decision count. The
+        # forensic window is the 100-400ms immediately preceding the cut.
+        cut_time = self._prev_t if self._prev_t is not None else 0.0
+        window = [
+            rec for rec in self._forensic_ring
+            if 0.10 <= cut_time - rec.elapsed_s <= 0.40
+        ]
         best_dist = 0.12
         suspect: tuple[tuple[int, int, int], float] | None = None
         for rec in window:
@@ -510,6 +515,8 @@ class NeuralVirtualMod:
                     action_dir=frame_action_dir,
                     camera_confidence=camera_confidence,
                 ))
+                while self._forensic_ring and float(ts) - self._forensic_ring[0].elapsed_s > 3.0:
+                    self._forensic_ring.popleft()
 
             self._prev_gray = gray
             self._prev_t = float(ts)
