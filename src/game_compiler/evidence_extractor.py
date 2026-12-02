@@ -45,6 +45,9 @@ _SIZE = (96, 72)
 _EDGE_KERNEL = np.ones((3, 3), np.uint8)
 _MAX_TARGETS = 12
 _MIN_MOVE = .009
+_SCROLL_NOISE = .006
+_CONTROL_PROVENANCE = ("matched_input", "repeated_visual_response")
+_SCROLL_PROVENANCE = (*_CONTROL_PROVENANCE, "camera_compensated", "neutral_baseline")
 _VISUAL_PROVENANCE = {
     "grid_evidence": ("matched_direction_pulses", "grid_pitch", "clear_neighbor"),
     "drive_evidence": ("tracked_actor", "lane_edges", "matched_steering"),
@@ -73,6 +76,8 @@ class _Sample:
     ground: tuple[int, int, int] | None
     motion: float
     reused_picture: bool
+    elapsed_s: float
+    background_velocity: tuple[float, float] | None
 
     def offset(self, before: _Sample | None) -> tuple[float, float] | None:
         if before is None or not self.camera_still or not before.camera_still or not self.actor or not before.actor:
@@ -80,6 +85,33 @@ class _Sample:
         if self.actor.handle_id != before.actor.handle_id:
             return None
         return self.actor.cx - before.actor.cx, self.actor.cy - before.actor.cy
+
+    def scroll_offset(self, before: _Sample | None) -> tuple[float, float] | None:
+        if (before is None or self.reused_picture or before.reused_picture or not self.actor or not before.actor
+                or self.actor.handle_id != before.actor.handle_id):
+            return None
+        dt = self.elapsed_s - before.elapsed_s
+        if not math.isfinite(dt) or dt <= 0:
+            return None
+        if self.camera_still:
+            return self.offset(before)
+        if self.background_velocity is None:
+            return None
+        vx, vy = self.background_velocity
+        # Optical flow maps previous background pixels into the current image, in screen axes.
+        bg_dx, bg_dy = vx * dt, vy * dt
+        old_vx, old_vy = before.background_velocity or (0., 0.)
+        if before.background_velocity is None or dt * math.hypot(vx - old_vx, vy - old_vy) > _SCROLL_NOISE:
+            # Camera-follow can start during an action. Corroborate the new velocity
+            # over the full interval because the latest flow estimate may span only part of it.
+            if before.gray is None or self.gray is None:
+                return None
+            (sx, sy), response = cv2.phaseCorrelate(before.gray.astype(np.float32), self.gray.astype(np.float32))
+            dx, dy = sx / _SIZE[0], sy / _SIZE[1]
+            if not (response >= .7 and math.hypot(dx - bg_dx, dy - bg_dy) <= _SCROLL_NOISE):
+                return None
+            bg_dx, bg_dy = dx, dy
+        return self.actor.cx - before.actor.cx - bg_dx, self.actor.cy - before.actor.cy - bg_dy
 
 
 @dataclass
@@ -97,6 +129,7 @@ class _Action:
     drag_end: tuple[float, float] | None
     anchor: TargetHandle | None
     viewport: tuple[int, int]
+    neutral_scroll: tuple[float, float, float] | None = None
 
 
 @dataclass
@@ -105,6 +138,7 @@ class _Calibration:
     frame: int = 0
     latency: int = 0
     samples: deque[float] = field(default_factory=lambda: deque(maxlen=4))
+    camera_compensated: bool = False
 
 
 def _inside(x: float, y: float) -> bool:
@@ -268,8 +302,10 @@ class OnlineEvidenceExtractor:
         hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
         camera_speed = math.hypot(state.bg_vx, state.bg_vy)
         still = (camera_speed < .045 and (state.camera_confidence >= .25 or state.motion_ratio <= .04))
+        background = ((state.bg_vx, state.bg_vy)
+                      if not still and state.camera_confidence >= .7 and math.isfinite(camera_speed) else None)
         current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None,
-                          state.motion_ratio, bool(state.reused_picture))
+                          state.motion_ratio, bool(state.reused_picture), state.elapsed_s, background)
         previous = self._prev
         displacement = current.offset(previous)
         self._prev = current
@@ -311,7 +347,13 @@ class OnlineEvidenceExtractor:
         out.effect = self._observe_action(stamp, ledger, current, nearby, hover, cadence)
         if out.effect is not None:
             out.facts["input_effect_seen"] = TriState.TRUE
-        self._note_action(receipt, current, viewport, cadence, displacement, nearby)
+        neutral_scroll = None
+        if previous is not None and receipt.get("matched_tool") in {"sequence", "press_key", "hold_keys", "key_down"}:
+            offset = current.scroll_offset(previous)
+            if offset is not None and all(row.keys_known and row.buttons_known and not row.keys and not row.buttons
+                   for row in (ledger.pre_input(f) for f in range(previous.frame + 1, frame + 1))):
+                neutral_scroll = *offset, current.elapsed_s - previous.elapsed_s
+        self._note_action(receipt, current, viewport, cadence, displacement, nearby, neutral_scroll)
         self._drift = displacement
 
         verified, metadata = self._verified(stamp)
@@ -320,7 +362,8 @@ class OnlineEvidenceExtractor:
             out.inputs["verified_controls"] = evidence_record(
                 "verified_controls", stamp, {"controls": metadata},
                 confidence=min(row["confidence"] for row in metadata.values()),
-                provenance=("matched_input", "repeated_visual_response"),
+                provenance=(_SCROLL_PROVENANCE if any("camera_compensated" in row["provenance"]
+                                                       for row in metadata.values()) else _CONTROL_PROVENANCE),
                 source_frame=max(row["source_frame"] for row in metadata.values()),
             )
         if hover is not None:
@@ -415,11 +458,12 @@ class OnlineEvidenceExtractor:
             evidence[control] = evidence_record(
                 "verified_controls", stamp, {"key": key, "latency_frames": cal.latency},
                 confidence=min(.98, .76 + cal.count * .06),
-                provenance=("matched_input", "repeated_visual_response"), source_frame=cal.frame,
+                provenance=_SCROLL_PROVENANCE if cal.camera_compensated else _CONTROL_PROVENANCE,
+                source_frame=cal.frame,
             )
         return keys, evidence
 
-    def _note_action(self, receipt, current, viewport, cadence, displacement, targets) -> None:
+    def _note_action(self, receipt, current, viewport, cadence, displacement, targets, neutral_scroll) -> None:
         frame = current.frame
         if receipt.get("dropped") or receipt.get("ok") is False:
             self._pending = self._jump = None
@@ -461,7 +505,7 @@ class OnlineEvidenceExtractor:
                                and _covers(t, *point)), None)
         if key or point:
             self._pending = _Action(owner, frame, frame - source, tool, params, current,
-                                    displacement, point, duration, key, drag_end, anchor, viewport)
+                                    displacement, point, duration, key, drag_end, anchor, viewport, neutral_scroll)
 
     def _observe_action(self, stamp, ledger, current, targets, hover, cadence):
         action, frame = self._pending, stamp.frame
@@ -505,12 +549,21 @@ class OnlineEvidenceExtractor:
             return None
         before = action.before
         delta = current.offset(before)
+        drift = action.drift
+        compensated = False
+        if control.startswith("move_") and delta is None and action.neutral_scroll is not None:
+            delta = current.scroll_offset(before)
+            if delta is not None:
+                neutral_dx, neutral_dy, neutral_dt = action.neutral_scroll
+                ratio = (current.elapsed_s - before.elapsed_s) / neutral_dt
+                drift = neutral_dx * ratio, neutral_dy * ratio
+                compensated = True
         effect = None
-        if control.startswith("move_") and delta is not None and action.drift is not None:
+        if control.startswith("move_") and delta is not None and drift is not None:
             dx, dy = delta
             ux, uy = _DIRECTIONS[control[5:]]
             along, lateral = dx * ux + dy * uy, dx * uy + dy * ux
-            prior = action.drift[0] * ux + action.drift[1] * uy
+            prior = drift[0] * ux + drift[1] * uy
             if along >= _MIN_MOVE and along - abs(prior) >= .006 and abs(lateral) <= along * .5:
                 effect = along
             elif along < -_MIN_MOVE and along < prior - .006:
@@ -538,11 +591,13 @@ class OnlineEvidenceExtractor:
                 effect = fraction if .018 <= fraction <= .12 else None
         if effect is not None:
             cal = self._calibration.setdefault((control, action.key), _Calibration())
-            if cal.latency != action.latency or frame - cal.frame > EVIDENCE_TTL["verified_controls"]:
+            if (cal.latency != action.latency or cal.camera_compensated != compensated
+                    or frame - cal.frame > EVIDENCE_TTL["verified_controls"]):
                 cal.count = 0
                 cal.samples.clear()
             cal.count = min(8, cal.count + 1)
             cal.frame, cal.latency = frame, action.latency
+            cal.camera_compensated = compensated
             cal.samples.append(effect)
         return effect
 

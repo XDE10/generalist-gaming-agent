@@ -2,24 +2,32 @@
 from __future__ import annotations
 
 import os
-from collections import Counter, deque
+from collections import Counter, OrderedDict, deque
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 
-from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend, VLMCompilerBackend
+from .compiler import (
+    AsyncCompilerWorker, CompiledPolicyArtifact, CompileResult, CompilerBackend, HeuristicCompilerBackend,
+    VLMCompilerBackend,
+)
 from .contracts import ActionProposal, FrameStamp, FrameView, TriState
 from .evidence import current_record
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
-from .policy_engine import PolicyExecutor, PolicyWorldState, compile_heuristic_policy
+from .policy_engine import SCHEMA_VERSION as POLICY_SCHEMA_VERSION
+from .policy_engine import PolicyExecutor, PolicySpec, PolicyWorldState, compile_heuristic_policy
 from .progress import ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
 from .safety_shield import SafetyShield, click_target, clickable_targets, collect_contact_tracks
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
 from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
+
+_LAYOUT_CACHE_SIZE = 32
+_VLM_POLICY_EVIDENCE = "cpg:vlm_policy_v2:"
+_LayoutFingerprint = tuple[tuple[int, int], str]
 
 
 @dataclass(slots=True)
@@ -104,11 +112,17 @@ class CompilerController:
     def __init__(self, backend: CompilerBackend | None, route_policy: str = "uubr",
                  skill_cards: SkillCardStore | None = None, *, shadow: bool = False,
                  evidence_enabled: bool = True, bandit_mode: str = "active",
-                 max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0) -> None:
+                 max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0,
+                 compile_cooldown_frames: int = 60) -> None:
+        if type(compile_cooldown_frames) is not int or compile_cooldown_frames < 0:
+            raise ValueError("compile_cooldown_frames must be a non-negative integer")
         backend = backend if backend is not None else HeuristicCompilerBackend()
         self._heuristic = isinstance(backend, HeuristicCompilerBackend)
         self._online_heuristic = self._heuristic and not backend.fixed_grid_direction and evidence_enabled
         is_vlm = (isinstance(VLMCompilerBackend, type) and isinstance(backend, VLMCompilerBackend)) or bool(getattr(backend, "is_vlm", False))
+        self._is_vlm = is_vlm
+        self._allow_vlm_policy = evidence_enabled and not shadow
+        self.compile_cooldown_frames = compile_cooldown_frames
         self._cpg_enabled = bool(
             evidence_enabled and not shadow
             and (self._heuristic or is_vlm)
@@ -141,9 +155,14 @@ class CompilerController:
         self._bandit_context: str | None = None
         self._inbox = _PlanInbox()
         self._policy_executor = PolicyExecutor()
-        self._active_policy: Any = None
+        self._active_policy: PolicySpec | None = None
         self._policy_installed_frame: int = -1
         self._policy_generation: tuple[int, int] | None = None
+        self._vlm_policy: CompiledPolicyArtifact | None = None
+        self._vlm_policy_cache: OrderedDict[_LayoutFingerprint, PolicySpec] = OrderedDict()
+        self._layout_fingerprint: _LayoutFingerprint | None = None
+        self._compile_layout: tuple[FrameStamp, _LayoutFingerprint | None] | None = None
+        self._last_compile_frame: int | None = None
         self._click_generation: tuple[int, int] | None = None
         self._click_trials: dict[str, _ClickTrial] = {}
         self._pending_clicks: dict[int, _ClickOutcome] = {}
@@ -176,6 +195,7 @@ class CompilerController:
         self._policy_installed_frame = -1
         self._policy_generation = None
         self._policy_executor = PolicyExecutor()
+        self._reset_vlm_game()
         self._click_generation = None
         self._click_trials.clear()
         self._pending_clicks.clear()
@@ -185,9 +205,20 @@ class CompilerController:
         self._pending_grid = None
         self._first_verified_control_frame = None
 
+    def reset_for_new_game(self) -> None:
+        self.reset_episode()
+
+    def _reset_vlm_game(self) -> None:
+        self._vlm_policy = None
+        self._vlm_policy_cache.clear()
+        self._layout_fingerprint = None
+        self._compile_layout = None
+        self._last_compile_frame = None
+
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
         self.worker.invalidate_epoch()
+        self._vlm_policy = None
         self.router.discard_pending()
         self.macro.invalidate("episode_terminal")
         self.bandit.discard_pending()
@@ -233,6 +264,12 @@ class CompilerController:
         self._offered_grid = None
         cancelled = None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
+            if self._last_stamp.episode_epoch != stamp.episode_epoch:
+                self._reset_vlm_game()
+                self._policy_executor = PolicyExecutor()
+            self._vlm_policy = None
+            self._layout_fingerprint = None
+            self._compile_layout = None
             self.worker.invalidate_epoch()
             self.router.discard_pending(new_scene=True)
             cancelled = self.macro.invalidate("scene_changed")
@@ -261,6 +298,12 @@ class CompilerController:
             self._turn_counts["action_effect"] += len(effects)
             view = replace(view, facts={**view.facts, "input_effect_seen": TriState.TRUE})
         may_act = can_control and view.facts["gameplay_confirmed"] == TriState.TRUE
+        if self._vlm_policy is not None and not self._vlm_policy.is_current(stamp):
+            self._vlm_policy = None
+        if (self._allow_vlm_policy and not self._heuristic and self._layout_fingerprint is None
+                and (view.facts["gameplay_confirmed"] == TriState.TRUE or state.scene_cut)
+                and state.picture_frame == stamp.frame and not state.reused_picture):
+            self._identify_layout(obs, view, state, small_bgr)
         completed = self.worker.poll_result(stamp)
         plan = None
         acquisition_deadline = None
@@ -268,6 +311,7 @@ class CompilerController:
             self._completions.append({
                 "request_id": completed.request_id, "issued_frame": completed.stamp.frame,
                 "observed_frame": stamp.frame, "status": completed.status, "schema_valid": completed.schema_valid,
+                "output_schema": completed.output_schema,
                 "ttft_ms": completed.ttft_ms, "total_ms": completed.total_ms,
                 "output_tokens": completed.output_tokens, "gpu_s": completed.gpu_s,
                 "input_tokens": completed.input_tokens, "visual_tokens": completed.visual_tokens,
@@ -278,6 +322,10 @@ class CompilerController:
             accepted = self.router.mark_finished(completed.stamp, stamp, completed.gpu_s)
             if not accepted:
                 self._turn_counts["plan_router_mismatch"] += 1
+            if completed.output_schema == POLICY_SCHEMA_VERSION:
+                self._accept_policy_result(completed, stamp)
+            if self._compile_layout is not None and self._compile_layout[0] == completed.stamp:
+                self._compile_layout = None
             if completed.plan is not None and (accepted or completed.stamp.same_generation(stamp)):
                 if self._inbox.plan is not None:
                     self._turn_counts["plan_drop:superseded"] += 1
@@ -289,7 +337,8 @@ class CompilerController:
                     received_frame=stamp.frame,
                 )
         has_queued_plan = self._inbox.plan is not None and may_act
-        route = self.router.route(view, progress, has_valid_macro=self.macro.active or has_queued_plan,
+        has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
+        route = self.router.route(view, progress, has_valid_macro=self.macro.active or has_queued_plan or has_vlm_policy,
                                   inflight=self.worker.inflight,
                                   measured_gpu_seconds=self.worker.gpu_seconds_for(stamp.episode_epoch),
                                   hold_consult=stamp.frame < self._card_backoff_until, stalled=self.bandit.stalled)
@@ -309,7 +358,13 @@ class CompilerController:
 
         if cancelled is not None and not can_preserve_inputs(view):
             return cancelled
-        if self._local_backend is None and route.mode == "REQUEST_COMPILE" and state.picture_frame == stamp.frame:
+        wants_compile = (self._local_backend is None and route.mode == "REQUEST_COMPILE"
+                         and state.picture_frame == stamp.frame and not has_vlm_policy)
+        if (wants_compile and self._is_vlm and self._last_compile_frame is not None
+                and stamp.frame - self._last_compile_frame < self.compile_cooldown_frames):
+            self._turn_counts["compile_cooldown_suppressed"] += 1
+            wants_compile = False
+        if wants_compile and not (self._is_vlm and state.scene_cut):
             progress_context = self.progress.recent()
             preferences = self.bandit.preferences(stamp.frame, context=self._bandit_context)
             priors = {}
@@ -324,6 +379,8 @@ class CompilerController:
             request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered,
                                            option_preferences=preferences, include_crops=not self._heuristic)
             if request is not None and self.worker.offer(request):
+                self._last_compile_frame = stamp.frame
+                self._compile_layout = stamp, self._layout_fingerprint
                 self.router.mark_dispatched(stamp.frame)
                 if route.reason == "skill_stall":
                     self.bandit.clear_stall()
@@ -380,7 +437,7 @@ class CompilerController:
                 hold = max(1, min(3, cadence - 1))
                 steps = [{"keys": [key], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]
                 proposal = ActionProposal("sequence", {"steps": steps}, hold, f"evidence_probe:{key}")
-        if (proposal is None and not self.macro.active and self._cpg_enabled
+        if (proposal is None and not self.macro.active and (self._cpg_enabled or has_vlm_policy)
                 and os.environ.get("GGC_DISABLE_CPG") != "1"):
             proposal = self._step_cpg_policy(view, state, stamp)
         if proposal is None and not self.macro.active:
@@ -406,6 +463,44 @@ class CompilerController:
         if self.macro.last_reason.startswith("invalidated:") and proposal is not None:
             self._plan_failed = True
         return proposal
+
+    def _identify_layout(self, obs: Any, view: FrameView, state: Any, small_bgr: Any) -> None:
+        # Freeze the perception fingerprint at layout entry so animated frames do not
+        # turn a single scene into a stream of cache keys.
+        visual_hash = getattr(state, "scene_hash", "")
+        if not visual_hash or visual_hash in {"0000000000000000", "ffffffffffffffff"}:
+            if not getattr(obs, "image", None) and (small_bgr is None or not small_bgr.size):
+                return
+            visual_hash = self.builder._stamp_hash(obs, small_bgr)
+        fingerprint = view.viewport, visual_hash
+        spec = self._vlm_policy_cache.get(fingerprint)
+        if spec is not None or view.facts["gameplay_confirmed"] == TriState.TRUE:
+            self._layout_fingerprint = fingerprint
+        if spec is not None:
+            self._vlm_policy_cache.move_to_end(fingerprint)
+            self._mount_vlm_policy(CompiledPolicyArtifact(spec, view.stamp))
+            self._turn_counts["vlm_policy_cache_hits"] += 1
+
+    def _mount_vlm_policy(self, artifact: CompiledPolicyArtifact) -> None:
+        self._vlm_policy = artifact
+        self._turn_counts["vlm_policy_v2_mounted"] += 1
+
+    def _accept_policy_result(self, result: CompileResult, stamp: FrameStamp) -> None:
+        artifact = result.compiled_policy
+        if result.status != "ready" or not result.schema_valid or artifact is None or not artifact.is_current(stamp):
+            self._turn_counts["vlm_policy_v2_rejected"] += 1
+            return
+        if not self._allow_vlm_policy:
+            return
+        self._is_vlm = self._cpg_enabled = True
+        self._mount_vlm_policy(artifact)
+        if self._compile_layout is not None and self._compile_layout[0] == artifact.stamp:
+            fingerprint = self._compile_layout[1]
+            if fingerprint is not None:
+                self._vlm_policy_cache[fingerprint] = artifact.spec
+                self._vlm_policy_cache.move_to_end(fingerprint)
+                if len(self._vlm_policy_cache) > _LAYOUT_CACHE_SIZE:
+                    self._vlm_policy_cache.popitem(last=False)
 
     def _observe_clicks(self, stamp: FrameStamp, progress: tuple) -> None:
         generation = stamp.episode_epoch, stamp.scene_epoch
@@ -635,20 +730,24 @@ class CompilerController:
             scene_hash=stamp.scene_epoch,
             facts=view.facts,
         )
-        generation = stamp.episode_epoch, stamp.scene_epoch
-        need_compile = (
-            self._active_policy is None
-            or self._policy_generation != generation
-            or stamp.frame - self._policy_installed_frame >= int(self._active_policy.ttl_frames)
-            or (bool(grid_dirs) and self._active_policy.model_class != "grid")
-            or (bool(verified_controls) and self._active_policy.model_class in {"turn_based", "ui_stack"} and not mouse_allowed)
-        )
-        if need_compile:
-            self._active_policy = compile_heuristic_policy(ws)
-            self._policy_installed_frame = stamp.frame
-            self._policy_generation = generation
-            self._turn_counts["cpg_compiles"] += 1
-        decision = self._policy_executor.step(ws, self._active_policy)
+        artifact = self._vlm_policy
+        if artifact is not None and artifact.is_current(stamp):
+            spec = artifact.spec
+            evidence_prefix = _VLM_POLICY_EVIDENCE
+        else:
+            generation = stamp.episode_epoch, stamp.scene_epoch
+            if (self._active_policy is None or self._policy_generation != generation
+                    or stamp.frame - self._policy_installed_frame >= self._active_policy.ttl_frames
+                    or (bool(grid_dirs) and self._active_policy.model_class != "grid")
+                    or (bool(verified_controls) and self._active_policy.model_class in {"turn_based", "ui_stack"}
+                        and not mouse_allowed)):
+                self._active_policy = compile_heuristic_policy(ws)
+                self._policy_installed_frame = stamp.frame
+                self._policy_generation = generation
+                self._turn_counts["cpg_compiles"] += 1
+            spec = self._active_policy
+            evidence_prefix = "cpg:"
+        decision = self._policy_executor.step(ws, spec)
         if decision is not None and decision.executor_kind == "grid" and self._pending_grid is not None:
             return ActionProposal("skip", {}, 1, "grid:await_observation")
         if decision is None or decision.tool == "skip":
@@ -663,7 +762,7 @@ class CompilerController:
             decision.tool,
             decision.params,
             lease,
-            f"cpg:{decision.executor_kind}:{decision.reason}",
+            f"{evidence_prefix}{decision.executor_kind}:{decision.reason}",
             skill_id=decision.executor_kind,
         )
 
@@ -688,6 +787,8 @@ class CompilerController:
             if exact:
                 self._turn_counts["cpg_dispatched"] += 1
                 self._turn_counts["proposals_dispatched"] += 1
+                if proposal.evidence.startswith(_VLM_POLICY_EVIDENCE):
+                    self._turn_counts["vlm_policy_v2_dispatched"] += 1
                 if self._offered_grid is not None and self._last_stamp is not None:
                     offered, origin, direction = self._offered_grid
                     if offered is proposal:
@@ -717,7 +818,14 @@ class CompilerController:
                 self._pending_card = decision_id, proposal.skill_id, self._offered_card_signature
 
     def stats(self) -> dict[str, Any]:
-        return {**self.worker.stats(), **self._turn_counts,
+        worker_stats = self.worker.stats()
+        return {**worker_stats, **self._turn_counts,
+                "vlm_policy_v2_mounted": self._turn_counts["vlm_policy_v2_mounted"],
+                "vlm_policy_v2_dispatched": self._turn_counts["vlm_policy_v2_dispatched"],
+                "vlm_policy_v2_rejected": (self._turn_counts["vlm_policy_v2_rejected"]
+                                           + worker_stats["discarded_policy_v2_results"]),
+                "vlm_policy_cache_hits": self._turn_counts["vlm_policy_cache_hits"],
+                "compile_cooldown_suppressed": self._turn_counts["compile_cooldown_suppressed"],
                 "consults": self.router.consult_count, "macro_aborts": self.macro.abort_count,
                 "macro_completions": self.macro.complete_count, "bandit_shadow_stalled": self.bandit.shadow_stalled,
                 "first_verified_control_frame": self._first_verified_control_frame,

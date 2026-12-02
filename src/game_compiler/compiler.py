@@ -23,13 +23,15 @@ from .dsl import (
     DSLValidationError, _no_duplicate_keys_hook, _reject_constant, parse_validate,
 )
 from .frame_view import FrameViewBuilder, select_controlled_crops
+from .policy_engine import MAX_JSON_BYTES as MAX_POLICY_BYTES, SCHEMA_VERSION as POLICY_SCHEMA_VERSION
+from .policy_engine import PolicySpec, validate_policy_spec
 if __package__ == "game_compiler":
     from telemetry_json import dumps as compact_json_dumps
 else:
     from ..telemetry_json import dumps as compact_json_dumps
 
 __all__ = [
-    "AsyncCompilerWorker", "BackendOutput", "CompileResult", "CompilerBackend", "FrameViewBuilder",
+    "AsyncCompilerWorker", "BackendOutput", "CompiledPolicyArtifact", "CompileResult", "CompilerBackend", "FrameViewBuilder",
     "HeuristicCompilerBackend", "ReplayCompilerBackend", "SYSTEM_PROMPT_V1", "THREE_SHOT_EXAMPLES",
     "VLMCompilerBackend", "deterministic_repair", "reject_thinking_prefix", "select_controlled_crops",
     "serialize_compact_state",
@@ -103,6 +105,19 @@ class CompilerBackend(Protocol):
 
 
 @dataclass(frozen=True)
+class CompiledPolicyArtifact:
+    spec: PolicySpec
+    stamp: FrameStamp
+
+    @property
+    def expires_at_frame(self) -> int:
+        return self.stamp.frame + self.spec.ttl_frames
+
+    def is_current(self, stamp: FrameStamp) -> bool:
+        return stamp.same_generation(self.stamp) and self.stamp.frame <= stamp.frame < self.expires_at_frame
+
+
+@dataclass(frozen=True)
 class CompileResult:
     request_id: str
     stamp: FrameStamp
@@ -122,6 +137,8 @@ class CompileResult:
     visual_tokens: int | None = None
     crop_sizes: tuple[tuple[int, int], ...] = ()
     visual_resolution_retried: bool = False
+    compiled_policy: CompiledPolicyArtifact | None = None
+    output_schema: str = SCHEMA_VERSION
 
     @property
     def total_ms(self) -> float:
@@ -168,6 +185,39 @@ def _current_target_expiries(request: CompileRequest) -> dict[str, int]:
     return {handle: end for handle, end in expiry.items() if handle not in ambiguous}
 
 
+def _declares_policy(raw: str) -> bool:
+    try:
+        document = json.loads(raw)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(document, dict) and POLICY_SCHEMA_VERSION in (document.get("schema"), document.get("schema_version"))
+
+
+def _validate_compiled_policy(raw: str, stamp: FrameStamp) -> CompiledPolicyArtifact:
+    document = decode_json_output(raw)
+    if len(raw.encode("utf-8")) > MAX_POLICY_BYTES:
+        raise DSLValidationError("Policy JSON exceeds 8 KiB limit")
+    if document.pop("schema", POLICY_SCHEMA_VERSION) != POLICY_SCHEMA_VERSION:
+        raise DSLValidationError("Conflicting policy schema tags")
+    document.setdefault("schema_version", POLICY_SCHEMA_VERSION)
+    if set(document) - {"schema_version", "ttl_frames", "model_class", "weights", "params", "rules"}:
+        raise DSLValidationError("Unexpected policy fields")
+    try:
+        spec, errors = validate_policy_spec(document)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise DSLValidationError("Invalid policy field values") from exc
+    if spec is None:
+        raise DSLValidationError(f"Invalid policy: {', '.join(errors)}")
+    # The executor resolves semantic roles and targets against live evidence.
+    # A policy has no fields for model-supplied key bindings or coordinates.
+    if (set(document["weights"]) != set(spec.weights) or set(document["params"]) != set(spec.params)
+            or any(set(rule) != {"id", "when", "action_kind"} or set(rule["when"]) != {"fact", "op", "value"}
+                   for rule in document["rules"])):
+        raise DSLValidationError("Unexpected policy weight, parameter or rule fields")
+    spec = replace(spec, weights=MappingProxyType(spec.weights), params=MappingProxyType(spec.params))
+    return CompiledPolicyArtifact(spec, stamp)
+
+
 class AsyncCompilerWorker:
     """Own one backend thread, one running request and one replaceable queued request."""
 
@@ -188,6 +238,7 @@ class AsyncCompilerWorker:
             "offered", "accepted", "started", "finished", "schema_valid", "schema_invalid", "errors",
             "cache_misses", "replaced_pending", "superseded_results", "discarded_pending", "stale_results",
             "expired_results", "consumed", "lock_contention", "gpu_seconds", "latency_ms_total",
+            "discarded_policy_v2_results",
         ), 0))
         self._thread = Thread(target=self._run, name="ggc-compiler", daemon=True)
         self._thread.start()
@@ -233,6 +284,8 @@ class AsyncCompilerWorker:
             if self._result is not None:
                 key = "superseded_results" if self._result[0].epoch == epoch else "stale_results"
                 self._counts[key] += 1
+                if self._result[1].output_schema == POLICY_SCHEMA_VERSION:
+                    self._counts["discarded_policy_v2_results"] += 1
                 self._result = None
             self._sequence += 1
             self._pending = _Work(request, epoch, self._sequence, time.perf_counter())
@@ -268,11 +321,11 @@ class AsyncCompilerWorker:
                 or stamp.frame < result.stamp.frame
             ):
                 self._counts["stale_results"] += 1
-                return replace(result, plan=None, status="stale")
+                return replace(result, plan=None, compiled_policy=None, status="stale")
             if result.expires_at_frame is not None and stamp.frame >= result.expires_at_frame:
                 self._counts["expired_results"] += 1
-                return replace(result, plan=None, status="expired")
-            if result.plan is not None:
+                return replace(result, plan=None, compiled_policy=None, status="expired")
+            if result.plan is not None or result.compiled_policy is not None:
                 self._counts["consumed"] += 1
             return result
         finally:
@@ -345,8 +398,12 @@ class AsyncCompilerWorker:
                     self._counts[result.error] += 1
                 if work.epoch != self._epoch[0] or self._closed:
                     self._counts["stale_results"] += 1
+                    if result.output_schema == POLICY_SCHEMA_VERSION:
+                        self._counts["discarded_policy_v2_results"] += 1
                 elif work.sequence != self._sequence:
                     self._counts["superseded_results"] += 1
+                    if result.output_schema == POLICY_SCHEMA_VERSION:
+                        self._counts["discarded_policy_v2_results"] += 1
                 else:
                     self._result = (work, result)
                 self._active = None
@@ -357,6 +414,8 @@ class AsyncCompilerWorker:
         started_at = time.perf_counter()
         output = BackendOutput("")
         plan = None
+        compiled_policy = None
+        output_schema = SCHEMA_VERSION
         expires = None
         error = None
         status = "ready"
@@ -374,23 +433,28 @@ class AsyncCompilerWorker:
             output = candidate
             if not isinstance(output.raw, str):
                 raise DSLValidationError("Compiler output must be a JSON string")
-            targets = _current_target_expiries(request)
             raw = reject_thinking_prefix(output.raw)
-            try:
-                plan = parse_validate(raw, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
-            except DSLValidationError:
-                repaired = deterministic_repair(raw) if output.allow_repair else raw
-                if repaired == raw:
-                    raise
-                plan = parse_validate(repaired, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
-            expires = min(
-                [plan.expires_at_frame]
-                + [
-                    targets[step.target_handle] + 1
-                    for option in (plan.primary, *plan.fallbacks) for step in option.steps
-                    if step.target_handle is not None
-                ]
-            )
+            if _declares_policy(raw):
+                output_schema = POLICY_SCHEMA_VERSION
+                compiled_policy = _validate_compiled_policy(raw, request.stamp)
+                expires = compiled_policy.expires_at_frame
+            else:
+                targets = _current_target_expiries(request)
+                try:
+                    plan = parse_validate(raw, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
+                except DSLValidationError:
+                    repaired = deterministic_repair(raw) if output.allow_repair else raw
+                    if repaired == raw:
+                        raise
+                    plan = parse_validate(repaired, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
+                expires = min(
+                    [plan.expires_at_frame]
+                    + [
+                        targets[step.target_handle] + 1
+                        for option in (plan.primary, *plan.fallbacks) for step in option.steps
+                        if step.target_handle is not None
+                    ]
+                )
         except DSLValidationError as exc:
             status, error = "invalid", str(exc)[:240]
         except _ReplayMiss:
@@ -404,7 +468,7 @@ class AsyncCompilerWorker:
         except Exception as exc:
             status, error = "error", f"{type(exc).__name__}: {exc}"[:240]
         if status != "ready":
-            plan, expires = None, None
+            plan, compiled_policy, expires = None, None, None
         return CompileResult(
             request.request_id, request.stamp, status, plan,
             latency_ms=(time.perf_counter() - started_at) * 1000,
@@ -415,6 +479,7 @@ class AsyncCompilerWorker:
             expires_at_frame=expires,
             input_tokens=output.input_tokens, visual_tokens=output.visual_tokens,
             crop_sizes=output.crop_sizes, visual_resolution_retried=output.visual_resolution_retried,
+            compiled_policy=compiled_policy, output_schema=output_schema,
         )
 
 
