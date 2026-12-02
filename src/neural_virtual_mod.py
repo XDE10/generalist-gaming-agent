@@ -27,8 +27,10 @@ import numpy as np
 from PIL import Image
 
 try:
+    from .action_ledger import ActionLedger, direction_from_keys
     from .game_lifecycle import GameLifecycle
 except ImportError:  # direct src/ import in the Kaggle submission
+    from action_ledger import ActionLedger, direction_from_keys
     from game_lifecycle import GameLifecycle
 
 
@@ -131,7 +133,9 @@ class NeuralVirtualMod:
         self._next_eid = 1
         self._tracks: dict[int, TrackedEntity] = {}
         self._prev_gray: np.ndarray | None = None  # last heavy (10 Hz) grayscale frame
+        self._prev_heavy_frame: int | None = None
         self._light_prev_gray: np.ndarray | None = None
+        self._light_target_wh: tuple[int, int] | None = None
         self._prev_t: float | None = None          # timestamp of last heavy frame
         self._heavy_update_count: int = 0
         self._last_action_dir: tuple[float, float] = (0.0, 0.0)
@@ -146,6 +150,11 @@ class NeuralVirtualMod:
         self._last_scene_hist: np.ndarray | None = None
         self._death_latched = False
         self._lifecycle = GameLifecycle(confirmation_frames=2)
+        self._ledger = ActionLedger()
+
+    @property
+    def ledger(self) -> ActionLedger:
+        return self._ledger
 
     @property
     def last_small_bgr(self) -> np.ndarray | None:
@@ -399,7 +408,7 @@ class NeuralVirtualMod:
                 if rv2 < 1e-5:
                     continue
                 t_star = -(rx * rvx + ry * rvy) / rv2
-                if 0.05 <= t_star <= 0.60:
+                if 0.0 <= t_star <= 0.60:
                     cx = rx + rvx * t_star
                     cy = ry + rvy * t_star
                     dist = math.hypot(cx, cy)
@@ -411,24 +420,37 @@ class NeuralVirtualMod:
             alerts.sort(key=lambda a: a[1])
         return hero_id, alerts[:5]
 
-    def update(self, obs: Any) -> VirtualModState:
+    def update(self, obs: Any, ledger: ActionLedger | None = None) -> VirtualModState:
         t0 = time.perf_counter()
+        active_ledger = self._ledger if ledger is None else ledger
+        if ledger is None:
+            ledger_meta = active_ledger.on_observation(obs)
+            if ledger_meta.get("reloaded"):
+                self._tracks.clear()
+                self._prev_gray = None
+                self._prev_heavy_frame = None
+                self._light_prev_gray = None
+
         frames = list(obs.frames) if getattr(obs, "frames", None) else [(obs.elapsed_s, obs.image)]
         held_keys = (obs.held or {}).get("keys", [])
         held_action_dir = action_direction_from_keys(held_keys)
-        programs = list(getattr(obs, "program", None) or [])
         current_frame = int(getattr(obs, "frame", 0) or 0)
 
         def action_at(frame_number: int) -> tuple[float, float]:
-            # Prefer exact frame-addressed program state whenever the protocol exposes it.
-            for program in programs:
+            # Authoritative pre-input state from ActionLedger (fixes frame-8 release erasure!)
+            st = active_ledger.pre_input(frame_number)
+            if st.keys_known and st.provenance in ("program", "held"):
+                return direction_from_keys(st.keys)
+            if st.keys_known and st.keys:
+                return direction_from_keys(st.keys)
+            # Fallback for first-frame / unit-test observations without prior history
+            for program in list(getattr(obs, "program", None) or []):
                 start_frame = int(program.get("start_frame", -1))
                 end_frame = int(program.get("end_frame", -1))
-                if start_frame <= frame_number <= end_frame:
+                if start_frame < frame_number <= end_frame:
                     return action_direction_from_keys(program.get("keys", []))
-            # At a decision boundary the just-finished short pulse may no longer be
-            # present in obs.program. The boundary-held state is the best available
-            # proxy; keep the score heuristic and never treat it as causal proof.
+            if st.keys_known:
+                return direction_from_keys(st.keys)
             return held_action_dir
 
         self._last_action_dir = held_action_dir
@@ -443,11 +465,13 @@ class NeuralVirtualMod:
         last_small = None
         full_w = int((obs.info or {}).get("width", 0) or 0)
         full_h = int((obs.info or {}).get("height", 0) or 0)
+        # Lock a single exact light-frame resolution (fixes 1600x900 113x200 vs 112x200 bug!)
+        if full_w > 0 and full_h > 0:
+            self._light_target_wh = (max(16, (full_w + 7) // 8), max(16, (full_h + 7) // 8))
 
         # All four source frames receive ultra-fast 1/8 grayscale DCT decode (<1.5ms/frame)
-        # for 20Hz differencing, histogram transition checks, and timestamped forensic capture.
-        # Expensive 1/4 color decode + RANSAC + connected components + tracking run only on
-        # source frames 2 and 4 (10 Hz) to stay well inside the 130ms next-grid deadline.
+        # normalized to `_light_target_wh` for 20Hz differencing, histogram checks, and forensic capture.
+        # Expensive 1/4 color decode + RANSAC + connected components + tracking run on frames 2 & 4 (10 Hz).
         heavy_offsets = {1, 3} if len(frames) >= 4 else {len(frames) - 1}
         for frame_offset, (ts, jpeg) in enumerate(frames):
             sample_frame_idx = max(0, current_frame - (len(frames) - 1 - frame_offset))
@@ -459,22 +483,20 @@ class NeuralVirtualMod:
                 sh_raw, sw_raw = small_bgr.shape[:2]
                 if full_w == 0:
                     full_w, full_h = sw_raw * 4, sh_raw * 4
+                if self._light_target_wh is None:
+                    self._light_target_wh = (max(16, (sw_raw + 1) // 2), max(16, (sh_raw + 1) // 2))
                 gray_heavy_src = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY)
-                gray_light = cv2.resize(
-                    gray_heavy_src,
-                    (max(16, sw_raw // 2), max(16, sh_raw // 2)),
-                    interpolation=cv2.INTER_AREA,
-                )
+                gray_light = cv2.resize(gray_heavy_src, self._light_target_wh, interpolation=cv2.INTER_AREA)
             else:
                 arr = np.frombuffer(jpeg, dtype=np.uint8)
                 gray_light = cv2.imdecode(arr, cv2.IMREAD_REDUCED_GRAYSCALE_8)
                 if gray_light is None:
                     small_bgr_tmp = decode_jpeg_bgr(jpeg, reduced=4)
-                    gray_light = cv2.resize(
-                        cv2.cvtColor(small_bgr_tmp, cv2.COLOR_BGR2GRAY),
-                        (max(16, small_bgr_tmp.shape[1] // 2), max(16, small_bgr_tmp.shape[0] // 2)),
-                        interpolation=cv2.INTER_AREA,
-                    )
+                    gray_light = cv2.cvtColor(small_bgr_tmp, cv2.COLOR_BGR2GRAY)
+                if self._light_target_wh is None:
+                    self._light_target_wh = (gray_light.shape[1], gray_light.shape[0])
+                elif (gray_light.shape[1], gray_light.shape[0]) != self._light_target_wh:
+                    gray_light = cv2.resize(gray_light, self._light_target_wh, interpolation=cv2.INTER_AREA)
                 small_bgr = None
                 sw_raw = sh_raw = 0
 
@@ -494,13 +516,14 @@ class NeuralVirtualMod:
                 light_motion_ratio = float(np.count_nonzero(light_mask)) / float(gray_light.size)
             self._light_prev_gray = gray_light
 
-            # Scene transitions are checked at source-frame cadence, but are not
-            # conflated with death or respawn. Avoid dropping all tracks on one noisy frame.
+            # Scene transitions flush BOTH tracks AND heavy-frame baseline so optical flow never bridges a cut!
             frame_scene_cut = hist_shift > 0.62 and light_motion_ratio > 0.12
             if frame_scene_cut:
                 scene_cut = True
                 self._record_scene_cut_hazard_candidates(float(ts))
                 self._tracks.clear()
+                self._prev_gray = None
+                self._prev_heavy_frame = None
                 self._camera_causal_score *= 0.5
 
             if is_heavy and small_bgr is not None:
@@ -512,6 +535,15 @@ class NeuralVirtualMod:
                     if abs(scale - 1.0) > 0.15 else small_bgr
                 )
                 gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+
+                # Use interval action exposure across `(prev_heavy_frame .. sample_frame_idx]`
+                if self._prev_heavy_frame is not None and sample_frame_idx > self._prev_heavy_frame:
+                    exp_x, exp_y, known_r = active_ledger.interval_direction_exposure(
+                        self._prev_heavy_frame, sample_frame_idx
+                    )
+                    heavy_action_dir = (exp_x, exp_y) if known_r >= 0.5 and math.hypot(exp_x, exp_y) > 0.05 else frame_action_dir
+                else:
+                    heavy_action_dir = frame_action_dir
 
                 if self._prev_gray is not None and self._prev_gray.shape == gray.shape:
                     dt = max(0.025, float(ts) - float(self._prev_t or 0.0))
@@ -526,11 +558,11 @@ class NeuralVirtualMod:
 
                     cam_speed = math.hypot(bg_vx, bg_vy)
                     if (camera_confidence >= 0.25
-                            and math.hypot(*frame_action_dir) > 0.1
+                            and math.hypot(*heavy_action_dir) > 0.1
                             and cam_speed > 0.03):
                         cos_cam = (
-                            (-bg_vx) * frame_action_dir[0]
-                            + (-bg_vy) * frame_action_dir[1]
+                            (-bg_vx) * heavy_action_dir[0]
+                            + (-bg_vy) * heavy_action_dir[1]
                         ) / (cam_speed + 1e-6)
                         self._camera_causal_score = (
                             0.85 * self._camera_causal_score + 0.15 * cos_cam
@@ -545,12 +577,13 @@ class NeuralVirtualMod:
                     )
                     motion_ratio = max(light_motion_ratio, heavy_motion_ratio)
                     if not frame_scene_cut:
-                        self._update_tracks(dets, dt, frame_action_dir)
+                        self._update_tracks(dets, dt, heavy_action_dir)
                 else:
                     motion_ratio = max(motion_ratio, light_motion_ratio)
 
                 self._prev_gray = gray
                 self._prev_t = float(ts)
+                self._prev_heavy_frame = sample_frame_idx
             else:
                 motion_ratio = max(motion_ratio, light_motion_ratio)
 
