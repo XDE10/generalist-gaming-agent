@@ -10,13 +10,13 @@ import re
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from threading import Condition, Lock, Thread
 from types import MappingProxyType
-from typing import Any, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol
 
-from .contracts import CompileRequest, FrameStamp, TriState, VerifiedPlan
+from .contracts import CompileRequest, FrameStamp, TriState, VerifiedPlan, _to_wire
 from .evidence import current_record, verified_control
 from .dsl import (
     ALLOWED_FACTS, ALLOWED_OPS, MAX_JSON_BYTES, SCHEMA_VERSION, SKILL_ARG_ENUMS, SKILL_ARG_WHITELIST,
@@ -32,7 +32,8 @@ else:
 
 __all__ = [
     "AsyncCompilerWorker", "BackendOutput", "CompiledPolicyArtifact", "CompileResult", "CompilerBackend", "FrameViewBuilder",
-    "HeuristicCompilerBackend", "ReplayCompilerBackend", "SYSTEM_PROMPT_V1", "THREE_SHOT_EXAMPLES",
+    "HeuristicCompilerBackend", "ReplayCompilerBackend", "SubprocessVLMCompilerBackend",
+    "SYSTEM_PROMPT_V1", "THREE_SHOT_EXAMPLES",
     "VLMCompilerBackend", "deterministic_repair", "reject_thinking_prefix", "select_controlled_crops",
     "serialize_compact_state",
 ]
@@ -218,6 +219,112 @@ def _validate_compiled_policy(raw: str, stamp: FrameStamp) -> CompiledPolicyArti
     return CompiledPolicyArtifact(spec, stamp)
 
 
+class SubprocessVLMCompilerBackend:
+    """Bridge the compiler thread to a single spawned inference process."""
+
+    is_vlm = True
+    _MODEL_FACTORY = f"{__name__}:_subprocess_model_factory"
+
+    def __init__(
+        self, model_options: Mapping[str, Any] | None = None, *,
+        backend_factory_path: str | None = None, request_timeout_s: float = 120.0,
+    ) -> None:
+        self._factory_path = backend_factory_path or self._MODEL_FACTORY
+        self._model_options = dict(model_options) if model_options is not None else {
+            "model_dir": os.environ.get("GGC_MODEL_DIR") or os.environ.get("GGC_VLM_DIR"),
+            "model_family": os.environ.get("GGC_MODEL_FAMILY", "auto"),
+            "quantization": os.environ.get("GGC_VLM_QUANTIZATION", "nf4"),
+            "max_visual_tokens": int(os.environ.get("GGC_MAX_VISUAL_TOKENS", DEFAULT_MAX_VISUAL_TOKENS)),
+        }
+        self._request_timeout_s = request_timeout_s
+        self._lock = Lock()
+        self._client = None
+        self._min_generation = 0
+        self._closed = False
+        self._restarts = self._drops = 0
+
+    def compile(self, request: CompileRequest, *, generation: int = 0) -> BackendOutput | str:
+        from .vlm_server import VLMClient
+
+        payload = {"request": {f.name: _to_wire(getattr(request, f.name)) for f in fields(request)}}
+        stamp = request.stamp
+        payload["request"]["stamp"] = asdict(stamp)
+        if self._factory_path == self._MODEL_FACTORY:
+            payload["model_options"] = self._model_options
+        with self._lock:
+            if self._closed or generation < self._min_generation:
+                raise RuntimeError("Subprocess VLM request was cancelled")
+            if self._client is None:
+                self._client = VLMClient(self._factory_path, request_timeout_s=self._request_timeout_s)
+            client = self._client
+            ticket = client.submit(payload, episode_epoch=stamp.episode_epoch, scene_epoch=stamp.scene_epoch,
+                                   source_frame=stamp.frame)
+            if ticket is None:
+                self._drops += 1
+                raise RuntimeError("Subprocess VLM unavailable")
+        # Only the compiler thread waits. Agent.step uses AsyncCompilerWorker.offer/poll_result.
+        while True:
+            reply = client.poll(episode_epoch=stamp.episode_epoch, scene_epoch=stamp.scene_epoch,
+                                current_frame=stamp.frame)
+            if reply is not None:
+                if not reply.ok or reply.raw_text is None:
+                    raise RuntimeError((reply.error or "Subprocess VLM failed").strip().splitlines()[-1])
+                if self._factory_path != self._MODEL_FACTORY:
+                    return reply.raw_text
+                output = json.loads(reply.raw_text)
+                output["crop_sizes"] = tuple(tuple(size) for size in output["crop_sizes"])
+                return BackendOutput(**output)
+            if not client.stats().inflight:
+                raise RuntimeError("Subprocess VLM request did not complete")
+            time.sleep(.01)
+
+    @staticmethod
+    def _client_drops(stats: Any) -> int:
+        return stats.dropped_stale_epoch + stats.timed_out + stats.worker_crashes
+
+    def stats(self) -> dict[str, int | bool]:
+        with self._lock:
+            stats = self._client.stats() if self._client is not None else None
+            return {
+                "vlm_subprocess_enabled": True,
+                "vlm_subprocess_restarts": self._restarts + (stats.restarts if stats is not None else 0),
+                "vlm_subprocess_drops": self._drops + (self._client_drops(stats) if stats is not None else 0),
+            }
+
+    def _reap_client(self) -> None:
+        # The caller holds the adapter lock so a new child cannot start before the old one is reaped.
+        if self._client is not None:
+            self._drops += self._client.stats().inflight
+            self._client.close(timeout=0.0)
+            stats = self._client.stats()
+            self._restarts += stats.restarts
+            self._drops += self._client_drops(stats)
+            self._client = None
+
+    def reset_for_new_game(self, generation: int) -> None:
+        with self._lock:
+            self._min_generation = generation
+            self._reap_client()
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            self._reap_client()
+
+
+def _subprocess_model_factory() -> Callable[[dict[str, Any]], str]:
+    backend = None
+
+    def infer(payload: dict[str, Any]) -> str:
+        nonlocal backend
+        if backend is None:
+            backend = VLMCompilerBackend(**payload["model_options"])
+        request = {**payload["request"], "stamp": FrameStamp(**payload["request"]["stamp"])}
+        return json.dumps(asdict(backend.compile(CompileRequest(**request))), allow_nan=False)
+
+    return infer
+
+
 class AsyncCompilerWorker:
     """Own one backend thread, one running request and one replaceable queued request."""
 
@@ -302,6 +409,11 @@ class AsyncCompilerWorker:
         """Make queued, running and completed work from the prior epoch unusable immediately."""
         self._epoch = (self._epoch[0] + 1, stamp)
 
+    def reset_for_new_game(self) -> None:
+        self.invalidate_epoch()
+        if isinstance(self._backend, SubprocessVLMCompilerBackend):
+            self._backend.reset_for_new_game(self._epoch[0])
+
     def poll(self, stamp: FrameStamp) -> VerifiedPlan | None:
         result = self.poll_result(stamp)
         return result.plan if result is not None else None
@@ -334,9 +446,11 @@ class AsyncCompilerWorker:
     def stats(self) -> dict[str, int | float | bool]:
         counts = self._counts.copy()
         replay_stats = self._backend.stats() if isinstance(self._backend, ReplayCompilerBackend) else {}
+        subprocess_stats = self._backend.stats() if isinstance(self._backend, SubprocessVLMCompilerBackend) else {}
         return {
             **counts,
             **replay_stats,
+            **subprocess_stats,
             "requested": counts["offered"],
             "validated": counts["schema_valid"],
             "rejected": counts["schema_invalid"] + counts["errors"] + counts["cache_misses"],
@@ -360,6 +474,8 @@ class AsyncCompilerWorker:
                 self._pending = None
             self._result = None
             self._condition.notify_all()
+        if isinstance(self._backend, SubprocessVLMCompilerBackend):
+            self._backend.close()
         self._thread.join(timeout)
         return not self._thread.is_alive()
 
@@ -422,7 +538,10 @@ class AsyncCompilerWorker:
         try:
             if request.schema_version != SCHEMA_VERSION:
                 raise DSLValidationError(f"Unexpected request schema {request.schema_version!r}")
-            candidate = self._backend.compile(request)
+            if isinstance(self._backend, SubprocessVLMCompilerBackend):
+                candidate = self._backend.compile(request, generation=work.epoch)
+            else:
+                candidate = self._backend.compile(request)
             if isinstance(candidate, str):
                 candidate = BackendOutput(candidate)
             if (
@@ -1305,30 +1424,59 @@ class VLMCompilerBackend:
             raise ValueError(f"Unsupported VLM quantization: {quantization!r}")
         if type(max_visual_tokens) is not int or max_visual_tokens < 1:
             raise ValueError("max_visual_tokens must be a positive integer")
+        self._local_options: dict[str, Any] | None = None
         if model is None and processor is None:
             if model_dir is None:
                 raise ValueError("VLM backend needs a local model directory")
             model_dir = Path(model_dir)
             if not model_dir.is_dir():
                 raise FileNotFoundError(f"Local VLM mount unavailable: {model_dir}")
-            import torch as torch_module
-
-            processor, model, _ = _load_offline_vlm(model_dir, torch_module, quantization=quantization)
+            self._local_options = {
+                "model_dir": str(model_dir.resolve()), "model_family": model_family,
+                "quantization": quantization, "max_visual_tokens": max_visual_tokens,
+                "use_three_shot": use_three_shot, "enable_repair": enable_repair,
+                "device": str(device) if device is not None else None,
+            }
         elif processor is None or model is None:
             raise ValueError("Provide both processor and model when injecting a VLM")
         self._processor = processor
         self._model = model
         self._torch = torch_module
-        self._device = device if device is not None else model.get_input_embeddings().weight.device
-        self._model_family = resolve_model_family(model, model_family)
+        self._device = device
+        self._model_family = model_family
         self._use_three_shot = bool(use_three_shot)
         self._enable_repair = bool(enable_repair)
         self._max_visual_tokens = max_visual_tokens
+        if model is not None:
+            self._set_model(processor, model, torch_module)
+        elif os.environ.get("GGC_VLM_SUBPROCESS") != "1":
+            self._load_local_model()
+
+    def _set_model(self, processor: Any, model: Any, torch_module: Any) -> None:
+        self._model_family = resolve_model_family(model, self._model_family)
+        self._device = self._device if self._device is not None else model.get_input_embeddings().weight.device
+        self._processor, self._model, self._torch = processor, model, torch_module
+
+    def _load_local_model(self) -> None:
+        import torch
+
+        assert self._local_options is not None
+        processor, model, _ = _load_offline_vlm(
+            Path(self._local_options["model_dir"]), torch, quantization=self._local_options["quantization"],
+        )
+        self._set_model(processor, model, torch)
+
+    def as_subprocess(self) -> SubprocessVLMCompilerBackend | None:
+        if self._local_options is not None:
+            return SubprocessVLMCompilerBackend(self._local_options)
+        return None
 
     def _apply_template(self, messages: list[dict[str, Any]]) -> str:
         return apply_native_template(self._processor, messages, self._model_family)
 
     def compile(self, request: CompileRequest) -> BackendOutput:
+        if self._model is None:
+            self._load_local_model()
         started = time.perf_counter()
         images, fallback_count = _visual_inputs(request)
         messages = compiler_messages(request, len(images), three_shot=self._use_three_shot)

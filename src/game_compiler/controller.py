@@ -14,9 +14,11 @@ from .compiler import (
     VLMCompilerBackend,
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TriState
-from .evidence import current_record
+from .evidence import current_record, evidence_record
+from .evidence_extractor import OnlineEvidenceExtractor, _Calibration
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
+from .memory import GameMemory
 from .policy_engine import SCHEMA_VERSION as POLICY_SCHEMA_VERSION
 from .policy_engine import PolicyExecutor, PolicySpec, PolicyWorldState, compile_heuristic_policy
 from .progress import ProgressLedger, SkillPortfolioBandit
@@ -26,6 +28,8 @@ from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mecha
 from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
 
 _LAYOUT_CACHE_SIZE = 32
+_MAX_VERIFIED_CONTROLS = 32
+_MAX_GRID_EDGES = 512
 _VLM_POLICY_EVIDENCE = "cpg:vlm_policy_v2:"
 _LayoutFingerprint = tuple[tuple[int, int], str]
 
@@ -106,6 +110,85 @@ def _verified_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
     return verified
 
 
+class _RestartEvidenceExtractor(OnlineEvidenceExtractor):
+    """Reuse game-level calibration in the first playable scene after a retry."""
+
+    def __init__(self, game_memory: GameMemory) -> None:
+        super().__init__()
+        self._game_memory = game_memory
+        self.reset_game()
+
+    def reset_game(self) -> None:
+        self.reset()
+        self._inherit_next_scene = False
+        self._inherited_stamp: FrameStamp | None = None
+
+    def on_restart(self) -> int:
+        self.reset_game()
+        controls = self._game_memory.verified_controls
+        for role, witness in tuple(controls.items()):
+            if (not isinstance(role, str) or not isinstance(witness.get("key"), str) or not witness["key"]
+                    or witness.get("contradicted") or type(witness.get("verified_frame")) is not int
+                    or witness["verified_frame"] < 0 or type(witness.get("confidence")) not in (int, float)
+                    or not .60 <= witness["confidence"] <= 1.):
+                del controls[role]
+        while len(controls) > _MAX_VERIFIED_CONTROLS:
+            del controls[next(iter(controls))]
+        self._inherit_next_scene = bool(controls)
+        return len(controls)
+
+    def _key_effect(self, action, current, frame):
+        # The base extractor removes a calibration when motion contradicts it.
+        role = next((name for name, keys in self._candidates.items() if action.key in keys), None)
+        pair = role, action.key
+        calibrated = pair in self._calibration
+        effect = super()._key_effect(action, current, frame)
+        if calibrated and pair not in self._calibration:
+            controls = self._game_memory.verified_controls
+            if controls.get(role, {}).get("key") == action.key:
+                del controls[role]
+        return effect
+
+    def _verified(self, stamp: FrameStamp) -> tuple[dict, dict]:
+        keys, live = super()._verified(stamp)
+        controls = self._game_memory.verified_controls
+        for role, witness in live.items():
+            cal = self._calibration[role, witness["key"]]
+            controls.pop(role, None)
+            controls[role] = {
+                "key": witness["key"], "verified_frame": witness["source_frame"],
+                "confidence": witness["confidence"], "provenance": witness["provenance"],
+                "latency_frames": cal.latency, "samples": tuple(cal.samples),
+                "camera_compensated": cal.camera_compensated,
+            }
+        while len(controls) > _MAX_VERIFIED_CONTROLS:
+            del controls[next(iter(controls))]
+        if self._inherit_next_scene:
+            self._inherit_next_scene = False
+            self._inherited_stamp = stamp
+            for role, proof in controls.items():
+                key = proof["key"]
+                if role not in live and key in self._candidates.get(role, ()):
+                    # Retain grid pitch samples, while requiring fresh exposure counts for new proof.
+                    cal = _Calibration(frame=stamp.frame, latency=proof.get("latency_frames", 0),
+                                       camera_compensated=proof.get("camera_compensated", False))
+                    cal.samples.extend(proof.get("samples", ()))
+                    self._calibration[role, key] = cal
+        if self._inherited_stamp is not None and self._inherited_stamp.same_generation(stamp):
+            for role, proof in controls.items():
+                key = proof["key"]
+                if role not in live and key in self._candidates.get(role, ()):
+                    keys[role] = key
+                    live[role] = evidence_record(
+                        "verified_controls", stamp,
+                        {"key": key, "latency_frames": proof.get("latency_frames", 0),
+                         "verified_frame": proof["verified_frame"]},
+                        confidence=proof["confidence"],
+                        provenance=(*proof.get("provenance", ("causal_control_probe",)), "same_game_restart"),
+                    )
+        return keys, live
+
+
 class CompilerController:
     """Use the same verification and guarded executor for live and shadow modes."""
 
@@ -113,7 +196,7 @@ class CompilerController:
                  skill_cards: SkillCardStore | None = None, *, shadow: bool = False,
                  evidence_enabled: bool = True, bandit_mode: str = "active",
                  max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0,
-                 compile_cooldown_frames: int = 60) -> None:
+                 compile_cooldown_frames: int = 60, game_memory: GameMemory | None = None) -> None:
         if type(compile_cooldown_frames) is not int or compile_cooldown_frames < 0:
             raise ValueError("compile_cooldown_frames must be a non-negative integer")
         backend = backend if backend is not None else HeuristicCompilerBackend()
@@ -130,7 +213,11 @@ class CompilerController:
         )
         self._local_backend = backend if type(backend) is HeuristicCompilerBackend and self._online_heuristic and not shadow else None
         self._shadow = shadow
-        self.builder = FrameViewBuilder(evidence_enabled=evidence_enabled)
+        self._game_memory = game_memory if game_memory is not None else GameMemory()
+        self.builder = FrameViewBuilder(evidence_enabled=evidence_enabled and shadow)
+        self._restart_evidence = _RestartEvidenceExtractor(self._game_memory) if evidence_enabled and not shadow else None
+        if self._restart_evidence is not None:
+            self.builder.evidence = self._restart_evidence
         self.progress = ProgressLedger()
         self.bandit = SkillPortfolioBandit(mode=bandit_mode)
         self.router = UUBRRouter(
@@ -168,14 +255,23 @@ class CompilerController:
         self._pending_clicks: dict[int, _ClickOutcome] = {}
         self._offered_click: tuple[ActionProposal, str, int] | None = None
         self._grid_edges: dict[int, dict[str, int | None]] = {}
+        self._restart_grid_edges: dict[int, dict[str, int | None]] = {}
+        self._awaiting_restart_gameplay = False
+        self._restart_release: ActionProposal | None = None
         self._offered_grid: tuple[ActionProposal, _GridPosition, str] | None = None
         self._pending_grid: _GridMove | None = None
         self._first_verified_control_frame: int | None = None
 
     def reset_episode(self) -> None:
+        self.reset_for_new_game()
+
+    def reset_for_new_game(self, game_epoch: int | None = None) -> None:
         self._finish_pending_card(failure_mode="interrupted")
-        self.worker.invalidate_epoch()
+        self.worker.reset_for_new_game()
+        self._game_memory.on_new_game(self._game_memory.game_epoch + 1 if game_epoch is None else game_epoch)
         self.builder.reset()
+        if self._restart_evidence is not None:
+            self._restart_evidence.reset_game()
         self.progress.reset()
         self.bandit.reset()
         self.router.reset()
@@ -196,17 +292,46 @@ class CompilerController:
         self._policy_generation = None
         self._policy_executor = PolicyExecutor()
         self._reset_vlm_game()
+        self._reset_action_trials()
+        self._grid_edges.clear()
+        self._restart_grid_edges.clear()
+        self._awaiting_restart_gameplay = False
+        self._restart_release = None
+        self._first_verified_control_frame = None
+
+    def on_restart(self, frame: int) -> None:
+        self._game_memory.on_restart(frame)
+        if self._restart_evidence is not None:
+            self._turn_counts["cross_restart_controls_inherited"] += self._restart_evidence.on_restart()
+        self._grid_edges = self._grid_edges or self._restart_grid_edges
+        self._awaiting_restart_gameplay = True
+        self.worker.invalidate_epoch()
+        self.router.discard_pending(new_scene=True)
+        self._restart_release = self.macro.invalidate("same_game_restart")
+        self._finish_pending_card(failure_mode="interrupted")
+        self.progress.reset()
+        self.bandit.discard_pending()
+        self._offered_card_signature = None
+        self._card_backoff_until = 0
+        self._skill_backoff.clear()
+        self._inbox.clear()
+        self._last_stamp = None
+        self._plan_failed = self._high_urgency = False
+        self._active_policy = None
+        self._policy_installed_frame = -1
+        self._policy_generation = None
+        self._policy_executor = PolicyExecutor()
+        self._vlm_policy = None
+        self._layout_fingerprint = self._compile_layout = self._last_compile_frame = None
+        self._reset_action_trials()
+
+    def _reset_action_trials(self) -> None:
         self._click_generation = None
         self._click_trials.clear()
         self._pending_clicks.clear()
         self._offered_click = None
-        self._grid_edges.clear()
         self._offered_grid = None
         self._pending_grid = None
-        self._first_verified_control_frame = None
-
-    def reset_for_new_game(self) -> None:
-        self.reset_episode()
 
     def _reset_vlm_game(self) -> None:
         self._vlm_policy = None
@@ -252,6 +377,8 @@ class CompilerController:
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
         fallback: ActionProposal | None = None,
     ) -> ActionProposal | None:
+        if self._last_stamp is not None and self._last_stamp.episode_epoch != ledger.episode_epoch:
+            self.reset_for_new_game()
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
@@ -262,24 +389,24 @@ class CompilerController:
         self._offered_card_signature = None
         self._offered_click = None
         self._offered_grid = None
-        cancelled = None
+        cancelled, self._restart_release = self._restart_release, None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
-            if self._last_stamp.episode_epoch != stamp.episode_epoch:
-                self._reset_vlm_game()
-                self._policy_executor = PolicyExecutor()
             self._vlm_policy = None
             self._layout_fingerprint = None
             self._compile_layout = None
             self.worker.invalidate_epoch()
             self.router.discard_pending(new_scene=True)
-            cancelled = self.macro.invalidate("scene_changed")
+            cancelled = self.macro.invalidate("scene_changed") or cancelled
             self._finish_pending_card(failure_mode="interrupted")
             self.bandit.discard_pending()
             self._card_backoff_until = 0
             self._plan_failed = False
             self._high_urgency = False
             self._skill_backoff.clear()
-            self._grid_edges.clear()
+            if not self._awaiting_restart_gameplay:
+                if self._grid_edges:
+                    self._restart_grid_edges = self._grid_edges
+                self._grid_edges = {}
             self._pending_grid = None
             if self._inbox.plan is not None:
                 self._turn_counts["plan_drop:scene_changed"] += 1
@@ -298,6 +425,8 @@ class CompilerController:
             self._turn_counts["action_effect"] += len(effects)
             view = replace(view, facts={**view.facts, "input_effect_seen": TriState.TRUE})
         may_act = can_control and view.facts["gameplay_confirmed"] == TriState.TRUE
+        if may_act and not state.respawn_suspected:
+            self._awaiting_restart_gameplay = False
         if self._vlm_policy is not None and not self._vlm_policy.is_current(stamp):
             self._vlm_policy = None
         if (self._allow_vlm_policy and not self._heuristic and self._layout_fingerprint is None
@@ -542,8 +671,11 @@ class CompilerController:
         return _GridPosition(grid.get("node", observed_node), actor.cx, actor.cy)
 
     def _remember_grid_edge(self, node: int, direction: str, destination: int | None) -> None:
-        if node not in self._grid_edges and len(self._grid_edges) >= 512:
-            self._grid_edges.pop(next(iter(self._grid_edges)))
+        if direction not in GRID_KEYS:
+            return
+        if (direction not in self._grid_edges.get(node, {})
+                and sum(map(len, self._grid_edges.values())) >= _MAX_GRID_EDGES):
+            del self._grid_edges[next(iter(self._grid_edges))]
         edges = self._grid_edges.setdefault(node, {})
         if destination is not None or direction not in edges:
             edges[direction] = destination
@@ -820,6 +952,10 @@ class CompilerController:
     def stats(self) -> dict[str, Any]:
         worker_stats = self.worker.stats()
         return {**worker_stats, **self._turn_counts,
+                "vlm_subprocess_enabled": worker_stats.get("vlm_subprocess_enabled", False),
+                "vlm_subprocess_restarts": worker_stats.get("vlm_subprocess_restarts", 0),
+                "vlm_subprocess_drops": worker_stats.get("vlm_subprocess_drops", 0),
+                "cross_restart_controls_inherited": self._turn_counts["cross_restart_controls_inherited"],
                 "vlm_policy_v2_mounted": self._turn_counts["vlm_policy_v2_mounted"],
                 "vlm_policy_v2_dispatched": self._turn_counts["vlm_policy_v2_dispatched"],
                 "vlm_policy_v2_rejected": (self._turn_counts["vlm_policy_v2_rejected"]

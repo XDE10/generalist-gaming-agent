@@ -23,13 +23,17 @@ RUNTIME_FILES = (
     "src/chimera_agent.py",
     "src/dynamics_identifier.py",
     "src/game_compiler/__init__.py",
+    "src/game_compiler/attribution.py",
+    "src/game_compiler/behaviors_v3.py",
     "src/game_compiler/compiler.py",
     "src/game_compiler/contracts.py",
     "src/game_compiler/controller.py",
+    "src/game_compiler/cpg_v3_graph.py",
     "src/game_compiler/dsl.py",
     "src/game_compiler/evidence.py",
     "src/game_compiler/evidence_extractor.py",
     "src/game_compiler/facts.py",
+    "src/game_compiler/flow_tracker.py",
     "src/game_compiler/frame_view.py",
     "src/game_compiler/identify.py",
     "src/game_compiler/macro.py",
@@ -37,9 +41,15 @@ RUNTIME_FILES = (
     "src/game_compiler/policy_engine.py",
     "src/game_compiler/progress.py",
     "src/game_compiler/router.py",
+    "src/game_compiler/runtime_guard.py",
     "src/game_compiler/safety_shield.py",
     "src/game_compiler/skill_cards.py",
     "src/game_compiler/skills.py",
+    "src/game_compiler/som.py",
+    "src/game_compiler/topo_planner.py",
+    "src/game_compiler/ui_state.py",
+    "src/game_compiler/visual_reward.py",
+    "src/game_compiler/vlm_server.py",
     "src/game_lifecycle.py",
     "src/neural_virtual_mod.py",
     "src/ocr_helper.py",
@@ -222,6 +232,11 @@ agent = official._load_agent(bundle)
 try:
     import src.game_compiler.controller
     import src.game_compiler.skill_cards
+    for module_name in (
+        'attribution', 'behaviors_v3', 'cpg_v3_graph', 'flow_tracker', 'runtime_guard',
+        'som', 'topo_planner', 'ui_state', 'visual_reward', 'vlm_server',
+    ):
+        importlib.import_module(f'src.game_compiler.{module_name}')
 
     entry = Path(sys.modules[official.AGENT_MODULE_NAME].__file__).resolve()
     runtime = Path(sys.modules['src.chimera_agent'].__file__).resolve()

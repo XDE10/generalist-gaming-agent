@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import time
 from collections import deque
@@ -75,6 +76,7 @@ class ChimeraAgent:
         bandit_mode: str | None = None,
         max_consults_per_episode: int = 16,
         max_gpu_seconds_per_episode: float = 6.0,
+        vlm_subprocess: bool | None = None,
     ) -> None:
         if mode not in {"rule", "shadow", "compiler"}:
             raise ValueError(f"unknown ChimeraAgent mode {mode!r}")
@@ -134,15 +136,24 @@ class ChimeraAgent:
         self._compiler = None
         if mode != "rule":
             if __package__:
+                from .game_compiler.compiler import SubprocessVLMCompilerBackend, VLMCompilerBackend
                 from .game_compiler.controller import CompilerController
             else:
+                from game_compiler.compiler import SubprocessVLMCompilerBackend, VLMCompilerBackend
                 from game_compiler.controller import CompilerController
+            use_subprocess = os.environ.get("GGC_VLM_SUBPROCESS") == "1" if vlm_subprocess is None else vlm_subprocess
+            if mode == "compiler" and use_subprocess:
+                if compiler_backend is None:
+                    compiler_backend = SubprocessVLMCompilerBackend()
+                elif isinstance(VLMCompilerBackend, type) and isinstance(compiler_backend, VLMCompilerBackend):
+                    compiler_backend = compiler_backend.as_subprocess() or compiler_backend
             self._compiler = CompilerController(
                 compiler_backend, compiler_route, skill_cards=self.skill_cards, shadow=mode == "shadow",
                 evidence_enabled=evidence_enabled is not False,
                 bandit_mode=("shadow" if mode == "shadow" else "active") if bandit_mode is None else bandit_mode,
                 max_consults_per_episode=max_consults_per_episode,
                 max_gpu_seconds_per_episode=max_gpu_seconds_per_episode,
+                game_memory=self.game_memory,
             )
         elif evidence_enabled:
             if __package__:
@@ -185,16 +196,27 @@ class ChimeraAgent:
         self._hud.reset()
         self._historical_best = None
         self._game_counter += 1
-        self.game_memory.on_new_game(self._game_counter)
+        if self.mode == "rule":
+            self.game_memory.on_new_game(self._game_counter)
+            if self._compiler is not None:
+                self._compiler.reset_episode()
+        else:
+            self._compiler.reset_for_new_game(self._game_counter)
         self.run_memory = self.game_memory.run
         self.identifier = OnlineCausalIdentifier()
         self._action_hasher = hashlib.blake2b(digest_size=12)
         self._reset_gameplay_tracking()
         self._episode_ended = False
-        if self._compiler is not None:
-            self._compiler.reset_episode()
         if self.skill_cards is not None:
             self.skill_cards.begin_episode()
+
+    def _restart_run(self, frame: int) -> None:
+        self.dynamics = DynamicsIdentifier()
+        if self.mode == "rule":
+            self.game_memory.on_restart(frame)
+        else:
+            self._compiler.on_restart(frame)
+        self.run_memory = self.game_memory.run
 
     def close(self) -> None:
         try:
@@ -384,14 +406,11 @@ class ChimeraAgent:
                 if self._compiler is not None:
                     self._compiler.finish_episode()
             return self._safe_action("skip", {}, w, h, {"reason": "episode_terminal"})
-        if ledger_meta["reloaded"]:
+        if ledger_meta["reloaded"] and (self.mode == "rule" or not ledger_meta["new_game"]):
             self._restarts += 1
             self.bootstrap.trigger_reentry()
             self.ocr.reset_generation()
-            # Reset transient dynamics estimator while preserving GameMemory across in-game restarts!
-            self.dynamics = DynamicsIdentifier()
-            self.game_memory.on_restart(ledger_meta["frame"])
-            self.run_memory = self.game_memory.run
+            self._restart_run(ledger_meta["frame"])
             self._bootstrap_done_frame = None
             self._bootstrap_done_elapsed_s = None
             self._historical_best = self._hud.best_score
@@ -429,9 +448,7 @@ class ChimeraAgent:
                 # The new menu generation excludes stale gameplay completions.
                 self._historical_best = self._hud.best_score
                 self._reset_gameplay_tracking(curr_frame)
-                self.dynamics = DynamicsIdentifier()
-                self.game_memory.on_restart(curr_frame)
-                self.run_memory = self.game_memory.run
+                self._restart_run(curr_frame)
         if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
             menu_ep = self.bootstrap.menu_generation
             ocr_age_grids = 3 if self.bootstrap._awaiting_verification else 2
