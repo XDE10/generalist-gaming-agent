@@ -414,7 +414,9 @@ class NeuralVirtualMod:
                 end = int(program.get("end_frame", -1))
                 if start <= frame_number <= end:
                     return action_direction_from_keys(program.get("keys", []))
-            return held_action_dir
+            # obs.held describes the current boundary only; never smear it backward
+            # over historical frames whose exact scheduled action is unavailable.
+            return held_action_dir if frame_number >= current_frame else (0.0, 0.0)
 
         action_dir = held_action_dir
         self._last_action_dir = action_dir
