@@ -775,9 +775,13 @@ def _mode_summary(rows: list[dict[str, Any]], timing: bool) -> dict[str, Any]:
     }
     compiler_stats = [row["compiler_stats"] for row in usable if row.get("compiler_stats")]
     if compiler_stats:
-        for counter in ("cache_hits", "cache_misses", "macro_completions", "macro_aborts", "plans_abstained",
-                        "proposals_dispatched", "action_effects", "gpu_s"):
+        for counter in ("cache_hits", "cache_misses", "plans_started", "macro_completions", "macro_aborts",
+                        "plans_abstained", "proposals_dispatched", "policy_engine_proposals",
+                        "plan_router_mismatch", "plan_observe", "evidence_probes", "gpu_s"):
             summary[counter] = sum(stats.get(counter, 0) for stats in compiler_stats)
+        summary["action_effects"] = sum(
+            stats.get("action_effects", 0) + stats.get("action_effect", 0) for stats in compiler_stats
+        )
     step = [decision["step_ms"] for row in usable for decision in row["decision_trace"]]
     receipts = [decision["receipt"] for row in usable for decision in row["decision_trace"]]
     wall = [receipt["wall_latency_s"] * 1000 for receipt in receipts

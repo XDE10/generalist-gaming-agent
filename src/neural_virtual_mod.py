@@ -19,7 +19,7 @@ import io
 import math
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import cv2
@@ -66,6 +66,19 @@ class ForensicRecord:
 
 
 @dataclass
+class StaticProposal:
+    pid: int
+    x: float          # normalized center [0, 1]
+    y: float
+    w: float
+    h: float
+    area: float
+    contrast: float
+    bgr: tuple[int, int, int]
+    kind_hint: str = "salient_object"  # "ui_rect" | "salient_object"
+
+
+@dataclass
 class VirtualModState:
     frame_idx: int
     elapsed_s: float
@@ -87,6 +100,8 @@ class VirtualModState:
     process_ms: float
     picture_frame: int | None = None
     reused_picture: bool = False
+    static_proposals: list[StaticProposal] = field(default_factory=list)
+    scene_hash: str = ""
 
 
 def decode_jpeg_bgr(jpeg_bytes: bytes, reduced: int = 1) -> np.ndarray:
@@ -162,6 +177,8 @@ class NeuralVirtualMod:
         self._last_picture_jpeg: bytes | None = None
         self._last_state: VirtualModState | None = None
         self._last_scene_hist: np.ndarray | None = None
+        self._last_static_proposals: list[StaticProposal] = []
+        self._last_scene_hash: str = ""
         self._death_latched = False
         self._lifecycle = GameLifecycle(confirmation_frames=2)
 
@@ -177,6 +194,62 @@ class NeuralVirtualMod:
         """Return actual track updates, excluding held and repeated pictures."""
         return tuple(row for row in self._forensic_ring
                      if row.frame_idx >= min_frame and row.tracks_updated)
+
+    @staticmethod
+    def _compute_scene_hash(gray: np.ndarray) -> str:
+        """Fast 64-bit average perceptual hash (<0.05 ms on small grayscale)."""
+        tiny = cv2.resize(gray, (8, 8), interpolation=cv2.INTER_AREA)
+        bits = (tiny >= float(tiny.mean())).ravel()
+        val = 0
+        for bit in bits:
+            val = (val << 1) | int(bool(bit))
+        return f"{val:016x}"
+
+    @staticmethod
+    def _detect_static_proposals(gray: np.ndarray, bgr: np.ndarray, max_items: int = 16) -> list[StaticProposal]:
+        """Fast (<1.5 ms) CPU detector for stationary salient objects & high-contrast UI rects."""
+        h, w = gray.shape[:2]
+        if h < 16 or w < 16:
+            return []
+        edges = cv2.Canny(gray, 55, 150)
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+        closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        frame_area = float(w * h)
+        scored: list[tuple[float, StaticProposal]] = []
+        pid = 1
+        for cnt in contours:
+            x, y, bw, bh = cv2.boundingRect(cnt)
+            area_px = float(bw * bh)
+            area_norm = area_px / frame_area
+            if area_norm < 0.0012 or area_norm > 0.45 or bw < 4 or bh < 4:
+                continue
+            patch_g = gray[y:y + bh, x:x + bw]
+            contrast = float(patch_g.std())
+            if contrast < 12.0:
+                continue
+            patch_bgr = bgr[y:y + bh, x:x + bw]
+            mean_bgr = patch_bgr.mean(axis=(0, 1))
+            fill_ratio = float(cv2.contourArea(cnt)) / max(area_px, 1.0)
+            aspect = float(bw) / max(float(bh), 1.0)
+            is_ui_rect = (fill_ratio >= 0.55 and area_norm >= 0.005 and (aspect >= 1.35 or area_norm >= 0.02))
+            kind_hint = "ui_rect" if is_ui_rect else "salient_object"
+            prop = StaticProposal(
+                pid=pid,
+                x=(x + bw * 0.5) / float(w),
+                y=(y + bh * 0.5) / float(h),
+                w=bw / float(w),
+                h=bh / float(h),
+                area=area_norm,
+                contrast=contrast,
+                bgr=(int(mean_bgr[0]), int(mean_bgr[1]), int(mean_bgr[2])),
+                kind_hint=kind_hint,
+            )
+            pid += 1
+            score = contrast * (1.25 if is_ui_rect else 1.0) * min(area_norm * 40.0, 2.0)
+            scored.append((score, prop))
+        scored.sort(key=lambda item: -item[0])
+        return [item[1] for item in scored[:max_items]]
 
     def _estimate_ego_motion_ransac(
         self, prev_g: np.ndarray, curr_g: np.ndarray
@@ -613,6 +686,8 @@ class NeuralVirtualMod:
                 else:
                     motion_ratio = max(motion_ratio, light_motion_ratio)
 
+                self._last_scene_hash = self._compute_scene_hash(gray)
+                self._last_static_proposals = self._detect_static_proposals(gray, small, max_items=16)
                 self._prev_gray = gray
                 self._prev_t = float(ts)
                 self._prev_heavy_frame = sample_frame_idx
@@ -688,6 +763,8 @@ class NeuralVirtualMod:
             process_ms=elapsed_ms,
             picture_frame=self._last_picture_frame,
             reused_picture=reused_picture,
+            static_proposals=list(self._last_static_proposals),
+            scene_hash=self._last_scene_hash,
         )
         self._last_state = state
         return state

@@ -13,6 +13,8 @@ Maintains strict P0 <130ms responsiveness:
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import time
@@ -23,6 +25,8 @@ try:
     from .action_ledger import ActionLedger
     from .dynamics_identifier import DynamicsIdentifier
     from .game_compiler.contracts import FrameStamp
+    from .game_compiler.identify import OnlineCausalIdentifier
+    from .game_compiler.memory import BestScoreRunManager, GameMemory
     from .game_compiler.progress import NumericHUDTracker
     from .neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from .ocr_helper import OCRStamp, OfflineOCRHelper
@@ -31,6 +35,8 @@ except ImportError:
     from action_ledger import ActionLedger
     from dynamics_identifier import DynamicsIdentifier
     from game_compiler.contracts import FrameStamp
+    from game_compiler.identify import OnlineCausalIdentifier
+    from game_compiler.memory import BestScoreRunManager, GameMemory
     from game_compiler.progress import NumericHUDTracker
     from neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from ocr_helper import OCRStamp, OfflineOCRHelper
@@ -106,6 +112,12 @@ class ChimeraAgent:
         self._hud = NumericHUDTracker()
         self._historical_best: int | None = None
         self._gameplay_scene_epoch = 0
+        self._game_counter = 0
+        self.game_memory = GameMemory()
+        self.run_memory = self.game_memory.on_new_game(self._game_counter)
+        self.run_manager = BestScoreRunManager()
+        self.identifier = OnlineCausalIdentifier()
+        self._action_hasher = hashlib.blake2b(digest_size=12)
         self._reset_gameplay_tracking()
         self.skill_cards = None
         if enable_skill_cards:
@@ -168,6 +180,10 @@ class ChimeraAgent:
         self._gameplay_scene_epoch = 0
         self._hud.reset()
         self._historical_best = None
+        self._game_counter += 1
+        self.run_memory = self.game_memory.on_new_game(self._game_counter)
+        self.identifier = OnlineCausalIdentifier()
+        self._action_hasher = hashlib.blake2b(digest_size=12)
         self._reset_gameplay_tracking()
         self._episode_ended = False
         if self._compiler is not None:
@@ -365,7 +381,9 @@ class ChimeraAgent:
             self._restarts += 1
             self.bootstrap.trigger_reentry()
             self.ocr.reset_generation()
+            # Reset transient dynamics estimator while preserving GameMemory across in-game restarts!
             self.dynamics = DynamicsIdentifier()
+            self.run_memory = self.game_memory.on_restart(ledger_meta["frame"])
             self._bootstrap_done_frame = None
             self._bootstrap_done_elapsed_s = None
             self._historical_best = self._hud.best_score
@@ -404,6 +422,7 @@ class ChimeraAgent:
                 self._historical_best = self._hud.best_score
                 self._reset_gameplay_tracking(curr_frame)
                 self.dynamics = DynamicsIdentifier()
+                self.run_memory = self.game_memory.on_restart(curr_frame)
         if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
             menu_ep = self.bootstrap.menu_generation
             ocr_age_grids = 3 if self.bootstrap._awaiting_verification else 2
@@ -502,6 +521,9 @@ class ChimeraAgent:
         )
         if not duplicate:
             self.ledger.record_intent(action.tool, action.params, source_frame=curr_frame, decision_id=self._turn)
+            self._action_hasher.update(
+                json.dumps([curr_frame, action.tool, action.params], sort_keys=True, separators=(",", ":")).encode("utf-8")
+            )
             if compiler_proposal is not None:
                 self._compiler.record_action(compiler_proposal, action, self._turn, shadow=self.mode == "shadow")
         step_ms = (time.perf_counter() - t0) * 1000.0
@@ -546,6 +568,8 @@ class ChimeraAgent:
             "replaced_count": self.ledger.replaced_count,
             "handoff_trace": list(self.bootstrap.handoff_trace),
             "last_mode": st.perception_mode if st else None,
+            "action_hash": self._action_hasher.hexdigest(),
+            "game_memory_class": self.game_memory.model_class,
         }
         if self._compiler is not None:
             summary["compiler_stats"] = self._compiler.stats()

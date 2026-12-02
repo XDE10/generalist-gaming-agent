@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, deque
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend
@@ -10,10 +10,43 @@ from .contracts import ActionProposal, FrameStamp, FrameView, TriState
 from .evidence import current_record
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
+from .policy_engine import PolicyExecutor, PolicyWorldState, compile_heuristic_policy
 from .progress import ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
 from .skills import SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
+
+
+@dataclass(slots=True)
+class _PlanInbox:
+    """Persist completed plans across transient early returns (HIGH urgency, modal, macro)."""
+
+    plan: Any = None
+    expires_at_frame: int | None = None
+    episode_epoch: int = -1
+    scene_epoch: int = -1
+    received_frame: int = -1
+
+    def clear(self) -> None:
+        self.plan = None
+        self.expires_at_frame = None
+        self.episode_epoch = -1
+        self.scene_epoch = -1
+        self.received_frame = -1
+
+    def take(self, stamp: FrameStamp) -> tuple[Any, str]:
+        p = self.plan
+        exp = self.expires_at_frame
+        ep = self.episode_epoch
+        sc = self.scene_epoch
+        self.clear()
+        if p is None:
+            return None, "empty"
+        if stamp.episode_epoch != ep or stamp.scene_epoch != sc:
+            return None, "epoch_mismatch"
+        if exp is not None and stamp.frame > exp:
+            return None, "expired"
+        return p, "ok"
 
 
 class CompilerController:
@@ -50,6 +83,11 @@ class CompilerController:
         self._plan_failed = False
         self._skill_backoff: dict[str, int] = {}
         self._bandit_context: str | None = None
+        self._inbox = _PlanInbox()
+        self._policy_executor = PolicyExecutor()
+        self._active_policy: Any = None
+        self._policy_installed_frame: int = -1
+        self._policy_game_epoch: int = -1
 
     def reset_episode(self) -> None:
         self._finish_pending_card(failure_mode="interrupted")
@@ -68,6 +106,12 @@ class CompilerController:
         self._card_backoff_until = 0
         self._skill_backoff.clear()
         self._bandit_context = None
+        self._inbox.clear()
+        self._active_policy = None
+        self._policy_installed_frame = -1
+        self._policy_game_epoch = -1
+        if self._policy_executor is not None and hasattr(self._policy_executor, "reset"):
+            self._policy_executor.reset()
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
@@ -123,6 +167,9 @@ class CompilerController:
             self._plan_failed = False
             self._high_urgency = False
             self._skill_backoff.clear()
+            if self._inbox.plan is not None:
+                self._turn_counts["plan_drop:scene_changed"] += 1
+                self._inbox.clear()
         self._last_stamp = stamp
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
@@ -149,18 +196,27 @@ class CompilerController:
                 "visual_resolution_retried": getattr(completed, "visual_resolution_retried", False),
                 "error_code": getattr(completed, "error_code", None),
             })
-            if self.router.mark_finished(completed.stamp, stamp, completed.gpu_s):
-                plan = completed.plan
-                acquisition_deadline = completed.expires_at_frame
-        route = self.router.route(view, progress, has_valid_macro=self.macro.active or (plan is not None and may_act),
+            accepted = self.router.mark_finished(completed.stamp, stamp, completed.gpu_s)
+            if not accepted:
+                self._turn_counts["plan_router_mismatch"] += 1
+            if completed.plan is not None and (accepted or completed.stamp.same_generation(stamp)):
+                if self._inbox.plan is not None:
+                    self._turn_counts["plan_drop:superseded"] += 1
+                self._inbox = _PlanInbox(
+                    plan=completed.plan,
+                    expires_at_frame=completed.expires_at_frame,
+                    episode_epoch=stamp.episode_epoch,
+                    scene_epoch=stamp.scene_epoch,
+                    received_frame=stamp.frame,
+                )
+        has_queued_plan = self._inbox.plan is not None and may_act
+        route = self.router.route(view, progress, has_valid_macro=self.macro.active or has_queued_plan,
                                   inflight=self.worker.inflight,
                                   measured_gpu_seconds=self.worker.gpu_seconds_for(stamp.episode_epoch),
                                   hold_consult=stamp.frame < self._card_backoff_until, stalled=self.bandit.stalled)
         self._turn_counts[route.mode.lower()] += 1
         if route.urgency == "HIGH":
-            if not self._high_urgency:
-                self.worker.invalidate_epoch()
-                self.router.discard_pending()
+            # Do NOT wipe worker epoch or pending inbox on transient hazard reflex!
             self._high_urgency = True
             high_cancel = self.macro.invalidate("high_urgency")
             self._finish_pending_card(failure_mode="interrupted")
@@ -201,7 +257,14 @@ class CompilerController:
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
 
-        if (self._local_backend is not None and not self.macro.active and route.urgency == "LOW"
+        if not self.macro.active and self._inbox.plan is not None:
+            inbox_exp = self._inbox.expires_at_frame
+            plan, why = self._inbox.take(stamp)
+            if plan is None:
+                self._turn_counts[f"plan_drop:{why}"] += 1
+            else:
+                acquisition_deadline = inbox_exp
+        if (plan is None and self._local_backend is not None and not self.macro.active and route.urgency == "LOW"
                 and view.facts["scene_changed"] == TriState.FALSE):
             allowed = tuple(skill for skill in SKILL_CATALOG if stamp.frame >= self._skill_backoff.get(skill, 0))
             request = self.builder.request(
@@ -216,6 +279,8 @@ class CompilerController:
                     self.bandit.clear_stall()
                     self._turn_counts["stall_recompiles"] += 1
         if plan is not None and not self.macro.active:
+            if getattr(plan.primary, "option_id", None) == "observe_scene":
+                self._turn_counts["plan_observe"] += 1
             if self.macro.start(plan, view, expires_at_frame=acquisition_deadline):
                 self._turn_counts["plans_started"] += 1
                 self._plan_failed = False
@@ -229,14 +294,18 @@ class CompilerController:
             self._turn_counts["skill_abstentions"] += 1
             self._skill_backoff[self.macro.abstained_skill] = stamp.frame + 8
         if (proposal is None and not self.macro.active and self._online_heuristic
-                and view.facts.get("hazard_imminent") == TriState.FALSE):
+                and view.facts.get("hazard_imminent") != TriState.TRUE):
             key = view.input_state.get("probe_key")
             if key:
-                steps = [{"keys": [key], "duration_frames": 1}, {"keys": [], "duration_frames": 0}]
-                cadence = view.input_state["grid_frames"]
+                cadence = max(1, int(view.input_state["grid_frames"]))
+                hold = max(1, min(3, cadence - 1))
+                steps = [{"keys": [key], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]
                 upcoming = (stamp.frame // cadence + 1) * cadence
-                if program_lease(view, "sequence", {"steps": steps}, upcoming) == 1:
-                    proposal = ActionProposal("sequence", {"steps": steps}, 1, f"evidence_probe:{key}")
+                lease = program_lease(view, "sequence", {"steps": steps}, upcoming)
+                if lease is not None and lease <= hold:
+                    proposal = ActionProposal("sequence", {"steps": steps}, hold, f"evidence_probe:{key}")
+        if proposal is None and not self.macro.active and self._online_heuristic and not self._shadow:
+            proposal = self._step_cpg_policy(view, state, stamp)
         if self.skill_cards is not None:
             outcome = self.macro.effect_outcome
             if outcome is not None and self._pending_card is not None and outcome[0] == self._pending_card[0]:
@@ -257,6 +326,133 @@ class CompilerController:
         if self.macro.last_reason.startswith("invalidated:") and proposal is not None:
             self._plan_failed = True
         return proposal
+
+    def _step_cpg_policy(self, view: FrameView, state: Any, stamp: FrameStamp) -> ActionProposal | None:
+        """Run sticky ggc_policy_v2 closed-loop 20 FPS executor (<2 ms CPU) with lease verification."""
+        import numpy as np
+
+        w = int(getattr(state, "width", 1280) or 1280)
+        h = int(getattr(state, "height", 720) or 720)
+        cadence = max(1, int(view.input_state.get("grid_frames", 4) or 4))
+        hero_xy = np.array([w * 0.5, h * 0.5], dtype=np.float64)
+        hero_vel = np.array([0.0, 0.0], dtype=np.float64)
+        threats_list: list[list[float]] = []
+        rewards_list: list[list[float]] = []
+        entities = getattr(state, "entities", ()) or ()
+        hero_id = getattr(state, "hero_id", None)
+        for ent in entities:
+            ex = float(ent.x) * w
+            ey = float(ent.y) * h
+            evx = float(ent.vx) * w / 20.0
+            evy = float(ent.vy) * h / 20.0
+            rad = max(6.0, 0.5 * max(float(ent.w) * w, float(ent.h) * h))
+            if hero_id is not None and ent.eid == hero_id:
+                hero_xy = np.array([ex, ey], dtype=np.float64)
+                hero_vel = np.array([evx, evy], dtype=np.float64)
+            elif getattr(ent, "is_hazard_candidate", False):
+                threats_list.append([ex, ey, evx, evy, rad])
+            else:
+                rewards_list.append([ex, ey, 0.6])
+        mouse_allowed = "mouse" in view.capabilities
+        static_targets: list[dict[str, Any]] = []
+        if mouse_allowed:
+            for idx, prop in enumerate(getattr(state, "static_proposals", ()) or ()):
+                px = float(prop.x) * w
+                py = float(prop.y) * h
+                static_targets.append({
+                    "id": f"sp_{prop.pid}_{idx}",
+                    "x": px,
+                    "y": py,
+                    "w": float(prop.w) * w,
+                    "h": float(prop.h) * h,
+                    "clickable": prop.kind_hint == "ui_rect",
+                    "contrast": float(prop.contrast),
+                    "cost": 1.0,
+                    "delta_score": 0.0,
+                    "samples": 0,
+                })
+            for tgt in view.targets[:8]:
+                tx = float(tgt.cx) * w
+                ty = float(tgt.cy) * h
+                static_targets.append({
+                    "id": tgt.handle_id,
+                    "x": tx,
+                    "y": ty,
+                    "w": max(8.0, float(tgt.w) * w),
+                    "h": max(8.0, float(tgt.h) * h),
+                    "clickable": True,
+                    "contrast": 40.0,
+                    "cost": 1.0,
+                    "delta_score": 0.0,
+                    "samples": 0,
+                })
+        raw_controls = view.input_state.get("verified_controls") or {}
+        verified_controls: dict[str, dict[str, Any]] = {}
+        if isinstance(raw_controls, dict):
+            cmap = raw_controls.get("value") if isinstance(raw_controls.get("value"), dict) else raw_controls
+            for role, info in cmap.items():
+                if isinstance(info, str):
+                    verified_controls[str(role)] = {"key": info}
+                elif isinstance(info, dict) and isinstance(info.get("key"), str):
+                    verified_controls[str(role)] = info
+        if not verified_controls and not static_targets:
+            # Wait for causal control verification or real clickable targets before CPG takes over.
+            return None
+        alerts = getattr(state, "ttc_alerts", ()) or ()
+        min_ttc_frames = min((float(a[1]) * 20.0 for a in alerts), default=99.0)
+        scene_hash_hex = getattr(state, "scene_hash", "") or "0"
+        try:
+            scene_hash_int = int(scene_hash_hex, 16)
+        except ValueError:
+            scene_hash_int = 0
+        ws = PolicyWorldState(
+            frame=stamp.frame,
+            cadence=float(cadence),
+            viewport_wh=(w, h),
+            hero_xy=hero_xy,
+            hero_vel=hero_vel,
+            verified_controls=verified_controls,
+            threats=np.array(threats_list, dtype=np.float64) if threats_list else np.zeros((0, 5), dtype=np.float64),
+            rewards=np.array(rewards_list, dtype=np.float64) if rewards_list else np.zeros((0, 3), dtype=np.float64),
+            static_targets=tuple(static_targets[:16]),
+            hud_slope=0.0,
+            min_ttc_frames=min_ttc_frames,
+            modal_open=False,
+            awaiting_commit=False,
+            grid_hash=scene_hash_int,
+            grid_valid_dirs={},
+            scene_hash=scene_hash_int,
+            facts={k: (v.value if hasattr(v, "value") else v) for k, v in view.facts.items()},
+        )
+        need_compile = (
+            self._active_policy is None
+            or self._policy_game_epoch != stamp.episode_epoch
+            or stamp.frame - self._policy_installed_frame >= int(self._active_policy.ttl_frames)
+            or (bool(verified_controls) and self._active_policy.model_class in {"turn_based", "ui_stack"} and not mouse_allowed)
+        )
+        if need_compile:
+            self._active_policy = compile_heuristic_policy(ws)
+            self._policy_installed_frame = stamp.frame
+            self._policy_game_epoch = stamp.episode_epoch
+            self._turn_counts["cpg_compiles"] += 1
+        decision = self._policy_executor.step(ws, self._active_policy)
+        if decision is None or decision.tool == "skip":
+            return None
+        if decision.tool in {"click", "drag"} and not mouse_allowed:
+            return None
+        upcoming = (stamp.frame // cadence + 1) * cadence
+        lease = program_lease(view, decision.tool, decision.params, upcoming)
+        if lease is None or lease > max(4, cadence):
+            self._turn_counts["cpg_lease_rejected"] += 1
+            return None
+        self._turn_counts["policy_engine_proposals"] += 1
+        return ActionProposal(
+            decision.tool,
+            decision.params,
+            lease,
+            f"cpg:{decision.executor_kind}:{decision.reason}",
+            skill_id=decision.executor_kind,
+        )
 
     def record_action(self, proposal: ActionProposal, action: Any, decision_id: int, *, shadow: bool) -> None:
         exact = (proposal.tool == action.tool and proposal.action_params() == action.params

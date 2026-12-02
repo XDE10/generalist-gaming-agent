@@ -65,6 +65,7 @@ class EpisodeResult:
     holdout: str = "main"
     compiler_backend: str | None = None
     compiler_stats: dict[str, Any] | None = None
+    action_hash: str | None = None
     reentries: int = 0
     gameovers: int = 0
     frames_run: int = 0
@@ -668,6 +669,7 @@ def run_episode(case: ForgeCase, mode: str | None = None, *, capture: Callable |
     if agent is not None:
         telemetry = agent.telemetry_summary()
         result.compiler_stats = telemetry.get("compiler_stats")
+        result.action_hash = telemetry.get("action_hash")
         result.reentries = telemetry.get("restarts", 0)
     if result.frames_run != case.episode_frames:
         result.errors.append(f"ran {result.frames_run}/{case.episode_frames} frames")
