@@ -1,0 +1,31 @@
+# Python & local env
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Competition dataset & local runs (never commit Kaggle data or large recordings)
+data/
+runs/
+*.webm
+*.mp4
+*.zip
+*.tar.gz
+
+# Model weights & checkpoints
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.gguf
+*.onnx
+
+# Secrets & OS clutter
+.env
+*.token
+kaggle.json
+access_token
+.DS_Store
+Thumbs.db
