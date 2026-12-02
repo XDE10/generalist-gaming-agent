@@ -49,6 +49,13 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(event.death_suspected)
         self.assertEqual(event.state, LifecycleState.UNKNOWN)
 
+    def test_death_screen_hero_visibility_is_not_respawn(self):
+        lifecycle = GameLifecycle(confirmation_frames=2)
+        lifecycle.update(death_ui=True)
+        event = lifecycle.update(death_ui=True, hero_visible=True, gameplay_evidence=False)
+        self.assertTrue(event.death_suspected)
+        self.assertFalse(event.respawn_suspected)
+
     def test_requires_repeated_death_evidence_and_respawn(self):
         lifecycle = GameLifecycle(confirmation_frames=2)
         lifecycle.update(health_zero=True)
