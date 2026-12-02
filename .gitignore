@@ -9,6 +9,7 @@ __pycache__/
 # Competition dataset & local runs (never commit Kaggle data or large recordings)
 data/
 runs/
+local_game_pool/
 *.webm
 *.mp4
 *.zip
