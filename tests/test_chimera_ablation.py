@@ -74,5 +74,54 @@ class FrameAlignmentTests(unittest.TestCase):
         self.assertGreater(mod._tracks[state.hero_id].causal_score, 0.22)
 
 
+class BootstrapRegressionTests(unittest.TestCase):
+    def test_reentry_clears_attempt_state_but_preserves_count(self):
+        engine = UIBootstrapEngine()
+        engine.tried_keys.add("press_key:Space")
+        engine.tried_points.append((10, 20))
+        engine.bootstrap_uncertain = True
+        engine.trigger_reentry()
+        self.assertTrue(engine.active)
+        self.assertTrue(engine.reentry_mode)
+        self.assertEqual(engine.tried_keys, set())
+        self.assertEqual(engine.tried_points, [])
+        self.assertEqual(engine.reentry_count, 1)
+        self.assertFalse(engine.bootstrap_uncertain)
+
+    def test_candidate_exhaustion_yields_to_strategy_on_active_scene(self):
+        engine = UIBootstrapEngine()
+        engine.tried_keys.update({"press_key:Space", "press_key:Enter"})
+        engine.tried_points.append((80, 60))
+        frame = np.full((120, 160, 3), 100, dtype=np.uint8)
+
+        first = engine.step(frame, "", 160, 120, 0.01, False, 0.0)
+        second = engine.step(frame, "", 160, 120, 0.01, False, 0.2)
+        third = engine.step(frame, "", 160, 120, 0.01, False, 0.4)
+
+        self.assertIsNotNone(first)
+        self.assertEqual(first[2], "bootstrap_candidates_exhausted")
+        self.assertIsNotNone(second)
+        self.assertIsNone(third)
+        self.assertFalse(engine.active)
+        self.assertTrue(engine.bootstrap_uncertain)
+
+    def test_verification_compares_against_pre_action_snapshot(self):
+        engine = UIBootstrapEngine()
+        menu = np.full((120, 160, 3), 80, dtype=np.uint8)
+        start = engine.step(menu, "press any key", 160, 120, 0.0, False, 0.0)
+        self.assertEqual(start[0], "press_key")
+
+        gameplay = menu.copy()
+        gameplay[40:52, 70:84] = 220  # small changed region (< old 18% threshold)
+        verify1 = engine.step(gameplay, "press any key", 160, 120, 0.001, False, 0.2)
+        self.assertEqual(verify1[2], "verify_transition")
+
+        # Adjacent frames are identical, but both remain changed from the original menu.
+        handoff = engine.step(gameplay, "press any key", 160, 120, 0.001, False, 0.4)
+        self.assertIsNone(handoff)
+        self.assertFalse(engine.active)
+        self.assertFalse(engine.bootstrap_uncertain)
+
+
 if __name__ == "__main__":
     unittest.main()
