@@ -26,13 +26,26 @@ if str(ROOT) not in sys.path:
 from scripts.generate_compile_requests import (
     CALIBRATION_NAME, CALIBRATION_WARMUP_COUNT, CROP_BOXES, SAMPLE_DIR, SAMPLE_NAME,
 )
-from src.game_compiler.compiler import MAX_OUTPUT_TOKENS, _check_device_residency, _load_offline_vlm, _visual_token_count
-from src.game_compiler.contracts import FrameStamp, FrameView, TriState
-from src.game_compiler.dsl import ALLOWED_FACTS, DSLValidationError, parse_validate
+from src.game_compiler.compiler import (
+    MAX_OUTPUT_TOKENS, _check_device_residency, _current_target_expiries, _load_offline_vlm, _visual_token_count,
+    apply_native_template, compiler_messages, contains_raw_coordinates, decode_generated_output,
+    decode_json_output, deterministic_repair, resolve_model_family,
+)
+from src.game_compiler.contracts import CompileRequest, FrameStamp, FrameView, TriState
+from src.game_compiler.dsl import ALLOWED_FACTS, DSLValidationError, _parse_predicates, _parse_step, parse_validate
 from src.game_compiler.skills import SKILL_CATALOG
 
 MAX_NEW_TOKENS = MAX_OUTPUT_TOKENS
 FORMAL_COUNT = 200
+WILD_MINIMUM = 300
+WILD_DATASET_VERSION = "ggc_multimodal_v2"
+WILD_CALIBRATION_NAME = "compile_requests_v2_calibration_11.jsonl"
+WILD_CATEGORIES = frozenset({"menu_ambiguity", "dialog_modal", "static_board", "continuous_action", "low_contrast_icon_only"})
+FIRST_PASS_METRICS = (
+    "raw_json_parse_pass", "dsl_schema_pass", "skill_parameter_pass", "no_coordinate_violation_pass",
+    "fact_whitelist_pass", "postcondition_completeness", "total_first_pass_compliance",
+)
+FORMAL_PROFILES = ((42, "zero_shot"), (43, "three_shot"), (44, "three_shot"))
 GIB = 1024**3
 
 OBSERVE_PLAN = {
@@ -47,39 +60,28 @@ OBSERVE_PLAN = {
     },
 }
 
-SYSTEM_PROMPT = (
-    "You compile a game observation into a short CHIMERA Game Compiler plan. "
-    "The images show the reduced full frame, crop 1, then crop 2. "
-    "Use the screenshot, the brief and the typed facts as evidence. "
-    "Choose a cautious observation plan when evidence is insufficient. "
-    "Output one JSON object only. Never output pixels, unsupported fields or prose. "
-    "Use call_skill with skill_id from allowed_skills, or observe_until with args.wait_fact. "
-    "activate_target requires a visible, actionable target_handle from targets. "
-    "Image crop handles are regions for observation only. "
-    "Facts in predicates must be one of "
-    f"{', '.join(sorted(ALLOWED_FACTS))}. "
-    "Use 1–4 steps per option and define a postcondition or abort condition. "
-    f"Example shape: {json.dumps(OBSERVE_PLAN, separators=(',', ':'))}"
-)
-
-PUBLIC_FIELDS = (
-    "request_id", "schema_version", "stamp", "brief_description", "brief_controls",
-    "viewport", "facts", "targets", "recent_progress", "allowed_skills", "crop_boxes",
-)
-
-
-def _read_rows(manifest: Path, expected_count: int) -> list[dict[str, Any]]:
+def _read_rows(manifest: Path, expected_count: int | None = None) -> list[dict[str, Any]]:
     rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if len(rows) != expected_count or len({row["request_id"] for row in rows}) != expected_count:
+    if (expected_count is not None and len(rows) != expected_count) or not rows or len({row["request_id"] for row in rows}) != len(rows):
         raise ValueError(f"Expected {expected_count} unique requests in {manifest}")
     return rows
 
 
-def read_manifest(manifest: Path, expected_count: int) -> list[dict[str, Any]]:
+def read_manifest(manifest: Path, expected_count: int | None = None) -> list[dict[str, Any]]:
     rows = _read_rows(manifest, expected_count)
+    versions = {row.get("dataset_version", "v1") for row in rows}
+    if versions == {WILD_DATASET_VERSION}:
+        minimum = WILD_MINIMUM if expected_count is None else expected_count
+        categories = {row["category"] for row in rows}
+        if len(rows) < minimum or (expected_count is None and categories != WILD_CATEGORIES) or categories - WILD_CATEGORIES:
+            raise ValueError(f"Expected at least {minimum} wild requests with known scenario coverage, found {len(rows)}")
+        return rows
+    if versions != {"v1"}:
+        raise ValueError(f"Unknown or mixed corpus version in {manifest}: {versions}")
+    expected_count = FORMAL_COUNT if expected_count is None else expected_count
     counts = Counter(row["category"] for row in rows)
     expected_categories = dict.fromkeys(CROP_BOXES, expected_count // len(CROP_BOXES))
-    if counts != expected_categories:
+    if len(rows) != expected_count or counts != expected_categories:
         raise ValueError(f"Unexpected scenario distribution in {manifest}: {dict(counts)}")
     return rows
 
@@ -117,7 +119,7 @@ def _open_screenshot(manifest: Path, row: dict) -> Image.Image:
 def load_visuals(manifest: Path, row: dict) -> list[Image.Image]:
     source = _open_screenshot(manifest, row)
     full = source.copy()
-    full.thumbnail((640, 640), Image.Resampling.LANCZOS)
+    full.thumbnail((384, 384), Image.Resampling.LANCZOS)
     boxes = row["crop_boxes"]
     if len(boxes) != 2 or boxes[0] == boxes[1]:
         raise ValueError("Each request must define two distinct crop boxes")
@@ -129,7 +131,7 @@ def load_visuals(manifest: Path, row: dict) -> list[Image.Image]:
             math.floor(left * source.width), math.floor(top * source.height),
             math.ceil(right * source.width), math.ceil(bottom * source.height),
         ))
-        crop.thumbnail((448, 448), Image.Resampling.LANCZOS)
+        crop.thumbnail((512, 512), Image.Resampling.LANCZOS)
         images.append(crop)
     return images
 
@@ -150,23 +152,124 @@ class TokenClock:
         pass
 
 
+def request_from_row(row: dict[str, Any]) -> CompileRequest:
+    return CompileRequest(
+        request_id=row["request_id"], stamp=FrameStamp(**row["stamp"]),
+        brief_description=row["brief_description"], brief_controls=row["brief_controls"],
+        viewport=tuple(row["viewport"]), facts=row["facts"], targets=tuple(row["targets"]),
+        recent_progress=tuple(row["recent_progress"]), allowed_skills=tuple(row["allowed_skills"]),
+        category=row["category"], capabilities=frozenset(row.get("capabilities", ())),
+        scene_hash=row.get("scene_hash", ""),
+    )
+
+
+def _options(doc: dict) -> tuple[dict, ...]:
+    primary, fallbacks = doc.get("primary"), doc.get("fallbacks", [])
+    if not isinstance(primary, dict) or not isinstance(fallbacks, list) or not all(isinstance(option, dict) for option in fallbacks):
+        return ()
+    return primary, *fallbacks
+
+
+def _skill_parameters_pass(options: tuple[dict, ...], skills: set[str], targets: frozenset[str]) -> bool:
+    try:
+        for option in options:
+            steps = option.get("steps")
+            if not isinstance(steps, list) or not steps:
+                return False
+            for index, step in enumerate(steps):
+                _parse_step(step, index, skills, targets)
+    except DSLValidationError:
+        return False
+    return bool(options)
+
+
+def _facts_pass(options: tuple[dict, ...]) -> bool:
+    for option in options:
+        for field in ("preconditions", "invariants", "postconditions", "abort_conditions"):
+            predicates = option.get(field, [])
+            if not isinstance(predicates, list) or any(
+                not isinstance(pred, dict) or not isinstance(pred.get("fact"), str) or pred["fact"] not in ALLOWED_FACTS
+                for pred in predicates
+            ):
+                return False
+        steps = option.get("steps")
+        if not isinstance(steps, list):
+            return False
+        for step in steps:
+            if isinstance(step, dict) and step.get("op") == "observe_until":
+                args = step.get("args")
+                fact = args.get("wait_fact") if isinstance(args, dict) else None
+                if not isinstance(fact, str) or fact not in ALLOWED_FACTS:
+                    return False
+    return bool(options)
+
+
+def _postconditions_complete(options: tuple[dict, ...]) -> bool:
+    count = [0]
+    try:
+        return bool(options) and all(_parse_predicates(option.get("postconditions"), "postconditions", count) for option in options)
+    except DSLValidationError:
+        return False
+
+
+def first_pass_diagnostics(raw: str, request: CompileRequest) -> tuple[dict[str, bool], str | None]:
+    """Evaluate the untouched response against the six checks and their conjunction."""
+    metrics = dict.fromkeys(FIRST_PASS_METRICS, False)
+    try:
+        doc = decode_json_output(raw)
+    except DSLValidationError as exc:
+        return metrics, str(exc)
+    metrics["raw_json_parse_pass"] = True
+    metrics["no_coordinate_violation_pass"] = not contains_raw_coordinates(doc)
+    options = _options(doc)
+    allowed_skills = set(request.allowed_skills).intersection(SKILL_CATALOG)
+    allowed_targets = frozenset(_current_target_expiries(request)).difference(
+        target["handle_id"] for target in request.targets
+        if target.get("actionable") is False or str(target.get("label", "")).startswith("Image crop ")
+    )
+    metrics["skill_parameter_pass"] = _skill_parameters_pass(options, allowed_skills, allowed_targets)
+    metrics["fact_whitelist_pass"] = _facts_pass(options)
+    metrics["postcondition_completeness"] = _postconditions_complete(options)
+    error = None
+    try:
+        parse_validate(doc, allowed_skills, issued_stamp=request.stamp, allowed_targets=allowed_targets)
+        metrics["dsl_schema_pass"] = True
+    except DSLValidationError as exc:
+        error = str(exc)
+    metrics["total_first_pass_compliance"] = all(metrics[field] for field in FIRST_PASS_METRICS[:-1])
+    if error is None and not metrics["total_first_pass_compliance"]:
+        failed = [field for field in FIRST_PASS_METRICS[:-1] if not metrics[field]]
+        error = f"Incomplete benchmark contract: {', '.join(failed)}"
+    return metrics, error
+
+
+def assess_response(raw: str, request: CompileRequest) -> dict[str, Any]:
+    first_pass, first_error = first_pass_diagnostics(raw, request)
+    raw_valid = first_pass["total_first_pass_compliance"]
+    repair_attempted = not raw_valid and first_pass["raw_json_parse_pass"] and first_pass["no_coordinate_violation_pass"]
+    repaired = deterministic_repair(raw) if repair_attempted else raw
+    repair_changed = repair_attempted and repaired != raw.strip()
+    final_error = first_error
+    if repair_changed:
+        _, final_error = first_pass_diagnostics(repaired, request)
+    return {
+        "first_pass": first_pass, "first_pass_error": first_error,
+        "repair_attempted": repair_attempted, "repair_changed": repair_changed,
+        "repair_succeeded": repair_changed and final_error is None,
+        "schema_valid": final_error is None, "schema_error": final_error,
+    }
+
+
 def compile_one(
     manifest: Path, row: dict, processor: Any, model: Any, *,
-    device: Any, torch: Any = None,
+    device: Any, torch: Any = None, model_family: str = "auto", three_shot: bool = False,
 ) -> dict[str, Any]:
     start = time.perf_counter()
     images = load_visuals(manifest, row)
-    payload = {key: row[key] for key in PUBLIC_FIELDS}
-    messages = [{
-        "role": "user",
-        "content": [{"type": "image"} for _ in images] + [{
-            "type": "text",
-            "text": f"{SYSTEM_PROMPT}\nREQUEST\n{json.dumps(payload, ensure_ascii=False)}",
-        }],
-    }]
-    prompt = processor.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=True, enable_thinking=False,
-    )
+    request = request_from_row(row)
+    family = resolve_model_family(model, model_family)
+    messages = compiler_messages(request, len(images), three_shot=three_shot)
+    prompt = apply_native_template(processor, messages, family)
     inputs = processor(text=[prompt], images=images, return_tensors="pt")
     if not any(key in inputs for key in ("pixel_values", "pixel_values_images")):
         raise RuntimeError("AutoProcessor did not produce visual tensors")
@@ -195,15 +298,9 @@ def compile_one(
     n_tokens = int(generated.shape[1])
     if not 1 <= n_tokens <= MAX_NEW_TOKENS or n_tokens != len(clock.token_times):
         raise RuntimeError("Unexpected output/token-stream length for batch size one")
-    raw = processor.batch_decode(generated, skip_special_tokens=True)[0].strip()
-    error = None
-    try:
-        issued_stamp = FrameStamp(**row["stamp"])
-        allowed_targets = {target["handle_id"] for target in row["targets"] if target["kind"] == "ocr_button"}
-        parse_validate(raw, set(row["allowed_skills"]) & set(SKILL_CATALOG),
-                       issued_stamp=issued_stamp, allowed_targets=allowed_targets)
-    except DSLValidationError as exc:
-        error = str(exc)
+    raw = decode_generated_output(processor, model, generated)
+    validated_at = time.perf_counter()
+    verdict = assess_response(raw, request)
     complete = time.perf_counter()
 
     first = clock.token_times[0]
@@ -211,13 +308,20 @@ def compile_one(
     return {
         "request_id": row["request_id"],
         "category": row["category"],
-        "schema_valid": error is None,
-        "schema_error": error,
+        **verdict,
         "raw": raw,
+        "model_family": family,
+        "template_profile": "three_shot" if three_shot else "zero_shot",
         "compile_ms": (complete - start) * 1000,
+        "queue_wait_ms": 0.0,
+        "visual_and_prompt_ms": (generated_at - start) * 1000,
+        "validation_ms": (complete - validated_at) * 1000,
         "ttft_ms": (first - start) * 1000,
+        "prefill_to_first_token_ms": (first - generated_at) * 1000,
         "generation_ttft_ms": (first - generated_at) * 1000,
+        "decode_ms": span * 1000,
         "generation_cuda_event_ms": gpu_ms,
+        "gpu_s": gpu_ms / 1000 if gpu_ms is not None else None,
         "output_tokens": n_tokens,
         "decode_tokens_per_s": (n_tokens - 1) / span if span > 0 else None,
         "input_tokens": int(inputs["input_ids"].shape[1]),
@@ -268,9 +372,32 @@ def _stats(values: list[float]) -> dict[str, float | int | None]:
     return {"count": len(values), "p50": counts[49], "p95": counts[94], "p99": counts[98], "max": max(values)}
 
 
+def summarize_results(results: list[dict]) -> dict[str, Any]:
+    if not results:
+        raise ValueError("Cannot summarize an empty benchmark stage")
+    count = len(results)
+    first_pass_counts = {name: sum(result["first_pass"][name] for result in results) for name in FIRST_PASS_METRICS}
+    timings = {
+        name: _stats([result[name] for result in results if result[name] is not None])
+        for name in ("compile_ms", "queue_wait_ms", "visual_and_prompt_ms", "ttft_ms", "prefill_to_first_token_ms",
+                     "decode_ms", "validation_ms", "decode_tokens_per_s")
+    }
+    return {
+        "count": count,
+        "schema_valid_rate": sum(result["schema_valid"] for result in results) / count,
+        "first_pass_counts": first_pass_counts,
+        "first_pass_rates": {name: passes / count for name, passes in first_pass_counts.items()},
+        "repair_attempted_count": sum(result["repair_attempted"] for result in results),
+        "repair_changed_count": sum(result["repair_changed"] for result in results),
+        "repair_succeeded_count": sum(result["repair_succeeded"] for result in results),
+        "generation_cuda_event_seconds": sum(result["gpu_s"] for result in results if result["gpu_s"] is not None),
+        **timings,
+    }
+
+
 def _stage(
     manifest: Path, rows: list[dict], processor: Any, model: Any, torch: Any, *,
-    p0: Future | None = None,
+    model_family: str, three_shot: bool, p0: Future | None = None,
 ) -> dict[str, Any]:
     torch.cuda.reset_peak_memory_stats()
     device = model.get_input_embeddings().weight.device
@@ -279,17 +406,11 @@ def _stage(
         if p0 is not None and p0.done():
             p0.result()
             raise RuntimeError("P0 replay stopped during formal compilation")
-        results.append(compile_one(manifest, row, processor, model, device=device, torch=torch))
-    return {
-        "count": len(results),
-        "schema_valid_rate": sum(result["schema_valid"] for result in results) / len(results),
-        "compile_ms": _stats([result["compile_ms"] for result in results]),
-        "ttft_ms": _stats([result["ttft_ms"] for result in results]),
-        "decode_tokens_per_s": _stats([result["decode_tokens_per_s"] for result in results if result["decode_tokens_per_s"] is not None]),
-        "generation_cuda_event_seconds": sum(result["generation_cuda_event_ms"] for result in results) / 1000,
-        **_peaks(torch),
-        "results": results,
-    }
+        results.append(compile_one(
+            manifest, row, processor, model, device=device, torch=torch,
+            model_family=model_family, three_shot=three_shot,
+        ))
+    return {**summarize_results(results), **_peaks(torch), "results": results}
 
 
 def _load_gga() -> None:
@@ -301,7 +422,12 @@ def _load_gga() -> None:
 def _replay_protocols(manifest: Path, rows: list[dict]) -> list[tuple[dict, list[bytes]]]:
     groups = defaultdict(list)
     for row in rows:
-        groups[row["stamp"]["episode_epoch"]].append(row)
+        capture = row["capture"]
+        key = (
+            capture.get("source_game_id"), capture.get("source_seed"), capture.get("source_mutate"),
+            row["stamp"]["episode_epoch"], tuple(row["viewport"]),
+        )
+        groups[key].append(row)
     episodes = []
     for group in groups.values():
         images = []
@@ -315,7 +441,7 @@ def _replay_protocols(manifest: Path, rows: list[dict]) -> list[tuple[dict, list
 
 def _p0_loop(
     episodes: list[tuple[dict, list[bytes]]], ready: Event, begin: Event, stop: Event,
-) -> list[tuple[float, float]]:
+) -> list[tuple[float, float, float, int]]:
     from gga.protocol import Observation, tools, validate
     from src.chimera_agent import ChimeraAgent
 
@@ -345,14 +471,33 @@ def _p0_loop(
             tool_specs = tools(width, height)
             started = time.perf_counter()
             action = agent.step(obs, tool_specs)
-            intervals.append((started, time.perf_counter()))
+            ended = time.perf_counter()
             validate(action.tool, action.params, width, height)
             index += 1
+            scheduled_at = due
             due += 0.2
+            late_slots = max(0, math.ceil((time.perf_counter() - due) / .2))
+            due += late_slots * .2
+            intervals.append((started, ended, scheduled_at, late_slots))
             stop.wait(max(0, due - time.perf_counter()))
     finally:
-        agent.ocr.close()
+        agent.close()
     return intervals
+
+
+def summarize_p0(intervals: list[tuple[float, float, float, int]], start: float, end: float) -> dict[str, Any]:
+    overlap = [item for item in intervals if item[1] >= start and item[0] <= end]
+    samples = [(finished - began) * 1000 for began, finished, _, _ in overlap]
+    lateness = [max(0., (began - due) * 1000) for began, _, due, _ in overlap]
+    if not samples:
+        raise RuntimeError("No P0 decisions overlapped the formal benchmark")
+    stats = _stats(samples)
+    return {
+        "profile": "P0 screenshot replay at 5 Hz", "step_ms": stats, "samples_ms": samples,
+        "start_lateness_ms": _stats(lateness), "skipped_replay_slots": sum(skipped for _, _, _, skipped in overlap),
+        "over_100_ms": sum(sample >= 100 for sample in samples), "over_125_ms": sum(sample >= 125 for sample in samples),
+        "passes_p95_under_100_ms": stats["p95"] < 100, "passes_p99_under_125_ms": stats["p99"] < 125,
+    }
 
 
 def _runtime_probes(rows: list[dict]) -> dict[str, int]:
@@ -445,6 +590,7 @@ def _fingerprint_weights(model_dir: Path) -> dict[str, str]:
 
 def run_benchmark(
     model_dir: Path, manifest: Path, report_path: Path, *, calibration_manifest: Path | None = None,
+    model_family: str = "auto",
 ) -> dict[str, Any]:
     import torch
     import transformers
@@ -452,19 +598,29 @@ def run_benchmark(
     hardware = require_blackwell(torch)
     _load_gga()
     model_dir, manifest = Path(model_dir), Path(manifest)
-    calibration_manifest = Path(calibration_manifest) if calibration_manifest is not None else manifest.with_name(CALIBRATION_NAME)
     if not model_dir.is_dir():
         raise FileNotFoundError(f"Mount a local offline model directory: {model_dir}")
-    rows = read_manifest(manifest, FORMAL_COUNT)
+    rows = read_manifest(manifest)
+    dataset_version = rows[0].get("dataset_version", "v1")
+    if calibration_manifest is None:
+        calibration_name = WILD_CALIBRATION_NAME if dataset_version == WILD_DATASET_VERSION else CALIBRATION_NAME
+        calibration_manifest = manifest.with_name(calibration_name)
+    calibration_manifest = Path(calibration_manifest)
     calibration = read_calibration_manifest(calibration_manifest, rows)
     probes = _runtime_probes(rows)
     # Preflight read and JPEG conversion finish before model loading and timed generation.
     episodes = _replay_protocols(manifest, rows)
     processor, model, load = _load_model(model_dir, torch)
-    cold = _stage(calibration_manifest, calibration[:1], processor, model, torch)
-    warmup = _stage(calibration_manifest, calibration[1:], processor, model, torch)
+    family = resolve_model_family(model, model_family)
+    if family == "auto":
+        raise ValueError("The mounted checkpoint must declare qwen3_5, qwen3_vl, or gemma4")
+    torch.manual_seed(FORMAL_PROFILES[0][0])
+    cold = _stage(calibration_manifest, calibration[:1], processor, model, torch, model_family=family, three_shot=True)
+    warmup = _stage(calibration_manifest, calibration[1:], processor, model, torch, model_family=family, three_shot=True)
 
     ready, begin, stop = Event(), Event(), Event()
+    formal_runs = []
+    formal_results = []
     with ThreadPoolExecutor(max_workers=1) as pool:
         p0 = pool.submit(_p0_loop, episodes, ready, begin, stop)
         try:
@@ -474,22 +630,45 @@ def run_benchmark(
                 raise RuntimeError("P0 replay did not finish offline initialization")
             formal_start = time.perf_counter()
             begin.set()
-            formal = _stage(manifest, rows, processor, model, torch, p0=p0)
+            for repeat, (seed, template) in enumerate(FORMAL_PROFILES, start=1):
+                torch.manual_seed(seed)
+                started = time.perf_counter()
+                measured = _stage(
+                    manifest, rows, processor, model, torch,
+                    model_family=family, three_shot=template == "three_shot", p0=p0,
+                )
+                ended = time.perf_counter()
+                formal_results.extend({**result, "repeat": repeat, "seed": seed} for result in measured.pop("results"))
+                formal_runs.append((started, ended, {**measured, "repeat": repeat, "seed": seed, "template_profile": template}))
         finally:
             formal_end = time.perf_counter()
             stop.set()
             begin.set()
         intervals = p0.result()
-    p0_ms = [(end - start) * 1000 for start, end in intervals if end >= formal_start and start <= formal_end]
-    if not p0_ms:
-        raise RuntimeError("No P0 decisions overlapped the formal benchmark")
-    p0_report = {"profile": "P0 historical screenshot replay at 5 Hz", "step_ms": _stats(p0_ms), "samples_ms": p0_ms}
+    p0_report = summarize_p0(intervals, formal_start, formal_end)
+    profiles = [{**run, "concurrent_p0": summarize_p0(intervals, start, end)} for start, end, run in formal_runs]
+    formal = {
+        **summarize_results(formal_results), "unique_requests": len(rows), "repeats": len(profiles),
+        "peak_allocated_gib": max(profile["peak_allocated_gib"] for profile in profiles),
+        "peak_reserved_gib": max(profile["peak_reserved_gib"] for profile in profiles),
+        "results": formal_results,
+    }
+    gates = {
+        "first_pass_at_least_98pct": formal["first_pass_rates"]["total_first_pass_compliance"] >= .98,
+        "compile_p95_at_most_3s": formal["compile_ms"]["p95"] <= 3000,
+        "peak_allocated_at_most_76_gib": formal["peak_allocated_gib"] <= 76,
+        "concurrent_p0_p95_under_100_ms": p0_report["passes_p95_under_100_ms"],
+        "concurrent_p0_p99_under_125_ms": p0_report["passes_p99_under_125_ms"],
+    }
 
     code_paths = [Path(__file__), *sorted((ROOT / "src" / "game_compiler").glob("*.py")), ROOT / "src" / "chimera_agent.py"]
     report = {
+        "bench_schema_version": "ggc_blackwell_v2",
+        "dataset_version": dataset_version,
         "hardware": hardware,
         "software": {"python": sys.version, "torch": torch.__version__, "transformers": transformers.__version__},
         "model_dir": str(model_dir),
+        "model_family": family,
         "weight_sha256": _fingerprint_weights(model_dir),
         "code_sha256": {str(path.relative_to(ROOT)): _hash_file(path) for path in code_paths},
         "manifest_sha256": _hash_file(manifest),
@@ -501,8 +680,10 @@ def run_benchmark(
         "cold": cold,
         "warmup": warmup,
         "formal": formal,
+        "formal_profiles": profiles,
         "runtime_probes": probes,
         "concurrent_p0": p0_report,
+        "gates": gates,
     }
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -527,12 +708,13 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
 
         def apply_chat_template(self, messages, *, tokenize, add_generation_prompt, enable_thinking):
             assert not tokenize and add_generation_prompt and not enable_thinking
-            items = messages[0]["content"]
+            assert messages[0]["role"] == "system" and messages[-1]["role"] == "user"
+            items = messages[-1]["content"]
             assert [item["type"] for item in items] == ["image", "image", "image", "text"]
             return items[-1]["text"]
 
         def __call__(self, *, text, images, return_tensors):
-            assert len(text) == 1 and "REQUEST" in text[0] and return_tensors == "pt"
+            assert len(text) == 1 and json.loads(text[0])["v"] == 1 and return_tensors == "pt"
             assert len(images) == 3 and all(isinstance(image, Image.Image) and image.mode == "RGB" for image in images)
             return Batch(
                 input_ids=np.array([[17, 5, 5, 5]]),
@@ -540,11 +722,11 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
             )
 
         def batch_decode(self, output, *, skip_special_tokens):
-            assert skip_special_tokens and output.shape == (1, 3)
+            assert not skip_special_tokens and output.shape == (1, 3)
             return [json.dumps(self.output)]
 
     class FakeModel:
-        config = SimpleNamespace(image_token_id=5)
+        config = SimpleNamespace(image_token_id=5, model_type="qwen3_5")
 
         def generate(self, *, input_ids, pixel_values, max_new_tokens, do_sample, streamer):
             assert len(pixel_values) == 3 and max_new_tokens == 384 and not do_sample

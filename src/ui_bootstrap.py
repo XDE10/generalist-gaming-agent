@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,10 +46,38 @@ SUBMENU_UI = re.compile(r"\b(?:settings|options|credits|pause[d]?|loading|menu|h
 SUBMENU_CONTROLS = re.compile(r"\b(?:volume|music|effects|graphics|sound|resume|controls|back|quit)\b")
 GAMEPLAY_HUD = re.compile(r"\b(?:score|time|turn|life|lives|health|hp|hull|camp|gold|core|wave|level|energy|keys?)\b", re.I)
 _EDGE_KERNEL = np.ones((3, 3), dtype=np.uint8)
+_DIALOGUE_BUTTONS = {
+    "next", "next page", "continue", "skip", "skip intro", "proceed",
+    "confirm", "ok", "got it", "advance",
+}
+_DIALOGUE_PAGE = re.compile(
+    r"\b(?:page|step|chapter|dialogue|panel|slide|record)\s+\d+\s*(?:/|of)\s*\d+\b", re.I,
+)
 
 
 def _ocr_tokens(text: str) -> frozenset[str]:
     return frozenset(re.findall(r"[^\W\d_]+|\d+", text.casefold()))
+
+
+def _dialogue_label(text: str) -> str:
+    return " ".join(re.findall(r"[a-z]+", text.casefold()))
+
+
+def _dialogue_controls(boxes: list[OCRBox]) -> tuple[bool, OCRBox | None]:
+    heading = False
+    buttons = []
+    for box in boxes:
+        label = _dialogue_label(box.text)
+        if box.conf < 0.58 or not (0.04 <= box.cx <= 0.96 and 0.16 <= box.cy <= 0.96):
+            continue
+        if label in {"dialogue", "dialog", "conversation"} or _DIALOGUE_PAGE.search(box.text):
+            heading = True
+        button_area = box.cy >= 0.58 or (box.cy >= 0.42 and 0.18 <= box.cx <= 0.82)
+        if (label in _DIALOGUE_BUTTONS and button_area
+                and 0.018 <= box.w <= 0.45 and 0.014 <= box.h <= 0.25):
+            buttons.append(box)
+    button = max(buttons, key=lambda box: (box.conf, box.cy), default=None)
+    return heading or button is not None, button
 
 
 def _submenu_visible(boxes: list[OCRBox]) -> bool:
@@ -97,6 +126,23 @@ def _distributed_edges(edge_gain: np.ndarray) -> bool:
                 populated_rows.add(row)
                 populated_columns.add(column)
     return len(populated_rows) >= 2 and len(populated_columns) >= 2
+
+
+def _has_dialogue_panel(changed: np.ndarray) -> bool:
+    """A wide inset panel with a separate footer control can be a textless dialog."""
+    height, width = changed.shape
+    _, _, components, _ = cv2.connectedComponentsWithStats(changed.astype(np.uint8), connectivity=8)
+    panel_bottoms, footer_controls = [], []
+    for x, y, w, h, area in components[1:]:
+        if area < w * h * 0.65:
+            continue
+        if (0.045 * width <= x and x + w <= 0.955 * width and 0.59 * width <= w <= 0.90 * width
+                and 0.13 * height <= y <= 0.42 * height and 0.27 * height <= h <= 0.65 * height):
+            panel_bottoms.append(y + h)
+        if (0.62 * height <= y and y + h <= 0.98 * height and 0.07 * width <= w <= 0.26 * width
+                and 0.027 * height <= h <= 0.16 * height):
+            footer_controls.append(y)
+    return any(bottom + 0.017 * height <= footer for bottom in panel_bottoms for footer in footer_controls)
 
 _KEY_NORM = {
     "space": "Space",
@@ -276,8 +322,17 @@ class UIBootstrapEngine:
         self._pre_action_edge: np.ndarray | None = None
         self._pre_action_expanded_edges: np.ndarray | None = None
         self._previous_verify: tuple[int, np.ndarray] | None = None
+        self._verify_pictures: deque[tuple[int, np.ndarray]] = deque(maxlen=4)
         self._verify_motion_streak = 0
-        self._verify_ocr_guard = (False, False)
+        self._verify_settled_streak = 0
+        self._verify_growth: tuple[int, float, float] | None = None
+        self._verify_growth_steps = 0
+        self._verify_ocr_guard = (False, False, False)
+        self.seen_menu_after_apply = False
+        self._last_menu_picture: tuple[int, np.ndarray] | None = None
+        self._menu_motion = deque(maxlen=4)
+        self._pre_action_bg_motion = 0.0
+        self._dialogue_steps = 0
         self._action_sent_frame: int = -1
         self._action_applied_frame: int | None = None
         self.tried_ocr_points: list[tuple[int, int]] = []
@@ -340,6 +395,54 @@ class UIBootstrapEngine:
             "lower_left": (0, 0.55, 0.45, 1),
         }
         return roi_by_hint.get(spec.spatial_hint, (0.24, 0.37, 0.76, 0.86))
+
+    def _sample_menu_motion(self, frame: int, bgr: np.ndarray, cadence: int) -> None:
+        last = self._last_menu_picture
+        if last is not None and last[0] >= frame:
+            return
+        if last is not None and frame - last[0] == cadence and last[1].shape == bgr.shape:
+            changed = np.max(cv2.absdiff(last[1], bgr), axis=2) > 10
+            self._menu_motion.append(float(changed.mean()))
+        self._last_menu_picture = frame, bgr.copy()
+
+    def _arm_candidate(
+        self, chosen: BootstrapCandidate, bgr: np.ndarray, boxes: list[OCRBox],
+        width: int, height: int, frame: int,
+    ) -> None:
+        self._exhausted_turns = 0
+        self._pre_action_frame = bgr.copy()
+        self._pre_action_edge = cv2.Canny(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), 45, 130)
+        self._pre_action_expanded_edges = cv2.dilate(self._pre_action_edge, _EDGE_KERNEL)
+        self._pending_candidate = chosen
+        self._action_sent_frame = frame
+        self._action_applied_frame = None
+        if chosen.tool == "click" and chosen.source.startswith(("ocr_brief:", "ocr_generic:")):
+            self._pre_action_ocr_label = chosen.source.split(":", 1)[1]
+            self._pre_action_ocr_xy = chosen.params["x"] / width, chosen.params["y"] / height
+        else:
+            self._pre_action_ocr_label = self._pre_action_ocr_xy = None
+        self._pre_action_ocr_tokens = frozenset(
+            token for box in boxes if box.conf >= 0.5 for token in _ocr_tokens(box.text)
+        )
+        self._pre_action_prompt_seen = bool(self._pre_action_ocr_label or self._extract_screen_key_prompts(boxes))
+        self._pre_action_bg_motion = float(np.median(self._menu_motion)) if self._menu_motion else 0.0
+        self._awaiting_verification = True
+        self._verification_age = 0
+        self.attempt_idx += 1
+
+    def _button_still_matches(
+        self, box: OCRBox, source_frame: int, frame: int, bgr: np.ndarray,
+    ) -> bool:
+        if source_frame == frame:
+            return True
+        source = next((picture for number, picture in self._verify_pictures if number == source_frame), None)
+        if source is None or source.shape != bgr.shape:
+            return False
+        height, width = bgr.shape[:2]
+        x, y = int(box.cx * width), int(box.cy * height)
+        hx, hy = max(3, int(box.w * width / 2)), max(3, int(box.h * height / 2))
+        area = np.s_[max(0, y - hy):min(height, y + hy), max(0, x - hx):min(width, x + hx)]
+        return float((np.max(cv2.absdiff(source[area], bgr[area]), axis=2) > 15).mean()) <= 0.085
 
     @staticmethod
     def _merge_multiline_ocr_boxes(ocr_boxes: list[OCRBox]) -> list[OCRBox]:
@@ -653,7 +756,12 @@ class UIBootstrapEngine:
         outside = changed.copy()
         outside[control_slice] = False
         outside_change = float(outside.mean())
-        edge_gain = (edges > 0) & (self._pre_action_expanded_edges == 0) & outside
+        # An edge from a newly drawn thin glyph often lies one pixel outside
+        # the changed strokes. Preserve that evidence without reusing the
+        # start-control ROI as a gameplay witness.
+        change_neighborhood = cv2.dilate(outside.astype(np.uint8), _EDGE_KERNEL)
+        change_neighborhood[control_slice] = 0
+        edge_gain = (edges > 0) & (self._pre_action_expanded_edges == 0) & (change_neighborhood > 0)
         edge_ratio = float(edge_gain.mean())
         edge_loss = np.count_nonzero(lost) / max(1, np.count_nonzero(prior_edges))
         layout_replaced = outside_change >= 0.007 and edge_ratio >= 0.002 and edge_loss >= 0.30
@@ -671,23 +779,48 @@ class UIBootstrapEngine:
 
         previous = self._previous_verify
         settled = False
+        interframe_change = 0.0
         if previous is not None and previous[0] < frame:
             previous_image = previous[1]
             if frame - previous[0] == cadence:
-                motion = _active_playfield(previous_image, bgr, gray)
+                step_change = np.max(cv2.absdiff(previous_image, bgr), axis=2)
+                interframe_change = float((step_change > 10).mean())
+                motion = (interframe_change > self._pre_action_bg_motion * 1.25 + 0.0004
+                          and _active_playfield(previous_image, bgr, gray))
                 self._verify_motion_streak = self._verify_motion_streak + 1 if motion else 0
-                settled = not motion and np.count_nonzero(cv2.absdiff(previous_image, bgr) > 12) <= bgr.size * 0.025
+                settled = not motion and float((step_change > 12).mean()) <= 0.025
+                self._verify_settled_streak = self._verify_settled_streak + 1 if settled else 0
             else:
                 self._verify_motion_streak = 0
+                self._verify_settled_streak = 0
         if previous is None or previous[0] < frame:
-            self._previous_verify = (frame, bgr.copy())
+            self._previous_verify = frame, bgr.copy()
+            self._verify_pictures.append(self._previous_verify)
 
+        previous_growth = self._verify_growth
+        if previous_growth is None or frame > previous_growth[0]:
+            if previous_growth is not None:
+                prior_frame, prior_change, prior_loss = previous_growth
+                if frame - prior_frame > 2 * cadence or outside_change + 0.015 < prior_change:
+                    self._verify_growth_steps = 0
+                elif outside_change - prior_change >= 0.045 and local_loss - prior_loss >= 0.09:
+                    self._verify_growth_steps += 1
+            self._verify_growth = frame, outside_change, local_loss
+
+        clear_of_background = outside_change > self._pre_action_bg_motion * 1.25 + 0.0015
         evidence = {
             "outside_change": round(outside_change, 4), "new_edge_ratio": round(edge_ratio, 4),
-            "control_edge_loss": round(local_loss, 3), "motion_streak": self._verify_motion_streak,
+            "control_change": round(local_change, 4), "control_edge_loss": round(local_loss, 3),
+            "motion_streak": self._verify_motion_streak, "growth_steps": self._verify_growth_steps,
+            "pre_action_bg_motion": round(self._pre_action_bg_motion, 4),
+            "interframe_change": round(interframe_change, 4),
+            "settled_streak": self._verify_settled_streak,
         }
         if not structure_exit or self.is_loading_or_blank(bgr):
             return structure_exit, None, evidence
+        if outside_change >= 0.13 and _has_dialogue_panel(changed):
+            evidence["dialogue_panel_geometry"] = True
+            return True, None, evidence
 
         if post_ocr:
             for box in boxes:
@@ -699,16 +832,21 @@ class UIBootstrapEngine:
                     continue
                 px, py = int(box.cx * sw), int(box.cy * sh)
                 hx, hy = max(3, int(box.w * sw / 2) + 2), max(3, int(box.h * sh / 2) + 2)
-                hud = outside[max(0, py - hy):min(sh, py + hy), max(0, px - hx):min(sw, px + hx)]
-                if hud.size and hud.mean() > 0.04 and outside_change >= 0.004:
+                hud_area = np.s_[max(0, py - hy):min(sh, py + hy), max(0, px - hx):min(sw, px + hx)]
+                hud = outside[hud_area]
+                sparse_text = (clear_of_background and hud.size and hud.mean() > 0.065
+                               and np.count_nonzero(edge_gain[hud_area]) >= 2)
+                if hud.size and hud.mean() > 0.04 and (outside_change >= 0.004 or sparse_text):
                     return True, "new_hud_text", evidence
 
             band_height = max(5, sh // 6)
             # Evaluate the whole top and bottom, retaining sensitivity to small
             # HUDs by comparing local segments within each band.
             bands = np.concatenate((edge_gain[1:band_height], edge_gain[-band_height:-1]))
+            hud_pixels = np.count_nonzero(bands)
+            evidence["new_hud_band_pixels"] = hud_pixels
             min_outside = 0.008 if candidate.source.startswith("ocr_") else 0.019
-            if outside_change >= min_outside and any(
+            if clear_of_background and outside_change >= min_outside and any(
                 np.count_nonzero(part) >= max(5, part.size * 0.004)
                 for part in np.array_split(bands, 4, axis=1)
             ):
@@ -718,10 +856,22 @@ class UIBootstrapEngine:
                     and edge_ratio >= 0.007 and _distributed_edges(edge_gain) and (startup_text_gone or edge_loss >= 0.38)):
                 return True, "static_board_transition", evidence
 
+            if (clear_of_background and self._verify_growth_steps >= 2 and outside_change >= 0.28
+                    and local_loss >= 0.65 and edge_ratio >= 0.0016):
+                return True, "gradual_layout_transition", evidence
+
+            if clear_of_background and self._verify_settled_streak >= 2 and edge_ratio >= 0.00035:
+                sparse_hud = hud_pixels >= 4 and local_loss >= 0.16 and 0.0018 <= outside_change <= 0.10
+                sparse_board = local_loss >= 0.52 and 0.010 <= outside_change <= 0.10
+                if sparse_hud or sparse_board:
+                    return True, "sparse_layout_transition", evidence
+
         min_motion = 1 if post_ocr and startup_text_gone else 2
+        broad_dynamics = outside_change >= 0.009 and edge_ratio >= 0.002
+        sparse_dynamics = (local_loss >= 0.68 and outside_change >= 0.0038 and edge_ratio >= 0.0005
+                           and self._verify_motion_streak >= 2 and post_ocr)
         if (frame > applied + cadence and self._verify_motion_streak >= min_motion
-                and outside_change >= 0.009 and edge_ratio >= 0.002
-                and (startup_text_gone or edge_loss >= 0.24)):
+                and (broad_dynamics or sparse_dynamics) and (startup_text_gone or edge_loss >= 0.24 or sparse_dynamics)):
             return True, "post_action_dynamics", evidence
         return True, None, evidence
 
@@ -785,8 +935,13 @@ class UIBootstrapEngine:
             self._pre_action_ocr_tokens = frozenset()
             self._pre_action_prompt_seen = False
             self._previous_verify = None
+            self._verify_pictures.clear()
             self._verify_motion_streak = 0
-            self._verify_ocr_guard = (False, False)
+            self._verify_settled_streak = 0
+            self._verify_growth = None
+            self._verify_growth_steps = 0
+            self._verify_ocr_guard = (False, False, False)
+            self.seen_menu_after_apply = False
             self._action_sent_frame = -1
             self._action_applied_frame = None
             self._verification_age = 0
@@ -818,6 +973,8 @@ class UIBootstrapEngine:
                 self.tried_points.clear()
                 self.tried_ocr_points.clear()
                 self._ocr_wait_turns = 0
+                self._last_menu_picture = None
+                self._menu_motion.clear()
                 _trace("MENU", "loading_to_menu_settle")
                 return ("skip", {}, "loading_to_menu_settle")
             self.loading_turns = 0
@@ -839,24 +996,31 @@ class UIBootstrapEngine:
                 _trace("MENU", "terminal_reentry")
                 return ("skip", {}, "terminal_reentry")
             submenu = post_ocr and _submenu_visible(merged_ocr)
-            still_on_menu = bool(post_ocr and self._extract_screen_key_prompts(merged_ocr))
+            continuing_dialogue = candidate.source.startswith("ocr_dialogue:")
+            dialogue, next_button = _dialogue_controls(ocr_boxes or []) if post_ocr else (False, None)
+            retained_boxes = []
+            if post_ocr and candidate.tool == "press_key" and not dialogue:
+                retained_boxes = [box for box in merged_ocr if self._extract_screen_key_prompts([box])]
             if post_ocr and self._pre_action_ocr_label and self._pre_action_ocr_xy:
                 px_n, py_n = self._pre_action_ocr_xy
-                still_on_menu |= any(
-                    self._fuzzy_match_score(self._pre_action_ocr_label, box.text) >= 0.65
+                retained_boxes.extend(
+                    box for box in merged_ocr if self._fuzzy_match_score(self._pre_action_ocr_label, box.text) >= 0.65
                     and abs(box.cx - px_n) < 0.09 and abs(box.cy - py_n) < 0.09
-                    for box in merged_ocr
                 )
-            elif post_ocr and candidate.tool == "click":
+            elif post_ocr and candidate.tool == "click" and not continuing_dialogue:
                 labels = spec.restart_clicks if self.reentry_mode else spec.start_clicks
-                still_on_menu |= any(
-                    self._fuzzy_match_score(label, box.text) >= 0.72 for label in labels for box in merged_ocr
+                retained_boxes.extend(
+                    box for box in merged_ocr
+                    if any(self._fuzzy_match_score(label, box.text) >= 0.72 for label in labels)
                 )
 
+            still_on_menu = bool(retained_boxes)
             if post_ocr:
-                self._verify_ocr_guard = still_on_menu, submenu
+                dialogue |= self._verify_ocr_guard[2]
+                self._verify_ocr_guard = still_on_menu, submenu, dialogue
+                self.seen_menu_after_apply |= still_on_menu
             else:
-                still_on_menu, submenu = self._verify_ocr_guard
+                still_on_menu, submenu, dialogue = self._verify_ocr_guard
             startup_text_gone = post_ocr and not still_on_menu and self._pre_action_prompt_seen
             structure_exit, gameplay_signal, evidence = (False, None, {})
             if applied is not None:
@@ -864,10 +1028,68 @@ class UIBootstrapEngine:
                     bgr_small, candidate, full_w, full_h, frame, applied, cadence,
                     post_ocr, merged_ocr, startup_text_gone,
                 )
+            dialogue |= bool(evidence.get("dialogue_panel_geometry"))
             evidence.update(control_exit=structure_exit, gameplay_signal=gameplay_signal, menu_visible=still_on_menu,
-                            centered_submenu=submenu)
+                            centered_submenu=submenu, dialogue_continuation=dialogue,
+                            seen_menu_after_apply=self.seen_menu_after_apply)
+            if next_button is not None:
+                evidence["dialogue_label"] = _dialogue_label(next_button.text)
 
-            if structure_exit and gameplay_signal is not None and not still_on_menu and not submenu:
+            if self.seen_menu_after_apply:
+                if ocr_source_frame is not None and any(
+                    self._button_still_matches(box, ocr_source_frame, frame, bgr_small) for box in retained_boxes
+                ):
+                    _trace("VERIFY", "original_menu_retained", **evidence)
+                    _clear_pending()
+                    return ("skip", {}, "original_menu_retained")
+                # A real post-action prompt invalidates this attempt, but an
+                # old prompt may not authorize another click in today's image.
+                if frame < applied + cadence * 5:
+                    _trace("VERIFY", "recheck_original_menu", **evidence)
+                    return ("skip", {}, "recheck_original_menu")
+                self.active = False
+                self.bootstrap_uncertain = True
+                _trace("UNCERTAIN", "original_menu_unresolved", **evidence)
+                _clear_pending()
+                return None
+
+            if (dialogue and next_button is not None and not submenu and applied is not None and ocr_source_frame is not None
+                    and self._button_still_matches(next_button, ocr_source_frame, frame, bgr_small)):
+                page_change = evidence.get("outside_change", 0)
+                new_page_words = frozenset(
+                    token for box in merged_ocr
+                    if box.conf >= 0.58 and _dialogue_label(box.text) not in _DIALOGUE_BUTTONS
+                    for token in _ocr_tokens(box.text)
+                ) - self._pre_action_ocr_tokens
+                page_advanced = (page_change >= 0.003 and (
+                    bool(new_page_words) or evidence.get("new_edge_ratio", 0) >= 0.0015
+                ))
+                can_continue = page_advanced if continuing_dialogue else structure_exit
+                if can_continue and self._dialogue_steps < 6 and self.attempt_idx < 12:
+                    _trace("MENU", "dialogue_continuation", **evidence)
+                    self._dialogue_steps += 1
+                    self.menu_generation += 1
+                    self._last_menu_picture = None
+                    self._menu_motion.clear()
+                    _clear_pending()
+                    label = _dialogue_label(next_button.text)
+                    next_candidate = BootstrapCandidate(
+                        "click", {
+                            "x": min(full_w - 1, int(next_button.cx * full_w)),
+                            "y": min(full_h - 1, int(next_button.cy * full_h)),
+                        }, f"ocr_dialogue:{label}", next_button.conf,
+                        (next_button.cx, next_button.cy),
+                    )
+                    self._arm_candidate(next_candidate, bgr_small, merged_ocr, full_w, full_h, frame)
+                    return ("click", next_candidate.params, f"bootstrap:{next_candidate.source}")
+
+            # A continuation can stay onscreen at identical coordinates across
+            # pages. Require sustained layout exit before accepting its disappearance.
+            dialogue_exited = not continuing_dialogue or (
+                post_ocr and evidence.get("outside_change", 0) >= 0.08
+                and evidence.get("control_edge_loss", 0) >= 0.32
+            )
+            if structure_exit and gameplay_signal is not None and not submenu and not dialogue and dialogue_exited:
                 self.active = False
                 self.reentry_mode = False
                 self.bootstrap_uncertain = False
@@ -879,14 +1101,12 @@ class UIBootstrapEngine:
             # Await an asynchronous usable observation after the applied grid.
             # A clear still-visible prompt allows safe retry as soon as it is fresh.
             deadline = self._action_sent_frame + cadence * 5 if applied is None else applied + cadence * 5
-            reason = "verify_submenu" if submenu else "verify_transition"
-            retry_visible_menu = (still_on_menu and not structure_exit and applied is not None
-                                  and frame >= applied + cadence * 2)
-            if frame < deadline and not retry_visible_menu and self._verification_age < 9:
+            reason = "verify_submenu" if submenu else "verify_dialogue" if dialogue else "verify_transition"
+            if frame < deadline and self._verification_age < 9:
                 _trace("VERIFY", reason, **evidence)
                 return ("skip", {}, reason)
 
-            if submenu or (structure_exit and not still_on_menu):
+            if submenu or dialogue or continuing_dialogue or structure_exit:
                 self.active = False
                 self.bootstrap_uncertain = True
                 _trace("UNCERTAIN", "unverified_scene_change", **evidence)
@@ -894,6 +1114,7 @@ class UIBootstrapEngine:
                 return None
             _clear_pending()
 
+        self._sample_menu_motion(frame, bgr_small, cadence)
         # 2.5 Wait up to 3 turns for fresh OCR on the current menu_generation before falling back to blind contours
         needs_ocr_first = bool(spec.start_clicks or spec.start_keys or spec.wants_click_icon or self.reentry_mode)
         if needs_ocr_first and not ocr_fresh and self._ocr_wait_turns < 3:
@@ -941,30 +1162,6 @@ class UIBootstrapEngine:
             _trace("MENU", "bootstrap_candidates_exhausted")
             return ("skip", {}, "bootstrap_candidates_exhausted")
 
-        self._exhausted_turns = 0
-        self._pre_action_frame = bgr_small.copy()
-        self._pre_action_edge = cv2.Canny(cv2.cvtColor(bgr_small, cv2.COLOR_BGR2GRAY), 45, 130)
-        self._pre_action_expanded_edges = cv2.dilate(self._pre_action_edge, _EDGE_KERNEL)
-        self._pending_candidate = chosen
-        self._action_sent_frame = int(frame)
-        self._action_applied_frame = None
-        if chosen.tool == "click" and chosen.source.startswith(("ocr_brief:", "ocr_generic:")):
-            self._pre_action_ocr_label = chosen.source.split(":", 1)[1]
-            self._pre_action_ocr_xy = (
-                float(chosen.params["x"]) / max(float(full_w), 1.0),
-                float(chosen.params["y"]) / max(float(full_h), 1.0),
-            )
-        else:
-            self._pre_action_ocr_label = None
-            self._pre_action_ocr_xy = None
-        self._pre_action_ocr_tokens = frozenset(
-            token for box in merged_ocr if box.conf >= 0.5 for token in _ocr_tokens(box.text)
-        )
-        self._pre_action_prompt_seen = bool(
-            self._pre_action_ocr_label or self._extract_screen_key_prompts(merged_ocr)
-        )
-        self._awaiting_verification = True
-        self._verification_age = 0
-        self.attempt_idx += 1
+        self._arm_candidate(chosen, bgr_small, merged_ocr, full_w, full_h, int(frame))
         _trace("MENU", f"bootstrap:{chosen.source}")
         return (chosen.tool, chosen.params, f"bootstrap:{chosen.source}")

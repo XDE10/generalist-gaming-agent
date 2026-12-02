@@ -300,6 +300,7 @@ class R07PromptAndRepairTests(unittest.TestCase):
 
         # Repair strips benign extra keys and normalizes case, then validates
         noisy = json.dumps({
+            "schema_version": "ggc_dsl_v1",
             "extra_note": "should be stripped",
             "primary": {
                 "option_id": "wait_play",

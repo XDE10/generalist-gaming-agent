@@ -15,7 +15,10 @@ from types import MappingProxyType
 from typing import Any, Mapping, Protocol
 
 from .contracts import CompileRequest, FrameStamp, TriState, VerifiedPlan
-from .dsl import ALLOWED_FACTS, SCHEMA_VERSION, DSLValidationError, parse_validate
+from .dsl import (
+    ALLOWED_FACTS, ALLOWED_OPS, MAX_JSON_BYTES, SCHEMA_VERSION, SKILL_ARG_ENUMS, SKILL_ARG_WHITELIST,
+    DSLValidationError, _no_duplicate_keys_hook, _reject_constant, parse_validate,
+)
 from .frame_view import FrameViewBuilder, select_controlled_crops
 
 __all__ = [
@@ -41,7 +44,7 @@ SYSTEM_PROMPT_V1 = (
     "4. Never emit raw screen coordinates (x, y, pixel positions), arbitrary key sequences, Python, or JS.\n"
     "5. Reference targets only via current FrameView target_handle ids; never invent handle ids.\n"
     "6. Use only listed skills and their exact typed parameter schemas.\n"
-    "7. Use only the ten whitelisted tri-state facts (TRUE, FALSE, UNKNOWN); missing or stale evidence is UNKNOWN.\n"
+    "7. Use only whitelisted tri-state facts (TRUE, FALSE, UNKNOWN); missing or stale evidence is UNKNOWN.\n"
     "8. Every option has at most 4 steps, a finite frame bound, and a verifiable postcondition or abort condition.\n"
     "9. observe_until requires args.wait_fact from the allowed facts.\n"
     "10. Never infer game_id, title, or public-game identity; rely solely on current visual/semantic evidence.\n"
@@ -79,6 +82,7 @@ class BackendOutput:
     fallback_crops: int = 0
     input_tokens: int | None = None
     visual_tokens: int | None = None
+    allow_repair: bool = False
 
 
 class CompilerBackend(Protocol):
@@ -356,7 +360,14 @@ class AsyncCompilerWorker:
             if not isinstance(output.raw, str):
                 raise DSLValidationError("Compiler output must be a JSON string")
             targets = _current_target_expiries(request)
-            plan = parse_validate(output.raw, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
+            raw = reject_thinking_prefix(output.raw)
+            try:
+                plan = parse_validate(raw, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
+            except DSLValidationError:
+                repaired = deterministic_repair(raw) if output.allow_repair else raw
+                if repaired == raw:
+                    raise
+                plan = parse_validate(repaired, request.allowed_skills, issued_stamp=request.stamp, allowed_targets=targets)
             expires = min(
                 [plan.expires_at_frame]
                 + [
@@ -623,6 +634,58 @@ def _prompt(request: CompileRequest) -> str:
     return serialize_compact_state(request)
 
 
+def resolve_model_family(model: Any, requested: str = "auto") -> str:
+    supported = ("qwen3_5", "qwen3_vl", "gemma4")
+    if requested not in ("auto", *supported):
+        raise ValueError(f"Unsupported VLM model family: {requested!r}")
+    model_type = str(getattr(getattr(model, "config", None), "model_type", "")).lower()
+    model_type = model_type.replace("-", "_").replace(".", "_")
+    detected = next(
+        (family for family in supported if model_type == family or model_type.startswith(family + "_")), "auto",
+    )
+    if requested != "auto" and detected not in (requested, "auto"):
+        raise ValueError(f"Mounted model family {detected!r} does not match requested {requested!r}")
+    return detected if requested == "auto" else requested
+
+
+def compiler_messages(request: CompileRequest, image_count: int, *, three_shot: bool) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT_V1}]
+    if three_shot:
+        for example_input, example_output in THREE_SHOT_EXAMPLES:
+            messages.append({"role": "user", "content": [{"type": "text", "text": example_input}]})
+            messages.append({"role": "assistant", "content": example_output})
+    messages.append({
+        "role": "user",
+        "content": [
+            *({"type": "image"} for _ in range(image_count)), {"type": "text", "text": _prompt(request)},
+        ],
+    })
+    return messages
+
+
+def apply_native_template(processor: Any, messages: list[dict[str, Any]], family: str) -> str:
+    kwargs: dict[str, Any] = {"tokenize": False, "add_generation_prompt": True}
+    if family == "gemma4":
+        # Gemma4's native template defaults thinking off and owns its turn markers.
+        return processor.apply_chat_template(messages, **kwargs)
+    return processor.apply_chat_template(messages, enable_thinking=False, **kwargs)
+
+
+def decode_generated_output(processor: Any, model: Any, tokens: Any) -> str:
+    end_tokens = set()
+    for owner in (getattr(model, "generation_config", None), getattr(model, "config", None), getattr(processor, "tokenizer", None)):
+        ids = getattr(owner, "eos_token_id", None)
+        if isinstance(ids, (tuple, list)):
+            end_tokens.update(token for token in ids if type(token) is int)
+        elif type(ids) is int:
+            end_tokens.add(ids)
+    end = tokens.shape[1]
+    while end and end_tokens and int(tokens[0, end - 1].item()) in end_tokens:
+        end -= 1
+    # Preserve generated reasoning markers. Strip only the configured EOS IDs.
+    return processor.batch_decode(tokens[:, :end], skip_special_tokens=False)[0].strip()
+
+
 def reject_thinking_prefix(raw: str) -> str:
     """R07 §2.5: Reject reasoning/markdown prefixes immediately; valid outputs must begin with '{'."""
     if not isinstance(raw, str):
@@ -635,10 +698,62 @@ def reject_thinking_prefix(raw: str) -> str:
     return stripped
 
 
-_TOP_KEYS = frozenset({"schema_version", "ttl_frames", "primary", "fallbacks"})
-_OPT_KEYS = frozenset({"option_id", "goal", "steps", "preconditions", "postconditions", "abort_conditions"})
-_STEP_KEYS = frozenset({"op", "skill_id", "target_handle", "args", "max_frames"})
-_PRED_KEYS = frozenset({"fact", "expected"})
+_INERT_METADATA = frozenset({"comment", "debug", "extra_note", "note", "notes"})
+_PREDICATE_FIELDS = ("preconditions", "invariants", "postconditions", "abort_conditions")
+_COORDINATE_KEY = re.compile(
+    r"(?:^|_)(?:x[0-9]*|y[0-9]*|xy|cx|cy|px|py|coord(?:s|inates?)?|pixel(?:s|_positions?)?|bbox)(?:_|$)",
+)
+
+
+def decode_json_output(raw: str) -> dict[str, Any]:
+    stripped = reject_thinking_prefix(raw)
+    def finite_float(token: str) -> float:
+        value = float(token)
+        if not math.isfinite(value):
+            raise DSLValidationError("Non-finite JSON number")
+        return value
+
+    try:
+        if len(stripped) > MAX_JSON_BYTES or len(stripped.encode("utf-8")) > MAX_JSON_BYTES:
+            raise DSLValidationError("Raw DSL JSON exceeds 16 KiB limit")
+        value = json.loads(stripped, object_pairs_hook=_no_duplicate_keys_hook, parse_constant=_reject_constant, parse_float=finite_float)
+    except (ValueError, RecursionError, UnicodeError) as exc:
+        raise DSLValidationError(f"Invalid JSON: {exc}") from exc
+    if not isinstance(value, dict):
+        raise DSLValidationError("Compiler output must contain one JSON object")
+    return value
+
+
+def contains_raw_coordinates(doc: dict) -> bool:
+    pending: list[Any] = [doc]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, dict):
+            for name, value in current.items():
+                key = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name).lower().replace("-", "_")
+                if _COORDINATE_KEY.search(key):
+                    return True
+                pending.append(value)
+        elif isinstance(current, list):
+            pending.extend(current)
+    return False
+
+
+def _strip_inert(fields: dict) -> dict:
+    return {
+        key: value for key, value in fields.items()
+        if key not in _INERT_METADATA or type(value) not in (str, int, float, bool, type(None))
+    }
+
+
+def _canonical_enum(fields: dict, key: str, choices) -> None:
+    value = fields.get(key)
+    if isinstance(value, str):
+        spelling = value.strip().casefold()
+        for canonical in choices:
+            if spelling == canonical.casefold():
+                fields[key] = canonical
+                return
 
 
 def _repair_predicates(items: Any) -> Any:
@@ -649,11 +764,9 @@ def _repair_predicates(items: Any) -> Any:
         if not isinstance(pred, dict):
             fixed.append(pred)
             continue
-        clean = {k: v for k, v in pred.items() if k in _PRED_KEYS}
-        if isinstance(clean.get("expected"), str):
-            upper = clean["expected"].strip().upper()
-            if upper in ("TRUE", "FALSE"):
-                clean["expected"] = upper
+        clean = _strip_inert(pred)
+        _canonical_enum(clean, "fact", ALLOWED_FACTS)
+        _canonical_enum(clean, "expected", tuple(state.value for state in TriState))
         fixed.append(clean)
     return fixed
 
@@ -661,8 +774,8 @@ def _repair_predicates(items: Any) -> Any:
 def _repair_option(option: Any) -> Any:
     if not isinstance(option, dict):
         return option
-    clean = {k: v for k, v in option.items() if k in _OPT_KEYS}
-    for key in ("preconditions", "postconditions", "abort_conditions"):
+    clean = _strip_inert(option)
+    for key in _PREDICATE_FIELDS:
         if key in clean:
             clean[key] = _repair_predicates(clean[key])
     steps = clean.get("steps")
@@ -672,13 +785,18 @@ def _repair_option(option: Any) -> Any:
             if not isinstance(step, dict):
                 repaired_steps.append(step)
                 continue
-            # Never strip raw coordinate violations silently; let parse_validate reject them!
-            if any(bad in step for bad in ("x", "y", "cx", "cy", "px", "py")):
-                repaired_steps.append(step)
-                continue
-            s_clean = {k: v for k, v in step.items() if k in _STEP_KEYS}
-            if isinstance(s_clean.get("op"), str):
-                s_clean["op"] = s_clean["op"].strip().lower()
+            s_clean = _strip_inert(step)
+            _canonical_enum(s_clean, "op", ALLOWED_OPS)
+            _canonical_enum(s_clean, "skill_id", SKILL_ARG_WHITELIST)
+            args = s_clean.get("args")
+            if isinstance(args, dict):
+                prepared = _strip_inert(args)
+                if s_clean.get("op") == "observe_until":
+                    _canonical_enum(prepared, "wait_fact", ALLOWED_FACTS)
+                else:
+                    for name in prepared.keys() & SKILL_ARG_ENUMS.keys():
+                        _canonical_enum(prepared, name, SKILL_ARG_ENUMS[name])
+                s_clean["args"] = prepared
             repaired_steps.append(s_clean)
         clean["steps"] = repaired_steps
     return clean
@@ -691,19 +809,17 @@ def deterministic_repair(raw: str) -> str:
     and never parses thinking/prose prefixes.
     """
     stripped = reject_thinking_prefix(raw)
-    try:
-        doc = json.loads(stripped)
-    except json.JSONDecodeError:
+    doc = decode_json_output(stripped)
+    if contains_raw_coordinates(doc):
         return stripped
-    if not isinstance(doc, dict):
-        return stripped
-    repaired = {k: v for k, v in doc.items() if k in _TOP_KEYS}
-    if "schema_version" not in repaired:
-        repaired["schema_version"] = SCHEMA_VERSION
+    repaired = _strip_inert(doc)
+    _canonical_enum(repaired, "schema_version", (SCHEMA_VERSION,))
     if "primary" in repaired:
         repaired["primary"] = _repair_option(repaired["primary"])
     if isinstance(repaired.get("fallbacks"), list):
         repaired["fallbacks"] = [_repair_option(opt) for opt in repaired["fallbacks"]]
+    if repaired == doc:
+        return stripped
     return json.dumps(repaired, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
@@ -816,34 +932,17 @@ class VLMCompilerBackend:
         self._model = model
         self._torch = torch_module
         self._device = device if device is not None else model.get_input_embeddings().weight.device
-        self._model_family = model_family
+        self._model_family = resolve_model_family(model, model_family)
         self._use_three_shot = bool(use_three_shot)
         self._enable_repair = bool(enable_repair)
 
     def _apply_template(self, messages: list[dict[str, Any]]) -> str:
-        kwargs: dict[str, Any] = {"tokenize": False, "add_generation_prompt": True}
-        if self._model_family != "gemma4":
-            kwargs["enable_thinking"] = False
-        try:
-            return self._processor.apply_chat_template(messages, **kwargs)
-        except TypeError:
-            kwargs.pop("enable_thinking", None)
-            return self._processor.apply_chat_template(messages, **kwargs)
+        return apply_native_template(self._processor, messages, self._model_family)
 
     def compile(self, request: CompileRequest) -> BackendOutput:
         started = time.perf_counter()
         images, fallback_count = _visual_inputs(request)
-        messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT_V1}]
-        if self._use_three_shot:
-            for ex_in, ex_out in THREE_SHOT_EXAMPLES:
-                messages.append({"role": "user", "content": [{"type": "text", "text": ex_in}]})
-                messages.append({"role": "assistant", "content": ex_out})
-        messages.append({
-            "role": "user",
-            "content": [
-                *({"type": "image"} for _ in images), {"type": "text", "text": _prompt(request)},
-            ],
-        })
+        messages = compiler_messages(request, len(images), three_shot=self._use_three_shot)
         prompt = self._apply_template(messages)
         inputs = self._processor(text=[prompt], images=images, return_tensors="pt")
         if not any(name in inputs for name in ("pixel_values", "pixel_values_images")):
@@ -872,12 +971,12 @@ class VLMCompilerBackend:
             or not 1 <= output_tokens <= MAX_OUTPUT_TOKENS
         ):
             raise RuntimeError("VLM token stream is missing or does not match the output cap")
-        raw = self._processor.batch_decode(tokens, skip_special_tokens=True)[0].strip()
-        raw = deterministic_repair(raw) if self._enable_repair else reject_thinking_prefix(raw)
+        raw = decode_generated_output(self._processor, self._model, tokens)
         decode_span = clock.last - clock.first
         return BackendOutput(
             raw, gpu_seconds=gpu_seconds, ttft_ms=(clock.first - started) * 1000,
             tokens_per_second=(output_tokens - 1) / decode_span if decode_span > 0 else None,
             output_tokens=output_tokens, fallback_crops=fallback_count,
             input_tokens=input_tokens, visual_tokens=visual_tokens,
+            allow_repair=self._enable_repair,
         )

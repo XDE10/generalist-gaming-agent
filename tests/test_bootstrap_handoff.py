@@ -336,6 +336,162 @@ class BootstrapAndLedgerHandoffTests(unittest.TestCase):
             self.assertEqual(result[0], "skip")
             self.assertFalse(boot.handoff_trace[-1]["control_exit"])
 
+    def test_dialogue_is_clicked_through_new_pages_with_independent_receipts(self):
+        boot, menu, play = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+
+        def page(label, color):
+            image = np.full_like(menu, 25)
+            cv2.rectangle(image, (28, 38), (293, 140), (85, 85, 85), -1)
+            cv2.rectangle(image, (237, 117), (289, 139), (175, 175, 175), -1)
+            cv2.putText(image, label, (55, 90), cv2.FONT_HERSHEY_SIMPLEX, .64, color, 2)
+            cv2.putText(image, "NEXT", (240, 133), cv2.FONT_HERSHEY_SIMPLEX, .48, (240, 240, 240), 1)
+            return image
+
+        def step(frame, image, text, receipt=None, source=None):
+            boxes = [
+                OCRBox("NEXT", .98, .82, .72, .15, .075), OCRBox(text, .99, .46, .48, .30, .06),
+            ] if text else []
+            return boot.step(image, "Click ENTER.", 1280, 720, 0, True, frame / 20, frame=frame,
+                             ocr_boxes=boxes, ocr_source_frame=frame if source is None else source,
+                             last_action=receipt)
+
+        first, second = page("FIRST NOTE", (240, 240, 240)), page("SECOND CHAPTER", (90, 205, 180))
+        generation = boot.menu_generation
+        follow = step(12, first, "FIRST NOTE")
+        self.assertEqual(follow, ("click", {"x": 1049, "y": 518}, "bootstrap:ocr_dialogue:next"))
+        self.assertEqual(boot.menu_generation, generation + 1)
+        self.assertTrue(boot.handoff_trace[-1]["dialogue_continuation"])
+        self.assertNotEqual(boot.handoff_trace[-1]["state"], "CONFIRMED")
+        step(16, first, "FIRST NOTE", _verdict("click", 16, 13))
+        self.assertEqual(step(20, first, "FIRST NOTE")[0], "skip")
+        self.assertEqual(boot.menu_generation, generation + 1)
+        self.assertEqual(step(24, second, "SECOND CHAPTER")[2], "bootstrap:ocr_dialogue:next")
+        self.assertEqual(boot.menu_generation, generation + 2)
+        step(28, second, "SECOND CHAPTER", _verdict("click", 28, 25))
+        self.assertIsNone(self._static_step(boot, play, 32, "SCORE 1", source=32))
+        self.assertEqual(boot.handoff_trace[-1]["state"], "CONFIRMED")
+
+    def test_delayed_dialogue_ocr_blocks_handoff_but_never_clicks_a_stale_position(self):
+        boot, menu, play = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+        dialogue = play.copy()
+        cv2.rectangle(dialogue, (10, 136), (65, 164), (196, 196, 196), -1)
+        next_box = OCRBox("NEXT", .98, .10, .83, .15, .09)
+        self._static_step(boot, dialogue, 12, "", source=8)
+        stale = boot.step(play, "", 1280, 720, 0, True, .8, frame=16,
+                          ocr_boxes=[next_box], ocr_source_frame=12)
+        self.assertEqual(stale[2], "verify_dialogue")
+        self.assertEqual(boot.menu_generation, 1)
+        fresh = boot.step(dialogue, "", 1280, 720, 0, True, 1.0, frame=20,
+                          ocr_boxes=[next_box], ocr_source_frame=20)
+        self.assertEqual(fresh[0], "click")
+        self.assertEqual(fresh[1]["x"], 128)
+
+    def test_dialogue_panel_does_not_turn_ocr_omission_into_gameplay(self):
+        boot, menu, _ = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+        dialogue = np.full_like(menu, 22)
+        cv2.rectangle(dialogue, (31, 35), (289, 117), (127, 127, 127), -1)
+        cv2.rectangle(dialogue, (20, 140), (65, 158), (180, 180, 180), -1)
+        cv2.putText(dialogue, "NEXT", (23, 153), cv2.FONT_HERSHEY_SIMPLEX, .36, (30, 30, 30), 1)
+        for frame in (12, 16, 20):
+            decision = self._static_step(boot, dialogue, frame, "", source=frame)
+            self.assertEqual(decision[2], "verify_dialogue")
+            self.assertTrue(boot.handoff_trace[-1]["dialogue_panel_geometry"])
+        self.assertTrue(boot.active)
+
+    def test_original_menu_after_apply_cannot_be_cleared_by_one_ocr_miss(self):
+        boot, menu, board = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+        active_menu = [OCRBox("ENTER", .98, .85, .82, .14, .10)]
+        rejected = boot.step(board, "Click the ENTER rune at the lower right.", 1280, 720,
+                             0.5, True, .6, frame=12, ocr_boxes=active_menu, ocr_source_frame=12)
+        self.assertEqual(rejected[2], "original_menu_retained")
+        self.assertTrue(boot.handoff_trace[-1]["seen_menu_after_apply"])
+        self.assertEqual(boot.handoff_trace[-1]["applied_frame"], 8)
+        retry = self._static_step(boot, board, 16, "SCORE 0", source=16)
+        self.assertIsNotNone(retry)
+        self.assertTrue(boot.active)
+        self.assertFalse(any(event["state"] == "CONFIRMED" for event in boot.handoff_trace))
+
+    def test_stale_original_prompt_cannot_authorize_retry_into_changed_pixels(self):
+        boot, menu, board = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+        self._static_step(boot, menu, 12, "", source=8)
+        old_ocr = [OCRBox("ENTER", .98, .85, .82, .14, .10)]
+        blocked = boot.step(board, "", 1280, 720, .5, True, .8, frame=16,
+                            ocr_boxes=old_ocr, ocr_source_frame=12)
+        self.assertEqual(blocked[2], "recheck_original_menu")
+        self.assertEqual(self._static_step(boot, board, 20, "SCORE 0")[2], "recheck_original_menu")
+        self.assertEqual(boot.attempt_idx, 1)
+        self.assertTrue(boot.handoff_trace[-1]["seen_menu_after_apply"])
+
+    def test_pre_action_background_motion_blocks_hud_geometry_from_ambient_change(self):
+        boot = UIBootstrapEngine()
+        before = None
+        for frame in (4, 8, 12):
+            before = np.full((180, 320, 3), 25 + frame * 6, dtype=np.uint8)
+            cv2.rectangle(before, (230, 130), (303, 167), (214, 214, 214), -1)
+            cv2.putText(before, "ENTER", (240, 154), cv2.FONT_HERSHEY_SIMPLEX, .55, (12, 12, 12), 2)
+            step = boot.step(before, "Click ENTER.", 320, 180, .75, False, frame / 20, frame=frame,
+                             ocr_boxes=[] if frame < 12 else [OCRBox("ENTER", .99, .84, .83, .18, .11)],
+                             ocr_source_frame=None if frame < 12 else frame)
+        self.assertEqual(step[0], "click")
+        self.assertGreater(boot._pre_action_bg_motion, .90)
+        after = np.full_like(before, 30)
+        cv2.rectangle(after, (13, 6), (86, 26), (100, 220, 230), 2)
+        boot.step(before, "", 320, 180, 0, False, .8, frame=16, last_action=_verdict("click", 16, 13))
+        for frame in (20, 24, 28):
+            self.assertEqual(boot.step(after, "", 320, 180, .75, True, frame / 20,
+                                       frame=frame, ocr_boxes=[], ocr_source_frame=frame)[0], "skip")
+            self.assertIsNone(boot.handoff_trace[-1].get("gameplay_signal"))
+
+    def test_sparse_board_with_deep_prompt_exit_and_thin_new_geometry(self):
+        boot = UIBootstrapEngine()
+        menu = np.full((180, 320, 3), 30, dtype=np.uint8)
+        play = menu.copy()
+        cv2.putText(menu, "ENTER", (235, 140), cv2.FONT_HERSHEY_SIMPLEX, .45, (205, 205, 205), 1)
+        cv2.rectangle(play, (50, 53), (94, 70), (49, 49, 49), -1)
+        cv2.line(play, (111, 80), (127, 80), (205, 205, 205), 1)
+        label = OCRBox("ENTER", .98, .805, .76, .14, .075)
+        start = boot.step(menu, "Click ENTER.", 320, 180, 0, False, .2, frame=4,
+                          ocr_boxes=[label], ocr_source_frame=4)
+        self.assertEqual(start[0], "click")
+        boot.step(menu, "", 320, 180, 0, False, .4, frame=8, last_action=_verdict("click", 8, 5))
+        for frame in (12, 16, 20):
+            result = boot.step(play, "", 320, 180, 0, False, frame / 20, frame=frame,
+                               ocr_boxes=[], ocr_source_frame=frame)
+        trace = boot.handoff_trace[-1]
+        self.assertIsNone(result, trace)
+        self.assertEqual(trace["gameplay_signal"], "sparse_layout_transition")
+        self.assertLess(trace["new_edge_ratio"], 0.001)
+
+    def test_progressive_entry_with_low_edge_density_requires_new_playfield(self):
+        menu = np.full((180, 320, 3), 38, dtype=np.uint8)
+        x_positions = tuple(range(110, 208, 8))
+        for x in x_positions:
+            cv2.line(menu, (x, 86), (x, 110), (215, 215, 215), 2)
+        for sparse_edge, expected in ((True, "gradual_layout_transition"), (False, None)):
+            with self.subTest(sparse_edge=sparse_edge):
+                boot = UIBootstrapEngine()
+                self.assertEqual(boot.step(menu, "Press any key to begin.", 320, 180, 0, False, .2, frame=4)[0],
+                                 "press_key")
+                boot.step(menu, "", 320, 180, 0, False, .4, frame=8, last_action=_verdict("press_key", 8, 5))
+                for index, frame in enumerate((12, 16, 24, 28), start=1):
+                    picture = menu.copy()
+                    for x in x_positions[:index * 3]:
+                        picture[84:113, x - 2:x + 3] = 38
+                    picture[:, :index * 50] = np.maximum(picture[:, :index * 50], 52)
+                    if sparse_edge:
+                        cv2.line(picture, (232, 68), (284, 68), (210, 210, 210), 1)
+                    result = boot.step(picture, "", 320, 180, .075, True, frame / 20, frame=frame,
+                                       ocr_boxes=[OCRBox("FIELD", .95, .52, .52, .18, .06)] if frame == 28 else [],
+                                       ocr_source_frame=24 if frame == 28 else None)
+                self.assertIsNone(result)
+                self.assertEqual(boot.handoff_trace[-1]["gameplay_signal"], expected, boot.handoff_trace[-4:])
+                self.assertEqual(boot.handoff_trace[-1]["state"], "CONFIRMED" if sparse_edge else "UNCERTAIN")
+
     def test_busy_ocr_drops_old_page_and_automatically_runs_newest_queue(self):
         helper = OfflineOCRHelper()
         self.addCleanup(helper.close)
