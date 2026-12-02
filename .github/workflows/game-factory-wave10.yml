@@ -1,0 +1,21 @@
+name: Game Factory Wave 10 validation
+
+on:
+  push:
+    branches: [codex/game-factory-wave10-resource-catalog]
+  pull_request:
+    branches: [main]
+
+jobs:
+  catalog-and-browser-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate de-duplication, license gates and game assets
+        run: python scripts/validate_game_factory.py
