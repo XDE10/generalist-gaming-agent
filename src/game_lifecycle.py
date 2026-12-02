@@ -53,7 +53,8 @@ class GameLifecycle:
         if self._death_evidence >= self.confirmation_frames:
             self.state = LifecycleState.DEATH_SUSPECTED
 
-        if self.state == LifecycleState.DEATH_SUSPECTED and (hero_visible or gameplay_evidence):
+        if (self.state == LifecycleState.DEATH_SUSPECTED and gameplay_evidence
+                and not health_zero and not death_ui):
             self._gameplay_after_death += 1
             if self._gameplay_after_death >= self.confirmation_frames:
                 self.state = LifecycleState.RESPAWN_SUSPECTED
