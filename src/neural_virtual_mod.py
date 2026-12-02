@@ -1,14 +1,17 @@
-"""Zero-shot Neural Virtual Mod & Jarvis HUD prototype (game-agnostic).
+"""Zero-shot Neural Virtual Mod v2 & Tri-Mode Jarvis HUD (CHIMERA-HKRL v3.0).
 
-Consumes GGA's native 20 FPS `obs.frames` (4 frames per 200ms grid point) +
-exact `obs.held` / `obs.program` action history to reconstruct:
-1. Camera ego-motion estimate (background pan rejection).
-2. Independent moving foreground entities with Kalman-smoothed velocity.
-3. Self-supervised Granger-style causal Hero Lock (action <-> entity velocity).
-4. Extrapolated 0.5s trajectory vectors + Time-To-Collision (TTC) alerts.
-5. Jarvis HUD composite canvas (HUD overlay + log-time filmstrip) for VLM input.
-
-Designed to stay well under 25ms per 200ms grid point (130ms next-grid budget).
+Upgrades incorporating ChatGPT 6 Pro red-team review + live 4-game observations:
+1. RANSAC affine camera ego-motion estimation (`estimateAffinePartial2D`), retaining
+   `camera_velocity` (bg_vx, bg_vy) as a first-class feature instead of discarding it.
+2. Dual-path self-supervised Causal Hero Lock:
+   - Path A (fixed camera): action_dir <-> entity_velocity
+   - Path B (player-centered scrolling camera): action_dir <-> (-camera_velocity)
+3. Automatic Tri-Mode perception switcher (`TRACKING_MODE` / `SYMBOLIC_MODE` / `SCENE_MODE`):
+   - Prevents noisy optical-flow arrows on turn-based / menu / particle-heavy frames.
+4. 60-frame (3s @ 20FPS) Forensic Death Slice ring buffer with automatic lethal-prototype
+   blame attribution on `SCENE_CUT` events.
+5. Hardware-accelerated DCT 1/4 JPEG decoding (`IMREAD_REDUCED_COLOR_4`) keeping CPU P0
+   well within the 130ms next-grid deadline.
 """
 from __future__ import annotations
 
@@ -29,16 +32,25 @@ class TrackedEntity:
     eid: int
     x: float          # normalized [0, 1]
     y: float          # normalized [0, 1]
-    vx: float         # normalized units / sec
-    vy: float         # normalized units / sec
-    w: float          # normalized width
-    h: float          # normalized height
-    area: float       # normalized area
+    vx: float         # relative velocity (normalized units / sec)
+    vy: float
+    w: float
+    h: float
+    area: float
     bgr: tuple[int, int, int]
     age: int = 1
     missed: int = 0
     causal_score: float = 0.0
     is_hero: bool = False
+    is_lethal_match: bool = False
+
+
+@dataclass
+class ForensicRecord:
+    elapsed_s: float
+    hero_xy: tuple[float, float] | None
+    entities: list[tuple[int, float, float, float, float, tuple[int, int, int]]]
+    action_dir: tuple[float, float]
 
 
 @dataclass
@@ -47,13 +59,16 @@ class VirtualModState:
     elapsed_s: float
     width: int
     height: int
-    bg_vx: float
+    perception_mode: str    # "TRACKING" | "SYMBOLIC" | "SCENE"
+    bg_vx: float            # camera velocity (first-class feature)
     bg_vy: float
+    camera_causal_score: float
     entities: list[TrackedEntity]
     hero_id: int | None
     ttc_alerts: list[tuple[int, float, float, float]]  # (eid, ttc_s, ix, iy)
     motion_ratio: float
     scene_cut: bool
+    lethal_prototypes_count: int
     process_ms: float
 
 
@@ -90,8 +105,12 @@ def action_direction_from_keys(keys: list[str] | set[str]) -> tuple[float, float
     return ax, ay
 
 
+def _color_dist(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
+    return math.hypot(c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2])
+
+
 class NeuralVirtualMod:
-    """Game-agnostic real-time 20 FPS entity & physics extractor."""
+    """Game-agnostic real-time 20 FPS entity, camera-motion, and forensic extractor."""
 
     def __init__(self, proc_width: int = 320, max_entities: int = 32) -> None:
         self.proc_width = proc_width
@@ -104,30 +123,48 @@ class NeuralVirtualMod:
         self._prev_gray: np.ndarray | None = None
         self._prev_t: float | None = None
         self._last_action_dir: tuple[float, float] = (0.0, 0.0)
+        self._camera_causal_score: float = 0.0
         self._thumb_history: deque[tuple[float, np.ndarray]] = deque(maxlen=120)
-        self._last_bgr: np.ndarray | None = None
+        self._motion_history: deque[float] = deque(maxlen=15)
+        self._forensic_ring: deque[ForensicRecord] = deque(maxlen=60)
+        self._lethal_prototypes: list[tuple[tuple[int, int, int], float]] = []  # (bgr, area)
+        self._last_small_bgr: np.ndarray | None = None
+        self._last_full_jpeg: bytes | None = None
         self._last_state: VirtualModState | None = None
 
-    def _estimate_ego_motion(self, prev_g: np.ndarray, curr_g: np.ndarray) -> tuple[float, float]:
-        pts = cv2.goodFeaturesToTrack(prev_g, maxCorners=60, qualityLevel=0.05, minDistance=12)
+    @property
+    def last_small_bgr(self) -> np.ndarray | None:
+        return self._last_small_bgr
+
+    def _estimate_ego_motion_ransac(self, prev_g: np.ndarray, curr_g: np.ndarray) -> tuple[float, float, float]:
+        """Estimate global camera translation via sparse LK flow + RANSAC partial affine."""
+        pts = cv2.goodFeaturesToTrack(prev_g, maxCorners=80, qualityLevel=0.04, minDistance=10)
         if pts is None or len(pts) < 8:
-            return 0.0, 0.0
+            return 0.0, 0.0, 0.0
         nxt, status, _ = cv2.calcOpticalFlowPyrLK(
             prev_g, curr_g, pts, None, winSize=(15, 15), maxLevel=2
         )
         if nxt is None or status is None:
-            return 0.0, 0.0
-        good_prev = pts[status.ravel() == 1]
-        good_nxt = nxt[status.ravel() == 1]
+            return 0.0, 0.0, 0.0
+        good_prev = pts[status.ravel() == 1].reshape(-1, 2)
+        good_nxt = nxt[status.ravel() == 1].reshape(-1, 2)
         if len(good_prev) < 6:
-            return 0.0, 0.0
-        d = (good_nxt - good_prev).reshape(-1, 2)
-        # Median captures dominant camera scroll while ignoring moving foreground sprites
-        med_dx = float(np.median(d[:, 0]))
-        med_dy = float(np.median(d[:, 1]))
-        if math.hypot(med_dx, med_dy) < 0.6:
-            return 0.0, 0.0
-        return med_dx, med_dy
+            return 0.0, 0.0, 0.0
+
+        M, inliers = cv2.estimateAffinePartial2D(
+            good_prev, good_nxt, method=cv2.RANSAC, ransacReprojThreshold=2.5, maxIters=200
+        )
+        if M is None or inliers is None:
+            d = good_nxt - good_prev
+            dx, dy = float(np.median(d[:, 0])), float(np.median(d[:, 1]))
+            inlier_ratio = 0.0
+        else:
+            dx, dy = float(M[0, 2]), float(M[1, 2])
+            inlier_ratio = float(inliers.mean())
+
+        if math.hypot(dx, dy) < 0.5:
+            return 0.0, 0.0, inlier_ratio
+        return dx, dy, inlier_ratio
 
     def _detect_moving_blobs(
         self,
@@ -141,10 +178,13 @@ class NeuralVirtualMod:
         if abs(shift_x) > 0.5 or abs(shift_y) > 0.5:
             M = np.float32([[1, 0, shift_x], [0, 1, shift_y]])
             warped_prev = cv2.warpAffine(prev_g, M, (sw, sh), borderMode=cv2.BORDER_REPLICATE)
+            diff = cv2.absdiff(curr_g, warped_prev)
+            # Screen-locked HUD theorem: when camera pans, pixels strictly static in RAW frame are HUD/UI!
+            raw_diff = cv2.absdiff(curr_g, prev_g)
+            static_hud_mask = raw_diff < 5
+            diff[static_hud_mask] = 0
         else:
-            warped_prev = prev_g
-
-        diff = cv2.absdiff(curr_g, warped_prev)
+            diff = cv2.absdiff(curr_g, prev_g)
         _, mask = cv2.threshold(diff, 20, 255, cv2.THRESH_BINARY)
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
@@ -155,7 +195,7 @@ class NeuralVirtualMod:
 
         detections = []
         min_area = max(6, int(sw * sh * 0.00012))
-        max_area = int(sw * sh * 0.35)
+        max_area = int(sw * sh * 0.30)
         for lbl in range(1, num_labels):
             x, y, w, h, area = stats[lbl]
             if area < min_area or area > max_area:
@@ -174,6 +214,35 @@ class NeuralVirtualMod:
         detections.sort(key=lambda item: -item[4])
         return detections[: self.max_entities], motion_ratio
 
+    def _matches_lethal(self, bgr: tuple[int, int, int], area: float) -> bool:
+        for pbgr, parea in self._lethal_prototypes:
+            if _color_dist(bgr, pbgr) < 42.0 and 0.35 <= (area / max(parea, 1e-6)) <= 3.0:
+                return True
+        return False
+
+    def _record_forensic_blame(self) -> None:
+        """On SCENE_CUT after active gameplay, attribute blame to closest entity to Hero 0.1-0.4s ago."""
+        if len(self._forensic_ring) < 4:
+            return
+        # Look back 2..8 snapshots before the cut
+        window = list(self._forensic_ring)[-8:-1]
+        best_dist = 0.12
+        suspect: tuple[tuple[int, int, int], float] | None = None
+        for rec in window:
+            if rec.hero_xy is None:
+                continue
+            hx, hy = rec.hero_xy
+            for eid, ex, ey, ew, eh, ebgr in rec.entities:
+                d = math.hypot(ex - hx, ey - hy)
+                if 0.004 < d < best_dist:
+                    best_dist = d
+                    suspect = (ebgr, ew * eh)
+        if suspect is not None:
+            if not self._matches_lethal(suspect[0], suspect[1]):
+                self._lethal_prototypes.append(suspect)
+                if len(self._lethal_prototypes) > 8:
+                    self._lethal_prototypes.pop(0)
+
     def _update_tracks(
         self,
         detections: list[tuple[float, float, float, float, float, tuple[int, int, int]]],
@@ -184,7 +253,6 @@ class NeuralVirtualMod:
         unmatched_tracks = set(self._tracks.keys())
         unmatched_dets = list(range(len(detections)))
 
-        # Greedy nearest-neighbor matching using predicted position
         pairs = []
         for tid, tr in self._tracks.items():
             px = tr.x + tr.vx * dt
@@ -210,31 +278,29 @@ class NeuralVirtualMod:
             nx, ny, nw, nh, narea, nbgr = detections[di]
             raw_vx = (nx - tr.x) / dt
             raw_vy = (ny - tr.y) / dt
-            # Exponential smoothing for velocity stability
             alpha = 0.45
             tr.vx = alpha * raw_vx + (1 - alpha) * tr.vx
             tr.vy = alpha * raw_vy + (1 - alpha) * tr.vy
             tr.x, tr.y, tr.w, tr.h, tr.area, tr.bgr = nx, ny, nw, nh, narea, nbgr
             tr.age += 1
             tr.missed = 0
-            # Self-supervised causal Hero Lock: align entity velocity with held directional keys
+            tr.is_lethal_match = self._matches_lethal(nbgr, narea)
+
             speed = math.hypot(tr.vx, tr.vy)
-            if has_act and speed > 0.02:
+            if has_act and speed > 0.018:
                 cos_sim = (tr.vx * ax + tr.vy * ay) / (speed + 1e-6)
-                tr.causal_score = 0.85 * tr.causal_score + 0.15 * cos_sim
+                tr.causal_score = 0.80 * tr.causal_score + 0.20 * cos_sim
             else:
                 tr.causal_score *= 0.99
 
-        # Age out unmatched tracks
         for tid in list(unmatched_tracks - matched_t):
             tr = self._tracks[tid]
             tr.missed += 1
-            tr.x += tr.vx * dt * 0.5
-            tr.y += tr.vy * dt * 0.5
+            tr.x += tr.vx * dt * 0.4
+            tr.y += tr.vy * dt * 0.4
             if tr.missed > 4:
                 del self._tracks[tid]
 
-        # Spawn new tracks
         for di in unmatched_dets:
             if di in matched_d or len(self._tracks) >= self.max_entities:
                 continue
@@ -242,17 +308,53 @@ class NeuralVirtualMod:
             eid = self._next_eid
             self._next_eid += 1
             self._tracks[eid] = TrackedEntity(
-                eid=eid, x=nx, y=ny, vx=0.0, vy=0.0, w=nw, h=nh, area=narea, bgr=nbgr
+                eid=eid,
+                x=nx,
+                y=ny,
+                vx=0.0,
+                vy=0.0,
+                w=nw,
+                h=nh,
+                area=narea,
+                bgr=nbgr,
+                is_lethal_match=self._matches_lethal(nbgr, narea),
             )
+
+    def _classify_perception_mode(self, motion_ratio: float, stable_count: int) -> str:
+        """Auto-switch between TRACKING / SYMBOLIC / SCENE modes per 6 Pro red-team spec."""
+        self._motion_history.append(motion_ratio)
+        if len(self._motion_history) < 3:
+            return "SYMBOLIC"
+        recent = list(self._motion_history)[-6:]
+        low_motion_frac = sum(1 for m in recent if m < 0.0025) / len(recent)
+        high_motion_frac = sum(1 for m in recent if m > 0.14) / len(recent)
+
+        # Mostly static between turns or static menu/UI -> SYMBOLIC (turn-based / menu / puzzle)
+        if low_motion_frac >= 0.65 and stable_count <= 2:
+            return "SYMBOLIC"
+        # Persistent chaotic global motion / particle storms -> SCENE
+        if high_motion_frac >= 0.50:
+            return "SCENE"
+        # Clean coherent entity tracks -> TRACKING
+        return "TRACKING" if stable_count >= 1 else "SYMBOLIC"
 
     def _compute_hero_and_ttc(self) -> tuple[int | None, list[tuple[int, float, float, float]]]:
         hero_id = None
-        best_score = 0.28
+        best_score = 0.22
         for tr in self._tracks.values():
             tr.is_hero = False
-            if tr.age >= 3 and tr.causal_score > best_score:
+            if tr.age >= 2 and tr.causal_score > best_score:
                 best_score = tr.causal_score
                 hero_id = tr.eid
+
+        # Dual-path fallback: if camera moves opposite to player's keys, player is centered
+        if hero_id is None and self._camera_causal_score > 0.30 and self._tracks:
+            center_cand = min(
+                self._tracks.values(),
+                key=lambda tr: math.hypot(tr.x - 0.5, tr.y - 0.5),
+            )
+            if math.hypot(center_cand.x - 0.5, center_cand.y - 0.5) < 0.16:
+                hero_id = center_cand.eid
 
         alerts: list[tuple[int, float, float, float]] = []
         if hero_id is not None and hero_id in self._tracks:
@@ -262,7 +364,6 @@ class NeuralVirtualMod:
             for tr in self._tracks.values():
                 if tr.eid == hero_id or tr.age < 2:
                     continue
-                # Closest approach within t in [0.05, 0.60]s
                 rx, ry = tr.x - hero.x, tr.y - hero.y
                 rvx, rvy = tr.vx - hero.vx, tr.vy - hero.vy
                 rv2 = rvx * rvx + rvy * rvy
@@ -273,7 +374,7 @@ class NeuralVirtualMod:
                     cx = rx + rvx * t_star
                     cy = ry + rvy * t_star
                     dist = math.hypot(cx, cy)
-                    thresh = hr + 0.5 * math.hypot(tr.w, tr.h) + 0.015
+                    thresh = hr + 0.5 * math.hypot(tr.w, tr.h) + 0.018
                     if dist < thresh:
                         ix = hero.x + hero.vx * t_star
                         iy = hero.y + hero.vy * t_star
@@ -287,6 +388,7 @@ class NeuralVirtualMod:
         held_keys = (obs.held or {}).get("keys", [])
         action_dir = action_direction_from_keys(held_keys)
         self._last_action_dir = action_dir
+        self._last_full_jpeg = obs.image
 
         bg_vx, bg_vy = 0.0, 0.0
         motion_ratio = 0.0
@@ -294,7 +396,6 @@ class NeuralVirtualMod:
         last_small = None
         full_w = int((obs.info or {}).get("width", 0) or 0)
         full_h = int((obs.info or {}).get("height", 0) or 0)
-        # Use libjpeg DCT 1/4 fast decode for large viewports (>900px wide), 1/2 for medium
         reduce_factor = 4 if full_w >= 900 else (2 if full_w >= 500 else 1)
 
         sample_frames = frames[-2:] if len(frames) >= 2 else frames
@@ -315,13 +416,22 @@ class NeuralVirtualMod:
 
             if self._prev_gray is not None and self._prev_gray.shape == gray.shape:
                 dt = max(0.025, float(ts) - float(self._prev_t or 0.0))
-                sx, sy = self._estimate_ego_motion(self._prev_gray, gray)
+                sx, sy, _ = self._estimate_ego_motion_ransac(self._prev_gray, gray)
                 bg_vx = (sx / small.shape[1]) / dt
                 bg_vy = (sy / small.shape[0]) / dt
+
+                # Dual-path causal camera check: does world shift opposite to action_dir?
+                cam_speed = math.hypot(bg_vx, bg_vy)
+                if math.hypot(*action_dir) > 0.1 and cam_speed > 0.03:
+                    cos_cam = ((-bg_vx) * action_dir[0] + (-bg_vy) * action_dir[1]) / (cam_speed + 1e-6)
+                    self._camera_causal_score = 0.85 * self._camera_causal_score + 0.15 * cos_cam
+                else:
+                    self._camera_causal_score *= 0.99
+
                 dets, motion_ratio = self._detect_moving_blobs(self._prev_gray, gray, small, sx, sy)
                 if motion_ratio > 0.22:
-                    # Full-screen transition (menu <-> gameplay / death popup / new level): flush stale tracks!
                     scene_cut = True
+                    self._record_forensic_blame()
                     self._tracks.clear()
                 else:
                     self._update_tracks(dets, dt, action_dir)
@@ -330,96 +440,136 @@ class NeuralVirtualMod:
             self._prev_t = float(ts)
 
         if last_small is not None:
-            self._last_bgr = last_small
+            self._last_small_bgr = last_small
             thumb = cv2.resize(last_small, (120, 75), interpolation=cv2.INTER_AREA)
             self._thumb_history.append((float(obs.elapsed_s), thumb))
 
         hero_id, alerts = self._compute_hero_and_ttc()
+        stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
+        mode = self._classify_perception_mode(motion_ratio, stable_count)
+
+        # Save forensic snapshot for counterfactual death blame
+        hero_xy = None
+        if hero_id is not None and hero_id in self._tracks:
+            h_ent = self._tracks[hero_id]
+            hero_xy = (h_ent.x, h_ent.y)
+        self._forensic_ring.append(
+            ForensicRecord(
+                elapsed_s=float(obs.elapsed_s),
+                hero_xy=hero_xy,
+                entities=[
+                    (e.eid, e.x, e.y, e.w, e.h, e.bgr)
+                    for e in self._tracks.values()
+                    if e.eid != hero_id
+                ],
+                action_dir=action_dir,
+            )
+        )
+
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         state = VirtualModState(
             frame_idx=int(obs.frame or 0),
             elapsed_s=float(obs.elapsed_s),
             width=full_w,
             height=full_h,
+            perception_mode=mode,
             bg_vx=bg_vx,
             bg_vy=bg_vy,
+            camera_causal_score=self._camera_causal_score,
             entities=sorted(self._tracks.values(), key=lambda e: (-int(e.is_hero), -e.age, -e.area)),
             hero_id=hero_id,
             ttc_alerts=alerts,
             motion_ratio=motion_ratio,
             scene_cut=scene_cut,
+            lethal_prototypes_count=len(self._lethal_prototypes),
             process_ms=elapsed_ms,
         )
         self._last_state = state
         return state
 
     def render_jarvis_hud(self, max_width: int = 800) -> np.ndarray | None:
-        if self._last_bgr is None or self._last_state is None:
+        if self._last_state is None:
             return None
+        if self._last_full_jpeg is not None:
+            img = decode_jpeg_bgr(self._last_full_jpeg, reduced=1)
+        elif self._last_small_bgr is not None:
+            img = self._last_small_bgr.copy()
+        else:
+            return None
+
         st = self._last_state
-        img = self._last_bgr.copy()
         h, w = img.shape[:2]
         if w > max_width:
             scale = max_width / float(w)
             img = cv2.resize(img, (max_width, int(round(h * scale))), interpolation=cv2.INTER_AREA)
             h, w = img.shape[:2]
 
-        # Subtle normalized coordinate grid (4x4) for VLM spatial grounding
+        # Mode-adaptive grid overlay: finer 8x8 in SYMBOLIC (turn-based/UI), subtle 4x4 in TRACKING
+        divs = 8 if st.perception_mode == "SYMBOLIC" else 4
         overlay = img.copy()
-        for k in (1, 2, 3):
-            gx = int(w * k / 4)
-            gy = int(h * k / 4)
-            cv2.line(overlay, (gx, 0), (gx, h), (90, 90, 90), 1)
-            cv2.line(overlay, (0, gy), (w, gy), (90, 90, 90), 1)
-        cv2.addWeighted(overlay, 0.25, img, 0.75, 0, img)
+        for k in range(1, divs):
+            gx = int(w * k / divs)
+            gy = int(h * k / divs)
+            cv2.line(overlay, (gx, 0), (gx, h), (95, 95, 95), 1)
+            cv2.line(overlay, (0, gy), (w, gy), (95, 95, 95), 1)
+        cv2.addWeighted(overlay, 0.22, img, 0.78, 0, img)
 
-        # Draw tracked entities & clean clamped 0.5s future trajectory arrows
-        for tr in st.entities[:18]:
-            if tr.age < 2 and not tr.is_hero:
-                continue
-            cx, cy = int(tr.x * w), int(tr.y * h)
-            bw, bh = max(8, int(tr.w * w)), max(8, int(tr.h * h))
-            x1, y1 = max(0, cx - bw // 2), max(0, cy - bh // 2)
-            x2, y2 = min(w - 1, cx + bw // 2), min(h - 1, cy + bh // 2)
+        # Only draw motion boxes & velocity vectors in TRACKING mode (keeps SYMBOLIC/SCENE crystal clean!)
+        if st.perception_mode == "TRACKING":
+            for tr in st.entities[:18]:
+                if tr.age < 2 and not tr.is_hero:
+                    continue
+                cx, cy = int(tr.x * w), int(tr.y * h)
+                bw, bh = max(8, int(tr.w * w)), max(8, int(tr.h * h))
+                x1, y1 = max(0, cx - bw // 2), max(0, cy - bh // 2)
+                x2, y2 = min(w - 1, cx + bw // 2), min(h - 1, cy + bh // 2)
 
-            if tr.is_hero:
-                color = (0, 255, 120)
-                label = f"HERO#{tr.eid}"
-                rad = max(24, int(min(w, h) * 0.08))
-                cv2.circle(img, (cx, cy), rad, (0, 255, 120), 1, cv2.LINE_AA)
-            else:
-                color = (0, 210, 255)
-                label = f"#{tr.eid}"
+                if tr.is_hero:
+                    color = (0, 255, 120)
+                    label = f"HERO#{tr.eid}"
+                    rad = max(22, int(min(w, h) * 0.08))
+                    cv2.circle(img, (cx, cy), rad, (0, 255, 120), 1, cv2.LINE_AA)
+                elif tr.is_lethal_match:
+                    color = (0, 40, 255)
+                    label = f"LETHAL#{tr.eid}"
+                else:
+                    color = (0, 210, 255)
+                    label = f"#{tr.eid}"
 
-            cv2.rectangle(img, (x1, y1), (x2, y2), color, 2 if tr.is_hero else 1)
-            cv2.putText(img, label, (x1, max(12, y1 - 3)), cv2.FONT_HERSHEY_SIMPLEX, 0.40, color, 1, cv2.LINE_AA)
+                cv2.rectangle(img, (x1, y1), (x2, y2), color, 2 if (tr.is_hero or tr.is_lethal_match) else 1)
+                cv2.putText(img, label, (x1, max(12, y1 - 3)), cv2.FONT_HERSHEY_SIMPLEX, 0.40, color, 1, cv2.LINE_AA)
 
-            # Extrapolated 0.5s velocity vector (clamped to avoid cross-screen noise spikes)
-            speed = math.hypot(tr.vx, tr.vy)
-            if tr.age >= 3 and 0.03 <= speed <= 1.2:
-                dvx = np.clip(tr.vx * 0.5, -0.18, 0.18)
-                dvy = np.clip(tr.vy * 0.5, -0.18, 0.18)
-                fx = int(np.clip((tr.x + dvx) * w, 0, w - 1))
-                fy = int(np.clip((tr.y + dvy) * h, 0, h - 1))
-                cv2.arrowedLine(img, (cx, cy), (fx, fy), (0, 140, 255) if not tr.is_hero else (0, 255, 180), 2, tipLength=0.28)
+                speed = math.hypot(tr.vx, tr.vy)
+                if tr.age >= 3 and 0.03 <= speed <= 1.2:
+                    dvx = np.clip(tr.vx * 0.5, -0.16, 0.16)
+                    dvy = np.clip(tr.vy * 0.5, -0.16, 0.16)
+                    fx = int(np.clip((tr.x + dvx) * w, 0, w - 1))
+                    fy = int(np.clip((tr.y + dvy) * h, 0, h - 1))
+                    cv2.arrowedLine(
+                        img,
+                        (cx, cy),
+                        (fx, fy),
+                        (0, 140, 255) if not tr.is_hero else (0, 255, 180),
+                        2,
+                        tipLength=0.28,
+                    )
 
-        # Draw TTC collision crosshairs
-        for eid, ttc_s, ix, iy in st.ttc_alerts:
-            px, py = int(np.clip(ix * w, 8, w - 8)), int(np.clip(iy * h, 8, h - 8))
-            cv2.drawMarker(img, (px, py), (0, 0, 255), cv2.MARKER_TILTED_CROSS, 18, 2)
-            cv2.putText(img, f"TTC {ttc_s:.2f}s!", (px + 8, py - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 255), 2)
+            for eid, ttc_s, ix, iy in st.ttc_alerts:
+                px, py = int(np.clip(ix * w, 8, w - 8)), int(np.clip(iy * h, 8, h - 8))
+                cv2.drawMarker(img, (px, py), (0, 0, 255), cv2.MARKER_TILTED_CROSS, 18, 2)
+                cv2.putText(img, f"TTC {ttc_s:.2f}s!", (px + 8, py - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 255), 2)
 
         # Header telemetry bar
         bar_h = 26
         hud_text = (
-            f"t={st.elapsed_s:4.1f}s | ent={len(st.entities):2d} | "
+            f"[{st.perception_mode}] t={st.elapsed_s:4.1f}s | ent={len(st.entities):2d} | "
             f"hero={'#'+str(st.hero_id) if st.hero_id else 'none'} | "
-            f"ego=({st.bg_vx:+.2f},{st.bg_vy:+.2f}) | mod={st.process_ms:.1f}ms"
+            f"cam=({st.bg_vx:+.2f},{st.bg_vy:+.2f}) | mod={st.process_ms:.1f}ms"
         )
         cv2.rectangle(img, (0, 0), (w, bar_h), (15, 18, 24), -1)
-        cv2.putText(img, hud_text, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (230, 245, 255), 1, cv2.LINE_AA)
+        cv2.putText(img, hud_text, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (230, 245, 255), 1, cv2.LINE_AA)
 
-        # Bottom logarithmic filmstrip (up to 4 historical snapshots)
+        # Bottom logarithmic filmstrip
         strip_h = 68
         strip = np.full((strip_h, w, 3), 18, dtype=np.uint8)
         if self._thumb_history:

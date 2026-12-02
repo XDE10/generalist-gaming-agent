@@ -86,11 +86,13 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
     from gga.game import Game
     from gga.protocol import Action
     from neural_virtual_mod import NeuralVirtualMod, decode_jpeg_bgr
+    from ui_bootstrap import UIBootstrapEngine
 
     out_dir = PROJECT_ROOT / "runs" / "inspect" / game_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
     mod = NeuralVirtualMod(proc_width=320, max_entities=32)
+    bootstrap = UIBootstrapEngine()
     game = Game(game_id)
     game.initialize({"minutes": seconds / 60.0})
 
@@ -98,10 +100,8 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
     info = obs.info or {}
     w, h = int(info.get("width", 1600)), int(info.get("height", 1000))
     controls = str(info.get("controls", ""))
-    openers = infer_generic_openers(controls, w, h)
     probe_keys = infer_probe_keys(controls)
 
-    # Save raw frame 0
     first_bgr = decode_jpeg_bgr(obs.image)
     cv2.imwrite(str(out_dir / "frame_00_start.jpg"), first_bgr, [cv2.IMWRITE_JPEG_QUALITY, 85])
 
@@ -109,6 +109,9 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
     mod_times_ms = []
     entity_counts = []
     frames_per_obs = []
+    mode_counts: dict[str, int] = {}
+    bootstrap_reasons: list[str] = []
+    bootstrap_done_s: float | None = None
     hero_locks = 0
     ttc_hits = 0
     best_hud = None
@@ -122,32 +125,57 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
             mod_times_ms.append(st.process_ms)
             entity_counts.append(len(st.entities))
             frames_per_obs.append(len(obs.frames or []))
+            mode_counts[st.perception_mode] = mode_counts.get(st.perception_mode, 0) + 1
             if st.hero_id is not None:
                 hero_locks += 1
             if st.ttc_alerts:
                 ttc_hits += 1
 
-            # Capture most informative mid-game HUD frame (skip scene cuts!)
-            if obs.elapsed_s >= 1.6 and not st.scene_cut:
+            # Trigger bootstrap re-entry on scene cut (e.g., game over back to title)
+            if not bootstrap.active and st.scene_cut and obs.elapsed_s > 3.5:
+                bootstrap.trigger_reentry()
+
+            boot_cmd = None
+            if mod.last_small_bgr is not None:
+                boot_cmd = bootstrap.step(
+                    mod.last_small_bgr,
+                    controls,
+                    w,
+                    h,
+                    st.motion_ratio,
+                    st.scene_cut,
+                    float(obs.elapsed_s),
+                )
+
+            if boot_cmd is None and bootstrap_done_s is None:
+                bootstrap_done_s = round(float(obs.elapsed_s), 2)
+
+            # Capture clearest gameplay HUD frame (only after bootstrap succeeded and not on a scene cut)
+            if not bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
                 stable_ents = sum(1 for e in st.entities if e.age >= 2)
-                richness = stable_ents * 2.0 + (20.0 if st.hero_id else 0.0) + len(st.ttc_alerts) * 6.0
+                richness = (
+                    (10.0 if st.perception_mode == "TRACKING" else 4.0)
+                    + stable_ents * 2.0
+                    + (25.0 if st.hero_id else 0.0)
+                    + len(st.ttc_alerts) * 8.0
+                )
                 if richness > best_hud_score or best_hud is None:
                     best_hud_score = richness
                     best_hud = mod.render_jarvis_hud(max_width=760)
 
-            # Decide generic probe action (well within 130ms!)
-            if turn < len(openers):
-                tool_name, params = openers[turn]
+            if boot_cmd is not None:
+                tool_name, params, reason = boot_cmd
+                bootstrap_reasons.append(reason)
                 act = Action(tool_name, params)
             else:
                 k = probe_keys[(turn // 4) % len(probe_keys)]
                 if turn % 4 == 0:
-                    # Short 3-frame (150ms) pulse + release to test clean causality
+                    # 4-frame (200ms) pulse + explicit 0-frame release (per CHIMERA v3.0 spec)
                     act = Action(
                         "sequence",
                         {
                             "steps": [
-                                {"keys": [k], "duration_frames": 3},
+                                {"keys": [k], "duration_frames": 4},
                                 {"keys": [], "duration_frames": 0},
                             ]
                         },
@@ -158,7 +186,7 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
             step_ms = (time.perf_counter() - t0) * 1000.0
             step_times_ms.append(step_ms)
 
-            verdict = game.handle_tool(act.tool, act.params)
+            game.handle_tool(act.tool, act.params)
             turn += 1
             if game.is_terminal():
                 break
@@ -176,11 +204,16 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
     if best_hud is not None:
         cv2.imwrite(str(out_dir / "jarvis_hud.jpg"), best_hud, [cv2.IMWRITE_JPEG_QUALITY, 86])
 
+    dominant_mode = max(mode_counts.items(), key=lambda kv: kv[1])[0] if mode_counts else "UNKNOWN"
     summary = {
         "game_id": game_id,
         "viewport": [w, h],
         "turns": turn,
         "final_elapsed_s": round(float(obs.elapsed_s), 2),
+        "bootstrap_done_s": bootstrap_done_s,
+        "bootstrap_actions": bootstrap_reasons[:6],
+        "dominant_mode": dominant_mode,
+        "mode_counts": mode_counts,
         "avg_frames_per_obs": round(float(np.mean(frames_per_obs)) if frames_per_obs else 0.0, 2),
         "p50_step_ms": round(float(np.percentile(step_times_ms, 50)) if step_times_ms else 0.0, 2),
         "p95_step_ms": round(float(np.percentile(step_times_ms, 95)) if step_times_ms else 0.0, 2),
