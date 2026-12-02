@@ -1,12 +1,12 @@
 # R08 — Wave 6 全仓红队审计与 Phase 2 提分跃迁方案
 
-- **审计基线**：\`main @ 240508d7f39bb3836e1368df2e48929b99533021\`（实时 GitHub main，短 SHA \`240508d\`）
-- **任务书**：\`collab/outbox/T07_w6_audit_and_phase2_scoring_leap.md\`
-- **协议**：\`collab/PROTOCOL.md\`、\`docs/PROTOCOL_FACTS.md\`
-- **范围**：只新增本评审文档；不修改源码、Notebook、提交包或 \`data/\`。
+- **审计基线**：`main @ 240508d7f39bb3836e1368df2e48929b99533021`（实时 GitHub main，短 SHA `240508d`）
+- **任务书**：`collab/outbox/T07_w6_audit_and_phase2_scoring_leap.md`
+- **协议**：`collab/PROTOCOL.md`、`docs/PROTOCOL_FACTS.md`
+- **范围**：只新增本评审文档；不修改源码、Notebook、提交包或 `data/`。
 - **证据分级**：
   - **[SRC]** 本次读取的 main 源码直接可见；
-  - **[AUDIT]** 仓库 \`docs/PHASE0_TO_3_FINAL_AUDIT.md\` 中记录的实验结果（我未在本轮重新运行 Colab/Kaggle）；
+  - **[AUDIT]** 仓库 `docs/PHASE0_TO_3_FINAL_AUDIT.md` 中记录的实验结果（我未在本轮重新运行 Colab/Kaggle）；
   - **[USER]** T07 委托书/用户提供的背景；
   - **[PROPOSAL]** 本报告提出、尚未实测的设计和门禁。
 
@@ -24,10 +24,10 @@
 
 | 领域 | 裁决 | 依据 |
 |---|---|---|
-| Rule 离线提交与 API 1.3 Loader | **PASS** | \`submission/agent.py\` 默认 \`CHIMERA_MODE=rule\`；异常安全停；构建清单包含运行时模块；Wave 6 审计文档记录外部断网 Loader 验收 |
+| Rule 离线提交与 API 1.3 Loader | **PASS** | `submission/agent.py` 默认 `CHIMERA_MODE=rule`；异常安全停；构建清单包含运行时模块；Wave 6 审计文档记录外部断网 Loader 验收 |
 | 9h / 32 局运行时预算 | **PASS（架构路径）** | Rule 不初始化 compiler/VLM；Agent 单实例跨局；仍需正式评测时测真实全程 wall time |
 | Blackwell 三模型加载 | **有条件 PASS / 尚未实测** | 本地挂载校验、4-bit、单卡 Blackwell 检查存在；本次未见三模型真实权重加载报告 |
-| Phase 2 证据自动填充 | **P1 BLOCKER** | FrameView 当前未填 \`verified_controls\`、\`drive_evidence\`、\`jump_evidence\`、\`phase_evidence\`、\`hover_evidence\`；技能读取这些字段并因此 ABSTAIN |
+| Phase 2 证据自动填充 | **P1 BLOCKER** | FrameView 当前未填 `verified_controls`、`drive_evidence`、`jump_evidence`、`phase_evidence`、`hover_evidence`；技能读取这些字段并因此 ABSTAIN |
 | HUD 得分/生命进展 | **P1 BLOCKER** | ProgressLedger 仅观察 motion/hazard/timer/resource_count；FrameView 未生成 score/health/resource 数值；OCR 只在 Bootstrap 活跃期轮询 |
 | 快速死亡重开 | **P1 BLOCKER（追分闭环）** | Bootstrap 有 re-entry 状态机，但 gameplay 后没有持续 HUD OCR/终局观察入口；仅靠 gateway reload/relaunch receipt 不足以覆盖游戏内 Game Over 菜单 |
 | ReplayCompiler 正增益证明 | **可做但尚无因果增益** | ReplayCompilerBackend 已存在；Wave 2 Compiler < Rule 的结果不能作为 VLM 强编译器效果 |
@@ -35,7 +35,7 @@
 
 ### 对实测成绩的谨慎说明
 
-[AUDIT] \`docs/PHASE0_TO_3_FINAL_AUDIT.md\` 记录：主集 40 对 80 局，Rule 归一化配对均差 +0.00701；Wave 2 八对 Heuristic Compiler 对 Rule 均差 −0.00625；官方四款、R06、S21–S30 与 54 款野生游戏均有对应真锁步记录。该文件还记录本地测试 168 项中 167 通过、1 个可选浏览器烟测跳过、0 失败；因此“168 项全绿”不应表述为 168/168 executed pass。
+[AUDIT] `docs/PHASE0_TO_3_FINAL_AUDIT.md` 记录：主集 40 对 80 局，Rule 归一化配对均差 +0.00701；Wave 2 八对 Heuristic Compiler 对 Rule 均差 −0.00625；官方四款、R06、S21–S30 与 54 款野生游戏均有对应真锁步记录。该文件还记录本地测试 168 项中 167 通过、1 个可选浏览器烟测跳过、0 失败；因此“168 项全绿”不应表述为 168/168 executed pass。
 
 T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述文档一致。本报告不把这些数字当作本轮重新复测结果。
 
@@ -43,41 +43,41 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 
 # 1. 全仓红队快审：文件、行号、结论与 Exact Patch List
 
-行号以本次读取的 \`240508d\` main 文件为准。
+行号以本次读取的 `240508d` main 文件为准。
 
 ## 1.1 Rule 保底提交路径
 
-### \`submission/agent.py\` — PASS
+### `submission/agent.py` — PASS
 
-- **L28–43**：默认读取 \`CHIMERA_MODE\`，缺省为 \`rule\`；初始化结束注册 \`atexit.close\`。
+- **L28–43**：默认读取 `CHIMERA_MODE`，缺省为 `rule`；初始化结束注册 `atexit.close`。
 - **L61–81**：step 故障后进入 observe-only，直到检测到新 episode；异常返回安全 stop，不继续使用可能已污染的 ledger/macro。
 - **L90–123**：VLM 挂载缺失、依赖缺失、硬件不符、加载失败均回退 Rule。
-- **结论**：首版提交不依赖 VLM 权重，不会因为 Blackwell 模型不可用而阻断 Rule 路径。建议正式提交仍显式设置 \`CHIMERA_MODE=rule\`，不要依赖 notebook/kernel 环境残留。
+- **结论**：首版提交不依赖 VLM 权重，不会因为 Blackwell 模型不可用而阻断 Rule 路径。建议正式提交仍显式设置 `CHIMERA_MODE=rule`，不要依赖 notebook/kernel 环境残留。
 
-### \`scripts/build_submission_bundle.py\` — PASS
+### `scripts/build_submission_bundle.py` — PASS
 
-- **L20–40**：\`RUNTIME_FILES\` 显式列出 \`chimera_agent\`、ActionLedger、Game Compiler 全部运行时模块、OCR、UI Bootstrap 与 telemetry。
-- **L62–65**：按清单构造 payload，规范化换行；不把整个仓库或 \`data/\` 打进包。
+- **L20–40**：`RUNTIME_FILES` 显式列出 `chimera_agent`、ActionLedger、Game Compiler 全部运行时模块、OCR、UI Bootstrap 与 telemetry。
+- **L62–65**：按清单构造 payload，规范化换行；不把整个仓库或 `data/` 打进包。
 - **L84–106**：严格校验包内文件集合、hash、manifest，拒绝多余文件/符号链接。
 - **L191–264**：独立 Python 进程审计钩子禁止网络，加载官方 API 1.3 Loader，验证入口与运行时确实来自 bundle。
-- **L268–309**：\`verify_bundle\` 使用独立临时副本与隔离 Python 参数。
-- **L314–318**：禁止将输出放入官方 \`data/\`。
-- **结论**：未发现会阻断 Rule 离线提交的缺失运行时依赖或意外网络下载路径。构建时应继续使用 \`--verify-isolated\`，并对最终 zip 再核验 hash。
+- **L268–309**：`verify_bundle` 使用独立临时副本与隔离 Python 参数。
+- **L314–318**：禁止将输出放入官方 `data/`。
+- **结论**：未发现会阻断 Rule 离线提交的缺失运行时依赖或意外网络下载路径。构建时应继续使用 `--verify-isolated`，并对最终 zip 再核验 hash。
 
-### \`src/chimera_agent.py\` — Rule PASS；提分 P1
+### `src/chimera_agent.py` — Rule PASS；提分 P1
 
-- **L45–100**：默认 \`mode="rule"\`；仅非 Rule 模式创建 CompilerController；SkillCard 默认 \`enable_skill_cards=False\`。
-- **L101–130**：episode reset 会清空感知、Bootstrap、OCR、统计与 compiler 状态；\`close()\` 在 finally 中关闭 OCR。
-- **L160–190**：\`_gameplay_fallback_action\` 只做 TTC 紧急闪避与 8 相位方向探针（四个方向 pulse + quiet），没有目标梯度/得分信用/最佳分策略。
+- **L45–100**：默认 `mode="rule"`；仅非 Rule 模式创建 CompilerController；SkillCard 默认 `enable_skill_cards=False`。
+- **L101–130**：episode reset 会清空感知、Bootstrap、OCR、统计与 compiler 状态；`close()` 在 finally 中关闭 OCR。
+- **L160–190**：`_gameplay_fallback_action` 只做 TTC 紧急闪避与 8 相位方向探针（四个方向 pulse + quiet），没有目标梯度/得分信用/最佳分策略。
 - **L199–228**：按 official ledger 识别 episode 终止、新局、reload/relaunch；terminal 时结束 compiler 并 skip。
-- **L240–260**：OCR 轮询与提交被限制在 \`bootstrap.active\` 时。
+- **L240–260**：OCR 轮询与提交被限制在 `bootstrap.active` 时。
 - **L261–308**：Bootstrap uncertain 时 observe-only；否则 gameplay 仍走 Rule coded probe。
 - **L313–322**：Compiler 只有在显式非 Rule 模式下才可能接管动作。
 - **结论**：Rule 路径简单、离线、无 VLM；但它不是 score-seeking policy。T07 所述低分与这段代码的职责完全一致，不是调大模型参数能直接解决的问题。
 
 ## 1.2 Game Compiler 核心
 
-### \`src/game_compiler/compiler.py\` — 主体 PASS；P2 性能防线
+### `src/game_compiler/compiler.py` — 主体 PASS；P2 性能防线
 
 - **L35–56**：384 输出 token、system prompt 禁思维文本、DSL op 白名单；Prompt 结构正常。
 - **L162–240**：AsyncCompilerWorker 单 active + 单 latest pending slot，offer 使用非阻塞锁，避免 P0 等待。
@@ -85,39 +85,39 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 - **L292–330**：close 会丢弃 pending，但 active backend 可能继续完成；episode invalidation 不等于 GPU kernel 可抢占。
 - **L344–399**：worker 统一 parse/validate/repair；backend 异常变成 error status，不泄漏到 P0。
 - **L527–563**：三张视觉输入由 FrameView/crop witness 生成，必要时有 fallback crop。
-- **L693–827**：拒绝 \`<think>\`/Markdown 前缀、严格 JSON 解析、单次确定性修复，不应自动修复语义。
+- **L693–827**：拒绝 `<think>`/Markdown 前缀、严格 JSON 解析、单次确定性修复，不应自动修复语义。
 - **L830–845**：计算 visual token count；无法计数时返回 None。
 - **L848–884**：检查模型权重/参数/持久 buffer 的设备驻留，避免 CPU offload。
-- **L900–925**：仅 Transformers \`AutoModelForImageTextToText\` + BitsAndBytes 4-bit 加载。
+- **L900–925**：仅 Transformers `AutoModelForImageTextToText` + BitsAndBytes 4-bit 加载。
 - **L960–998**：batch=1、384 token 上限、同步 generate 发生在 worker 线程；GPU event 统计实际 CUDA 时间。
-- **Exact patch（P2）**：在 \`_visual_token_count\` 后增加配置化硬门槛（建议初始总视觉 token ≤4096；超过即拒绝本次 compile/降级到 overview + 两 crop 的低分辨率配置）；把实际视觉 token 数写入 route 预算与报告。当前只统计、不限制。
+- **Exact patch（P2）**：在 `_visual_token_count` 后增加配置化硬门槛（建议初始总视觉 token ≤4096；超过即拒绝本次 compile/降级到 overview + 两 crop 的低分辨率配置）；把实际视觉 token 数写入 route 预算与报告。当前只统计、不限制。
 
-### \`src/game_compiler/dsl.py\` — P1 契约/事实覆盖核查
+### `src/game_compiler/dsl.py` — P1 契约/事实覆盖核查
 
 - **L26–33**：Option 最多 4 steps、单 step 最多 8 frames、TTL 最多 120。
-- **L35–62**：\`ALLOWED_FACTS\` 当前列出 20 个事实键。
-- **L81–128**：10 个技能的 typed argument whitelist 与枚举/范围检查存在；\`ALLOWED_OPS\` 仍只有 call_skill / observe_until。
+- **L35–62**：`ALLOWED_FACTS` 当前列出 20 个事实键。
+- **L81–128**：10 个技能的 typed argument whitelist 与枚举/范围检查存在；`ALLOWED_OPS` 仍只有 call_skill / observe_until。
 - **L180–200**：UNKNOWN 不允许作为授权型前置/后置条件。
 - **L205–247**：未知参数、未知枚举、错误类型被拒绝。
 - **L333–385**：必须有可信 issued stamp、合法 schema、目标与 skill registry。
-- **关键核查**：用户此前冻结的事实白名单是 10 个语义事实；当前源码的 \`ALLOWED_FACTS\` 有 20 个，而 FrameView 只生成 9 个（见下文）。如果 Phase 0 的 10-key freeze 仍是当前正式契约，这是事实注册表漂移，必须在合并 Phase 2 前由 Codex 对照冻结 schema 做一对一收敛；不能把 DSL 中存在某个事实误认为它已有在线证据生产者。
-- **Exact patch（P1）**：建立单一 facts registry，分别声明 \`wire_key\`、producer、evidence TTL、允许的 skill consumers；CI 断言所有可被 DSL 引用的事实都有 producer 或显式标为“仅 abort/保留兼容”。若 20-key 扩展已经由正式协议批准，则在文档中记录版本和新增批准，不应私自回滚。
+- **关键核查**：用户此前冻结的事实白名单是 10 个语义事实；当前源码的 `ALLOWED_FACTS` 有 20 个，而 FrameView 只生成 9 个（见下文）。如果 Phase 0 的 10-key freeze 仍是当前正式契约，这是事实注册表漂移，必须在合并 Phase 2 前由 Codex 对照冻结 schema 做一对一收敛；不能把 DSL 中存在某个事实误认为它已有在线证据生产者。
+- **Exact patch（P1）**：建立单一 facts registry，分别声明 `wire_key`、producer、evidence TTL、允许的 skill consumers；CI 断言所有可被 DSL 引用的事实都有 producer 或显式标为“仅 abort/保留兼容”。若 20-key 扩展已经由正式协议批准，则在文档中记录版本和新增批准，不应私自回滚。
 
-### \`src/game_compiler/frame_view.py\` — P1 核心阻塞
+### `src/game_compiler/frame_view.py` — P1 核心阻塞
 
 - **L131–170**：FrameViewBuilder 读取 frame/epoch、controls、ActionLedger post state、program 与 receipt。
 - **L173–190**：在线 metrics 主要是 elapsed、motion ratio、TTC 与 motion evidence；animation 状态通过低运动阈值估计。
 - **L192–216**：target 与 hazard 来自 OCR/track/hero；hazard_imminent 基于 TTC。
 - **L217–226**：当前只构造 9 个 facts：gameplay_confirmed、hazard_imminent、animation_active、hero_locked、target_visible、target_resolved、scene_changed、plan_failed、running_program_safe。
-- **L228–236**：input_state 只含 keys/buttons/pointer/program、capabilities、ledger；没有 \`verified_controls\`、\`drive_evidence\`、\`jump_evidence\`、\`phase_evidence\`、\`hover_evidence\`。
+- **L228–236**：input_state 只含 keys/buttons/pointer/program、capabilities、ledger；没有 `verified_controls`、`drive_evidence`、`jump_evidence`、`phase_evidence`、`hover_evidence`。
 - **L259–300**：目标来源主要是 Bootstrap OCR 和已有 entity tracks；OCR 目标仅在 stable 且时间戳有效时加入。
 - **L331–359**：request 选择 crops、序列化 FrameView 与 progress context。
 - **结论**：T07 所说的“证据提取器未打通”在源码中得到直接确认。10 个技能不是都不能执行，但依赖证据字典的技能无法获得所需的当前帧 proof。
-- **Exact patch（P1）**：新增独立 \`EvidenceExtractor\`（建议 \`src/game_compiler/evidence.py\`），由 FrameViewBuilder 在构造 input_state 前调用；输出必须含 \`source_frame\`、\`episode_epoch\`、\`scene_epoch\`、\`confidence\`、\`valid_until_frame\`、\`provenance\`。禁止让 VLM 直接填 evidence dict。
+- **Exact patch（P1）**：新增独立 `EvidenceExtractor`（建议 `src/game_compiler/evidence.py`），由 FrameViewBuilder 在构造 input_state 前调用；输出必须含 `source_frame`、`episode_epoch`、`scene_epoch`、`confidence`、`valid_until_frame`、`provenance`。禁止让 VLM 直接填 evidence dict。
 
-### \`src/game_compiler/skills.py\` — 单测可执行，在线证据不足
+### `src/game_compiler/skills.py` — 单测可执行，在线证据不足
 
-- **L104–118**：\`_current_evidence\` 只接受 source_frame 与当前帧完全相同的证据；\`_control_key\` 从 \`input_state.verified_controls\` 读取。
+- **L104–118**：`_current_evidence` 只接受 source_frame 与当前帧完全相同的证据；`_control_key` 从 `input_state.verified_controls` 读取。
 - **L168–257**：observe/activate_target/reactive_move 的基础路径可用；movement 需要 observed_move_key 或可靠 TTC。
 - **L268–282**：grid_step 要求 animation_active FALSE、control key 映射和 lockout_safe。
 - **L284–339**：steer_drive 依赖 drive_evidence 中 lane/vehicle/steer sign/safe_frames 与 verified control mapping。
@@ -128,17 +128,17 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 - **L507–586**：sequence lease、释放与 target trust 检查是很好的安全边界，应保留。
 - **Exact patch（P1）**：不放宽 ABSTAIN；先由 EvidenceExtractor 生成当前帧 proof，再逐技能打开。不得为了提升触发率而把 UNKNOWN 转 TRUE。
 
-### \`src/game_compiler/controller.py\` — P1 得分归因未接通
+### `src/game_compiler/controller.py` — P1 得分归因未接通
 
 - **L20–35**：默认 UUBR、每局 GPU 预算 8 秒，SkillCard 可选。
-- **L87–106**：构建 FrameView 后调用 \`self.progress.observe(view, receipt)\`，没有传入 \`ObservedEffect\`。
+- **L87–106**：构建 FrameView 后调用 `self.progress.observe(view, receipt)`，没有传入 `ObservedEffect`。
 - **L115–123**：完成结果进入 router，ProgressLedger 决定咨询上下文。
 - **L141–153**：compile request 携带 recent progress 与 skill card ranking prior。
 - **L167–185**：skill abstain 会记录 backoff；dispatched skill 才记录待归因卡。
-- **结论**：ProgressLedger 虽然定义了 effect 参数，但主 controller 没有把 HUD/视觉效果作为 \`ObservedEffect\` 传入，因此严格的 action→effect 归因路径未闭环。
+- **结论**：ProgressLedger 虽然定义了 effect 参数，但主 controller 没有把 HUD/视觉效果作为 `ObservedEffect` 传入，因此严格的 action→effect 归因路径未闭环。
 - **Exact patch（P1）**：在 controller 构建当前 FrameView 后，由 Progress Extractor 生成带 decision_id 与 frame window 的 ObservedEffect，再传给 ProgressLedger；没有明确匹配 receipt 时不生成效果。
 
-### \`src/game_compiler/progress.py\` — P1 没有真正的得分梯度
+### `src/game_compiler/progress.py` — P1 没有真正的得分梯度
 
 - **L13–35**：ProgressEvent / ObservedEffect 的结构支持 action attribution。
 - **L37–48**：只保存 bounded event deque、previous view、pending effect。
@@ -147,7 +147,7 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 - **结论**：它是动作效果账本的骨架，不是 Score Ledger。
 - **Exact patch（P1）**：扩展多通道 HUD track，加入 score/current_best/health/lives/resource/wave/level/objective_count；每个读数保存 OCR source frame、bbox/anchor id、置信度、解析原文 hash、单调性与 reset 事件。资源消耗与得分增加不能混成同一正奖励。
 
-### \`src/game_compiler/router.py\` — P1 咨询预算合理但缺 score-aware urgency
+### `src/game_compiler/router.py` — P1 咨询预算合理但缺 score-aware urgency
 
 - **L20–46**：默认每局最多 24 次咨询，cooldown 24 frames（1.2s），可配置 GPU 秒上限。
 - **L80–155**：UUBR 只用 hazard/TTC 判 urgency；H 由 gameplay 未确认、plan_failed、scene transition、无有效宏推断；B 用可见 target 数量估计。
@@ -155,34 +155,34 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 - **建议**：先保持实时风险优先级不变，在低 urgency 时加入 score slope、best-score gap、objective delta、recent action effect 与 option entropy。咨询预算建议初始 **12–16 次/局、4–6 GPU 秒/局**，保留 emergency reserve；32 局总计 384–512 次、128–192 GPU 秒。若热态 P95≤3s，纯串行编译时间上界粗略为 19–26 分钟（实际以真实调用耗时和异步重叠测量）。
 - **Kill Gate**：若 score 没有增益且每局 GPU 秒/咨询数增加，减少预算而不是增加频率。
 
-### \`src/game_compiler/macro.py\` — PASS（保持安全边界）
+### `src/game_compiler/macro.py` — PASS（保持安全边界）
 
 - **L156–175**：scene epoch、receipt、TTL、abort、invariant 先于继续执行。
 - **L176–240**：等待动作回执、验证 postcondition、observe_until 超时后失效。
 - **L241–275**：技能 ABSTAIN 会终止 option；target expiry 与 irrevocable prefix 受限。
 - **结论**：不建议为了 2–4 步宏而削弱这套 Guard。Phase 2 应提升可验证收益，不应延长无条件 sequence。
 
-### \`src/game_compiler/skill_cards.py\` — P1 在线 bandit 当前没有默认启用
+### `src/game_compiler/skill_cards.py` — P1 在线 bandit 当前没有默认启用
 
-- **L267–286**：SkillCardStore 默认 mode=\`shadow\`。
-- **L350–375**：只有 mode=\`active\` 时 \`ranking_prior\` 才返回可用于排序的先验。
+- **L267–286**：SkillCardStore 默认 mode=`shadow`。
+- **L350–375**：只有 mode=`active` 时 `ranking_prior` 才返回可用于排序的先验。
 - **L303–326**：按 SkillOutcome 记录 effect/abstain/failure。
-- **ChimeraAgent L51–56、L85–100**：\`enable_skill_cards=False\` 默认；Rule 与 submission Agent 未启用。
+- **ChimeraAgent L51–56、L85–100**：`enable_skill_cards=False` 默认；Rule 与 submission Agent 未启用。
 - **结论**：当前实现可用于 shadow 记账，但不是比赛默认运行的在线策略选择器。
 - **Exact patch（P1）**：先完成可靠 effect attribution；之后以 feature flag 启用 active bandit。默认仍保持 Rule baseline，active 只在经过配对门禁后打开。信用更新按机制签名与 skill 分桶，采用保守 Beta-Bernoulli / discounted UCB，不让一次好运决定排序。
 
 ## 1.3 Bootstrap、提交入口与 Blackwell 基准
 
-### \`src/ui_bootstrap.py\` — Bootstrap 本身 PASS；gameplay 重开触发 P1
+### `src/ui_bootstrap.py` — Bootstrap 本身 PASS；gameplay 重开触发 P1
 
 - **L318–388**：显式 re-entry/reset 状态与 receipt 管理。
 - **L571–751**：候选按钮与 OCR/controls clause 匹配。
 - **L754–930**：多证据启动验证。
 - **L932–1268**：状态机含 terminal UI 检测、retry candidate 与候选耗尽。
-- **关键交互**：\`TERMINAL_UI\` 在 **L1058–1060** 能触发 re-entry，但 \`chimera_agent.py L240–260\` 只在 \`bootstrap.active\` 时轮询 OCR 并调用 \`bootstrap.step\`。游戏一旦确认 handoff，bootstrap.active 为 false；除非 ActionLedger 收到 reload/relaunch receipt（\`chimera_agent.py L218–228\`），否则 gameplay 期间的 Game Over/Retry UI 没有持续 OCR 入口。
+- **关键交互**：`TERMINAL_UI` 在 **L1058–1060** 能触发 re-entry，但 `chimera_agent.py L240–260` 只在 `bootstrap.active` 时轮询 OCR 并调用 `bootstrap.step`。游戏一旦确认 handoff，bootstrap.active 为 false；除非 ActionLedger 收到 reload/relaunch receipt（`chimera_agent.py L218–228`），否则 gameplay 期间的 Game Over/Retry UI 没有持续 OCR 入口。
 - **Exact patch（P1）**：增加低频、异步的 gameplay HUD/lifecycle OCR poll（例如每 4–8 个决策网格或在疑似死亡/场景变化时）；检测到可信 terminal UI 才调用 trigger_reentry。不能把单次 scene cut 当死亡，也不能将多命掉命误判为整局结束。
 
-### \`notebooks/ggc_blackwell_bench.ipynb\` — P2 实验编排
+### `notebooks/ggc_blackwell_bench.ipynb` — P2 实验编排
 
 - **Notebook source L3–7**：说明 320 正式 + 11 calibration、三模型挂载与离线运行。
 - **L45–59**：分别配置 Qwen 3.5、Qwen 3 VL、Gemma 4 本地挂载。
@@ -191,17 +191,17 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 - **结论**：不会同时把三个模型压入 GPU，符合 96GB 单卡约束；但一次完整三模型运行会执行每模型 1 cold + 10 warmup + 3×320 formal 请求，共约 **2,913 次生成**（含每模型 11 次 calibration）。这适合作为研究基准，不应与 9 小时正式提交共用一个 notebook kernel/时间预算。
 - **Exact patch（P2）**：增加 per-model 独立报告与 resume marker；单模型失败不丢失前两模型报告；显式记录每模型总 wall time、加载时间、CPU preprocess、GPU 秒与 P0 overlap。
 
-### \`scripts/ggc_blackwell_bench.py\` — P1/P2 基准边界
+### `scripts/ggc_blackwell_bench.py` — P1/P2 基准边界
 
 - **L35–47**：正式语料 320、校准 11、三次 formal profile（42 zero-shot、43/44 three-shot）。
 - **L209–242**：全图 thumbnail 与两个 crop 的加载、缩放。
 - **L400–478**：每请求单样本、生成最多 384 token、记录 visual token / TTFT / decode。
 - **L480–510**：硬件要求单卡 RTX PRO 6000 Blackwell 96GB，并记录峰值显存。
 - **L760–845**：每模型加载一次，执行 cold/warmup 与 3 遍 formal，门禁含首次合规≥98%、compile P95≤3s、allocated≤76GiB、P0 P95<100ms/P99<125ms。
-- **当前缺口**：代码只提供 Transformers \`model.generate\` 路径（模型加载在 \`src/game_compiler/compiler.py L900–925\`），没有 vLLM backend/对照；visual token 被测量但未设置强制上限；4-bit NF4 是统一默认配置，不代表三种架构都已验证最优。
+- **当前缺口**：代码只提供 Transformers `model.generate` 路径（模型加载在 `src/game_compiler/compiler.py L900–925`），没有 vLLM backend/对照；visual token 被测量但未设置强制上限；4-bit NF4 是统一默认配置，不代表三种架构都已验证最优。
 - **Exact patch（P1/P2）**：
   1. visual token hard cap 初始 4096；每请求记录输入 token、visual token、crop 尺寸。
-  2. 增加 \`backend=transformers|vllm\` 可选基准 adapter，但不默认启用 vLLM。
+  2. 增加 `backend=transformers|vllm` 可选基准 adapter，但不默认启用 vLLM。
   3. 每个模型分别验证 processor/chat template、量化 module type、无 CPU offload、OOM 与 300+ 语料合规。
   4. vLLM 只有在完整合规率不下降、P95 compile 或 GPU 秒改善至少 20%、P0 P99 不恶化时才进入候选。
   5. 所有依赖从离线 wheel/挂载路径加载，任何网络访问都判失败。
@@ -217,14 +217,14 @@ T07 背景中的 320 条正式 + 11 条校准语料、dialogue_modal=0 与上述
 ### A. 输入与输出 ABI
 
 输入只使用当前可见/可审计数据：
-- \`VirtualModState\`：当前 frame、picture_frame、entities、hero_id、ttc_alerts、motion_ratio、scene_cut、perception mode。
-- \`ActionLedger\`：每帧 pre/post input state、program intervals、matched receipt、effective frame、dropped/replaced/error、decision_id。
+- `VirtualModState`：当前 frame、picture_frame、entities、hero_id、ttc_alerts、motion_ratio、scene_cut、perception mode。
+- `ActionLedger`：每帧 pre/post input state、program intervals、matched receipt、effective frame、dropped/replaced/error、decision_id。
 - OCR：只使用带 source_frame/menu_epoch 的异步 OCRResult；gameplay HUD OCR 必须独立低频启用，不能假装当前 OCR 已覆盖 gameplay。
 - ProgressLedger：最近 score/health/resource/objective 的变化事件与置信度。
 - FrameView：当前 target handles、motion tiles、viewport、scene/episode epoch。
 
-输出写入 \`FrameView.input_state\`：
-\`\`\`python
+输出写入 `FrameView.input_state`：
+```python
 EvidenceRecord = {
     "source_frame": int,
     "episode_epoch": int,
@@ -246,16 +246,16 @@ input_state = {
     "drag_evidence": EvidenceRecord,
     "grid_evidence": EvidenceRecord,
 }
-\`\`\`
+```
 
-不要让所有证据都要求 source_frame 恰好等于当前 frame 才有效。当前 \`skills.py L104–110\` 的严格同帧检查对抗抖动安全，但对 200ms 决策网格和多帧周期估计过于苛刻。建议统一由 \`valid_until_frame\` 检查，技能分别设 TTL：控制映射 40 帧、静态网格 8 帧、动态危险/瞄准 1–2 帧、phase 2–4 帧、hover 4 帧；epoch 变化一律失效。
+不要让所有证据都要求 source_frame 恰好等于当前 frame 才有效。当前 `skills.py L104–110` 的严格同帧检查对抗抖动安全，但对 200ms 决策网格和多帧周期估计过于苛刻。建议统一由 `valid_until_frame` 检查，技能分别设 TTL：控制映射 40 帧、静态网格 8 帧、动态危险/瞄准 1–2 帧、phase 2–4 帧、hover 4 帧；epoch 变化一律失效。
 
 ### B. 1–2 帧最小因果控制辨识
 
 不是开局固定扫四方向，而是 **动作机会驱动的 sequential probe**：
 
-1. 仅在 \`gameplay_confirmed=TRUE\`、\`hazard_imminent=FALSE\`、没有不可逆宏、当前输入已释放、且计分/生命没有处于关键窗口时开放探针。
-2. 从 controls brief 提取候选 key/control_id，但先标记为 \`declared\`，不等同 \`verified\`。
+1. 仅在 `gameplay_confirmed=TRUE`、`hazard_imminent=FALSE`、没有不可逆宏、当前输入已释放、且计分/生命没有处于关键窗口时开放探针。
+2. 从 controls brief 提取候选 key/control_id，但先标记为 `declared`，不等同 `verified`。
 3. 选择能区分当前假设且风险最低的 1 帧 pulse；动作后显式 release，下一帧从 ActionLedger 对齐真实生效帧。
 4. 对比 pulse 前后 hero/entity 相对运动、pointer/按钮状态、OCR/HUD 变化；至少要求动作 receipt matched + ok + 未 dropped/replaced。
 5. 只有当方向响应在两个独立窗口重复一致，且负对照（未按键窗口）不呈现相同变化，才将控制标记 VERIFIED。对不可逆操作（attack/confirm/purchase）不主动探针，只能利用正常目标动作做被动归因。
@@ -267,27 +267,27 @@ input_state = {
 
 | 证据 | 需要的观测 | VERIFIED 门槛 | 严禁误判 |
 |---|---|---|---|
-| \`verified_controls\` | brief 控件候选 + ActionLedger 精确动作 + hero/对象响应 | 1–2 帧 pulse 有明确 effect，重复/负对照检查；每个 control_id 单独记录 | brief 说“WASD”不等于方向映射已验证 |
-| \`drive_evidence\` | vehicle anchor、road/lane region、连续 heading/位移、转向 pulse | 低风险小转向后曲率符号一致；lane/vehicle anchor 稳定；camera confidence 足够或用道路相对坐标 | 屏幕 x 位移不等于 steer sign |
-| \`jump_evidence\` | actor feet anchor、platform top edge、ground contact、jump pulse、landing observation | 起跳后垂直响应可辨；hold 档位按当前局实测；落地至少连续两帧 | 单帧角色上移不证明 on_ground 或可达平台 |
-| \`phase_evidence\` | 目标/摆锤/条形 UI 的 4–8 个时间点、真实 frame 间隔 | 至少两个周期边沿或可信 UI open/closed edge；估计 latency 与 phase error | 单次闪烁、模型主观“快到了”不算相位 |
-| \`hover_evidence\` | pointer known、target anchor、hover 前后 OCR/高亮/布局变化 | 1 帧 hover 后 tooltip/highlight 或 scroll container 位移证据；TTL 短 | pointer move 成功不证明可点击/可滚动 |
-| \`aim_evidence\` | player/target anchor、target velocity、fire control、projectile/hit/HUD response | 目标速度来自同 scene 连续帧；fire mapping 有正常动作证据；hit/弹药/计分后置条件 | 只看到 target 不证明 fire control 或 hit |
-| \`drag_evidence\` | source handle、pointer pre/post、object displacement、drop zone | drag 前后对象与指针的相对关系改变；button hold/release 在 ledger 中确认 | pointer 从 A 移到 B 不证明对象被拖动 |
-| \`grid_evidence\` | actor cell、网格 pitch、连续两次动作后 cell transition、animation state | 至少两次同方向离散位移，cell pitch 一致；动画 lockout 已结束 | controls 中有箭头不等于 grid movement |
+| `verified_controls` | brief 控件候选 + ActionLedger 精确动作 + hero/对象响应 | 1–2 帧 pulse 有明确 effect，重复/负对照检查；每个 control_id 单独记录 | brief 说“WASD”不等于方向映射已验证 |
+| `drive_evidence` | vehicle anchor、road/lane region、连续 heading/位移、转向 pulse | 低风险小转向后曲率符号一致；lane/vehicle anchor 稳定；camera confidence 足够或用道路相对坐标 | 屏幕 x 位移不等于 steer sign |
+| `jump_evidence` | actor feet anchor、platform top edge、ground contact、jump pulse、landing observation | 起跳后垂直响应可辨；hold 档位按当前局实测；落地至少连续两帧 | 单帧角色上移不证明 on_ground 或可达平台 |
+| `phase_evidence` | 目标/摆锤/条形 UI 的 4–8 个时间点、真实 frame 间隔 | 至少两个周期边沿或可信 UI open/closed edge；估计 latency 与 phase error | 单次闪烁、模型主观“快到了”不算相位 |
+| `hover_evidence` | pointer known、target anchor、hover 前后 OCR/高亮/布局变化 | 1 帧 hover 后 tooltip/highlight 或 scroll container 位移证据；TTL 短 | pointer move 成功不证明可点击/可滚动 |
+| `aim_evidence` | player/target anchor、target velocity、fire control、projectile/hit/HUD response | 目标速度来自同 scene 连续帧；fire mapping 有正常动作证据；hit/弹药/计分后置条件 | 只看到 target 不证明 fire control 或 hit |
+| `drag_evidence` | source handle、pointer pre/post、object displacement、drop zone | drag 前后对象与指针的相对关系改变；button hold/release 在 ledger 中确认 | pointer 从 A 移到 B 不证明对象被拖动 |
+| `grid_evidence` | actor cell、网格 pitch、连续两次动作后 cell transition、animation state | 至少两次同方向离散位移，cell pitch 一致；动画 lockout 已结束 | controls 中有箭头不等于 grid movement |
 
 ### D. 对 10 个技能的触发矩阵
 
-- \`observe\`：无额外证据要求；用于等待/安全保持。
-- \`activate_target\`：现有 OCR/target handle 已能支持，但必须验证 postcondition（菜单节点变化/游戏状态）。
-- \`reactive_move\`：保留 TTC 反射；普通移动必须使用 verified_controls，不要把 controls brief 当作因果证据。
-- \`aim_and_fire\`：要求 aim_evidence + verified fire control；先 1–2 帧 fire pulse，后置条件为 projectile/hit/score/ammo 变化。
-- \`drag_throw\`：要求 drag_evidence、source/destination handle 与 release 状态；不可逆前缀逐段提交。
-- \`grid_step\`：要求 grid_evidence、cell occupancy 与 animation lockout；每次只一步。
-- \`steer_drive\`：要求 drive_evidence 与 steering sign；方向不确定只 coast/observe。
-- \`platform_jump\`：要求 jump_evidence、on_ground 与 landing_safe；不能仅靠 VLM 填布尔值。
-- \`phase_timing\`：要求 phase_evidence、真实 frame latency 与可验证 hit window。
-- \`hover_and_scroll\`：要求 hover_evidence、scrollable container 与可滚动方向；不执行购买/确认。
+- `observe`：无额外证据要求；用于等待/安全保持。
+- `activate_target`：现有 OCR/target handle 已能支持，但必须验证 postcondition（菜单节点变化/游戏状态）。
+- `reactive_move`：保留 TTC 反射；普通移动必须使用 verified_controls，不要把 controls brief 当作因果证据。
+- `aim_and_fire`：要求 aim_evidence + verified fire control；先 1–2 帧 fire pulse，后置条件为 projectile/hit/score/ammo 变化。
+- `drag_throw`：要求 drag_evidence、source/destination handle 与 release 状态；不可逆前缀逐段提交。
+- `grid_step`：要求 grid_evidence、cell occupancy 与 animation lockout；每次只一步。
+- `steer_drive`：要求 drive_evidence 与 steering sign；方向不确定只 coast/observe。
+- `platform_jump`：要求 jump_evidence、on_ground 与 landing_safe；不能仅靠 VLM 填布尔值。
+- `phase_timing`：要求 phase_evidence、真实 frame latency 与可验证 hit window。
+- `hover_and_scroll`：要求 hover_evidence、scrollable container 与可滚动方向；不执行购买/确认。
 
 ---
 
@@ -296,7 +296,7 @@ input_state = {
 ### A. ProgressLedger 从事件日志升级为多通道账本
 
 增加每个 OCR/HUD 数值轨迹：
-\`\`\`python
+```python
 HudTrack(
     anchor_id: str,
     semantic: Literal["score","best_score","health","lives","resource","wave","level","objective_count"],
@@ -306,7 +306,7 @@ HudTrack(
     raw_text_hash: str,
     monotonicity: Literal["monotone_up","monotone_down","non_monotone","unknown"],
 )
-\`\`\`
+```
 
 规则：
 - 只有同一稳定 HUD anchor、OCR confidence 足够、数字格式合法、source frame 不过期，才形成 delta。
@@ -318,10 +318,10 @@ HudTrack(
 ### B. 2–4 步 OptionSpec 与后置条件
 
 每个 OptionSpec 必须是“目标梯度 + 2–4 步 + 明确完成证据”，例如：
-1. \`locate_reward_candidate\`：observe_until target_resolved；
-2. \`approach_or_aim\`：call_skill reactive_move / aim_and_fire；
-3. \`execute_reward_action\`：call_skill activate_target / drag_throw；
-4. \`verify_reward_delta\`：observe_until input_effect_seen / objective delta。
+1. `locate_reward_candidate`：observe_until target_resolved；
+2. `approach_or_aim`：call_skill reactive_move / aim_and_fire；
+3. `execute_reward_action`：call_skill activate_target / drag_throw；
+4. `verify_reward_delta`：observe_until input_effect_seen / objective delta。
 
 所有步骤仍遵循 DSL 只有 call_skill/observe_until 的规则。每个 option 的成功标准至少是一个可观测 delta（score/resource/objective/phase），否则只可 shadow。不要让 VLM 编造 reward 值或使用隐藏 oracle。
 
@@ -338,7 +338,7 @@ HudTrack(
 - 先 shadow 收集至少 30 个有效 outcome/arm；再 active。小样本用强先验收缩，不能一局就把某 arm 权重拉满。
 
 推荐目标函数先保留向量：
-\`(score_delta, objective_delta, survival_delta, resource_delta, time_cost, risk)\`。
+`(score_delta, objective_delta, survival_delta, resource_delta, time_cost, risk)`。
 只有当隐藏评测计分机制被观测证据确认后才学习标量化权重；bestScore 是 episode-level max，不是每帧 reward。
 
 ### D. 死亡后极速重开与 bestScore 策略
@@ -355,7 +355,7 @@ HudTrack(
 
 ## 2.3 ReplayCompiler：先证明 Compiler > Rule，再接真 VLM
 
-已有 \`ReplayCompilerBackend\`（\`src/game_compiler/compiler.py L476–520\`），应直接复用，不需要先部署 GPU。
+已有 `ReplayCompilerBackend`（`src/game_compiler/compiler.py L476–520`），应直接复用，不需要先部署 GPU。
 
 ### A. 生成无泄漏 replay cache
 
@@ -445,12 +445,12 @@ S21/S22/S27/S28/S30 是采样来源候选，不是训练集可泄漏的固定类
 
 重要：
 - 96GB 不是“越多模型常驻越好”。建议每次只加载一个候选模型，模型权重+KV+workspace 峰值 ≤76GiB，至少留 20GiB 安全余量。
-- 当前 \`_load_offline_vlm\`（\`compiler.py L900–925\`）默认 BitsAndBytes NF4 4-bit，要求检测到 4-bit module 且所有参数驻留 CUDA；这证明有通用加载路径，不证明三个模型家族的 processor/quant kernel 都兼容。
+- 当前 `_load_offline_vlm`（`compiler.py L900–925`）默认 BitsAndBytes NF4 4-bit，要求检测到 4-bit module 且所有参数驻留 CUDA；这证明有通用加载路径，不证明三个模型家族的 processor/quant kernel 都兼容。
 - 不要在没有实际 checkpoint config、processor 与权重 hash 的情况下宣称“Qwen 3.5 / Qwen 3 VL / Gemma 4 已完成 Blackwell 验收”。
 
 ## 4.2 Transformers vs vLLM
 
-**当前源码只有 Transformers 路径**：\`VLMCompilerBackend.compile\` 调用 \`model.generate\`，bench 的 \`compile_one\` 同样如此。没有 vLLM backend，也没有公平对照数据。
+**当前源码只有 Transformers 路径**：`VLMCompilerBackend.compile` 调用 `model.generate`，bench 的 `compile_one` 同样如此。没有 vLLM backend，也没有公平对照数据。
 
 建议：
 1. Transformers 作为 Phase 2 首发兼容基线：支持当前 AutoProcessor/chat template，单请求 batch=1，最容易复用 DSL validator。
@@ -469,7 +469,7 @@ S21/S22/S27/S28/S30 是采样来源候选，不是训练集可泄漏的固定类
 - 稳定 option 执行期间不重复问 VLM；同一 source frame/scene epoch 的 request 只能有一个 active 与一个 latest pending。
 - 任何咨询都异步；输出超过 TTL、scene epoch 变化、receipt dropped/replaced 后立即作废。
 
-当前 router 默认 24 次/局、8 GPU 秒/局（\`controller.py L20–35\`），即 32 局理论上限 768 次 / 256 GPU 秒。它不是 Rule 保底阻塞，但在 Phase 2 初期过宽，容易把没有新证据的反复咨询当作进展。建议先降到 12–16/4–6，再用实测决定是否扩容。
+当前 router 默认 24 次/局、8 GPU 秒/局（`controller.py L20–35`），即 32 局理论上限 768 次 / 256 GPU 秒。它不是 Rule 保底阻塞，但在 Phase 2 初期过宽，容易把没有新证据的反复咨询当作进展。建议先降到 12–16/4–6，再用实测决定是否扩容。
 
 ## 4.4 Blackwell Kill Gates
 
@@ -492,7 +492,7 @@ S21/S22/S27/S28/S30 是采样来源候选，不是训练集可泄漏的固定类
 **负责人建议**：Codex CLI（纯 CPU 模块）
 
 交付：
-- \`src/game_compiler/evidence.py\`
+- `src/game_compiler/evidence.py`
 - FrameViewBuilder 接入点与 typed EvidenceRecord
 - 1–2 帧最小控制因果辨识
 - verified_controls / drive / jump / phase / hover / aim / drag / grid evidence producer
