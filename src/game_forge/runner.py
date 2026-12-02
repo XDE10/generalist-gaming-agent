@@ -415,7 +415,8 @@ def main() -> None:
     try:
         from concurrent.futures import as_completed
 
-        with ProcessPoolExecutor(max_workers=4) as ex:
+        workers = max(1, int(os.environ.get("FORGE_WORKERS", "4")))
+        with ProcessPoolExecutor(max_workers=workers) as ex:
             futs = [ex.submit(_audit_single_game, t) for t in tasks]
             for fut in as_completed(futs):
                 res = fut.result()
