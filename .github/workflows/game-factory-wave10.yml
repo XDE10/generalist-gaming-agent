@@ -21,3 +21,24 @@ jobs:
         run: python scripts/validate_game_factory.py
       - name: Test isolated official-registry overlay builder
         run: python -m unittest discover -s tests -p 'test_game_factory_registry.py' -v
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Chromium and Playwright
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Start local static server
+        run: |
+          python -m http.server 8765 > /tmp/game-factory-http.log 2>&1 &
+          echo $! > /tmp/game-factory-http.pid
+      - name: Run real browser interaction smoke
+        run: node scripts/smoke_game_factory_browser.mjs
