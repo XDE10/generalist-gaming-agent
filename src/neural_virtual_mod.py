@@ -47,10 +47,12 @@ class TrackedEntity:
 
 @dataclass
 class ForensicRecord:
+    frame_idx: int
     elapsed_s: float
     hero_xy: tuple[float, float] | None
     entities: list[tuple[int, float, float, float, float, tuple[int, int, int]]]
     action_dir: tuple[float, float]
+    camera_confidence: float = 0.0
 
 
 @dataclass
@@ -68,6 +70,9 @@ class VirtualModState:
     ttc_alerts: list[tuple[int, float, float, float]]  # (eid, ttc_s, ix, iy)
     motion_ratio: float
     scene_cut: bool
+    death_suspected: bool
+    respawn_suspected: bool
+    camera_confidence: float
     lethal_prototypes_count: int
     process_ms: float
 
@@ -131,14 +136,18 @@ class NeuralVirtualMod:
         self._last_small_bgr: np.ndarray | None = None
         self._last_full_jpeg: bytes | None = None
         self._last_state: VirtualModState | None = None
+        self._last_scene_hist: np.ndarray | None = None
+        self._death_latched = False
 
     @property
     def last_small_bgr(self) -> np.ndarray | None:
         return self._last_small_bgr
 
-    def _estimate_ego_motion_ransac(self, prev_g: np.ndarray, curr_g: np.ndarray) -> tuple[float, float, float]:
-        """Estimate global camera translation via sparse LK flow + RANSAC partial affine."""
-        pts = cv2.goodFeaturesToTrack(prev_g, maxCorners=80, qualityLevel=0.04, minDistance=10)
+    def _estimate_ego_motion_ransac(
+        self, prev_g: np.ndarray, curr_g: np.ndarray
+    ) -> tuple[float, float, float]:
+        """Return translation and a conservative affine-fit confidence [0, 1]."""
+        pts = cv2.goodFeaturesToTrack(prev_g, maxCorners=120, qualityLevel=0.03, minDistance=8)
         if pts is None or len(pts) < 8:
             return 0.0, 0.0, 0.0
         nxt, status, _ = cv2.calcOpticalFlowPyrLK(
@@ -148,23 +157,28 @@ class NeuralVirtualMod:
             return 0.0, 0.0, 0.0
         good_prev = pts[status.ravel() == 1].reshape(-1, 2)
         good_nxt = nxt[status.ravel() == 1].reshape(-1, 2)
-        if len(good_prev) < 6:
+        if len(good_prev) < 8:
             return 0.0, 0.0, 0.0
-
         M, inliers = cv2.estimateAffinePartial2D(
-            good_prev, good_nxt, method=cv2.RANSAC, ransacReprojThreshold=2.5, maxIters=200
+            good_prev, good_nxt, method=cv2.RANSAC,
+            ransacReprojThreshold=2.5, maxIters=300, confidence=0.99
         )
         if M is None or inliers is None:
-            d = good_nxt - good_prev
-            dx, dy = float(np.median(d[:, 0])), float(np.median(d[:, 1]))
-            inlier_ratio = 0.0
-        else:
-            dx, dy = float(M[0, 2]), float(M[1, 2])
-            inlier_ratio = float(inliers.mean())
-
-        if math.hypot(dx, dy) < 0.5:
-            return 0.0, 0.0, inlier_ratio
-        return dx, dy, inlier_ratio
+            return 0.0, 0.0, 0.0
+        inlier_mask = inliers.ravel().astype(bool)
+        inlier_ratio = float(inlier_mask.mean())
+        predicted = cv2.transform(good_prev.reshape(-1, 1, 2), M).reshape(-1, 2)
+        residual = np.linalg.norm(predicted - good_nxt, axis=1)
+        reproj = float(np.median(residual[inlier_mask])) if np.any(inlier_mask) else float("inf")
+        # Reject weak, unstable, or implausibly large transforms. Rotation/scale are
+        # not represented in bg_vx/bg_vy, so those cases must not claim high confidence.
+        scale = math.hypot(float(M[0, 0]), float(M[1, 0]))
+        rotation = abs(math.atan2(float(M[1, 0]), float(M[0, 0])))
+        dx, dy = float(M[0, 2]), float(M[1, 2])
+        if inlier_ratio < 0.35 or reproj > 1.8 or not (0.90 <= scale <= 1.10) or rotation > 0.12:
+            return dx, dy, 0.0
+        confidence = min(1.0, inlier_ratio) * math.exp(-reproj / 2.0)
+        return dx, dy, float(confidence)
 
     def _detect_moving_blobs(
         self,
@@ -179,10 +193,8 @@ class NeuralVirtualMod:
             M = np.float32([[1, 0, shift_x], [0, 1, shift_y]])
             warped_prev = cv2.warpAffine(prev_g, M, (sw, sh), borderMode=cv2.BORDER_REPLICATE)
             diff = cv2.absdiff(curr_g, warped_prev)
-            # Screen-locked HUD theorem: when camera pans, pixels strictly static in RAW frame are HUD/UI!
-            raw_diff = cv2.absdiff(curr_g, prev_g)
-            static_hud_mask = raw_diff < 5
-            diff[static_hud_mask] = 0
+            # Do not infer HUD identity from raw pixel stationarity: static scenery can
+            # satisfy the same test. HUD masking belongs in a temporal, position-aware model.
         else:
             diff = cv2.absdiff(curr_g, prev_g)
         _, mask = cv2.threshold(diff, 20, 255, cv2.THRESH_BINARY)
@@ -384,22 +396,43 @@ class NeuralVirtualMod:
 
     def update(self, obs: Any) -> VirtualModState:
         t0 = time.perf_counter()
-        frames = obs.frames if getattr(obs, "frames", None) else [(obs.elapsed_s, obs.image)]
+        frames = list(obs.frames) if getattr(obs, "frames", None) else [(obs.elapsed_s, obs.image)]
         held_keys = (obs.held or {}).get("keys", [])
-        action_dir = action_direction_from_keys(held_keys)
+        held_action_dir = action_direction_from_keys(held_keys)
+        programs = list(getattr(obs, "program", None) or [])
+        current_frame = int(getattr(obs, "frame", 0) or 0)
+
+        def action_at(frame_number: int) -> tuple[float, float]:
+            # program entries are frame-addressed by the official protocol. Prefer
+            # that exact schedule; held keys are only a fallback for unscheduled input.
+            for program in programs:
+                start = int(program.get("start_frame", -1))
+                end = int(program.get("end_frame", -1))
+                if start <= frame_number <= end:
+                    return action_direction_from_keys(program.get("keys", []))
+            return held_action_dir
+
+        action_dir = held_action_dir
         self._last_action_dir = action_dir
         self._last_full_jpeg = obs.image
 
         bg_vx, bg_vy = 0.0, 0.0
         motion_ratio = 0.0
         scene_cut = False
+        death_suspected = False  # perception alone cannot confirm death without HUD/UI evidence
+        respawn_suspected = False
+        camera_confidence = 0.0
         last_small = None
         full_w = int((obs.info or {}).get("width", 0) or 0)
         full_h = int((obs.info or {}).get("height", 0) or 0)
         reduce_factor = 4 if full_w >= 900 else (2 if full_w >= 500 else 1)
 
-        sample_frames = frames[-2:] if len(frames) >= 2 else frames
-        for ts, jpeg in sample_frames:
+        # Process every source frame, not just the final two. The gateway supplies
+        # the short 20 FPS frame sequence; this preserves transient hazards and timing.
+        sample_frames = frames
+        for frame_offset, (ts, jpeg) in enumerate(sample_frames):
+            sample_frame_idx = max(0, current_frame - (len(sample_frames) - 1 - frame_offset))
+            frame_action_dir = action_at(sample_frame_idx)
             small_bgr = decode_jpeg_bgr(jpeg, reduced=reduce_factor)
             last_small = small_bgr
             sh_raw, sw_raw = small_bgr.shape[:2]
@@ -416,25 +449,55 @@ class NeuralVirtualMod:
 
             if self._prev_gray is not None and self._prev_gray.shape == gray.shape:
                 dt = max(0.025, float(ts) - float(self._prev_t or 0.0))
-                sx, sy, _ = self._estimate_ego_motion_ransac(self._prev_gray, gray)
-                bg_vx = (sx / small.shape[1]) / dt
-                bg_vy = (sy / small.shape[0]) / dt
+                sx, sy, camera_confidence = self._estimate_ego_motion_ransac(self._prev_gray, gray)
+                if camera_confidence >= 0.25:
+                    bg_vx = (sx / small.shape[1]) / dt
+                    bg_vy = (sy / small.shape[0]) / dt
+                else:
+                    bg_vx = bg_vy = 0.0
 
-                # Dual-path causal camera check: does world shift opposite to action_dir?
+                # Camera-motion/action correlation is a candidate signal, not causal proof.
                 cam_speed = math.hypot(bg_vx, bg_vy)
-                if math.hypot(*action_dir) > 0.1 and cam_speed > 0.03:
-                    cos_cam = ((-bg_vx) * action_dir[0] + (-bg_vy) * action_dir[1]) / (cam_speed + 1e-6)
+                if camera_confidence >= 0.25 and math.hypot(*frame_action_dir) > 0.1 and cam_speed > 0.03:
+                    cos_cam = ((-bg_vx) * frame_action_dir[0] + (-bg_vy) * frame_action_dir[1]) / (cam_speed + 1e-6)
                     self._camera_causal_score = 0.85 * self._camera_causal_score + 0.15 * cos_cam
                 else:
                     self._camera_causal_score *= 0.99
 
-                dets, motion_ratio = self._detect_moving_blobs(self._prev_gray, gray, small, sx, sy)
-                if motion_ratio > 0.22:
+                dets, motion_ratio = self._detect_moving_blobs(
+                    self._prev_gray, gray, small,
+                    sx if camera_confidence >= 0.25 else 0.0,
+                    sy if camera_confidence >= 0.25 else 0.0,
+                )
+                # A scene cut requires a global appearance discontinuity, not merely
+                # a high changed-pixel ratio (which also occurs during explosions).
+                hist = cv2.calcHist([gray], [0], None, [32], [0, 256])
+                cv2.normalize(hist, hist)
+                hist_shift = 0.0
+                if self._last_scene_hist is not None:
+                    hist_shift = float(cv2.compareHist(self._last_scene_hist, hist, cv2.HISTCMP_BHATTACHARYYA))
+                self._last_scene_hist = hist
+                if hist_shift > 0.62 and motion_ratio > 0.12:
                     scene_cut = True
                     self._record_forensic_blame()
                     self._tracks.clear()
+                    self._prev_gray = gray
                 else:
-                    self._update_tracks(dets, dt, action_dir)
+                    self._update_tracks(dets, dt, frame_action_dir)
+
+                # Store one forensic record per processed source frame (not per API
+                # decision). frame_idx is authoritative; timestamps are retained too.
+                hero_candidates = [e for e in self._tracks.values() if e.age >= 2 and e.causal_score > 0.22]
+                frame_hero = max(hero_candidates, key=lambda e: e.causal_score) if hero_candidates else None
+                self._forensic_ring.append(ForensicRecord(
+                    frame_idx=sample_frame_idx,
+                    elapsed_s=float(ts),
+                    hero_xy=(frame_hero.x, frame_hero.y) if frame_hero else None,
+                    entities=[(e.eid, e.x, e.y, e.w, e.h, e.bgr)
+                              for e in self._tracks.values() if frame_hero is None or e.eid != frame_hero.eid],
+                    action_dir=frame_action_dir,
+                    camera_confidence=camera_confidence,
+                ))
 
             self._prev_gray = gray
             self._prev_t = float(ts)
@@ -448,23 +511,8 @@ class NeuralVirtualMod:
         stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
         mode = self._classify_perception_mode(motion_ratio, stable_count)
 
-        # Save forensic snapshot for counterfactual death blame
-        hero_xy = None
-        if hero_id is not None and hero_id in self._tracks:
-            h_ent = self._tracks[hero_id]
-            hero_xy = (h_ent.x, h_ent.y)
-        self._forensic_ring.append(
-            ForensicRecord(
-                elapsed_s=float(obs.elapsed_s),
-                hero_xy=hero_xy,
-                entities=[
-                    (e.eid, e.x, e.y, e.w, e.h, e.bgr)
-                    for e in self._tracks.values()
-                    if e.eid != hero_id
-                ],
-                action_dir=action_dir,
-            )
-        )
+        # Death/respawn are separate lifecycle events and are deliberately not
+        # inferred from scene_cut alone. A future HUD/OCR adapter may set these.
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         state = VirtualModState(
@@ -481,6 +529,9 @@ class NeuralVirtualMod:
             ttc_alerts=alerts,
             motion_ratio=motion_ratio,
             scene_cut=scene_cut,
+            death_suspected=death_suspected,
+            respawn_suspected=respawn_suspected,
+            camera_confidence=camera_confidence,
             lethal_prototypes_count=len(self._lethal_prototypes),
             process_ms=elapsed_ms,
         )
