@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slipstream Mile</title>
+<style>
+body{margin:0;background:#0c1720;color:#e8f1f2;font:16px system-ui}
+canvas{display:block;margin:2vh auto;max-width:96vw;max-height:94vh;background:#1d3841;touch-action:none}
+</style>
+<canvas id="g" width="720" height="640"></canvas>
+<script>
+(() => {
+  "use strict";
+  const c = document.getElementById("g"), x = c.getContext("2d");
+  const rawSeed = new URLSearchParams(location.search).get("seed");
+  const initialSeed = rawSeed !== null && Number.isFinite(Number(rawSeed)) ? Number(rawSeed) >>> 0 : 31;
+  let rngState = initialSeed;
+  const rng = () => { rngState = (Math.imul(rngState,1664525) + 1013904223) >>> 0; return rngState / 4294967296; };
+  let phase = "menu", score = 0, best = 0, hp = 3;
+  let car = {x:360,y:520,vx:0,speed:0}, cars = [], keys = {}, last = null, spawn = 0, accumulator = 0;
+  const STEP = 1000 / 60;
+  function reset() {
+    best = Math.max(best,Math.floor(score)); rngState = initialSeed;
+    phase = "playing"; score = 0; hp = 3; car = {x:360,y:520,vx:0,speed:3};
+    cars = []; keys = {}; spawn = 0; last = null; accumulator = 0;
+  }
+  function tick(dt) {
+    if (phase !== "playing") return;
+    const s = dt / STEP;
+    car.speed = Math.max(1,Math.min(8,car.speed + ((keys.ArrowUp || keys.KeyW) ? .08 * s : 0) - ((keys.ArrowDown || keys.KeyS) ? .12 * s : 0)));
+    if (keys.ArrowLeft || keys.KeyA) car.vx -= .25 * s;
+    if (keys.ArrowRight || keys.KeyD) car.vx += .25 * s;
+    car.vx *= Math.pow(.96,s);
+    car.x = Math.max(130,Math.min(590,car.x + car.vx * s * 3));
+    score += car.speed * s * .08; best = Math.max(best,Math.floor(score)); spawn += dt;
+    const interval = Math.max(350,1000 - car.speed * 70);
+    if (spawn >= interval) {
+      spawn -= interval;
+      // Cover the entire drivable road, including its edges.
+      cars.push({x:130 + rng() * 460,y:-60,speed:2 + rng() * 3});
+    }
+    for (const o of cars) o.y += (o.speed + car.speed * .7) * s * 3;
+    cars = cars.filter(o => o.y < 700);
+    for (const o of cars) if (Math.abs(o.x - car.x) < 35 && Math.abs(o.y - car.y) < 50) {
+      o.y = 800; hp--; car.speed = 1;
+      if (hp <= 0) { hp = 0; phase = "terminal"; break; }
+    }
+  }
+  function draw(t) {
+    const dt = last === null ? 0 : Math.min(250,Math.max(0,t - last)); last = t;
+    accumulator += dt;
+    while (accumulator >= STEP) { tick(STEP); accumulator -= STEP; }
+    x.clearRect(0,0,720,640); x.fillStyle = "#234d42"; x.fillRect(0,0,720,640);
+    x.fillStyle = "#25313b"; x.fillRect(110,0,500,640); x.strokeStyle = "#e6c86e"; x.lineWidth = 5;
+    x.setLineDash([28,24]); x.beginPath(); x.moveTo(360,0); x.lineTo(360,640); x.stroke(); x.setLineDash([]);
+    for (const o of cars) { x.fillStyle = "#ef476f"; x.fillRect(o.x - 18,o.y - 32,36,64); }
+    x.fillStyle = "#06d6a0"; x.fillRect(car.x - 18,car.y - 36,36,72);
+    x.fillStyle = "#fff"; x.font = "bold 20px system-ui"; x.fillText("SLIPSTREAM MILE",22,30);
+    x.font = "16px system-ui"; x.fillText("DISTANCE " + Math.floor(score) + "   HULL " + hp + "   BEST " + best,22,56);
+    if (phase !== "playing") {
+      x.fillStyle = "#07111ddd"; x.fillRect(0,0,720,640); x.fillStyle = "#fff"; x.textAlign = "center";
+      x.font = "bold 36px system-ui"; x.fillText(phase === "menu" ? "SLIPSTREAM MILE" : "RUN ENDED",360,280);
+      x.font = "20px system-ui"; x.fillText("Arrow keys / WASD steer and throttle",360,320);
+      x.fillText("Press ENTER or click to start",360,360); x.textAlign = "left";
+    }
+    requestAnimationFrame(draw);
+  }
+  window.addEventListener("keydown", e => {
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
+    if (["Enter","Space"].includes(e.code) && phase !== "playing") reset();
+    keys[e.code] = true;
+  });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+  window.addEventListener("blur", () => { keys = {}; });
+  c.addEventListener("click", () => { if (phase !== "playing") reset(); });
+  window.__GGA_BENCH__ = {
+    getScore: () => Math.floor(score), getBestScore: () => best, getPhase: () => phase === "terminal" ? "gameover" : phase,
+    isDead: () => phase === "terminal", getHealth: () => hp, getHeroPos: () => [car.x,car.y],
+    getMetadata: () => ({id:"s33_slipstream_mile",title:"Slipstream Mile",viewport:[720,640],seed:initialSeed,seed_id:"S33",human_reference:1200})
+  };
+  requestAnimationFrame(draw);
+})();
+</script>
+</html>

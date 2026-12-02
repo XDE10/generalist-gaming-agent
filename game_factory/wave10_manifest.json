@@ -1,0 +1,127 @@
+{
+  "schema_version": "game-factory-wave10-v1",
+  "comment": "Local Game Factory evaluation only. Not part of the frozen S01-S20 catalog or official GGA hidden game set.",
+  "default_viewport": [
+    720,
+    640
+  ],
+  "default_minutes": 10,
+  "games": {
+    "w10_pulse": {
+      "title": "PULSE",
+      "genre": "Action",
+      "description": "Move the player with the pointer, charge a pulse, and release to destroy nearby boids. Score is credited for valid kills per pulse.",
+      "controls": "Move the mouse to steer. Hold the left mouse button to arm the pulse and release to detonate. Click to start from the title screen; click after Game Over to return to the menu.",
+      "entry": "games/external/pulse/index.html",
+      "viewport": [
+        768,
+        768
+      ],
+      "scoring": {
+        "metric": "best_score",
+        "direction": "maximize",
+        "reference": 100,
+        "floor": 0,
+        "best_scope": "page_session_including_retries; reset_on_page_reload"
+      },
+      "source": {
+        "repository": "js13kGames/pulse",
+        "commit": "14d871211aab320df1d3c1e781d17590c289473d",
+        "license": "MIT",
+        "seed_behavior": "upstream_randomness; seed_not_supported"
+      }
+    },
+    "s31_tidegrid": {
+      "title": "Tidegrid",
+      "genre": "Adventure",
+      "description": "A turn-based grid survival game. Collect beacons while avoiding a pursuing hunter. Each beacon earns 100 points; evaluation uses the highest score in this page session.",
+      "controls": "Press Enter or click to start. Arrow keys or WASD move one cell per press. Collect yellow beacons and avoid the red hunter.",
+      "entry": "games/S31_tidegrid/index.html",
+      "viewport": [
+        640,
+        640
+      ],
+      "scoring": {
+        "metric": "best_score",
+        "direction": "maximize",
+        "reference": 500,
+        "floor": 0,
+        "best_scope": "page_session_including_retries; reset_on_page_reload"
+      },
+      "source": {
+        "type": "original_generated",
+        "seed_query": "seed",
+        "seed_behavior": "seeded_beacon_respawn; reset_on_retry"
+      }
+    },
+    "s32_foundry_loop": {
+      "title": "Foundry Loop",
+      "genre": "Strategy",
+      "description": "An incremental resource economy. Mine and sell ore, upgrade the drill, and buy passive production. Current score is held credits (spending reduces it); evaluation uses the highest credit balance in this page session.",
+      "controls": "Click START. Click MINE ORE to collect, SELL ORE to convert, UPGRADE DRILL to improve yield, BUY AUTO DRILL for passive production, and OVERDRIVE for a temporary boost.",
+      "entry": "games/S32_foundry_loop/index.html",
+      "viewport": [
+        720,
+        480
+      ],
+      "scoring": {
+        "metric": "best_score",
+        "direction": "maximize",
+        "reference": 5000,
+        "floor": 0,
+        "best_scope": "page_session_including_retries; reset_on_page_reload"
+      },
+      "source": {
+        "type": "original_generated",
+        "seed_query": "seed",
+        "seed_behavior": "fixed_economy; seed_does_not_change_rules"
+      }
+    },
+    "s33_slipstream_mile": {
+      "title": "Slipstream Mile",
+      "genre": "Racing",
+      "description": "An inertial lane-driving game. Steer, accelerate and brake around traffic. Score is distance survived; evaluation uses the highest score in this page session.",
+      "controls": "Press Enter or click to start. Arrow keys or WASD steer and control throttle/brake. Avoid traffic and preserve hull.",
+      "entry": "games/S33_slipstream_mile/index.html",
+      "viewport": [
+        720,
+        640
+      ],
+      "scoring": {
+        "metric": "best_score",
+        "direction": "maximize",
+        "reference": 1200,
+        "floor": 0,
+        "best_scope": "page_session_including_retries; reset_on_page_reload"
+      },
+      "source": {
+        "type": "original_generated",
+        "seed_query": "seed",
+        "seed_behavior": "seeded_traffic; reset_on_retry"
+      }
+    },
+    "s34_circuit_loom": {
+      "title": "Circuit Loom",
+      "genre": "Puzzle",
+      "description": "A pointer-drag path puzzle. Drag a continuous orthogonal route from S through checkpoints 1 and 2 to G. Each valid circuit earns 100 points; evaluation uses the highest score in this page session.",
+      "controls": "Click or press Enter to start. Drag from S through 1 then 2 and finish at G using adjacent cells. Each valid circuit earns 100 points; invalid paths cost a life. Pointer cancellation abandons a drag.",
+      "entry": "games/S34_circuit_loom/index.html",
+      "viewport": [
+        640,
+        640
+      ],
+      "scoring": {
+        "metric": "best_score",
+        "direction": "maximize",
+        "reference": 500,
+        "floor": 0,
+        "best_scope": "page_session_including_retries; reset_on_page_reload"
+      },
+      "source": {
+        "type": "original_generated",
+        "seed_query": "seed",
+        "seed_behavior": "two_fixed_alternating_puzzles; seed_does_not_change_layout"
+      }
+    }
+  }
+}

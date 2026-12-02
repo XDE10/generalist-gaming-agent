@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Circuit Loom</title>
+<style>
+body{margin:0;background:#111827;color:#e5e7eb;font:16px system-ui}
+canvas{display:block;margin:2vh auto;max-width:96vw;max-height:94vh;background:#1f2937;touch-action:none}
+</style>
+<canvas id="g" width="640" height="640"></canvas>
+<script>
+(() => {
+  "use strict";
+  const c = document.getElementById("g"), x = c.getContext("2d"), N = 8, CELL = 72, LEFT = 32, TOP = 64;
+  const rawSeed = new URLSearchParams(location.search).get("seed");
+  const initialSeed = rawSeed !== null && Number.isFinite(Number(rawSeed)) ? Number(rawSeed) >>> 0 : 41;
+  let phase = "menu", score = 0, best = 0, hp = 3, round = 0, path = [], drawing = false, pointerId = null, puzzle;
+  const center = v => [LEFT + (v % N + .5) * CELL,TOP + (Math.floor(v / N) + .5) * CELL];
+  const adjacent = (a,b) => Math.abs(Math.floor(a / N) - Math.floor(b / N)) + Math.abs(a % N - b % N) === 1;
+  function next() {
+    round++;
+    puzzle = round % 2 ? {start:56,goal:7,checkpoints:[35,28]} : {start:0,goal:63,checkpoints:[28,35]};
+    path = [];
+  }
+  function cell(e) {
+    const r = c.getBoundingClientRect();
+    const xx = (e.clientX - r.left) * c.width / r.width - LEFT, yy = (e.clientY - r.top) * c.height / r.height - TOP;
+    if (xx < 0 || yy < 0 || xx >= N * CELL || yy >= N * CELL) return null;
+    return Math.floor(yy / CELL) * N + Math.floor(xx / CELL);
+  }
+  function reset() {
+    best = Math.max(best,score); phase = "playing"; score = 0; hp = 3; round = 0;
+    drawing = false; pointerId = null; next();
+  }
+  function releasePointer() {
+    if (pointerId !== null && c.hasPointerCapture(pointerId)) c.releasePointerCapture(pointerId);
+    drawing = false; pointerId = null;
+  }
+  function submit(e) {
+    if (!drawing || e.pointerId !== pointerId) return;
+    const end = cell(e);
+    releasePointer();
+    let ok = end !== null && path[0] === puzzle.start && path[path.length - 1] === puzzle.goal && end === puzzle.goal;
+    const i1 = path.indexOf(puzzle.checkpoints[0]), i2 = path.indexOf(puzzle.checkpoints[1]);
+    ok = ok && i1 > 0 && i2 > i1 && path.every((v,i) => v >= 0 && v < N * N && (i === 0 || adjacent(v,path[i - 1])));
+    if (ok) { score += 100; best = Math.max(best,score); next(); }
+    else { hp--; path = []; if (hp <= 0) phase = "terminal"; }
+  }
+  c.addEventListener("pointerdown", e => {
+    if (phase !== "playing") { reset(); return; }
+    if (drawing) return;
+    const v = cell(e); if (v === null) return;
+    drawing = true; pointerId = e.pointerId; path = [v]; c.setPointerCapture(e.pointerId);
+  });
+  c.addEventListener("pointermove", e => {
+    if (!drawing || e.pointerId !== pointerId) return;
+    const v = cell(e), previous = path[path.length - 1];
+    if (v !== null && v !== previous && adjacent(v,previous)) path.push(v);
+  });
+  c.addEventListener("pointerup",submit);
+  c.addEventListener("pointercancel", e => { if (e.pointerId === pointerId) { releasePointer(); path = []; } });
+  function dot(i,color,label) {
+    const [xx,yy] = center(i); x.fillStyle = color; x.beginPath(); x.arc(xx,yy,18,0,Math.PI * 2); x.fill();
+    x.fillStyle = "#0b1020"; x.font = "bold 16px system-ui"; x.textAlign = "center"; x.fillText(label,xx,yy + 6); x.textAlign = "left";
+  }
+  function draw() {
+    x.clearRect(0,0,640,640); x.fillStyle = "#111827"; x.fillRect(0,0,640,640);
+    x.fillStyle = "#fff"; x.font = "bold 22px system-ui"; x.fillText("CIRCUIT LOOM",20,28);
+    x.font = "15px system-ui"; x.fillText("SCORE " + score + "   LIVES " + hp + "   BEST " + best,20,52);
+    x.lineWidth = 1;
+    for (let i = 0; i < N * N; i++) {
+      const xx = LEFT + i % N * CELL, yy = TOP + Math.floor(i / N) * CELL;
+      x.fillStyle = "#26394d"; x.fillRect(xx + 3,yy + 3,CELL - 6,CELL - 6);
+      x.strokeStyle = "#476078"; x.strokeRect(xx + 3,yy + 3,CELL - 6,CELL - 6);
+    }
+    if (path.length) {
+      x.strokeStyle = "#60a5fa"; x.lineWidth = 10; x.lineCap = "round"; x.beginPath();
+      path.forEach((v,i) => { const [xx,yy] = center(v); if (i === 0) x.moveTo(xx,yy); else x.lineTo(xx,yy); }); x.stroke();
+    }
+    dot(puzzle.start,"#06d6a0","S"); dot(puzzle.checkpoints[0],"#f4d35e","1");
+    dot(puzzle.checkpoints[1],"#f4d35e","2"); dot(puzzle.goal,"#ef476f","G");
+    if (phase !== "playing") {
+      x.fillStyle = "#050a13dd"; x.fillRect(0,0,640,640); x.fillStyle = "#fff"; x.textAlign = "center";
+      x.font = "bold 34px system-ui"; x.fillText(phase === "menu" ? "CIRCUIT LOOM" : "CIRCUIT BROKEN",320,280);
+      x.font = "18px system-ui"; x.fillText("Drag S → 1 → 2 → G using adjacent cells",320,320);
+      x.fillText("Click or press ENTER to start",320,360); x.textAlign = "left";
+    }
+    requestAnimationFrame(draw);
+  }
+  window.addEventListener("keydown", e => { if (e.code === "Enter" && phase !== "playing") reset(); });
+  window.__GGA_BENCH__ = {
+    getScore: () => score, getBestScore: () => best, getPhase: () => phase === "terminal" ? "gameover" : phase,
+    isDead: () => phase === "terminal", getHealth: () => hp, getHeroPos: () => center(puzzle.start),
+    getMetadata: () => ({id:"s34_circuit_loom",title:"Circuit Loom",viewport:[640,640],seed:initialSeed,seed_id:"S34",human_reference:500})
+  };
+  next(); requestAnimationFrame(draw);
+})();
+</script>
+</html>
