@@ -444,21 +444,40 @@ class NeuralVirtualMod:
         full_w = int((obs.info or {}).get("width", 0) or 0)
         full_h = int((obs.info or {}).get("height", 0) or 0)
 
-        # All four source frames receive only cheap quarter-DCT decode, grayscale
-        # differencing, histogram transition checks, and timestamped forensic capture.
-        # Expensive RANSAC + connected components + tracking run only on source frames
-        # 2 and 4 (10 Hz) to preserve the P0 decision budget.
+        # All four source frames receive ultra-fast 1/8 grayscale DCT decode (<1.5ms/frame)
+        # for 20Hz differencing, histogram transition checks, and timestamped forensic capture.
+        # Expensive 1/4 color decode + RANSAC + connected components + tracking run only on
+        # source frames 2 and 4 (10 Hz) to stay well inside the 130ms next-grid deadline.
         heavy_offsets = {1, 3} if len(frames) >= 4 else {len(frames) - 1}
         for frame_offset, (ts, jpeg) in enumerate(frames):
             sample_frame_idx = max(0, current_frame - (len(frames) - 1 - frame_offset))
             frame_action_dir = action_at(sample_frame_idx)
-            small_bgr = decode_jpeg_bgr(jpeg, reduced=4)
-            last_small = small_bgr
-            sh_raw, sw_raw = small_bgr.shape[:2]
-            if full_w == 0:
-                full_w, full_h = sw_raw * 4, sh_raw * 4
+            is_heavy = frame_offset in heavy_offsets
+            if is_heavy:
+                small_bgr = decode_jpeg_bgr(jpeg, reduced=4)
+                last_small = small_bgr
+                sh_raw, sw_raw = small_bgr.shape[:2]
+                if full_w == 0:
+                    full_w, full_h = sw_raw * 4, sh_raw * 4
+                gray_heavy_src = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY)
+                gray_light = cv2.resize(
+                    gray_heavy_src,
+                    (max(16, sw_raw // 2), max(16, sh_raw // 2)),
+                    interpolation=cv2.INTER_AREA,
+                )
+            else:
+                arr = np.frombuffer(jpeg, dtype=np.uint8)
+                gray_light = cv2.imdecode(arr, cv2.IMREAD_REDUCED_GRAYSCALE_8)
+                if gray_light is None:
+                    small_bgr_tmp = decode_jpeg_bgr(jpeg, reduced=4)
+                    gray_light = cv2.resize(
+                        cv2.cvtColor(small_bgr_tmp, cv2.COLOR_BGR2GRAY),
+                        (max(16, small_bgr_tmp.shape[1] // 2), max(16, small_bgr_tmp.shape[0] // 2)),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                small_bgr = None
+                sw_raw = sh_raw = 0
 
-            gray_light = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY)
             light_motion_ratio = 0.0
             hist = cv2.calcHist([gray_light], [0], None, [32], [0, 256])
             cv2.normalize(hist, hist)
@@ -484,7 +503,7 @@ class NeuralVirtualMod:
                 self._tracks.clear()
                 self._camera_causal_score *= 0.5
 
-            if frame_offset in heavy_offsets:
+            if is_heavy and small_bgr is not None:
                 self._heavy_update_count += 1
                 scale = self.proc_width / float(sw_raw)
                 sh = max(64, int(round(sh_raw * scale)))

@@ -248,13 +248,12 @@ class UIBootstrapEngine:
                     roi_diff = cv2.absdiff(new_roi, old_roi)
                     roi_changed = float((roi_diff.mean(axis=2) > 8).mean())
 
-            # A small amount of sustained world motion is sufficient; the old 18%
-            # threshold missed quiet games with only a few moving sprites. Static
-            # scene transitions can also pass via the baseline-wide changed ratio.
+            # A small amount of sustained world motion is sufficient for key openers.
+            # For click openers, reject animated menu backgrounds (e.g. drifting asteroids)
+            # unless the clicked button ROI itself changed/vanished or a major scene cut occurred.
             global_transition = scene_cut or changed_ratio > 0.006 or motion_ratio > 0.0008
             click_transition = (
-                not is_click or scene_cut or roi_changed > 0.06
-                or changed_ratio > 0.025 or motion_ratio > 0.002
+                (not is_click) or scene_cut or roi_changed > 0.14 or changed_ratio > 0.30
             )
             transition_evidence = global_transition and click_transition
             self.verification_streak = self.verification_streak + 1 if transition_evidence else 0

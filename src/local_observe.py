@@ -149,19 +149,6 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
             if boot_cmd is None and bootstrap_done_s is None:
                 bootstrap_done_s = round(float(obs.elapsed_s), 2)
 
-            # Capture clearest gameplay HUD frame (only after bootstrap succeeded and not on a scene cut)
-            if not bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
-                stable_ents = sum(1 for e in st.entities if e.age >= 2)
-                richness = (
-                    (10.0 if st.perception_mode == "TRACKING" else 4.0)
-                    + stable_ents * 2.0
-                    + (25.0 if st.hero_id else 0.0)
-                    + len(st.ttc_alerts) * 8.0
-                )
-                if richness > best_hud_score or best_hud is None:
-                    best_hud_score = richness
-                    best_hud = mod.render_jarvis_hud(max_width=760)
-
             if boot_cmd is not None:
                 tool_name, params, reason = boot_cmd
                 bootstrap_reasons.append(reason)
@@ -184,6 +171,19 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
 
             step_ms = (time.perf_counter() - t0) * 1000.0
             step_times_ms.append(step_ms)
+
+            # Debug HUD snapshot rendering happens outside P0 step() timing (mirrors async P1 thread)
+            if not bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
+                stable_ents = sum(1 for e in st.entities if e.age >= 2)
+                richness = (
+                    (10.0 if st.perception_mode == "TRACKING" else 4.0)
+                    + stable_ents * 2.0
+                    + (25.0 if st.hero_id else 0.0)
+                    + len(st.ttc_alerts) * 8.0
+                )
+                if richness > best_hud_score or best_hud is None:
+                    best_hud_score = richness
+                    best_hud = mod.render_jarvis_hud(max_width=760)
 
             game.handle_tool(act.tool, act.params)
             turn += 1

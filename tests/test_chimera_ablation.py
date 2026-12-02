@@ -122,6 +122,25 @@ class BootstrapRegressionTests(unittest.TestCase):
         self.assertFalse(engine.active)
         self.assertFalse(engine.bootstrap_uncertain)
 
+    def test_click_on_animated_menu_requires_roi_change(self):
+        engine = UIBootstrapEngine()
+        menu = np.full((120, 160, 3), 25, dtype=np.uint8)
+        # Draw a crisp centered button box
+        cv2.rectangle(menu, (60, 70), (100, 90), (220, 220, 220), 2)
+        cv2.putText(menu, "PLAY", (64, 85), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (220, 220, 220), 1)
+
+        first = engine.step(menu, "Click PLAY to start", 160, 120, 0.0, False, 0.0)
+        self.assertEqual(first[0], "click")
+
+        # Simulate background asteroid drifting in the top-left corner while the clicked ROI is unchanged
+        anim = menu.copy()
+        anim[5:25, 5:35] = 200
+        v1 = engine.step(anim, "Click PLAY to start", 160, 120, 0.03, False, 0.2)
+        v2 = engine.step(anim, "Click PLAY to start", 160, 120, 0.03, False, 0.4)
+        self.assertTrue(engine.active)
+        self.assertEqual(v1[2], "verify_transition")
+        self.assertEqual(v2[2], "verify_transition")
+
 
 if __name__ == "__main__":
     unittest.main()
