@@ -31,23 +31,27 @@ def _patch_playwright_chrome() -> str:
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
     ]
     exe = next((p for p in candidates if os.path.isfile(p)), None)
-    if not exe:
-        raise FileNotFoundError("No local Chrome or Edge found for Playwright.")
 
     from playwright.async_api._generated import BrowserType as AsyncBrowserType
 
     orig_launch = AsyncBrowserType.launch
 
     async def _launch_with_local_chrome(self, *args, **kwargs):
-        kwargs.setdefault("executable_path", exe)
+        if exe:
+            kwargs.setdefault("executable_path", exe)
         if "args" in kwargs and isinstance(kwargs["args"], list):
             kwargs["args"] = [a for a in kwargs["args"] if not a.startswith("--use-angle=gl-egl")]
+            if "--no-sandbox" not in kwargs["args"]:
+                kwargs["args"].append("--no-sandbox")
         return await orig_launch(self, *args, **kwargs)
 
     AsyncBrowserType.launch = _launch_with_local_chrome
-    return exe
+    return exe or "playwright-chromium"
 
 
 def run_one_game(game_id: str, seconds: float = 14.0) -> dict[str, Any]:
