@@ -433,10 +433,21 @@ def _evade_decision(
     if not moves:
         return _skip("constant_velocity", rule_id, "no_verified_direction")
     candidates = [([], world.hero_vel), *moves]
-    klist, util = max(
-        ((keys, _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, velocity, H, margin))
-         for keys, velocity in candidates),
-        key=lambda candidate: candidate[1],
+
+    def _evade_score(item: tuple[list[str], np.ndarray]) -> tuple[float, float]:
+        keys, velocity = item
+        ttc = _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, velocity, H, margin)
+        if world.threats.size == 0:
+            return (ttc, 0.0)
+        clearance = float(np.min(
+            np.linalg.norm((world.threats[:, :2] + 2.0 * world.threats[:, 2:4]) - (world.hero_xy + 2.0 * velocity), axis=1)
+            - world.threats[:, 4]
+        ))
+        return (ttc, clearance)
+
+    (klist, _), (util, _) = max(
+        ((item, _evade_score(item)) for item in candidates),
+        key=lambda entry: entry[1],
     )
     return PolicyDecision(
         tool="sequence",
@@ -576,6 +587,8 @@ def exec_grid(
     budget_us = min(2000, int(spec.params["bfs_budget_us"]))
     horizon = int(spec.params["bfs_horizon"])
     start = time.perf_counter_ns()
+    if len(visited) >= 512 and world.grid_hash not in visited:
+        visited.clear()
     visited.add(world.grid_hash)
     queue: deque[tuple[int, str | None, int]] = deque([(world.grid_hash, None, 0)])
     seen: set[int] = {world.grid_hash}
@@ -662,10 +675,10 @@ def exec_turn_based(
                 return PolicyDecision(
                     tool="drag",
                     params={
-                        "x0": int(t["x"]),
-                        "y0": int(t["y"]),
-                        "x1": int(dx),
-                        "y1": int(dy),
+                        "x": int(round(float(t["x"]))),
+                        "y": int(round(float(t["y"]))),
+                        "x2": int(round(float(dx))),
+                        "y2": int(round(float(dy))),
                         "button": "left",
                     },
                     rule_id=rule_id,

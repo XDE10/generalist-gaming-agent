@@ -475,5 +475,182 @@ class RunMemoryTests(unittest.TestCase):
         self.assertEqual(agent.game_memory.best_score_observed, 0.)
 
 
+class CarbonWaveTenAuditRegressionTests(unittest.TestCase):
+    def test_shield_preserves_optimal_upstream_dodge_and_cold_start_escape(self):
+        from src.game_compiler.safety_shield import SafetyShield
+
+        hero = _entity(1, (80, 80))
+        threat = _entity(2, (60, 112), (0, -40), is_hazard_candidate=True)
+        state = _state(entities=(hero, threat), hero_id=1)
+        view = _view()
+        dodge = _pulse("d", frames=2, evidence="reflex_dodge")
+        controls = {"move_left": {"key": "a"}, "move_right": {"key": "d"}}
+        self.assertEqual(SafetyShield.filter(view, state, dodge, controls), dodge)
+        self.assertEqual(SafetyShield.filter(view, state, dodge, {}), dodge)
+
+    def test_shield_initial_overlap_allows_escape_and_vetoes_approach(self):
+        from src.game_compiler.safety_shield import SafetyShield
+
+        hero = _entity(1, (80, 80))
+        overlapping = _entity(2, (88, 80), is_hazard_candidate=True)
+        state = _state(entities=(hero, overlapping), hero_id=1)
+        controls = {"move_left": {"key": "a"}, "move_right": {"key": "d"}}
+        away = _pulse("a")
+        toward = _pulse("d")
+        self.assertEqual(SafetyShield.filter(_view(), state, away, controls), away)
+        vetoed = SafetyShield.filter(_view(), state, toward, controls)
+        self.assertEqual(vetoed.tool, "sequence")
+        self.assertEqual(vetoed.action_params()["steps"][0]["keys"], ["a"])
+
+    def test_gameplay_card_ocr_and_reused_picture_click_gate(self):
+        from src.game_compiler.frame_view import FrameViewBuilder
+        from src.game_compiler.safety_shield import SafetyShield
+
+        builder = FrameViewBuilder()
+        card_rect = StaticProposal(7, 0.50, 0.52, 0.18, 0.22, 0.0396, 0.95, (40, 40, 60), "ui_rect")
+        ocr = SimpleNamespace(
+            stamp=SimpleNamespace(episode_epoch=1, menu_epoch=0, source_frame=4),
+            boxes=[
+                SimpleNamespace(text="SWIFT", cx=0.50, cy=0.52, w=0.10, h=0.05, conf=0.96),
+                SimpleNamespace(text="Click or Space to launch", cx=0.50, cy=0.72, w=0.34, h=0.05, conf=0.96),
+                SimpleNamespace(text="SCORE: 120", cx=0.50, cy=0.05, w=0.18, h=0.04, conf=0.98),
+            ],
+        )
+        obs = _observation(4)
+        ledger = ActionLedger()
+        ledger.on_observation(obs)
+        state = replace(_state(frame=4, entities=(_entity(1, (80, 80)),), hero_id=1, static_proposals=(card_rect,)),
+                        reused_picture=True)
+        bootstrap = SimpleNamespace(active=False, bootstrap_uncertain=False, menu_generation=0, _dialogue_steps=[])
+        builder.build(obs, ledger, state, ocr, bootstrap, None)
+        obs8 = _observation(8)
+        ledger.on_observation(obs8)
+        state8 = replace(state, frame_idx=8, elapsed_s=8 / 20, picture_frame=8, reused_picture=True)
+        view = builder.build(obs8, ledger, state8, ocr, bootstrap, None)
+        by_label = {t.label: t.kind for t in view.targets if t.label}
+        self.assertEqual(by_label.get("SWIFT"), "ocr_button")
+        self.assertEqual(by_label.get("Click or Space to launch"), "ocr_button")
+        self.assertEqual(by_label.get("SCORE: 120"), "ocr_text")
+
+        unknown_view = replace(view, facts={**view.facts, "hero_locked": TriState.UNKNOWN})
+        swift = next(t for t in view.targets if t.label == "SWIFT")
+        click = ActionProposal("click", {"x": round(swift.cx * VIEWPORT[0]), "y": round(swift.cy * VIEWPORT[1]),
+                                         "button": "left"}, 2, "cpg:ui_stack:modal_advance")
+        self.assertEqual(SafetyShield.filter(unknown_view, state8, click, {}), click)
+        stale_state = replace(state8, picture_frame=0)
+        self.assertNotEqual(SafetyShield.filter(unknown_view, stale_state, click, {}).tool, "click")
+
+    def test_vlm_backend_reaches_cpg_and_tracks_telemetry(self):
+        from src.game_compiler.compiler import VLMCompilerBackend
+
+        class _DummyVLM(VLMCompilerBackend):
+            def __init__(self):
+                pass
+
+        controller = CompilerController(backend=_DummyVLM())
+        self.addCleanup(controller.close)
+        self.assertTrue(controller._cpg_enabled)
+
+        witness = evidence_record("verified_controls", STAMP, {"key": "a"}, confidence=.95, provenance=("pulse",))
+        envelope = evidence_record("verified_controls", STAMP, {"controls": {"move_left": witness}},
+                                   confidence=.95, provenance=("pulse",))
+        view = _view(inputs={"verified_controls": MappingProxyType(envelope)})
+        hero = _entity(1, (80, 80))
+        hazard = _entity(2, (96, 80), (-30, 0), is_hazard_candidate=True)
+        state = _state(entities=(hero, hazard), hero_id=1)
+        obs = _observation(STAMP.frame)
+        ledger = ActionLedger()
+        ledger.on_observation(obs)
+        unsafe = _pulse("d", frames=2, evidence="cpg:constant_velocity:advance")
+        with (patch.dict(os.environ, {"GGC_DISABLE_CPG": "0"}),
+              patch.object(controller.builder, "build", return_value=view),
+              patch.object(controller.router, "route", return_value=SimpleNamespace(mode="REACTIVE", urgency="MED")),
+              patch.object(controller, "_step_cpg_policy", wraps=controller._step_cpg_policy) as spy,
+              patch.object(controller.macro, "tick", return_value=unsafe)):
+            out = controller.tick(obs, ledger, state, None, SimpleNamespace(_dialogue_steps=[]), None, can_control=True)
+            self.assertIsNotNone(out)
+            controller._step_cpg_policy(view, state, STAMP)
+            self.assertGreaterEqual(spy.call_count, 1)
+        stats = controller.stats()
+        self.assertEqual(stats.get("first_verified_control_frame"), STAMP.frame)
+        self.assertTrue(any(k.startswith("shield_veto:") for k in stats))
+
+    @unittest.skipUnless(HAS_GGA, "official GGA protocol is required for grid self-loop and drag validation")
+    def test_blocked_grid_self_loop_and_turn_based_drag_schema(self):
+        from gga.protocol import Action, validate
+        from src.game_compiler.skills import program_lease
+
+        world = _world(static_targets=(
+            {"id": "src", "x": 40, "y": 50, "clickable": True, "samples": 0, "drag_to": (120, 130)},
+        ))
+        drag_dec = PolicyExecutor().step(world, compile_heuristic_policy(world, "turn_based"))
+        self.assertEqual(drag_dec.tool, "drag")
+        self.assertEqual(set(drag_dec.params), {"x", "y", "x2", "y2", "button"})
+        checked = validate("drag", drag_dec.params, *VIEWPORT)
+        self.assertEqual((checked["x"], checked["x2"]), (40, 120))
+        self.assertIsNotNone(program_lease(_view(), "drag", drag_dec.params, 8))
+
+        controller = CompilerController(None)
+        self.addCleanup(controller.close)
+
+        def step_grid(frame, events=()):
+            stamp = FrameStamp(1, 1, frame)
+            hero = _entity(1, (80, 80))
+            target = replace(_target("hero", stamp), cx=hero.x, cy=hero.y, source_frame=4)
+            payloads = {
+                "verified_controls": {"controls": {
+                    "move_right": evidence_record("verified_controls", stamp, {"key": "d"}, confidence=.95, provenance=("pulse",)),
+                    "move_up": evidence_record("verified_controls", stamp, {"key": "w"}, confidence=.95, provenance=("pulse",)),
+                }},
+                "grid_evidence": {"directions": ("right", "up"), "actor_handle": target.handle_id},
+            }
+            inputs = {k: evidence_record(k, stamp, v, confidence=.95, provenance=("grid",)) for k, v in payloads.items()}
+            view = _view(stamp=stamp, targets=(target,), inputs=inputs)
+            state = replace(_state(frame=frame, entities=(hero,), hero_id=1), reused_picture=frame > 4, picture_frame=4)
+            obs = _observation(frame)
+            ledger = ActionLedger()
+            ledger.on_observation(obs)
+            with (patch.object(controller.builder, "build", return_value=view),
+                  patch.object(controller.router, "route", return_value=SimpleNamespace(mode="REACTIVE", urgency="MED")),
+                  patch.object(controller.progress, "observe", return_value=events)):
+                return controller.tick(obs, ledger, state, None, SimpleNamespace(_dialogue_steps=[]), None, can_control=True)
+
+        with patch.dict(os.environ, {"GGC_DISABLE_CPG": "0"}):
+            first = step_grid(4)
+            controller.record_action(first, Action("sequence", validate("sequence", first.action_params(), *VIEWPORT)), 1, shadow=False)
+            first_dir = controller._pending_grid.direction
+            origin = controller._pending_grid.origin.node
+            accepted = ProgressEvent("action_accepted", 0., 1., (4, 8), 1, .99)
+            step_grid(8, (accepted,))
+            step_grid(20)
+            self.assertEqual(controller._grid_edges[origin][first_dir], origin)
+            nxt = step_grid(24)
+            self.assertEqual(nxt.tool, "sequence")
+            other_key = "w" if first_dir == "right" else "d"
+            self.assertEqual(nxt.action_params()["steps"][0]["keys"], [other_key])
+
+    @unittest.skipUnless(HAS_GGA, "official GGA protocol is required for ChimeraAgent fallback")
+    def test_rule_mode_ttc_isolation_and_compiler_fallback_dodge_away(self):
+        rule_agent = ChimeraAgent(mode="rule", enable_ocr=False)
+        comp_agent = ChimeraAgent(mode="compiler", enable_ocr=False)
+        self.addCleanup(rule_agent.close)
+        self.addCleanup(comp_agent.close)
+        self.assertFalse(rule_agent.mod.first_contact_ttc)
+        self.assertTrue(comp_agent.mod.first_contact_ttc)
+
+        mod = NeuralVirtualMod(first_contact_ttc=True)
+        hero = _entity(1, (100, 100), causal_score=0.9)
+        receding = _entity(2, (106, 100), (60, 0))
+        mod._tracks = {1: hero, 2: receding}
+        _, alerts = mod._compute_hero_and_ttc(VIEWPORT)
+        self.assertEqual(alerts, [])
+
+        threat = _entity(3, (140, 100), (-80, 0), is_hazard_candidate=True)
+        state = _state(frame=8, entities=(hero, threat), hero_id=1, alerts=((3, 0.25, hero.x, hero.y),))
+        tool, params, _ = comp_agent._gameplay_fallback_action(_observation(8), state, "Arrow keys", VIEWPORT[0], VIEWPORT[1])
+        self.assertEqual(tool, "sequence")
+        self.assertIn(params["steps"][0]["keys"][0], ("ArrowLeft", "a"))
+
+
 if __name__ == "__main__":
     unittest.main()

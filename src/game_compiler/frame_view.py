@@ -30,6 +30,17 @@ _MENU_ONLY = re.compile(r"\b(?:to (?:start|begin|restart|retry)|play\s+button|st
 _MENU_LABEL = re.compile(
     r"\b(?:play|start|begin|enter|continue|retry|restart|launch|deploy|cast off|muster|stoke|go)\b", re.I,
 )
+_GAMEPLAY_BUTTON_LABEL = re.compile(
+    r"\b(?:end\s+turn|next(?:\s+page)?|skip|confirm|ok|accept|claim|deal|serve|buy|upgrade|choose|select|pick"
+    r"|click\s+(?:to|or|a|the|here))\b",
+    re.I,
+)
+_PASSIVE_HUD_LABEL = re.compile(
+    r"^(?:score|best(?:\s+score)?|hi(?:gh)?\s*score|points?|pts|hp|health|hearts?|life|lives|wave|round"
+    r"|level|lv|stage|time|timer|gold|cash|coins?|credits?|energy|mana|ammo|fuel|draw|discard|balls?|reputation"
+    r"|owned|counter\s+clear)\b|^\d+(?:\s*/\s*\d+)?$",
+    re.I,
+)
 _EVIDENCE_BUDGET = 12
 _PROGRAM_BUDGET = 16
 _UI_CUE = re.compile(r"\b(?:choose|select|pick|upgrade|confirm|menu|settings|page|next|back|shop|continue)\b|\?", re.I)
@@ -279,6 +290,11 @@ class FrameViewBuilder:
 
     def _targets(self, state, ocr, bootstrap, stamp, cadence, stable) -> tuple[TargetHandle, ...]:
         targets = []
+        in_gameplay = stable and not bootstrap.active and not bootstrap.bootstrap_uncertain
+        ui_rects = tuple(
+            prop for prop in (getattr(state, "static_proposals", None) or ())
+            if getattr(prop, "kind_hint", "") == "ui_rect"
+        ) if in_gameplay else ()
         if (stable and ocr is not None and ocr.stamp.episode_epoch == stamp.episode_epoch
                 and ocr.stamp.menu_epoch == bootstrap.menu_generation
                 and self._scene_start <= ocr.stamp.source_frame <= stamp.frame
@@ -288,7 +304,20 @@ class FrameViewBuilder:
                 label = box.text.strip()
                 if confidence is None or not .65 <= confidence <= 1 or not label:
                     continue
-                kind = "ocr_button" if _MENU_LABEL.search(label) else "ocr_text"
+                inside_ui_card = (
+                    in_gameplay and .06 <= box.cx <= .94 and .06 <= box.cy <= .94
+                    and not _PASSIVE_HUD_LABEL.search(label)
+                    and any(
+                        abs(box.cx - rect.x) <= rect.w * 0.5 + 0.02
+                        and abs(box.cy - rect.y) <= rect.h * 0.5 + 0.02
+                        for rect in ui_rects
+                    )
+                )
+                is_button = bool(
+                    _MENU_LABEL.search(label)
+                    or (in_gameplay and (_GAMEPLAY_BUTTON_LABEL.search(label) or inside_ui_card))
+                )
+                kind = "ocr_button" if is_button else "ocr_text"
                 anchor = f"{label.casefold()}:{box.cx:.2f}:{box.cy:.2f}"
                 handle = "ocr_" + hashlib.blake2s(anchor.encode(), digest_size=5).hexdigest()
                 target = _target(handle, kind, label, (box.cx, box.cy, box.w, box.h),

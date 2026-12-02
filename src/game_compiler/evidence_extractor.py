@@ -20,7 +20,7 @@ _KEY = r"(Space(?:bar)?|Enter|Return|Arrow(?:Left|Right|Up|Down)|Shift|Control|C
 _PURPOSES = {
     "jump_btn": r"jump|hop",
     "timing_btn": r"time|timing|beat|rhythm|release at|hit (?:the )?(?:window|mark|target)",
-    "action_btn": r"fire|shoot|attack|interact|activate",
+    "action_btn": r"fire|shoot|attack|interact|activate|launch|serve",
     "steer_left": r"steer left|turn left",
     "steer_right": r"steer right|turn right",
 }
