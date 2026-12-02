@@ -10,7 +10,7 @@ Base: `main @ 2cce36909bec127c1791e4943f18df7ed7833bd2`
 - `report2.txt`
 - `report3.md`
 
-It contains 244 unique named titles after normalization/alias merging. Source-group counts are not additive because a title can appear in multiple reports:
+It contains 244 unique named resources (game titles plus benchmark/environment references) after normalization/alias merging. Source-group counts are not additive because a title can appear in multiple reports:
 - 54 js13k substitute games (not the hidden GGA leaderboard)
 - 40 AutoPILOT benign-real-time games
 - 47 unique names from the 48-row FredyGames candidate table (one duplicate merged)
