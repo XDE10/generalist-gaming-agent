@@ -146,10 +146,14 @@ def _color_dist(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
 class NeuralVirtualMod:
     """Game-agnostic real-time 20 FPS entity, camera-motion, and forensic extractor."""
 
-    def __init__(self, proc_width: int = 240, max_entities: int = 32, capture_hud: bool = True) -> None:
+    def __init__(
+        self, proc_width: int = 240, max_entities: int = 32, capture_hud: bool = True,
+        *, first_contact_ttc: bool = True,
+    ) -> None:
         self.proc_width = min(256, max(160, int(proc_width)))
         self.max_entities = max_entities
         self.capture_hud = capture_hud
+        self.first_contact_ttc = bool(first_contact_ttc)
         self.reset()
 
     def reset(self) -> None:
@@ -493,18 +497,38 @@ class NeuralVirtualMod:
         if hero_id is not None and hero_id in self._tracks:
             hero = self._tracks[hero_id]
             hero.is_hero = True
+            if not self.first_contact_ttc:
+                hr = 0.5 * math.hypot(hero.w, hero.h)
+                for tr in self._tracks.values():
+                    if tr.eid == hero_id or tr.age < 2:
+                        continue
+                    rx, ry = tr.x - hero.x, tr.y - hero.y
+                    rvx, rvy = tr.vx - hero.vx, tr.vy - hero.vy
+                    rv2 = rvx * rvx + rvy * rvy
+                    if rv2 < 1e-5:
+                        continue
+                    t_star = -(rx * rvx + ry * rvy) / rv2
+                    if 0.0 <= t_star <= 0.60:
+                        cx = rx + rvx * t_star
+                        cy = ry + rvy * t_star
+                        if math.hypot(cx, cy) < hr + 0.5 * math.hypot(tr.w, tr.h) + 0.018:
+                            alerts.append((tr.eid, t_star, hero.x + hero.vx * t_star, hero.y + hero.vy * t_star))
+                alerts.sort(key=lambda a: a[1])
+                return hero_id, alerts[:5]
             tracks = [tr for tr in self._tracks.values() if tr.eid != hero_id and tr.age >= 2]
             if tracks:
                 scale = np.asarray(viewport, dtype=np.float64)
                 offsets = np.asarray([(tr.x - hero.x, tr.y - hero.y) for tr in tracks]) * scale
                 velocities = np.asarray([(tr.vx - hero.vx, tr.vy - hero.vy) for tr in tracks]) * scale
+                closing = (offsets[:, 0] * velocities[:, 0] + offsets[:, 1] * velocities[:, 1]) < -1e-3
                 sizes = np.asarray([(tr.w, tr.h) for tr in tracks]) * scale
                 radii = contact_radius(np.asarray((hero.w, hero.h)) * scale, sizes, 0.018 * min(viewport))
-                for tr, t_contact in zip(tracks, first_contact_time(offsets, velocities, radii)):
-                    if 0.0 <= t_contact <= 0.65:
+                for tr, is_closing, t_contact in zip(tracks, closing, first_contact_time(offsets, velocities, radii)):
+                    if is_closing and 0.0 <= t_contact <= 0.65:
                         t = float(t_contact)
                         alerts.append((tr.eid, t, hero.x + hero.vx * t, hero.y + hero.vy * t))
                 alerts.sort(key=lambda a: a[1])
+                alerts = alerts[:8]
         return hero_id, alerts
 
     def update(self, obs: Any, ledger: ActionLedger | None = None) -> VirtualModState:

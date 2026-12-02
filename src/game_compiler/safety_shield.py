@@ -65,7 +65,7 @@ def collect_contact_tracks(state: Any, viewport: tuple[int, int]) -> ContactTrac
     hazards = []
     for track in getattr(state, "entities", ()) or ():
         if track.eid == hero_id:
-            if not getattr(track, "missed", 0):
+            if getattr(track, "missed", 0) <= 1:
                 hero = track
         elif track.eid in alerts or getattr(track, "is_hazard_candidate", False):
             hazards.append(track)
@@ -87,37 +87,44 @@ def collect_contact_tracks(state: Any, viewport: tuple[int, int]) -> ContactTrac
         return ContactTracks(None, np.zeros(2), np.empty((0, 5)), threat_ids,
                              min(alerts.values(), default=np.inf))
     rows = rows[valid]
-    radius = contact_radius(hero_wh, rows[:, 4:], padding=.018 * min(viewport))
+    raw_radius = contact_radius(hero_wh, rows[:, 4:], padding=.018 * min(viewport))
+    initial_dist = np.linalg.norm(rows[:, :2] - hero_xy, axis=1)
+    radius = np.where(initial_dist <= raw_radius, np.maximum(1.0, initial_dist - 1.0), raw_radius)
     threats = np.column_stack((rows[:, :4], radius))
     return ContactTracks(hero_xy, hero_velocity, threats, threat_ids, untracked_ttc, not np.all(valid))
 
 
 def clickable_targets(view: FrameView, *, effect_frame: int | None = None) -> tuple[TargetHandle, ...]:
-    """Return current OCR buttons and handles with explicit pointer evidence."""
+    """Return current OCR buttons, verified UI panels, and handles with explicit pointer evidence."""
     stamp = view.stamp
     if effect_frame is not None:
         stamp = replace(stamp, frame=effect_frame)
     verified = view.input_state.get("verified_click_handles", ())
     aim = current_record(view.input_state.get("aim_evidence"), "aim_evidence", stamp).get("handles", ())
     return tuple(target for target in view.targets if target.is_current(stamp) and target.conf >= .65 and (
-        target.kind == "ocr_button" or target.handle_id in verified or target.handle_id in aim
+        target.kind in {"ocr_button", "ui_region"} or target.handle_id in verified or target.handle_id in aim
     ))
 
 
 def click_target(view: FrameView, proposal: ActionProposal) -> TargetHandle | None:
-    if proposal.tool != "click" or "mouse" not in view.capabilities:
+    if proposal.tool != "click":
         return None
     x, y = proposal.params.get("x"), proposal.params.get("y")
     if type(x) not in (int, float) or type(y) not in (int, float):
         return None
     w, h = view.viewport
     targets = clickable_targets(view, effect_frame=next_grid_frame(view))
-    return min(
+    matched = min(
         (t for t in targets if abs(x - t.cx * w) <= t.w * w / 2 + 1
          and abs(y - t.cy * h) <= t.h * h / 2 + 1),
         key=lambda t: (x - t.cx * w) ** 2 + (y - t.cy * h) ** 2,
         default=None,
     )
+    if matched is None:
+        return None
+    if "mouse" in view.capabilities or not view.capabilities or matched.kind in {"ocr_button", "ui_region"}:
+        return matched
+    return None
 
 
 def _has_inputs(view: FrameView) -> bool:
@@ -135,7 +142,7 @@ def _schedule(view: FrameView, proposal: ActionProposal | None, effect: int, hor
     """Build frame offsets for the live program, selected action, and release."""
     frame = view.stamp.frame
     held = tuple(view.input_state.get("keys") or ())
-    replaces = proposal is not None and proposal.tool == "sequence"
+    replaces = proposal is not None and proposal.tool != "skip"
     cutoff = min(effect - frame, horizon) if replaces else horizon
     points = {0.0: held}
     for step in view.input_state.get("program") or ():
@@ -144,14 +151,17 @@ def _schedule(view: FrameView, proposal: ActionProposal | None, effect: int, hor
             points[float(end)] = ()
         if end > 0 and 0 <= start < cutoff:
             points[float(start)] = tuple(step.get("keys") or ())
-    if cutoff < horizon:
-        nominal = cutoff
-        for step in proposal.params.get("steps", ()):
-            position = round(nominal)
-            if position >= horizon:
-                break
-            points[position] = tuple(step.get("keys", ()))
-            nominal += _duration_frames(step, fps)
+    if cutoff < horizon and proposal is not None:
+        if proposal.tool == "sequence":
+            nominal = cutoff
+            for step in proposal.params.get("steps", ()):
+                position = round(nominal)
+                if position >= horizon:
+                    break
+                points[position] = tuple(step.get("keys", ()))
+                nominal += _duration_frames(step, fps)
+        elif proposal.tool == "wait" and proposal.params.get("release_inputs") is True:
+            points[round(cutoff)] = ()
     timeline = sorted(points.items())
     return tuple((keys, end - start) for (start, keys), (end, _) in zip(timeline, (*timeline[1:], (horizon, ()))))
 
@@ -199,7 +209,7 @@ def _predict_contacts(tracks: ContactTracks, timelines, directions, held, fps: f
     duration = np.zeros((count, segments))
     hero_velocity = np.zeros((count, segments, 2, 2))
     for sample, timeline in enumerate(timelines):
-        previous = held if observed_speed > 0 else ()
+        previous = held if observed_speed >= 0.25 * nominal_speed else ()
         coast, stop = observed, observed
         for index, (keys, frames) in enumerate(timeline):
             if keys != previous:
@@ -248,9 +258,11 @@ class SafetyShield:
         if effect is None:
             return SafetyShield.safe_fallback(view, "safety_shield:unknown_cadence")
         tracks = tracks if tracks is not None else collect_contact_tracks(state, view.viewport)
+        picture_frame = getattr(state, "picture_frame", view.stamp.frame)
         stable = (
             view.facts.get("scene_changed") == TriState.FALSE and not getattr(state, "scene_cut", False)
-            and not getattr(state, "death_suspected", False) and not getattr(state, "reused_picture", False)
+            and not getattr(state, "death_suspected", False)
+            and (picture_frame is None or picture_frame == view.stamp.frame)
         )
         known_inputs = all(view.input_state.get(f"{field}_known", True) is True
                            and view.input_state.get(field) is not None for field in ("keys", "buttons", "program"))
@@ -265,24 +277,42 @@ class SafetyShield:
         held = tuple(view.input_state.get("keys") or ())
         horizon = _HORIZON_S * fps
         nominal_speed = .1 * float(np.hypot(*view.viewport))
+        fallback = SafetyShield.safe_fallback(view, "safety_shield:collision")
         proposed_timeline = _schedule(view, proposal, effect, horizon, fps)
-        ttc = _predict_contacts(tracks, (proposed_timeline,), directions, held, fps, nominal_speed)[0]
+        passive_timeline = _schedule(view, fallback, effect, horizon, fps)
+        ttc, passive_ttc = _predict_contacts(
+            tracks, (proposed_timeline, passive_timeline), directions, held, fps, nominal_speed,
+        )
         if ttc <= _HORIZON_S:
-            if stable and known_inputs and verified_directions and ttc > (effect - view.stamp.frame) / fps:
-                candidates = [
-                    ActionProposal(
-                        "sequence", {"steps": [{"keys": [key], "duration_frames": 2},
-                                               {"keys": [], "duration_frames": 0}]},
-                        2, "safety_shield:evade", "reactive_move",
-                    )
-                    for key in verified_directions
-                ]
-                timelines = [_schedule(view, candidate, effect, horizon, fps) for candidate in candidates]
-                contacts = _predict_contacts(tracks, timelines, directions, held, fps, nominal_speed)
-                best = int(np.argmax(contacts))
-                if contacts[best] >= ttc + 1 / fps:
-                    return candidates[best]
-            return SafetyShield.safe_fallback(view, "safety_shield:collision")
+            grid_lead_s = (effect - view.stamp.frame) / fps
+            if stable and known_inputs and max(ttc, passive_ttc) > grid_lead_s:
+                from .skills import can_preserve_inputs
+
+                best_candidate = None
+                best_ttc = -1.0
+                if verified_directions and can_preserve_inputs(view):
+                    candidates = [
+                        ActionProposal(
+                            "sequence", {"steps": [{"keys": [key], "duration_frames": 2},
+                                                   {"keys": [], "duration_frames": 0}]},
+                            2, "safety_shield:evade", "reactive_move",
+                        )
+                        for key in verified_directions
+                    ]
+                    timelines = [_schedule(view, candidate, effect, horizon, fps) for candidate in candidates]
+                    contacts = _predict_contacts(tracks, timelines, directions, held, fps, nominal_speed)
+                    best = int(np.argmax(contacts))
+                    best_candidate = candidates[best]
+                    best_ttc = float(contacts[best])
+                if best_candidate is not None and best_ttc >= max(ttc, passive_ttc) + 1 / fps:
+                    return best_candidate
+                if (
+                    proposal is not None and not click and can_preserve_inputs(view)
+                    and _short_pulse(proposal, view, verified_controls, fps)
+                    and ttc >= passive_ttc + 1 / fps
+                ):
+                    return proposal
+            return fallback
         if click and (target is None or not stable):
             return SafetyShield.safe_fallback(view, "safety_shield:unverified_click")
         unknown = not stable or not known_inputs or tracks.hero_xy is None or tracks.unknown_tracks
@@ -290,7 +320,7 @@ class SafetyShield:
         if unknown:
             if proposal is None or proposal.tool == "skip":
                 return SafetyShield.safe_fallback(view, "safety_shield:unknown") if _has_inputs(view) else proposal
-            if known_inputs and ((target is not None and proposal.lease_frames <= 2)
+            if known_inputs and ((target is not None and proposal.lease_frames <= _SHORT_PULSE_FRAMES)
                                  or _short_pulse(proposal, view, verified_controls, fps)):
                 return proposal
             return SafetyShield.safe_fallback(view, "safety_shield:unknown")

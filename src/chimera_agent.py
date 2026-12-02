@@ -86,7 +86,10 @@ class ChimeraAgent:
             raise ValueError("evidence_enabled must be a boolean or None")
         self.mode = mode
         self.ledger = ActionLedger()
-        self.mod = NeuralVirtualMod(proc_width=240, max_entities=32, capture_hud=capture_hud)
+        self.mod = NeuralVirtualMod(
+            proc_width=240, max_entities=32, capture_hud=capture_hud,
+            first_contact_ttc=(mode == "compiler"),
+        )
         self.bootstrap = UIBootstrapEngine()
         self.dynamics = DynamicsIdentifier()
         self.ocr = OfflineOCRHelper(enabled=enable_ocr)
@@ -239,9 +242,10 @@ class ChimeraAgent:
             eid, ttc_s, ix, iy = st.ttc_alerts[0]
             hero = next((e for e in st.entities if e.eid == st.hero_id), None)
             if hero is not None and ttc_s <= 0.45:
-                dx = ix - hero.x
-                dy = iy - hero.y
-                # Escape away from projected impact
+                threat = next((e for e in st.entities if e.eid == eid), None) if self.mode == "compiler" else None
+                dx = (threat.x - hero.x) if threat is not None else (ix - hero.x)
+                dy = (threat.y - hero.y) if threat is not None else (iy - hero.y)
+                # Escape away from approaching threat / projected impact
                 escape_key = move_keys[2] if dx > 0 else move_keys[0]
                 if abs(dx) < abs(dy) * 0.5:
                     escape_key = move_keys[3] if dy > 0 else move_keys[1]

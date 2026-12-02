@@ -61,7 +61,7 @@ def next_grid_frame(view: FrameView) -> int | None:
 
 def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_frame: int) -> int | None:
     """Return the longest compiled lease across the current and remaining held states."""
-    if tool not in ("sequence", "click", "scroll"):
+    if tool not in ("sequence", "click", "scroll", "drag"):
         return None
     state = view.input_state
     if any(

@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend
+from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend, VLMCompilerBackend
 from .contracts import ActionProposal, FrameStamp, FrameView, TriState
 from .evidence import current_record
 from .frame_view import FrameViewBuilder
@@ -108,6 +108,12 @@ class CompilerController:
         backend = backend if backend is not None else HeuristicCompilerBackend()
         self._heuristic = isinstance(backend, HeuristicCompilerBackend)
         self._online_heuristic = self._heuristic and not backend.fixed_grid_direction and evidence_enabled
+        is_vlm = (isinstance(VLMCompilerBackend, type) and isinstance(backend, VLMCompilerBackend)) or bool(getattr(backend, "is_vlm", False))
+        self._cpg_enabled = bool(
+            evidence_enabled and not shadow
+            and (self._heuristic or is_vlm)
+            and not getattr(backend, "fixed_grid_direction", False)
+        )
         self._local_backend = backend if type(backend) is HeuristicCompilerBackend and self._online_heuristic and not shadow else None
         self._shadow = shadow
         self.builder = FrameViewBuilder(evidence_enabled=evidence_enabled)
@@ -145,6 +151,7 @@ class CompilerController:
         self._grid_edges: dict[int, dict[str, int | None]] = {}
         self._offered_grid: tuple[ActionProposal, _GridPosition, str] | None = None
         self._pending_grid: _GridMove | None = None
+        self._first_verified_control_frame: int | None = None
 
     def reset_episode(self) -> None:
         self._finish_pending_card(failure_mode="interrupted")
@@ -176,6 +183,7 @@ class CompilerController:
         self._grid_edges.clear()
         self._offered_grid = None
         self._pending_grid = None
+        self._first_verified_control_frame = None
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
@@ -372,7 +380,7 @@ class CompilerController:
                 hold = max(1, min(3, cadence - 1))
                 steps = [{"keys": [key], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]
                 proposal = ActionProposal("sequence", {"steps": steps}, hold, f"evidence_probe:{key}")
-        if (proposal is None and not self.macro.active and self._online_heuristic and not self._shadow
+        if (proposal is None and not self.macro.active and self._cpg_enabled
                 and os.environ.get("GGC_DISABLE_CPG") != "1"):
             proposal = self._step_cpg_policy(view, state, stamp)
         if proposal is None and not self.macro.active:
@@ -426,15 +434,24 @@ class CompilerController:
                 del self._pending_clicks[decision]
 
     @staticmethod
-    def _grid_position(view: FrameView, grid: Mapping) -> _GridPosition | None:
-        actor = next((t for t in view.targets if t.kind == "hero" and t.is_current(view.stamp)
-                      and t.source_frame == view.stamp.frame), None)
+    def _grid_position(view: FrameView, grid: Mapping, *, require_fresh: bool = False) -> _GridPosition | None:
+        actor = next((
+            t for t in view.targets if t.kind == "hero" and t.is_current(view.stamp)
+            and (not require_fresh or t.source_frame == view.stamp.frame)
+        ), None)
         if actor is None:
             return None
         # The extractor confirms available directions but does not emit cell IDs.
-        # Use the fresh screen position to recognize revisited nodes in this scene.
+        # Use the screen position to recognize revisited nodes in this scene.
         observed_node = round(actor.cx * 64) + 65 * round(actor.cy * 64)
         return _GridPosition(grid.get("node", observed_node), actor.cx, actor.cy)
+
+    def _remember_grid_edge(self, node: int, direction: str, destination: int | None) -> None:
+        if node not in self._grid_edges and len(self._grid_edges) >= 512:
+            self._grid_edges.pop(next(iter(self._grid_edges)))
+        edges = self._grid_edges.setdefault(node, {})
+        if destination is not None or direction not in edges:
+            edges[direction] = destination
 
     def _observe_grid(self, view: FrameView, progress: tuple) -> None:
         move = self._pending_grid
@@ -443,33 +460,57 @@ class CompilerController:
         move.accepted |= any(event.decision_id == move.decision_id and event.channel == "action_accepted"
                              for event in progress)
         grid = current_record(view.input_state.get("grid_evidence"), "grid_evidence", view.stamp)
-        destination = self._grid_position(view, grid) if move.accepted and grid else None
+        destination = self._grid_position(view, grid, require_fresh=True) if move.accepted and grid else None
         if destination is not None and destination.node != move.origin.node:
             dx, dy = destination.x - move.origin.x, destination.y - move.origin.y
             forward, lateral = {
                 "left": (-dx, dy), "right": (dx, dy), "up": (-dy, dx), "down": (dy, dx),
             }[move.direction]
             if forward >= .012 and abs(lateral) <= .5 * forward:
-                self._grid_edges.setdefault(move.origin.node, {})[move.direction] = destination.node
+                self._remember_grid_edge(move.origin.node, move.direction, destination.node)
                 self._pending_grid = None
+                return
         if view.stamp.frame >= move.deadline:
+            settled_pos = self._grid_position(view, grid) if move.accepted and grid else None
+            if (move.accepted and settled_pos is not None and settled_pos.node == move.origin.node
+                    and view.facts.get("animation_active") == TriState.FALSE):
+                self._remember_grid_edge(move.origin.node, move.direction, move.origin.node)
             self._pending_grid = None
 
     def _reject_cpg_lease(self, reason: str) -> None:
         self._turn_counts["cpg_lease_rejected"] += 1
         self._turn_counts[f"lease_reject:{reason}"] += 1
 
+    @staticmethod
+    def _shield_veto_reason(guarded: ActionProposal | None) -> str:
+        if guarded is None:
+            return "none"
+        evidence = guarded.evidence
+        if evidence.startswith("safety_shield:"):
+            parts = evidence.split(":")
+            return parts[1] if len(parts) >= 2 and parts[1] else "unknown"
+        return "rewritten"
+
     def _guard_proposal(
         self, view: FrameView, state: Any, proposal: ActionProposal | None, fps: float,
     ) -> ActionProposal | None:
         controls = _verified_controls(view)
+        if controls and self._first_verified_control_frame is None:
+            self._first_verified_control_frame = view.stamp.frame
         guarded = SafetyShield.filter(view, state, proposal, controls, fps=fps)
         if guarded is not proposal:
             self._turn_counts["safety_shield_interventions"] += 1
+            self._turn_counts[f"shield_veto:{self._shield_veto_reason(guarded)}"] += 1
             if self.macro.active:
                 self.macro.invalidate("safety_shield")
                 self._finish_pending_card(failure_mode="interrupted")
-        if guarded is None or guarded.tool in {"skip", "wait"}:
+        if guarded is None:
+            return None
+        if guarded.tool == "skip" and not can_preserve_inputs(view):
+            self._turn_counts["safety_shield_interventions"] += 1
+            self._turn_counts["shield_veto:unsafe_running_program"] += 1
+            return release_inputs("safety_shield:unsafe_running_program")
+        if guarded.tool in {"skip", "wait"}:
             return guarded
 
         cpg = guarded.evidence.startswith("cpg:")
@@ -483,7 +524,7 @@ class CompilerController:
         reason = None
         if effect_frame is None:
             reason = "invalid_grid_cadence"
-        elif guarded.tool not in {"sequence", "click", "scroll"}:
+        elif guarded.tool not in {"sequence", "click", "scroll", "drag"}:
             reason = "unsupported_tool"
         else:
             lease = program_lease(view, guarded.tool, guarded.action_params(), effect_frame)
@@ -546,6 +587,8 @@ class CompilerController:
                     "track_trials": True,
                 })
         verified_controls = _verified_controls(view)
+        if verified_controls and self._first_verified_control_frame is None:
+            self._first_verified_control_frame = stamp.frame
         if not verified_controls and not static_targets:
             return None
         alerts = getattr(state, "ttc_alerts", ()) or ()
@@ -564,7 +607,14 @@ class CompilerController:
             grid_dirs = {direction: known_edges.get(direction) for direction in grid.get("directions", ())}
         grid_adjacency = grid.get("adjacency")
         if grid_dirs:
-            self._grid_edges[grid_hash] = dict(grid_dirs)
+            for direction, dest in grid_dirs.items():
+                self._remember_grid_edge(grid_hash, direction, dest)
+        recent_scores = [ev for ev in self.progress.recent(4) if ev.channel == "score_delta"]
+        hud_slope = 0.0
+        if recent_scores:
+            last_ev = recent_scores[-1]
+            span = max(1, last_ev.frame_window[1] - last_ev.frame_window[0])
+            hud_slope = (last_ev.after - last_ev.before) / span
         ws = PolicyWorldState(
             frame=stamp.frame,
             cadence=float(cadence),
@@ -575,7 +625,7 @@ class CompilerController:
             threats=threats,
             rewards=rewards,
             static_targets=tuple(static_targets[:16]),
-            hud_slope=0.0,
+            hud_slope=hud_slope,
             min_ttc_frames=min_ttc_frames,
             modal_open=False,
             awaiting_commit=False,
@@ -607,7 +657,7 @@ class CompilerController:
             return None
         lease = min(max(4, cadence), max(1, sum(
             step.get("duration_frames", 0) for step in decision.params.get("steps", ())
-        ))) if decision.tool == "sequence" else 2
+        ))) if decision.tool == "sequence" else (4 if decision.tool == "drag" else 3)
         self._turn_counts["policy_engine_proposals"] += 1
         return ActionProposal(
             decision.tool,
@@ -622,7 +672,7 @@ class CompilerController:
         selected = action.meta.get("reason", proposal.evidence) == proposal.evidence
         exact = (proposal.tool == action.tool and proposal.action_params() == action.params
                  and not action.meta.get("validated_fallback"))
-        if cpg and selected and not exact and not action.meta.get("validated_fallback") and proposal.tool == action.tool:
+        if selected and not exact and not action.meta.get("validated_fallback") and proposal.tool == action.tool:
             try:
                 from gga.protocol import validate
 
@@ -670,6 +720,7 @@ class CompilerController:
         return {**self.worker.stats(), **self._turn_counts,
                 "consults": self.router.consult_count, "macro_aborts": self.macro.abort_count,
                 "macro_completions": self.macro.complete_count, "bandit_shadow_stalled": self.bandit.shadow_stalled,
+                "first_verified_control_frame": self._first_verified_control_frame,
                 "recent_completions": list(self._completions)}
 
 
