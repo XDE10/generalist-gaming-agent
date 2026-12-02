@@ -35,9 +35,11 @@ class FrameAlignmentTests(unittest.TestCase):
 
         mod.update(obs(4, 0.05, base))
         mod.update(obs(8, 0.25, base))
-        self.assertEqual(len(mod._forensic_ring), 4)
+        # First observation initializes the image baseline (3 transitions); the
+        # next observation contributes all four new source-frame transitions.
+        self.assertEqual(len(mod._forensic_ring), 7)
         frames = [r.frame_idx for r in mod._forensic_ring]
-        self.assertEqual(frames, [5, 6, 7, 8])
+        self.assertEqual(frames, list(range(2, 9)))
 
     def test_blank_frame_does_not_claim_camera_motion(self):
         mod = NeuralVirtualMod()
