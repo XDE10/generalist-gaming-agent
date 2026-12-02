@@ -1,5 +1,8 @@
 """Boundary tests mandated by Round 2 consensus with Codex GPT-6.2 Sol."""
+import os
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -10,6 +13,11 @@ from src.neural_virtual_mod import NeuralVirtualMod
 from src.ocr_helper import OCRBox
 from src.ui_bootstrap import UIBootstrapEngine, parse_brief_clauses
 
+DATA_ROOT = Path(os.environ.get("GGA_ROOT", Path(__file__).resolve().parents[1] / "data")).resolve()
+HAS_GGA = (DATA_ROOT / "gga" / "protocol.py").is_file()
+if str(DATA_ROOT) not in sys.path:
+    sys.path.insert(0, str(DATA_ROOT))
+
 
 def _jpeg(img: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".jpg", img)
@@ -18,6 +26,112 @@ def _jpeg(img: np.ndarray) -> bytes:
 
 
 class ActionLedgerBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def observation(frame, *, held=None, program=(), receipt=None):
+        return SimpleNamespace(
+            frame=frame,
+            elapsed_s=frame / 20,
+            held={"keys": [], "buttons": [], "pointer": None} if held is None else held,
+            program=list(program),
+            last_action=receipt or {},
+            info={"grid_frames": 4},
+        )
+
+    def test_receipts_count_only_matching_accepted_tool_and_time(self):
+        proper = {"tool": "click", "ok": True, "frame": 8, "received_frame": 6}
+        cases = (
+            ("accepted", proper, 8, (1, 0, 0), None),
+            ("miss", {**proper, "frame": 12, "received_frame": 9}, 12, (0, 1, 0), None),
+            ("wrong tool", {**proper, "tool": "skip"}, 8, (0, 0, 0), "tool_mismatch"),
+            ("old target", {**proper, "frame": 4}, 8, (0, 0, 0), "stale_or_source_frame"),
+            ("old arrival", {**proper, "received_frame": 3}, 8, (0, 0, 0), "stale_or_source_frame"),
+            ("refused", {**proper, "ok": False}, 8, (0, 0, 0), "refused_or_unknown_ok"),
+            ("drop only", {"dropped": [{"code": "other"}]}, 8, (0, 0, 1), "no_receipt"),
+            ("input lost", {**proper, "dropped": [{"code": "input_failed"}]}, 8, (0, 0, 0), "dropped"),
+            ("terminal synthetic", {**proper, "frame": 12}, 10, (0, 0, 0), "unobserved_target_frame"),
+            ("notice", {**proper, "notice": "defaulted"}, 8, (0, 0, 0), "harness_notice"),
+            ("missing arrival", {**proper, "received_frame": None}, 8, (0, 0, 1), "missing_frame"),
+            ("invalid arrival", {**proper, "received_frame": 8}, 8, (0, 0, 0), "invalid_frame_order"),
+            ("no receipt", {}, 8, (0, 0, 1), "no_receipt"),
+        )
+        for label, raw, observed, counts, reason in cases:
+            with self.subTest(label=label):
+                ledger = ActionLedger()
+                ledger.on_observation(self.observation(4))
+                ledger.record_intent("click", {}, source_frame=4, decision_id=2)
+                result = ledger.on_observation(self.observation(observed, receipt=raw))["receipt"]
+                self.assertEqual((ledger.receipt_hits, ledger.receipt_misses, ledger.no_receipt_turns), counts)
+                self.assertEqual(result["invalid_reason"], reason)
+                self.assertEqual(result["matched_decision_id"], 2 if reason is None else None)
+                self.assertEqual(result["source_frame"], 4 if reason is None else None)
+                self.assertEqual(ledger.obs_skipped_grids, 1 if observed > 8 else 0)
+
+    def test_duplicate_observation_does_not_consume_intent_or_recount_receipt(self):
+        ledger = ActionLedger()
+        ledger.on_observation(self.observation(4))
+        ledger.record_intent("skip", {}, source_frame=4, decision_id=8)
+        duplicate = ledger.on_observation(self.observation(4))
+        self.assertEqual(duplicate["receipt"]["invalid_reason"], "duplicate_frame")
+        self.assertEqual(ledger.pending_source_frame, 4)
+        raw = {"tool": "skip", "ok": True, "frame": 8, "received_frame": 4}
+        ledger.on_observation(self.observation(8, receipt=raw))
+        ledger.on_observation(self.observation(8, receipt=raw))
+        self.assertEqual(ledger.receipt_hits, 1)
+        self.assertEqual(ledger.duplicate_frame_turns, 2)
+
+    def test_missing_held_fields_keep_their_individual_knowledge_flags(self):
+        ledger = ActionLedger()
+        ledger.on_observation(self.observation(4, held={"keys": []}))
+        self.assertTrue(ledger.post_input(4).keys_known)
+        self.assertFalse(ledger.post_input(4).buttons_known)
+        self.assertFalse(ledger.post_input(4).pointer_known)
+        ledger.on_observation(self.observation(8, held={"buttons": [], "pointer": None}))
+        self.assertTrue(ledger.pre_input(8).keys_known)
+        self.assertFalse(ledger.pre_input(8).buttons_known)
+        self.assertFalse(ledger.post_input(8).keys_known)
+        self.assertTrue(ledger.post_input(8).buttons_known)
+        self.assertTrue(ledger.post_input(8).pointer_known)
+        ledger.on_observation(self.observation(12))
+        self.assertFalse(ledger.pre_input(12).keys_known)
+        self.assertTrue(ledger.pre_input(12).buttons_known)
+        self.assertTrue(ledger.pre_input(12).pointer_known)
+
+    def test_middle_of_gap_replacement_does_not_borrow_future_program(self):
+        ledger = ActionLedger()
+        old = {"keys": ["a"], "buttons": ["left"], "x": 20, "y": 30, "start_frame": 4, "end_frame": 16}
+        new = {"keys": ["d"], "buttons": [], "x": 40, "y": 50, "start_frame": 8, "end_frame": 16}
+        ledger.on_observation(self.observation(4, program=[old]))
+        ledger.record_intent("sequence", {}, decision_id=2)
+        receipt = {"tool": "sequence", "ok": True, "frame": 8, "received_frame": 6}
+        ledger.on_observation(self.observation(12, program=[new], receipt=receipt))
+        self.assertEqual(ledger.pre_input(8).keys, ("a",))
+        self.assertEqual(ledger.pre_input(8).pointer, (20, 30))
+        for frame in range(9, 13):
+            self.assertFalse(ledger.pre_input(frame).keys_known)
+        self.assertEqual(ledger.interval_direction_exposure(4, 12), (-1.0, 0.0, 0.5))
+
+    @unittest.skipUnless(HAS_GGA, "official GGA API 1.3 is supplied separately via GGA_ROOT")
+    def test_scheduled_pointer_drag_and_watchdog_release(self):
+        from gga.inputs import WATCHDOG_S, schedule
+        from gga.lockstep import frames
+
+        opening = {"keys": ["w"], "buttons": ["left"], "x": 55, "y": 65, "duration_frames": 0}
+        ending = {"keys": ["w"], "buttons": [], "duration_frames": 0}
+        starts, end, extra = schedule([opening, ending], 4, {"w"}, {"left"}, (20, 30))
+        self.assertEqual((starts, end, extra), ([4, 5], 5, 1))
+        watchdog = end + frames(WATCHDOG_S)
+        ledger = ActionLedger()
+        ledger.on_observation(self.observation(4, held={"keys": ["w"], "buttons": ["left"], "pointer": [55, 65]}, program=[
+            {**opening, "start_frame": starts[0], "end_frame": starts[1]},
+            {**ending, "start_frame": starts[1], "end_frame": watchdog},
+        ]))
+        ledger.on_observation(self.observation(watchdog + 1, held={"keys": [], "buttons": [], "pointer": [55, 65]}))
+        self.assertEqual(ledger.pre_input(5).buttons, ("left",))
+        self.assertEqual(ledger.pre_input(6).buttons, ())
+        self.assertEqual(ledger.pre_input(watchdog).keys, ("w",))
+        self.assertEqual(ledger.pre_input(watchdog + 1).keys, ())
+        self.assertEqual(ledger.pre_input(watchdog + 1).pointer, (55, 65))
+
     def test_four_frame_pulse_release_boundary_preserves_pre_draw_action(self):
         """Reproduces the exact hero_lock_turns=0 bug found by 6.2 Sol:
         pulse runs on [4, 8), releases at frame 8. At obs(f=8), held=[] and
@@ -99,7 +213,8 @@ class ActionLedgerBoundaryTests(unittest.TestCase):
             info={"grid_frames": 4},
         ))
         self.assertFalse(ledger.pre_input(6).keys_known)
-        self.assertEqual(ledger.grid_misses, 1)
+        self.assertEqual(ledger.grid_misses, 0)
+        self.assertEqual(ledger.obs_skipped_grids, 1)
 
         meta = ledger.on_observation(SimpleNamespace(
             elapsed_s=5.6, frame=112,

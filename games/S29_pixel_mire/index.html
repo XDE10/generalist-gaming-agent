@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel Mire</title>
+<style>
+  html,body{margin:0;height:100%;background:#243024;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block;touch-action:none;user-select:none;image-rendering:pixelated}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const rawSeed = Number(params.get("seed"));
+  const SEED = params.has("seed") && Number.isFinite(rawSeed) ? (rawSeed >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1280 : 960;
+  const H = MUT ? 800 : 720;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+
+  const FONT = {
+    A:[0x0E,0x11,0x11,0x1F,0x11,0x11,0x11], B:[0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E],
+    C:[0x0E,0x11,0x10,0x10,0x10,0x11,0x0E], D:[0x1E,0x11,0x11,0x11,0x11,0x11,0x1E],
+    E:[0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F], F:[0x1F,0x10,0x10,0x1E,0x10,0x10,0x10],
+    G:[0x0E,0x11,0x10,0x17,0x11,0x11,0x0E], H:[0x11,0x11,0x11,0x1F,0x11,0x11,0x11],
+    I:[0x0E,0x04,0x04,0x04,0x04,0x04,0x0E], J:[0x01,0x01,0x01,0x01,0x11,0x11,0x0E],
+    K:[0x11,0x12,0x14,0x18,0x14,0x12,0x11], L:[0x10,0x10,0x10,0x10,0x10,0x10,0x1F],
+    M:[0x11,0x1B,0x15,0x11,0x11,0x11,0x11], N:[0x11,0x19,0x15,0x13,0x11,0x11,0x11],
+    O:[0x0E,0x11,0x11,0x11,0x11,0x11,0x0E], P:[0x1E,0x11,0x11,0x1E,0x10,0x10,0x10],
+    Q:[0x0E,0x11,0x11,0x11,0x15,0x12,0x0D], R:[0x1E,0x11,0x11,0x1E,0x14,0x12,0x11],
+    S:[0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E], T:[0x1F,0x04,0x04,0x04,0x04,0x04,0x04],
+    U:[0x11,0x11,0x11,0x11,0x11,0x11,0x0E], V:[0x11,0x11,0x11,0x11,0x11,0x0A,0x04],
+    W:[0x11,0x11,0x11,0x15,0x15,0x1B,0x11], X:[0x11,0x11,0x0A,0x04,0x0A,0x11,0x11],
+    Y:[0x11,0x11,0x0A,0x04,0x04,0x04,0x04], Z:[0x1F,0x01,0x02,0x04,0x08,0x10,0x1F],
+    "0":[0x0E,0x11,0x13,0x15,0x19,0x11,0x0E], "1":[0x04,0x0C,0x04,0x04,0x04,0x04,0x0E],
+    "2":[0x0E,0x11,0x01,0x06,0x08,0x10,0x1F], "3":[0x1E,0x01,0x01,0x0E,0x01,0x01,0x1E],
+    "4":[0x02,0x06,0x0A,0x12,0x1F,0x02,0x02], "5":[0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E],
+    "6":[0x0E,0x10,0x1E,0x11,0x11,0x11,0x0E], "7":[0x1F,0x01,0x02,0x04,0x08,0x08,0x08],
+    "8":[0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E], "9":[0x0E,0x11,0x11,0x0F,0x01,0x01,0x0E],
+    " ": [0,0,0,0,0,0,0]
+  };
+
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W;
+  canvas.height = H;
+  ctx.imageSmoothingEnabled = false;
+  const keys = new Set();
+
+  const off = document.createElement("canvas");
+  off.width = 128;
+  off.height = 128;
+  const ox = off.getContext("2d");
+  const texRand = mulberry32(SEED ^ 0x51A7);
+  for (let y = 0; y < 128; y += 4) {
+    for (let x = 0; x < 128; x += 4) {
+      const n = texRand();
+      const checker = ((x / 4) + (y / 4)) % 2;
+      let r, g, b;
+      if (MUT) {
+        r = 70 + ((n * 55) | 0) + checker * 8;
+        g = 36 + ((n * 24) | 0);
+        b = 28 + ((n * 16) | 0);
+      } else {
+        r = 36 + ((n * 28) | 0);
+        g = 58 + ((n * 48) | 0) + checker * 10;
+        b = 32 + ((n * 18) | 0);
+      }
+      ox.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+      ox.fillRect(x, y, 4, 4);
+      if (n > 0.82) {
+        ox.fillStyle = MUT ? "#2a120e" : "#1c2814";
+        ox.fillRect(x + 1, y + 1, 2, 2);
+      }
+    }
+  }
+
+  const parts = [];
+  const partRand = mulberry32(SEED ^ 0xC0FFEE);
+  for (let i = 0; i < 220; i++) {
+    parts.push({
+      x: partRand() * W,
+      y: partRand() * H,
+      z: 0.15 + partRand() * 0.85,
+      p: partRand() * 6.28
+    });
+  }
+
+  const ink = MUT ? "#7a5148" : "#617556";
+  const inkDim = MUT ? "#5c3b36" : "#4a5a40";
+
+  let phase = "menu";
+  let dead = false;
+  let score = 0;
+  let best = 0;
+  let hp = 5;
+  let px = W / 2, py = H / 2;
+  let motes = [];
+  let wisps = [];
+  let iframe = 0;
+  let clock = 0;
+
+  function note() { if (score > best) best = score; }
+  function enterRect() {
+    return MUT ? { x: 36, y: H - 120, w: 250, h: 70 } : { x: W / 2 - 130, y: H * 0.64, w: 260, h: 72 };
+  }
+  function hit(r, x, y) { return x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h; }
+
+  function spawnPocket() {
+    motes = [];
+    wisps = [];
+    for (let i = 0; i < 7; i++) {
+      let x = 0, y = 0, guard = 0;
+      do {
+        x = 36 + rnd() * (W - 72);
+        y = 36 + rnd() * (H - 72);
+        guard++;
+      } while (guard < 12 && Math.hypot(x - px, y - py) < 90);
+      motes.push({ x, y, bob: rnd() * 6.28 });
+    }
+    for (let i = 0; i < 3 + Math.min(4, (score / 40) | 0); i++) {
+      const edge = (rnd() * 4) | 0;
+      wisps.push({
+        x: edge < 2 ? rnd() * W : (edge === 2 ? -12 : W + 12),
+        y: edge >= 2 ? rnd() * H : (edge === 0 ? -12 : H + 12),
+        sp: 36 + rnd() * 28
+      });
+    }
+  }
+  function fresh() {
+    rand = mulberry32((SEED + 17) >>> 0);
+    score = 0;
+    hp = 5;
+    dead = false;
+    iframe = 0;
+    px = W / 2;
+    py = H / 2;
+    spawnPocket();
+    phase = "playing";
+  }
+  function die() {
+    note();
+    dead = true;
+    hp = 0;
+    phase = "gameover";
+  }
+
+  function tick(dt) {
+    clock += dt;
+    if (phase !== "playing") return;
+    iframe = Math.max(0, iframe - dt);
+    let ax = 0, ay = 0;
+    const up = MUT ? keys.has("KeyI") : (keys.has("ArrowUp") || keys.has("KeyW"));
+    const dn = MUT ? keys.has("KeyK") : (keys.has("ArrowDown") || keys.has("KeyS"));
+    const lf = MUT ? keys.has("KeyJ") : (keys.has("ArrowLeft") || keys.has("KeyA"));
+    const rt = MUT ? keys.has("KeyL") : (keys.has("ArrowRight") || keys.has("KeyD"));
+    if (up) ay -= 1;
+    if (dn) ay += 1;
+    if (lf) ax -= 1;
+    if (rt) ax += 1;
+    if (ax || ay) {
+      const m = Math.hypot(ax, ay);
+      px = Math.max(16, Math.min(W - 16, px + (ax / m) * 150 * dt));
+      py = Math.max(16, Math.min(H - 16, py + (ay / m) * 150 * dt));
+    }
+    for (const m of motes) {
+      if (Math.hypot(m.x - px, m.y - py) < 16) {
+        m.dead = true;
+        score += 8;
+        note();
+      }
+    }
+    motes = motes.filter((m) => !m.dead);
+    if (!motes.length && phase === "playing") spawnPocket();
+    for (const w of wisps) {
+      const d = Math.hypot(px - w.x, py - w.y) || 1;
+      w.x += ((px - w.x) / d) * w.sp * dt;
+      w.y += ((py - w.y) / d) * w.sp * dt;
+      if (d < 16 && iframe <= 0) {
+        hp -= 1;
+        iframe = 0.7;
+        if (hp <= 0) { die(); return; }
+      }
+    }
+  }
+
+  function blit(text, x, y, scale, color) {
+    ctx.fillStyle = color;
+    let cx = x;
+    const s = String(text).toUpperCase();
+    for (let i = 0; i < s.length; i++) {
+      const g = FONT[s[i]] || FONT[" "];
+      for (let row = 0; row < 7; row++) {
+        for (let col = 0; col < 5; col++) {
+          if ((g[row] >> (4 - col)) & 1) ctx.fillRect(cx + col * scale, y + row * scale, scale, scale);
+        }
+      }
+      cx += 6 * scale;
+    }
+    return cx - x;
+  }
+
+  function drawTexture() {
+    const tw = 128, th = 128;
+    const scrollX = clock * 22 + px * 0.2;
+    const scrollY = clock * 14 + py * 0.15;
+    const x0 = ((scrollX % tw) + tw) % tw;
+    const y0 = ((scrollY % th) + th) % th;
+    for (let y = -th; y < H + th; y += th) {
+      for (let x = -tw; x < W + tw; x += tw) ctx.drawImage(off, x - x0, y - y0);
+    }
+    for (const p of parts) {
+      const speed = 30 + p.z * 220;
+      const x = ((p.x + Math.sin(clock * (1.5 + p.z) + p.p) * 8 + clock * speed * p.z) % W + W) % W;
+      const y = ((p.y + clock * (12 + p.z * 70)) % H + H) % H;
+      ctx.globalAlpha = 0.25 + p.z * 0.55;
+      ctx.fillStyle = p.z > 0.72 ? (MUT ? "#e7c2b4" : "#d5e2c4") : (MUT ? "#1a0c0a" : "#10160e");
+      ctx.fillRect(x, y, p.z > 0.5 ? 3 : 2, p.z > 0.5 ? 3 : 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPlayer() {
+    const x = px - 6, y = py - 6;
+    ctx.fillStyle = iframe > 0 && Math.sin(clock * 30) > 0 ? "#efe6cf" : (MUT ? "#e0b090" : "#dfe8c8");
+    ctx.fillRect(x + 2, y, 8, 4);
+    ctx.fillRect(x, y + 4, 12, 6);
+    ctx.fillRect(x + 2, y + 10, 3, 3);
+    ctx.fillRect(x + 7, y + 10, 3, 3);
+    ctx.fillStyle = MUT ? "#3a2018" : "#243024";
+    ctx.fillRect(x + 3, y + 5, 2, 2);
+    ctx.fillRect(x + 7, y + 5, 2, 2);
+  }
+
+  function drawWorld() {
+    drawTexture();
+    for (const m of motes) {
+      const bob = Math.sin(clock * 5 + m.bob) * 2;
+      ctx.fillStyle = MUT ? "#e6d2a2" : "#e7f0b0";
+      ctx.globalAlpha = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(clock * 4 + m.bob));
+      ctx.fillRect(m.x - 3, m.y + bob - 3, 6, 6);
+      ctx.globalAlpha = 1;
+    }
+    for (const w of wisps) {
+      ctx.fillStyle = MUT ? "#4a201c" : "#1a2818";
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(w.x - 8, w.y - 8, 16, 16);
+      ctx.globalAlpha = 1;
+    }
+    drawPlayer();
+    blit("SCORE " + score, 16, 16, 3, ink);
+    blit("HP " + hp, W - 120, 16, 3, ink);
+  }
+
+  function drawMenu(over) {
+    drawTexture();
+    ctx.fillStyle = MUT ? "rgba(40,20,16,0.35)" : "rgba(20,32,18,0.35)";
+    ctx.fillRect(0, 0, W, H);
+    const title = over ? "SUNK" : "PIXEL MIRE";
+    const scale = 6;
+    const width = title.length * 6 * scale;
+    blit(title, (W - width) / 2, H * 0.28, scale, ink);
+    const sub = over ? ("BEST " + best) : "WANDER THE NOISE";
+    blit(sub, (W - sub.length * 6 * 3) / 2, H * 0.28 + 60, 3, inkDim);
+    const r = enterRect();
+    ctx.fillStyle = MUT ? "rgba(90,50,40,0.45)" : "rgba(50,70,40,0.4)";
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    const label = over ? "RETRY" : "ENTER";
+    blit(label, r.x + (r.w - label.length * 24) / 2, r.y + 18, 4, ink);
+  }
+
+  function draw() {
+    if (phase === "playing") drawWorld();
+    else if (phase === "gameover") drawMenu(true);
+    else drawMenu(false);
+  }
+
+  function pointer(e) {
+    const b = canvas.getBoundingClientRect();
+    return [(e.clientX - b.left) * (canvas.width / b.width), (e.clientY - b.top) * (canvas.height / b.height)];
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    const [x, y] = pointer(e);
+    if ((phase === "menu" || phase === "gameover") && hit(enterRect(), x, y)) fresh();
+  });
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)) e.preventDefault();
+    if (phase === "gameover" && e.code === "KeyR") fresh();
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("blur", () => keys.clear());
+
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => phase,
+    isDead: () => dead,
+    getHealth: () => Number(hp),
+    getHeroPos: () => (phase === "playing" || phase === "gameover") ? [Math.round(px), Math.round(py)] : null,
+    getMetadata: () => ({ id: "S29", title: "Pixel Mire", viewport: [W, H], mutate: MUT, seed: SEED })
+  };
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.033, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -21,39 +21,51 @@ try:
     from .action_ledger import ActionLedger
     from .dynamics_identifier import DynamicsIdentifier
     from .neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
-    from .ocr_helper import OfflineOCRHelper
+    from .ocr_helper import OCRStamp, OfflineOCRHelper
     from .ui_bootstrap import UIBootstrapEngine
 except ImportError:
     from action_ledger import ActionLedger
     from dynamics_identifier import DynamicsIdentifier
     from neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
-    from ocr_helper import OfflineOCRHelper
+    from ocr_helper import OCRStamp, OfflineOCRHelper
     from ui_bootstrap import UIBootstrapEngine
 
 
-def _infer_move_keys(controls: str) -> list[str]:
+def _infer_move_keys(controls: str) -> tuple[str, ...]:
     c = (controls or "").lower()
     if "wasd" in c:
-        return ["d", "s", "a", "w"]
+        return ("d", "s", "a", "w")
     if "arrow" in c or "left and right" in c:
-        return ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]
-    return ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"]
+        return ("ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp")
+    return ()
 
 
 class ChimeraAgent:
     """Single-instance multi-game generalist agent conforming to GGA API 1.3."""
 
-    def __init__(self, enable_ocr: bool = True, sync_ocr_on_menu: bool = False) -> None:
+    def __init__(
+        self,
+        enable_ocr: bool = True,
+        sync_ocr_on_menu: bool = False,
+        mode: str = "rule",
+        capture_hud: bool = False,
+        compiler_backend: Any = None,
+        compiler_route: str = "uubr",
+    ) -> None:
+        if mode not in {"rule", "shadow", "compiler"}:
+            raise ValueError(f"unknown ChimeraAgent mode {mode!r}")
+        if mode == "rule" and compiler_backend is not None:
+            raise ValueError("a compiler backend requires shadow or compiler mode")
+        self.mode = mode
         self.ledger = ActionLedger()
-        self.mod = NeuralVirtualMod(proc_width=320, max_entities=32)
+        self.mod = NeuralVirtualMod(proc_width=240, max_entities=32, capture_hud=capture_hud)
         self.bootstrap = UIBootstrapEngine()
         self.dynamics = DynamicsIdentifier()
         self.ocr = OfflineOCRHelper(enabled=enable_ocr)
-        # Pre-warm OCR in Agent.__init__() BEFORE game 1 clock starts (zero in-game init stall!)
+        # Real offline inference warmup in Agent.__init__() BEFORE game 1 clock starts!
         if enable_ocr:
-            _ = self.ocr.backend_name
+            self.ocr.warmup()
         self.sync_ocr_on_menu = sync_ocr_on_menu
-        self._last_elapsed: float = float("inf")
         self._turn: int = 0
         self._last_state: VirtualModState | None = None
         self._bootstrap_done_frame: int | None = None
@@ -64,9 +76,17 @@ class ChimeraAgent:
         self._hero_lock_turns: int = 0
         self._ttc_alert_turns: int = 0
         self._restarts: int = 0
+        self._compiler = None
+        if mode != "rule":
+            if __package__:
+                from .game_compiler.controller import CompilerController
+            else:
+                from game_compiler.controller import CompilerController
+            self._compiler = CompilerController(compiler_backend, compiler_route)
 
-    def _reset_episode(self) -> None:
-        self.ledger.reset_game()
+    def _reset_episode(self, *, reset_ledger: bool = True) -> None:
+        if reset_ledger:
+            self.ledger.reset_game()
         self.mod.reset()
         self.bootstrap.reset(preserve_reentry_count=False)
         self.dynamics = DynamicsIdentifier()
@@ -81,6 +101,15 @@ class ChimeraAgent:
         self._hero_lock_turns = 0
         self._ttc_alert_turns = 0
         self._restarts = 0
+        if self._compiler is not None:
+            self._compiler.reset_episode()
+
+    def close(self) -> None:
+        try:
+            if self._compiler is not None:
+                self._compiler.close()
+        finally:
+            self.ocr.close()
 
     def _safe_action(self, tool: str, params: dict[str, Any], width: int, height: int, meta: dict[str, Any]) -> Any:
         from gga.protocol import Action, validate
@@ -93,6 +122,9 @@ class ChimeraAgent:
 
     def _gameplay_fallback_action(self, obs: Any, st: VirtualModState, controls: str, w: int, h: int) -> tuple[str, dict[str, Any], str]:
         """Lightweight P0 coded-probe + TTC dodge fallback policy (zero VLM)."""
+        move_keys = _infer_move_keys(controls)
+        if not move_keys:
+            return ("skip", {}, "movement_controls_unknown")
         # 1. Immediate TTC perpendicular dodge if Hero & TTC alert are present
         if st.hero_id is not None and st.ttc_alerts:
             eid, ttc_s, ix, iy = st.ttc_alerts[0]
@@ -101,9 +133,9 @@ class ChimeraAgent:
                 dx = ix - hero.x
                 dy = iy - hero.y
                 # Escape away from projected impact
-                escape_key = "ArrowLeft" if dx > 0 else "ArrowRight"
+                escape_key = move_keys[2] if dx > 0 else move_keys[0]
                 if abs(dx) < abs(dy) * 0.5:
-                    escape_key = "ArrowUp" if dy > 0 else "ArrowDown"
+                    escape_key = move_keys[3] if dy > 0 else move_keys[1]
                 return (
                     "sequence",
                     {"steps": [{"keys": [escape_key], "duration_frames": 3}, {"keys": [], "duration_frames": 0}]},
@@ -112,7 +144,6 @@ class ChimeraAgent:
 
         # 2. Balanced coded control probing (+X, empty, -X, empty, +Y, empty, -Y, empty)
         #    for clean lagged hero/camera/dynamics identification without pinning keys!
-        move_keys = _infer_move_keys(controls)
         phase = self._turn % 8
         if phase == 0:
             k = move_keys[0]
@@ -134,21 +165,19 @@ class ChimeraAgent:
         w = int(info.get("width", 1280) or 1280)
         h = int(info.get("height", 720) or 720)
         controls = str(info.get("controls", ""))
-        last_action = dict(getattr(obs, "last_action", None) or {})
-
-        # 1. Game boundary & reload/relaunch detection per official contract
-        if obs.elapsed_s < self._last_elapsed - 1e-6 or (obs.elapsed_s == self._last_elapsed and not last_action):
-            self._reset_episode()
-        elif self._restarts < 3 and any(
-            d.get("code") in ("reload", "relaunch") for d in last_action.get("dropped", [])
-        ):
+        cadence = max(1, int(info.get("grid_frames", 4) or 4))
+        ledger_meta = self.ledger.on_observation(obs)
+        if ledger_meta["new_game"]:
+            self._reset_episode(reset_ledger=False)
+        if ledger_meta["reloaded"]:
             self._restarts += 1
             self.bootstrap.trigger_reentry()
             self.ocr.reset_generation()
-        self._last_elapsed = float(obs.elapsed_s)
+            self.dynamics = DynamicsIdentifier()
+            self._bootstrap_done_frame = None
+            self._bootstrap_done_elapsed_s = None
 
         # 2. Authoritative ActionLedger commit + 20Hz/10Hz NeuralVirtualMod perception
-        self.ledger.on_observation(obs)
         st = self.mod.update(obs, ledger=self.ledger)
         self._last_state = st
         self._mod_times_ms.append(st.process_ms)
@@ -157,20 +186,28 @@ class ChimeraAgent:
         if st.ttc_alerts:
             self._ttc_alert_turns += 1
 
-        # 3. UI Bootstrap (with non-blocking offline OCR only while menu active!)
+        # 3. UI Bootstrap (non-blocking stamped offline OCR — zero JPEG decode on P0 thread!)
+        curr_frame = ledger_meta["frame"]
+        episode_epoch = ledger_meta["episode_epoch"]
+        self.bootstrap.note_receipt(curr_frame, cadence, receipt=ledger_meta["receipt"])
         boot_cmd = None
-        if self.bootstrap.active and self.mod.last_small_bgr is not None:
-            ocr_gen = self.bootstrap.menu_generation * 100 + self._turn
-            _, ocr_boxes = self.ocr.poll(min_generation=self.bootstrap.menu_generation * 100)
+        ocr_res = None
+        duplicate = ledger_meta["duplicate_frame"]
+        if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
+            menu_ep = self.bootstrap.menu_generation
+            min_f = max(self.bootstrap.ocr_min_frame, curr_frame - 2 * cadence)
+            ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=min_f)
+            ocr_boxes = list(ocr_res.boxes) if ocr_res is not None else []
+            ocr_fresh = ocr_res is not None
+            ocr_src_frame = ocr_res.stamp.source_frame if ocr_res is not None else None
+            ocr_stale = (ocr_res is None) or (curr_frame - ocr_res.stamp.source_frame >= cadence)
+
             if self.sync_ocr_on_menu:
-                if (not ocr_boxes and self._turn in (0, 2, 6, 12)) or (st.scene_cut and self._turn <= 16):
+                if ocr_stale or st.scene_cut or self.bootstrap._awaiting_verification:
                     full_bgr = decode_jpeg_bgr(obs.image, reduced=1)
                     ocr_boxes = self.ocr.detect_sync(full_bgr)
-                    self.ocr._latest_boxes = ocr_boxes
-                    self.ocr._latest_gen = ocr_gen
-            elif not ocr_boxes or (st.scene_cut and self._turn <= 16):
-                full_bgr = decode_jpeg_bgr(obs.image, reduced=2)
-                self.ocr.submit_async(ocr_gen, full_bgr)
+                    ocr_fresh = True
+                    ocr_src_frame = curr_frame
 
             boot_cmd = self.bootstrap.step(
                 self.mod.last_small_bgr,
@@ -181,26 +218,58 @@ class ChimeraAgent:
                 st.scene_cut,
                 float(obs.elapsed_s),
                 ocr_boxes=ocr_boxes,
-                last_action=last_action,
+                frame=curr_frame,
+                ocr_fresh=ocr_fresh,
+                ocr_source_frame=ocr_src_frame,
+                cadence=cadence,
             )
+            if (
+                self.bootstrap.active and not self.sync_ocr_on_menu
+                and (ocr_stale or st.scene_cut or menu_ep != self.bootstrap.menu_generation)
+                and curr_frame >= self.bootstrap.ocr_min_frame
+            ):
+                new_stamp = OCRStamp(
+                    episode_epoch=episode_epoch,
+                    menu_epoch=self.bootstrap.menu_generation,
+                    source_frame=curr_frame,
+                )
+                self.ocr.offer(new_stamp, obs.image, reduced=1, roi=self.bootstrap.menu_ocr_roi(controls))
 
         if not self.bootstrap.active and self._bootstrap_done_frame is None:
-            self._bootstrap_done_frame = int(obs.frame or 0)
+            self._bootstrap_done_frame = curr_frame
             self._bootstrap_done_elapsed_s = round(float(obs.elapsed_s), 2)
 
-        if boot_cmd is not None:
+        if duplicate:
+            tool_name, params, reason = ("skip", {}, "duplicate_observation")
+        elif boot_cmd is not None:
             tool_name, params, reason = boot_cmd
             if len(self._bootstrap_actions) < 12:
                 self._bootstrap_actions.append(reason)
+        elif self.bootstrap.active:
+            tool_name, params, reason = ("skip", {}, "bootstrap_wait_fresh_picture")
+        elif self.bootstrap.bootstrap_uncertain:
+            # UNCERTAIN handoff NEVER gains continuous directional probing authority!
+            tool_name, params, reason = ("skip", {}, "uncertain_observe_only")
+        elif st.picture_frame != curr_frame:
+            tool_name, params, reason = ("skip", {}, "gameplay_wait_fresh_picture")
         else:
             tool_name, params, reason = self._gameplay_fallback_action(obs, st, controls, w, h)
 
-        self.ledger.record_intent(tool_name, params)
-        step_ms = (time.perf_counter() - t0) * 1000.0
-        self._step_times_ms.append(step_ms)
-        self._turn += 1
+        compiler_proposal = None
+        if self._compiler is not None and not duplicate:
+            compiler_proposal = self._compiler.tick(
+                obs, self.ledger, st, ocr_res, self.bootstrap, self.mod.last_small_bgr,
+                can_control=(
+                    boot_cmd is None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
+                    and st.picture_frame == curr_frame
+                ),
+            )
+            if self.mode == "compiler" and compiler_proposal is not None:
+                tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),
+                                             compiler_proposal.evidence)
 
-        return self._safe_action(
+        # Protocol-validate BEFORE recording ledger intent so refused/fallback actions are recorded truthfully!
+        action = self._safe_action(
             tool_name,
             params,
             w,
@@ -209,17 +278,27 @@ class ChimeraAgent:
                 "reason": reason,
                 "mode": st.perception_mode,
                 "hero_id": st.hero_id,
-                "step_ms": round(step_ms, 2),
                 "boot_active": self.bootstrap.active,
                 "boot_uncertain": self.bootstrap.bootstrap_uncertain,
+                "picture_frame": st.picture_frame,
+                "applied_bootstrap_frame": self.bootstrap._action_applied_frame,
             },
         )
+        if not duplicate:
+            self.ledger.record_intent(action.tool, action.params, source_frame=curr_frame, decision_id=self._turn)
+            if compiler_proposal is not None:
+                self._compiler.record_action(compiler_proposal, action, self._turn, shadow=self.mode == "shadow")
+        step_ms = (time.perf_counter() - t0) * 1000.0
+        action.meta["step_ms"] = round(step_ms, 2)
+        self._step_times_ms.append(step_ms)
+        self._turn += 1
+        return action
 
     def telemetry_summary(self) -> dict[str, Any]:
         import numpy as np
 
         st = self._last_state
-        return {
+        summary = {
             "turns": self._turn,
             "bootstrap_active": self.bootstrap.active,
             "bootstrap_uncertain": self.bootstrap.bootstrap_uncertain,
@@ -236,7 +315,18 @@ class ChimeraAgent:
             "ttc_alert_turns": self._ttc_alert_turns,
             "grid_hits": self.ledger.grid_hits,
             "grid_misses": self.ledger.grid_misses,
+            "receipt_hits": self.ledger.receipt_hits,
+            "receipt_misses": self.ledger.receipt_misses,
+            "receipt_mismatch_count": self.ledger.receipt_mismatch_count,
+            "no_receipt_turns": self.ledger.no_receipt_turns,
+            "duplicate_frame_turns": self.ledger.duplicate_frame_turns,
+            "obs_skipped_grids": self.ledger.obs_skipped_grids,
             "refused_count": self.ledger.refused_count,
             "dropped_count": self.ledger.dropped_count,
+            "replaced_count": self.ledger.replaced_count,
+            "handoff_trace": list(self.bootstrap.handoff_trace),
             "last_mode": st.perception_mode if st else None,
         }
+        if self._compiler is not None:
+            summary["compiler_stats"] = self._compiler.stats()
+        return summary

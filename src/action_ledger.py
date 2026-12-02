@@ -54,6 +54,34 @@ def direction_from_keys(keys: tuple[str, ...] | list[str]) -> tuple[float, float
     return ax, ay
 
 
+def receipt_status(
+    receipt: dict[str, Any], tool: str, source: int, cadence: int, through_frame: int,
+) -> tuple[bool | None, str | None]:
+    """Classify an actual action verdict against the submitted grid decision."""
+    if not any(k in receipt for k in ("tool", "ok", "frame", "received_frame")):
+        return None, "no_receipt"
+    if any(drop.get("code") in ("reload", "relaunch", "input_failed", "release_failed")
+           for drop in receipt.get("dropped") or ()):
+        return None, "dropped"
+    if receipt.get("notice"):
+        return None, "harness_notice"
+    if receipt.get("ok") is not True:
+        return None, "refused_or_unknown_ok"
+    if receipt.get("tool") != tool:
+        return None, "tool_mismatch"
+    target = receipt.get("frame")
+    received = receipt.get("received_frame")
+    if type(target) is not int or type(received) is not int:
+        return None, "missing_frame"
+    if target <= source or received < source:
+        return None, "stale_or_source_frame"
+    if target > through_frame:
+        return None, "unobserved_target_frame"
+    if received >= target or target % cadence != 0:
+        return None, "invalid_frame_order"
+    return target == (source // cadence + 1) * cadence, None
+
+
 def _step_to_state(
     epoch: int,
     frame: int,
@@ -77,8 +105,8 @@ def _step_to_state(
         keys=keys,
         buttons=buttons,
         pointer=ptr,
-        keys_known=True,
-        buttons_known=True,
+        keys_known="keys" in step and step["keys"] is not None,
+        buttons_known="buttons" in step and step["buttons"] is not None,
         pointer_known=ptr_known,
         provenance=provenance,
     )
@@ -102,26 +130,54 @@ class ActionLedger:
     """Authoritative frame-addressed input state ledger for a single Agent instance."""
 
     def __init__(self, max_frames: int = 600) -> None:
+        if max_frames < 1:
+            raise ValueError("max_frames must be positive")
         self.max_frames = max_frames
         self.reset_game()
 
     def reset_game(self) -> None:
         self.epoch: int = 0
+        self.episode_epoch: int = getattr(self, "episode_epoch", 0) + 1
         self._last_elapsed_s: float = -1.0
         self._prev_obs_frame: int | None = None
         self._prev_program: list[dict[str, Any]] = []
         self._prev_post_state: FrameInputState | None = None
-        self._pending_intent: tuple[str, dict[str, Any]] | None = None
+        self._pending_intent: dict[str, Any] | None = None
         self._pre_by_frame: dict[tuple[int, int], FrameInputState] = {}
         self._post_by_frame: dict[tuple[int, int], FrameInputState] = {}
         self._frame_order: deque[tuple[int, int]] = deque(maxlen=self.max_frames)
         self.grid_hits: int = 0
         self.grid_misses: int = 0
+        self.receipt_hits: int = 0
+        self.receipt_misses: int = 0
+        self.receipt_mismatch_count: int = 0
+        self.no_receipt_turns: int = 0
+        self.duplicate_frame_turns: int = 0
+        self.obs_skipped_grids: int = 0
         self.refused_count: int = 0
         self.dropped_count: int = 0
+        self.replaced_count: int = 0
+        self.last_receipt: dict[str, Any] = {}
 
-    def record_intent(self, tool: str, params: dict[str, Any]) -> None:
-        self._pending_intent = (str(tool), dict(params or {}))
+    @property
+    def pending_source_frame(self) -> int | None:
+        return self._pending_intent["source_frame"] if self._pending_intent is not None else None
+
+    def record_intent(
+        self,
+        tool: str,
+        params: dict[str, Any],
+        *,
+        source_frame: int | None = None,
+        decision_id: int | None = None,
+    ) -> None:
+        self._pending_intent = {
+            "tool": str(tool),
+            "params": dict(params or {}),
+            "source_frame": self._prev_obs_frame if source_frame is None else int(source_frame),
+            "decision_id": decision_id,
+            "epoch": self.epoch,
+        }
 
     def _store_pre(self, state: FrameInputState) -> None:
         key = (state.epoch, state.frame)
@@ -165,14 +221,14 @@ class ActionLedger:
         elapsed_s = float(getattr(obs, "elapsed_s", 0.0) or 0.0)
         last_action = dict(getattr(obs, "last_action", None) or {})
         curr_frame = int(getattr(obs, "frame", 0) or 0)
-        cadence = int((getattr(obs, "info", None) or {}).get("grid_frames", 4) or 4)
+        cadence = max(1, int((getattr(obs, "info", None) or {}).get("grid_frames", 4) or 4))
         held = dict(getattr(obs, "held", None) or {})
         curr_program = list(getattr(obs, "program", None) or [])
 
         # 1. Detect new game or reload/relaunch epoch boundary
         is_new_game = (
             self._prev_obs_frame is not None
-            and (elapsed_s < self._last_elapsed_s - 1e-6 or (elapsed_s == self._last_elapsed_s and not last_action))
+            and (curr_frame < self._prev_obs_frame or elapsed_s < self._last_elapsed_s - 1e-6)
         )
         if is_new_game:
             self.reset_game()
@@ -184,62 +240,151 @@ class ActionLedger:
             self.dropped_count += len(dropped)
         if last_action and last_action.get("ok") is False:
             self.refused_count += 1
+        if last_action and last_action.get("replaced"):
+            self.replaced_count += 1
 
+        reset_reason: str | None = "new_game" if is_new_game else None
         if reloaded:
             self.epoch += 1
+            reset_reason = "reload"
             self._prev_program = []
             self._prev_post_state = None
             self._prev_obs_frame = None
 
-        # Telemetry: grid hit vs miss
+        # Telemetry: strictly separate real matched receipts from stale/wrong-tool/refused/drop-only dicts!
+        skipped_grids = 0
+        pending = self._pending_intent
+        has_action_receipt = bool(
+            last_action and any(k in last_action for k in ("tool", "ok", "frame", "received_frame"))
+        )
+        raw_target = last_action.get("frame") if has_action_receipt else None
+        target_f = int(raw_target) if isinstance(raw_target, int) and not isinstance(raw_target, bool) else None
+        raw_recv = last_action.get("received_frame") if has_action_receipt else None
+        recv_f = int(raw_recv) if isinstance(raw_recv, int) and not isinstance(raw_recv, bool) else None
+        receipt_ok = last_action.get("ok") if has_action_receipt else None
+        receipt_tool = last_action.get("tool") if has_action_receipt else None
+
+        invalid_reason: str | None = None
+        matched_decision_id: int | None = None
+        matched_tool: str | None = None
+        source_frame: int | None = None
+        next_grid_hit: bool | None = None
+
+        is_dup_frame = (self._prev_obs_frame is not None and not reloaded and curr_frame == self._prev_obs_frame)
         if self._prev_obs_frame is not None and not reloaded:
             delta_f = curr_frame - self._prev_obs_frame
-            if delta_f <= cadence:
-                self.grid_hits += 1
-            else:
-                self.grid_misses += 1
+            if delta_f == 0:
+                self.duplicate_frame_turns += 1
+            elif delta_f > 0:
+                skipped_grids = max(0, (delta_f - 1) // cadence)
+                self.obs_skipped_grids += skipped_grids
 
-        # 2. Anchor current post-input state directly from obs.held / obs.program
+        if pending is not None:
+            src_f = pending.get("source_frame")
+            p_tool = pending.get("tool")
+            p_dec = pending.get("decision_id")
+            if reloaded or input_error or pending["epoch"] != self.epoch:
+                invalid_reason = "dropped"
+            elif is_dup_frame:
+                invalid_reason = "duplicate_frame"
+            elif src_f is None:
+                invalid_reason = "missing_source_frame"
+            else:
+                next_grid_hit, invalid_reason = receipt_status(last_action, p_tool, src_f, cadence, curr_frame)
+            if invalid_reason is None:
+                matched_decision_id = p_dec
+                matched_tool = p_tool
+                source_frame = src_f
+                if next_grid_hit:
+                    self.receipt_hits += 1
+                    self.grid_hits += 1
+                else:
+                    self.receipt_misses += 1
+                    self.grid_misses += 1
+            elif invalid_reason in ("no_receipt", "missing_frame", "missing_source_frame"):
+                self.no_receipt_turns += 1
+            elif invalid_reason != "duplicate_frame":
+                self.receipt_mismatch_count += 1
+
+        receipt: dict[str, Any] = {
+            "has_receipt": has_action_receipt,
+            "matched": matched_decision_id is not None or (matched_tool is not None),
+            "invalid_reason": invalid_reason,
+            "ok": receipt_ok,
+            "tool": receipt_tool,
+            "target_frame": target_f,
+            "received_frame": recv_f,
+            "run_frame": last_action.get("run_frame"),
+            "wall_latency_s": last_action.get("wall_latency_s"),
+            "replaced": last_action.get("replaced", False),
+            "notice": last_action.get("notice") if has_action_receipt else None,
+            "dropped": dropped,
+            "matched_decision_id": matched_decision_id,
+            "matched_tool": matched_tool,
+            "source_frame": source_frame,
+            "next_grid_hit": next_grid_hit,
+        }
+        self.last_receipt = receipt
+
+        # 2. Anchor current post-input state directly from obs.held (mark missing fields explicitly unknown)
+        keys_present = isinstance(held.get("keys"), (list, tuple))
+        btns_present = isinstance(held.get("buttons"), (list, tuple))
         ptr_raw = held.get("pointer")
-        curr_ptr = (int(ptr_raw[0]), int(ptr_raw[1])) if ptr_raw and len(ptr_raw) == 2 else None
+        has_coords = isinstance(ptr_raw, (list, tuple)) and len(ptr_raw) == 2
+        curr_ptr = (int(ptr_raw[0]), int(ptr_raw[1])) if has_coords else None
+        ptr_present = "pointer" in held and (ptr_raw is None or has_coords)
         curr_post = FrameInputState(
             epoch=self.epoch,
             frame=curr_frame,
-            keys=tuple(sorted(str(k) for k in (held.get("keys") or ()))),
-            buttons=tuple(sorted(str(b) for b in (held.get("buttons") or ()))),
+            keys=tuple(sorted(str(k) for k in (held.get("keys") or ()))) if keys_present else (),
+            buttons=tuple(sorted(str(b) for b in (held.get("buttons") or ()))) if btns_present else (),
             pointer=curr_ptr,
-            keys_known=True,
-            buttons_known=True,
-            pointer_known=True,
-            provenance="held",
+            keys_known=keys_present,
+            buttons_known=btns_present,
+            pointer_known=ptr_present,
+            provenance="held" if keys_present else "unknown_held",
         )
 
         # 3. Commit exact pre_input(f) for every frame in (prev_frame .. curr_frame]
         if self._prev_obs_frame is None:
-            # First observation of this game/epoch: nothing held before frame 0 unless program says so
-            self._store_pre(
-                FrameInputState(
-                    epoch=self.epoch,
-                    frame=curr_frame,
-                    keys=(),
-                    buttons=(),
-                    pointer=None,
-                    keys_known=True,
-                    buttons_known=True,
-                    pointer_known=True,
-                    provenance="reconstructed",
+            # First observation of game/reload: no trusted prior anchor unless frame == 0
+            if curr_frame == 0 and not reloaded:
+                self._store_pre(
+                    FrameInputState(
+                        epoch=self.epoch,
+                        frame=curr_frame,
+                        keys=(),
+                        buttons=(),
+                        pointer=None,
+                        keys_known=True,
+                        buttons_known=True,
+                        pointer_known=True,
+                        provenance="reconstructed",
+                    )
                 )
-            )
+            else:
+                self._store_pre(_unknown_state(self.epoch, curr_frame, "unknown_no_anchor"))
         elif input_error:
             # Loss event has no exact sub-grid timestamp -> mark entire gap explicitly UNKNOWN
-            for f in range(self._prev_obs_frame + 1, curr_frame + 1):
+            for f in range(max(self._prev_obs_frame + 1, curr_frame - self.max_frames + 1), curr_frame + 1):
                 self._store_pre(_unknown_state(self.epoch, f, "unknown_dropped"))
         else:
             prev_f = self._prev_obs_frame
+            # If a brand-new action took effect strictly inside (prev_f, curr_frame) without an anchor,
+            # frames after that mid-gap target_f cannot be safely extrapolated from prev_program.
+            may_change_input = receipt_ok is not False and receipt_tool != "skip"
+            mid_gap_action_frame = target_f if may_change_input and target_f is not None and prev_f < target_f < curr_frame else None
+            # A missing receipt for a submitted replacement leaves its earliest
+            # possible applied boundary unknown, even if a newer program is visible.
+            if pending is not None and pending["tool"] != "skip" and (target_f is None or target_f <= prev_f):
+                mid_gap_action_frame = (prev_f // cadence + 1) * cadence
             running_ptr = self._prev_post_state.pointer if self._prev_post_state else None
             running_ptr_known = self._prev_post_state.pointer_known if self._prev_post_state else False
 
             for f in range(prev_f + 1, curr_frame + 1):
+                if mid_gap_action_frame is not None and f > mid_gap_action_frame:
+                    self._store_pre(_unknown_state(self.epoch, f, "unknown_mid_gap_action"))
+                    continue
                 # Look up what was active on the interval (f-1 -> f] BEFORE inputs at `f` apply
                 step = self._lookup_program_interval(self._prev_program, f, inclusive_end_for_pre_draw=True)
                 if step is not None:
@@ -250,7 +395,6 @@ class ActionLedger:
                     running_ptr_known = st.pointer_known
                     self._store_pre(st)
                 elif self._prev_program:
-                    # Program existed and ended strictly before f (after watchdog release -> empty)
                     last_end = max(int(s.get("end_frame", -1)) for s in self._prev_program)
                     if f > last_end:
                         st = FrameInputState(
@@ -267,8 +411,7 @@ class ActionLedger:
                         self._store_pre(st)
                     else:
                         self._store_pre(_unknown_state(self.epoch, f, "unknown_gap"))
-                elif self._prev_post_state is not None and self._prev_post_state.keys_known:
-                    # No program was running at prev_f -> held state persisted unchanged until f
+                elif self._prev_post_state is not None:
                     self._store_pre(
                         FrameInputState(
                             epoch=self.epoch,
@@ -276,8 +419,8 @@ class ActionLedger:
                             keys=self._prev_post_state.keys,
                             buttons=self._prev_post_state.buttons,
                             pointer=running_ptr,
-                            keys_known=True,
-                            buttons_known=True,
+                            keys_known=self._prev_post_state.keys_known,
+                            buttons_known=self._prev_post_state.buttons_known,
                             pointer_known=running_ptr_known,
                             provenance="reconstructed",
                         )
@@ -285,19 +428,25 @@ class ActionLedger:
                 else:
                     self._store_pre(_unknown_state(self.epoch, f, "unknown_no_anchor"))
 
-        self._store_post(curr_post)
-        self._last_elapsed_s = elapsed_s
-        self._prev_obs_frame = curr_frame
-        self._prev_program = curr_program
-        self._prev_post_state = curr_post
-        self._pending_intent = None
+        if not is_dup_frame:
+            self._store_post(curr_post)
+            self._last_elapsed_s = elapsed_s
+            self._prev_obs_frame = curr_frame
+            self._prev_program = curr_program
+            self._prev_post_state = curr_post
+            self._pending_intent = None
 
         return {
             "epoch": self.epoch,
+            "episode_epoch": self.episode_epoch,
             "frame": curr_frame,
             "new_game": is_new_game,
             "reloaded": reloaded,
+            "reset_reason": reset_reason,
             "input_error": input_error,
+            "duplicate_frame": is_dup_frame,
+            "receipt": receipt,
+            "skipped_grids": skipped_grids,
         }
 
     def pre_input(self, frame: int, epoch: int | None = None) -> FrameInputState:

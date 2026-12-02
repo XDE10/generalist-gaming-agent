@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -21,9 +22,6 @@ DATA_ROOT = PROJECT_ROOT / "data"
 for p in (str(PROJECT_ROOT), str(DATA_ROOT), str(PROJECT_ROOT / "src")):
     if p not in sys.path:
         sys.path.insert(0, p)
-
-os.environ.setdefault("GGA_HEADLESS", "1")
-
 
 def _patch_playwright_chrome() -> str:
     candidates = [
@@ -54,15 +52,17 @@ def _patch_playwright_chrome() -> str:
     return exe or "playwright-chromium"
 
 
-def run_one_game(game_id: str, seconds: float = 14.0) -> dict[str, Any]:
+def run_one_game(game_id: str, seconds: float = 14.0, perf_profile: bool = False) -> dict[str, Any]:
     from gga.game import Game
+    from gga.lockstep import frames
+    from src.action_ledger import receipt_status
     from src.chimera_agent import ChimeraAgent
     from src.neural_virtual_mod import decode_jpeg_bgr
 
     out_dir = PROJECT_ROOT / "runs" / "inspect" / game_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    agent = ChimeraAgent(enable_ocr=True, sync_ocr_on_menu=False)
+    agent = ChimeraAgent(enable_ocr=True, capture_hud=not perf_profile)
     game = Game(game_id)
     game.initialize({"minutes": seconds / 60.0})
 
@@ -71,29 +71,52 @@ def run_one_game(game_id: str, seconds: float = 14.0) -> dict[str, Any]:
     info = obs.info or {}
     w, h = int(info.get("width", 1600)), int(info.get("height", 1000))
 
-    cv2.imwrite(str(out_dir / "frame_00_start.jpg"), decode_jpeg_bgr(obs.image), [cv2.IMWRITE_JPEG_QUALITY, 85])
+    if not perf_profile:
+        cv2.imwrite(str(out_dir / "frame_00_start.jpg"), decode_jpeg_bgr(obs.image), [cv2.IMWRITE_JPEG_QUALITY, 85])
 
     best_hud = None
     best_hud_score = -1.0
-    wall_latencies: list[float] = []
+    decisions: list[dict[str, Any]] = []
     entity_counts: list[int] = []
     frames_per_obs: list[int] = []
+    verdict_hits = 0
+    verdict_misses = 0
+    cur_miss_streak = 0
+    max_miss_streak = 0
+    cadence = int(info.get("grid_frames", 4) or 4)
+    terminal_frame = frames(seconds)
 
     try:
-        while not game.is_terminal():
+        while not game.is_terminal() and obs.frame < terminal_frame:
+            src_frame = int(getattr(obs, "frame", 0) or 0)
+            t_outer0 = time.perf_counter()
             act = agent.step(obs, tools)
+            step_ms = (time.perf_counter() - t_outer0) * 1000.0
+            verdict = game.handle_tool(act.tool, act.params)
+            hit, receipt_reason = receipt_status(verdict, act.tool, src_frame, cadence, terminal_frame)
+            decisions.append({
+                "source_frame": src_frame,
+                "tool": act.tool,
+                "outer_step_ms": step_ms,
+                "receipt": verdict,
+                "next_grid_hit": hit,
+                "receipt_reason": receipt_reason,
+            })
+            if hit is True:
+                verdict_hits += 1
+                cur_miss_streak = 0
+            elif hit is False:
+                verdict_misses += 1
+                cur_miss_streak += max(1, (verdict["frame"] - src_frame) // cadence - 1)
+                max_miss_streak = max(max_miss_streak, cur_miss_streak)
+
             st = agent._last_state
             frames_per_obs.append(len(obs.frames or []))
             if st is not None:
                 entity_counts.append(len(st.entities))
 
-            verdict = game.handle_tool(act.tool, act.params)
-            wl = verdict.get("wall_latency_s")
-            if wl is not None:
-                wall_latencies.append(float(wl))
-
-            # Render debug HUD strictly AFTER handle_tool so it never pollutes step latency
-            if st is not None and not agent.bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
+            # Render debug HUD strictly OFF in perf_profile!
+            if (not perf_profile) and st is not None and not agent.bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
                 stable_ents = sum(1 for e in st.entities if e.age >= 2)
                 richness = (
                     (10.0 if st.perception_mode == "TRACKING" else 4.0)
@@ -108,8 +131,6 @@ def run_one_game(game_id: str, seconds: float = 14.0) -> dict[str, Any]:
             if game.is_terminal():
                 break
             obs = game.get_observation()
-            if obs.elapsed_s >= seconds - 0.3:
-                break
     finally:
         agent.ocr.close()
         try:
@@ -117,21 +138,36 @@ def run_one_game(game_id: str, seconds: float = 14.0) -> dict[str, Any]:
         except Exception:
             pass
 
-    if best_hud is None:
-        best_hud = agent.mod.render_jarvis_hud(max_width=760)
-    if best_hud is not None:
-        cv2.imwrite(str(out_dir / "jarvis_hud.jpg"), best_hud, [cv2.IMWRITE_JPEG_QUALITY, 86])
+    if not perf_profile:
+        if best_hud is None:
+            best_hud = agent.mod.render_jarvis_hud(max_width=760)
+        if best_hud is not None:
+            cv2.imwrite(str(out_dir / "jarvis_hud.jpg"), best_hud, [cv2.IMWRITE_JPEG_QUALITY, 86])
 
+    outer_step_ms = [item["outer_step_ms"] for item in decisions]
+    wall_latencies = [item["receipt"]["wall_latency_s"] for item in decisions
+                      if item["receipt"].get("wall_latency_s") is not None]
     tel = agent.telemetry_summary()
     summary = {
         "game_id": game_id,
+        "perf_profile": perf_profile,
         "viewport": [w, h],
         "final_elapsed_s": round(float(obs.elapsed_s), 2),
         "avg_frames_per_obs": round(float(np.mean(frames_per_obs)) if frames_per_obs else 0.0, 2),
         "avg_entities": round(float(np.mean(entity_counts)) if entity_counts else 0.0, 2),
         "max_entities": int(max(entity_counts)) if entity_counts else 0,
+        "outer_p50_step_ms": round(float(np.percentile(outer_step_ms, 50)) if outer_step_ms else 0.0, 2),
+        "outer_p95_step_ms": round(float(np.percentile(outer_step_ms, 95)) if outer_step_ms else 0.0, 2),
+        "outer_p99_step_ms": round(float(np.percentile(outer_step_ms, 99)) if outer_step_ms else 0.0, 2),
         "p50_wall_latency_ms": round(float(np.percentile(wall_latencies, 50) * 1000) if wall_latencies else 0.0, 1),
         "p95_wall_latency_ms": round(float(np.percentile(wall_latencies, 95) * 1000) if wall_latencies else 0.0, 1),
+        "p99_wall_latency_ms": round(float(np.percentile(wall_latencies, 99) * 1000) if wall_latencies else 0.0, 1),
+        "verdict_next_grid_hits": verdict_hits,
+        "verdict_next_grid_misses": verdict_misses,
+        "verdict_unmatched_decisions": len(decisions) - verdict_hits - verdict_misses,
+        "max_consecutive_misses": max_miss_streak,
+        "ocr_warmup_ok": agent.ocr.warmup_ok,
+        "decision_trace": decisions,
         **tel,
     }
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -167,27 +203,33 @@ def build_composite_preview(game_ids: list[str]) -> Path:
     return out_path
 
 
-def _worker_run(args: tuple[str, float]) -> dict[str, Any]:
-    gid, secs = args
+def _worker_run(args: tuple[str, float, bool]) -> dict[str, Any]:
+    gid, secs, perf = args
+    cv2.setNumThreads(1)
     _patch_playwright_chrome()
-    return run_one_game(gid, seconds=secs)
+    return run_one_game(gid, seconds=secs, perf_profile=perf)
 
 
 def main() -> None:
+    os.environ.setdefault("GGA_HEADLESS", "1")
     exe = _patch_playwright_chrome()
-    print(f"Using local browser (4-way parallel, unified ChimeraAgent): {exe}", flush=True)
+    secs = float(os.environ.get("OBSERVE_SECONDS", "14.0"))
+    perf = os.environ.get("PERF_PROFILE", "0") == "1"
+    print(f"Using browser (4-way parallel, unified ChimeraAgent, secs={secs}, perf={perf}): {exe}", flush=True)
     games = ["off_line", "asteroid_capitalist", "blarglike", "cavebots"]
     results = []
     with ProcessPoolExecutor(max_workers=4) as ex:
-        for res in ex.map(_worker_run, [(gid, 14.0) for gid in games]):
+        for res in ex.map(_worker_run, [(gid, secs, perf) for gid in games]):
             print(f"\n=== Completed {res['game_id']} ===", flush=True)
             print(json.dumps(res, indent=2), flush=True)
             results.append(res)
 
-    preview = build_composite_preview(games)
-    report_path = PROJECT_ROOT / "runs" / "inspect" / "all_summary.json"
+    if not perf:
+        preview = build_composite_preview(games)
+        print(f"\nComposite Jarvis HUD saved to: {preview}", flush=True)
+    report_path = PROJECT_ROOT / "runs" / "inspect" / ("perf_2000_summary.json" if perf else "all_summary.json")
     report_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    print(f"\nComposite Jarvis HUD saved to: {preview}", flush=True)
+    print(f"Report saved to: {report_path}", flush=True)
 
 
 if __name__ == "__main__":

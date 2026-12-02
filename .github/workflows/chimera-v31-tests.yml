@@ -2,7 +2,7 @@ name: CHIMERA v3.1 tests
 
 on:
   push:
-    branches: [codex/chimera-v3.1-redteam-fixes]
+    branches: [main, codex/chimera-v3.1-redteam-fixes, codex/ggc-wave1]
   pull_request:
     branches: [main]
 
@@ -14,7 +14,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install test dependencies
         run: python -m pip install --upgrade pip numpy opencv-python-headless pillow
-      - name: Run unit and synthetic ablation tests
-        run: python -m unittest discover -s tests -v
+      - name: Run clean-checkout tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -W error -m unittest discover -s tests -v

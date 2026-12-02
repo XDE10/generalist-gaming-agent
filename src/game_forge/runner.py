@@ -1,26 +1,26 @@
-"""Zero-cheat Game Forge OOD benchmark runner using unified ChimeraAgent.step().
+"""Paired Forge scoring through the official 20 FPS driver.
 
-Fixes every evaluation flaw exposed in Round 1/2 debate with Codex GPT-6.2 Sol:
-1. ZERO post-hoc probe cheating: never sends extra ArrowRight after bootstrap; reads
-   ground-truth `handoff_phase` at the exact step ChimeraAgent hands off to gameplay.
-2. Uses the real unified `ChimeraAgent.step(obs, tools)` submission interface.
-3. Syncs actual browser viewport with `mutate=1` canvas dimensions when reported.
-4. Supports matched idle (`skip`-only) baseline verification to verify floor=0.
-5. Uses official `gga.protocol.Observation` / `ToolSpec` contract and records
-   separate `confirmed_true_start`, `confirmed_false_positive`, `uncertain_handoff`,
-   and `still_bootstrapping` metrics across all 20 base + 20 mutate = 40 environments.
+The earlier free-running browser harness is available as a historical diagnostic.
 """
 from __future__ import annotations
 
+import argparse
 import functools
+import hashlib
 import http.server
 import json
+import math
+import multiprocessing
 import os
 import socketserver
+import statistics
+import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from importlib.metadata import version
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -28,10 +28,19 @@ import cv2
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_ROOT = PROJECT_ROOT / "data"
+DATA_ROOT = Path(os.environ.get("GGA_ROOT", PROJECT_ROOT / "data")).resolve()
 for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / "src"), str(DATA_ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
+
+from src.game_forge.lockstep_adapter import ForgeCase, load_forge_catalog, load_mutate_viewports, run_episode
+
+EIGHT_CASES = (
+    ("s03_keel", False), ("s03_keel", True), ("s06_four_rail", True),
+    ("s10_key_warden", True), ("s11_shutter_maze", True), ("s15_late_banner", False),
+    ("s15_late_banner", True), ("s17_pend_window", True),
+)
+SLICE_CASES = (*EIGHT_CASES, ("s19_false_menu", False), ("s19_false_menu", True))
 
 
 def _find_local_chrome() -> str | None:
@@ -184,7 +193,8 @@ def _audit_single_game(task: tuple[str, dict[str, Any], int, bool, bool]) -> dic
     external_reqs: list[str] = []
 
     out_dir = PROJECT_ROOT / "runs" / "forge_audit_v2" / ("mutate" if mutate else "base")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if save_preview:
+        out_dir.mkdir(parents=True, exist_ok=True)
 
     result: dict[str, Any] = {
         "game_id": game_id,
@@ -300,7 +310,7 @@ def _audit_single_game(task: tuple[str, dict[str, Any], int, bool, bool]) -> dic
 
                 act = agent.step(obs, tool_specs)
 
-                # Record exact ground-truth phase at the moment ChimeraAgent declares handoff (NO post-hoc probe!)
+                # Historical free-running handoff probe.
                 if not handoff_recorded and not agent.bootstrap.active:
                     handoff_recorded = True
                     snap_h = _read_bench(page) if result["bench_api_ok"] else {}
@@ -397,25 +407,14 @@ def build_overview_collage(game_ids: list[str]) -> Path:
     return out_path
 
 
-def main() -> None:
-    registry_path = PROJECT_ROOT / "games" / "forge_games.json"
-    registry = json.loads(registry_path.read_text(encoding="utf-8"))
-    games: dict[str, dict[str, Any]] = registry["games"]
-
+def _legacy_report(games, chosen, workers: int) -> dict[str, Any]:
     httpd, port = _start_static_server(PROJECT_ROOT)
-    print(f"Serving {PROJECT_ROOT} on http://127.0.0.1:{port} — zero-cheat ChimeraAgent audit on {len(games)}x2 envs...", flush=True)
-
-    tasks = []
-    for gid, spec in games.items():
-        tasks.append((gid, spec, port, False, True))
-        tasks.append((gid, spec, port, True, False))
+    print(f"Historical diagnostic on {len(chosen)} conditions", flush=True)
+    tasks = [(gid, games[gid], port, mutate, False) for gid, mutate in chosen]
 
     t0 = time.perf_counter()
     results = []
     try:
-        from concurrent.futures import as_completed
-
-        workers = max(1, int(os.environ.get("FORGE_WORKERS", "4")))
         with ProcessPoolExecutor(max_workers=workers) as ex:
             futs = [ex.submit(_audit_single_game, t) for t in tasks]
             for fut in as_completed(futs):
@@ -431,6 +430,7 @@ def main() -> None:
                 results.append(res)
     finally:
         httpd.shutdown()
+        httpd.server_close()
     results.sort(key=lambda r: (r["game_id"], int(r["mutate"])))
 
     elapsed = time.perf_counter() - t0
@@ -447,7 +447,8 @@ def main() -> None:
             "final_playing": sum(r["final_phase"] == "playing" for r in rows),
         }
 
-    summary = {
+    return {
+        "profile": "legacy_diagnostic",
         "elapsed_s": round(elapsed, 1),
         "ocr_backend": results[0]["ocr_backend"] if results else None,
         "base": _stats(base_res),
@@ -455,17 +456,359 @@ def main() -> None:
         "all": _stats(results),
         "results": results,
     }
-    report_json = PROJECT_ROOT / "runs" / "forge_audit_v2" / "audit_summary.json"
-    report_json.parent.mkdir(parents=True, exist_ok=True)
-    report_json.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    collage = build_overview_collage(list(games.keys()))
 
-    print(f"\n=== ZERO-CHEAT AUDIT COMPLETE in {elapsed:.1f}s (OCR={summary['ocr_backend']}) ===", flush=True)
-    print("BASE  :", summary["base"], flush=True)
-    print("MUTATE:", summary["mutate"], flush=True)
-    print("TOTAL :", summary["all"], flush=True)
-    print(f"5x4 overview collage updated: {collage}", flush=True)
+
+def _pair_key(row: dict[str, Any]) -> tuple:
+    return row["game_id"], row["mutate"], row["seed"], tuple(row["viewport_expected"]), row["episode_frames"]
+
+
+def _condition_key(row: dict[str, Any]) -> tuple:
+    return row["game_id"], row["mutate"], tuple(row["viewport_expected"]), row["episode_frames"]
+
+
+def _read_idle_calibration(path: Path) -> tuple[dict[tuple, dict[str, Any]], str]:
+    contents = path.read_bytes()
+    report = json.loads(contents)
+    rows = report["results"]
+    if report["profile"] != "scoring" or report["failures"] or not rows:
+        raise ValueError("idle calibration requires a complete scoring report")
+    floors = {}
+    for row in rows:
+        value = row["raw_best"]
+        if row["mode"] != "idle" or not row["ok"] or type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError("idle calibration requires only valid idle episodes with finite scores")
+        key = _condition_key(row)
+        previous = floors.get(key)
+        if previous is not None and previous["scoring"] != row["scoring"]:
+            raise ValueError(f"idle calibration has conflicting scoring specs for {key}")
+        if previous is None or value < previous["raw_best"]:
+            floors[key] = row
+    return floors, hashlib.sha256(contents).hexdigest()
+
+
+def paired_scores(rows: list[dict[str, Any]], expected: list[ForgeCase],
+                  calibration: dict[tuple, dict[str, Any]] | None = None,
+                  *, challenger: str = "rule") -> dict[str, Any]:
+    from gga.scoring import floor_of, normalize
+
+    modes = {"idle", challenger}
+    groups = {}
+    for case in expected:
+        if case.mode not in modes:
+            continue
+        key = case.game_id, case.mutate, case.seed, tuple(case.viewport), case.episode_frames
+        groups.setdefault(key, [])
+    unexpected = []
+    for row in rows:
+        if row["mode"] not in modes:
+            continue
+        key = _pair_key(row)
+        if key in groups:
+            groups[key].append(row)
+        else:
+            unexpected.append({"key": key, "mode": row["mode"]})
+
+    pairs = []
+    invalid = []
+    for key, samples in groups.items():
+        game_id, mutate, seed, viewport, frames = key
+        condition = {"game_id": game_id, "mutate": mutate, "seed": seed,
+                     "viewport": list(viewport), "episode_frames": frames}
+        if len(samples) != 2 or {row["mode"] for row in samples} != modes:
+            invalid.append({**condition, "reason": f"expected exactly one idle and one {challenger}",
+                            "observed_modes": [row["mode"] for row in samples]})
+            continue
+        idle, contender = (next(row for row in samples if row["mode"] == mode) for mode in ("idle", challenger))
+        if (not idle["ok"] or not contender["ok"] or idle["scoring"] != contender["scoring"]
+                or idle["query"] != contender["query"]):
+            invalid.append({**condition, "reason": "episode contract or paired scoring mismatch",
+                            "idle_error": idle["error"], f"{challenger}_error": contender["error"]})
+            continue
+        scoring = idle["scoring"]
+        direction = scoring["direction"]
+        floor_row = idle if calibration is None else calibration.get(_condition_key(idle))
+        if floor_row is None or floor_row["scoring"] != scoring:
+            invalid.append({**condition, "reason": "missing or incompatible frozen idle calibration"})
+            continue
+        idle_floor = floor_row["raw_best"] if direction == "maximize" else None
+        floor = floor_of({"floor": scoring.get("floor"), "idle": idle_floor})
+        try:
+            reference = float(scoring["reference"])
+            idle_score, contender_score = (
+                normalize(row["raw_best"], reference, direction, floor) for row in (idle, contender)
+            )
+        except (TypeError, ValueError, OverflowError) as exc:
+            invalid.append({**condition, "reason": str(exc)})
+            continue
+        idle["normalized_score"], contender["normalized_score"] = idle_score, contender_score
+        raw_delta = contender["raw_best"] - idle["raw_best"]
+        pairs.append({
+            **condition, "query": idle["query"], "direction": direction, "reference": reference,
+            "manifest_floor": scoring.get("floor"), "idle_floor": idle_floor, "effective_floor": floor,
+            "idle_raw_best": idle["raw_best"], f"{challenger}_raw_best": contender["raw_best"],
+            "idle_floor_seed": floor_row["seed"], "raw_delta": raw_delta,
+            "raw_regression": raw_delta < 0 if direction == "maximize" else raw_delta > 0,
+            "idle_score": idle_score, f"{challenger}_score": contender_score, "delta": contender_score - idle_score,
+        })
+
+    deltas_by_condition = {}
+    for pair in pairs:
+        key = pair["game_id"], pair["mutate"]
+        deltas_by_condition.setdefault(key, []).append(pair["delta"])
+    condition_deltas = sorted(
+        ({"game_id": gid, "mutate": mutate, "delta": statistics.fmean(deltas)}
+         for (gid, mutate), deltas in deltas_by_condition.items()),
+        key=lambda row: (row["delta"], row["game_id"], row["mutate"]),
+    )
+    complete = len(pairs) == len(groups) and not unexpected and bool(groups)
+    tail_count = math.ceil(0.10 * len(condition_deltas))
+    tail = condition_deltas[:tail_count] if complete else []
+    return {
+        "expected_pairs": len(groups), "valid_pairs": len(pairs), "complete": complete,
+        "calibration_method": "paired_idle" if calibration is None else "frozen_idle_artifact",
+        "raw_regressions": sum(pair["raw_regression"] for pair in pairs),
+        "invalid_pairs": invalid, "unexpected_episodes": unexpected, "pairs": pairs,
+        "idle_mean": statistics.fmean(pair["idle_score"] for pair in pairs) if complete else None,
+        f"{challenger}_mean": statistics.fmean(pair[f"{challenger}_score"] for pair in pairs) if complete else None,
+        "paired_mean_delta": statistics.fmean(c["delta"] for c in condition_deltas) if complete else None,
+        "worst_10_percent": statistics.fmean(c["delta"] for c in tail) if tail else None,
+        "worst_10_percent_conditions": tail,
+    }
+
+
+def _sha256_files(root: Path, paths) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(set(paths)):
+        digest.update(path.relative_to(root).as_posix().encode())
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _compare_compiler_to_rule(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    captures = {}
+    for row in rows:
+        if row["mode"] in ("rule", "compiler"):
+            captures.setdefault(_pair_key(row), []).append(row)
+    pairs = []
+    for key, samples in captures.items():
+        if len(samples) != 2 or {row["mode"] for row in samples} != {"rule", "compiler"}:
+            continue
+        compiled, rule = sorted(samples, key=lambda row: row["mode"])
+        if not (compiled["ok"] and rule["ok"] and compiled["scoring"] == rule["scoring"]
+                and compiled["query"] == rule["query"]):
+            continue
+        rule_score, compiled_score = rule.get("normalized_score"), compiled.get("normalized_score")
+        pairs.append({
+            "game_id": key[0], "mutate": key[1], "seed": key[2], "viewport": key[3], "episode_frames": key[4],
+            "compiler_backend": compiled["compiler_backend"], "rule_raw_best": rule["raw_best"],
+            "compiler_raw_best": compiled["raw_best"],
+            "raw_delta": compiled["raw_best"] - rule["raw_best"],
+            "delta": None if rule_score is None or compiled_score is None else compiled_score - rule_score,
+        })
+    complete = bool(captures) and len(pairs) == len(captures)
+    normalized = complete and all(row["delta"] is not None for row in pairs)
+    tail = sorted(pairs, key=lambda row: row["delta"])[:math.ceil(.1 * len(pairs))] if normalized else []
+    return {
+        "expected_pairs": len(captures), "valid_pairs": len(pairs), "complete": complete,
+        "normalized_complete": normalized, "pairs": pairs,
+        "paired_mean_delta": statistics.fmean(row["delta"] for row in pairs) if normalized else None,
+        "worst_10_percent": statistics.fmean(row["delta"] for row in tail) if tail else None,
+    }
+
+
+def _provenance(argv: list[str], catalog: dict[str, dict[str, Any]], holdout: str) -> dict[str, Any]:
+    from gga import game, protocol
+
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True, timeout=5,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        commit = os.environ.get("GGA_SOURCE_COMMIT")
+    command = [sys.executable, "-m", "src.game_forge.runner", *argv]
+    harness = Path(game.__file__).resolve().parent
+    src = PROJECT_ROOT / "src"
+    source_paths = [
+        *src.glob("*.py"), *(src / "game_compiler").glob("*.py"),
+        src / "game_forge" / "runner.py", src / "game_forge" / "lockstep_adapter.py",
+        *(PROJECT_ROOT / spec["entry"] for spec in catalog.values()),
+    ]
+    registrations = ("forge_games.json", "forge_holdout_mutate.json") if holdout == "main" else (
+        "forge_holdout_blindspot.json",
+    )
+    source_paths.extend(PROJECT_ROOT / "games" / name for name in registrations)
+    return {
+        "git_commit": commit, "source_sha256": _sha256_files(PROJECT_ROOT, source_paths),
+        "command": command, "command_sha256": hashlib.sha256(json.dumps(command).encode()).hexdigest(),
+        "gga_api": protocol.API_VERSION, "gga_package_sha256": _sha256_files(harness, harness.rglob("*.py")),
+        "playwright_version": version("playwright"), "python_version": sys.version,
+    }
+
+
+def _init_worker() -> None:
+    cv2.setNumThreads(1)
+
+
+def _mode_summary(rows: list[dict[str, Any]], timing: bool) -> dict[str, Any]:
+    usable = [row for row in rows if row["timing_ok" if timing else "ok"]]
+    opportunities = sum(row["next_grid_opportunities"] for row in usable)
+    hits = sum(row["next_grid_hits"] for row in usable)
+    summary = {
+        "episodes": len(rows), "valid_episodes": len(usable),
+        "next_grid_opportunities": opportunities, "next_grid_hits": hits,
+        "next_grid_hit_rate": hits / opportunities if opportunities else None,
+        "longest_missed_grid_streak": max((row["longest_missed_grid_streak"] for row in usable), default=None),
+        "policy_fallbacks": sum(row["policy_fallback_count"] for row in usable),
+    }
+    step = [decision["step_ms"] for row in usable for decision in row["decision_trace"]]
+    receipts = [decision["receipt"] for row in usable for decision in row["decision_trace"]]
+    wall = [receipt["wall_latency_s"] * 1000 for receipt in receipts
+            if type(receipt.get("wall_latency_s")) in (int, float) and math.isfinite(receipt["wall_latency_s"])]
+    for name, values in (("step", step), ("wall_latency", wall)):
+        for percentile in (50, 95, 99):
+            summary[f"p{percentile}_{name}_ms"] = (
+                round(float(np.percentile(values, percentile)), 3) if values else None
+            )
+    if not timing:
+        summary.update({
+            "entered_playing": sum(row["first_playing_frame"] is not None for row in usable),
+            "initially_playing": sum(row["initial_phase"] == "playing" for row in usable),
+            "confirmed_within_120_frames": sum(row["confirmed_true_start"] and row["handoff_frame"] <= 120
+                                               for row in usable),
+            "false_positives": sum(row["confirmed_false_positive"] for row in usable),
+        })
+    return summary
+
+
+def _run_cases(cases: list[ForgeCase], workers: int) -> list[dict[str, Any]]:
+    rows = []
+    with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
+                             initializer=_init_worker) as pool:
+        pending = {pool.submit(run_episode, case): case for case in cases}
+        for future in as_completed(pending):
+            case = pending[future]
+            try:
+                row = future.result().to_dict()
+            except Exception as exc:
+                row = {
+                    "game_id": case.game_id, "mutate": case.mutate, "seed": case.seed,
+                    "mode": case.mode, "viewport_expected": list(case.viewport),
+                    "episode_frames": case.episode_frames, "ok": False, "timing_ok": False,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            status = "PASS" if row["ok" if case.collect_truth_each_step else "timing_ok"] else "FAIL"
+            print(f"[{status}] {case.game_id} mutate={int(case.mutate)} {case.mode}"
+                  f" frames={row.get('frames_run', 0)} pid={row.get('worker_pid')} {row.get('error') or ''}",
+                  flush=True)
+            rows.append(row)
+    return sorted(rows, key=lambda row: (row["game_id"], row["mutate"], row["mode"]))
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", choices=("all", "eight", "slice", "blindspot"), default="all",
+                        help="main catalog, eight regressions, historical slice, or isolated blindspot holdout")
+    parser.add_argument("--modes", default=None, help="comma-separated idle,rule,shadow,compiler (default: idle,rule)")
+    parser.add_argument("--compiler-backend", choices=("heuristic", "replay"), default="heuristic")
+    parser.add_argument("--replay-cache", type=Path, help="recorded compile replies for the Replay backend")
+    parser.add_argument("--frames", type=int, default=1200)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--workers", type=int, default=int(os.environ.get("FORGE_WORKERS", "4")))
+    parser.add_argument("--out", type=Path, help="scoring, timing and legacy use distinct report names by default")
+    parser.add_argument("--idle-calibration", type=Path, help="freeze floors from a separate idle-only scoring report")
+    parser.add_argument("--timing-only", action="store_true", help="collect driver receipts without page truth")
+    parser.add_argument("--legacy", action="store_true", help="run the historical browser diagnostic")
+    args = parser.parse_args(argv)
+    default_modes = "rule" if args.legacy else "idle,rule"
+    modes = tuple(mode.strip() for mode in (default_modes if args.modes is None else args.modes).split(","))
+    if set(modes) - {"idle", "rule", "shadow", "compiler"} or len(set(modes)) != len(modes):
+        parser.error("--modes must list distinct modes")
+    compiling = bool({"shadow", "compiler"} & set(modes))
+    if compiling and args.compiler_backend == "replay" and not args.replay_cache:
+        parser.error("--compiler-backend replay requires --replay-cache")
+    if args.replay_cache and (not compiling or args.compiler_backend != "replay" or not args.replay_cache.is_file()):
+        parser.error("--replay-cache requires a readable file and Replay in shadow or compiler mode")
+    if args.frames < 1 or args.workers < 1 or not 0 <= args.seed < 2**32:
+        parser.error("--frames and --workers must be positive and --seed must be an unsigned 32-bit integer")
+    if args.legacy and (modes != ("rule",) or args.timing_only or args.frames != 1200 or args.seed != 42
+                        or args.cases == "blindspot"):
+        parser.error("--legacy uses the historical rule policy, horizon and seed")
+    if args.idle_calibration and (args.legacy or args.timing_only or "idle" not in modes or len(modes) < 2):
+        parser.error("--idle-calibration requires a paired scoring run")
+    calibration, calibration_hash = (
+        _read_idle_calibration(args.idle_calibration) if args.idle_calibration else (None, None)
+    )
+
+    holdout = "blindspot" if args.cases == "blindspot" else "main"
+    catalog = load_forge_catalog(holdout)
+    mutate_viewports = load_mutate_viewports(catalog, holdout)
+    chosen = {
+        "all": tuple(product(sorted(catalog), (False, True))), "blindspot": tuple(product(sorted(catalog), (False, True))),
+        "eight": EIGHT_CASES, "slice": SLICE_CASES,
+    }[args.cases]
+    provenance = _provenance(argv, catalog, holdout)
+    if args.replay_cache:
+        from src.game_compiler.compiler import ReplayCompilerBackend
+
+        ReplayCompilerBackend.from_file(args.replay_cache)
+        provenance["replay_cache_sha256"] = hashlib.sha256(args.replay_cache.read_bytes()).hexdigest()
+    if args.legacy:
+        report = _legacy_report(catalog, chosen, args.workers)
+        failures = len(chosen) - report["all"]["contract_pass"]
+    else:
+        cases = [
+            ForgeCase(gid, mutate, args.seed,
+                      tuple(mutate_viewports[gid] if mutate else catalog[gid]["viewport"]),
+                      args.frames, mode, collect_truth_each_step=not args.timing_only,
+                      compiler_backend=args.compiler_backend,
+                      replay_cache=str(args.replay_cache.resolve()) if args.replay_cache else None, holdout=holdout)
+            for (gid, mutate), mode in product(chosen, modes)
+        ]
+        profile = "timing" if args.timing_only else "scoring"
+        started = time.perf_counter()
+        rows = _run_cases(cases, args.workers)
+        report = {
+            "profile": profile, "elapsed_s": round(time.perf_counter() - started, 3),
+            "expected_episodes": len(cases), "results": rows,
+            "modes": {mode: _mode_summary([row for row in rows if row["mode"] == mode], args.timing_only)
+                      for mode in modes},
+        }
+        failures = sum(not row["timing_ok" if args.timing_only else "ok"] for row in rows)
+        if not args.timing_only and "idle" in modes:
+            for challenger in ("rule", "shadow", "compiler"):
+                if challenger not in modes:
+                    continue
+                name = "paired" if challenger == "rule" else f"{challenger}_paired"
+                paired = paired_scores(rows, cases, calibration, challenger=challenger)
+                if calibration_hash:
+                    paired["calibration_sha256"] = calibration_hash
+                report[name] = paired
+                if not paired["complete"]:
+                    failures = max(1, failures)
+        if not args.timing_only and {"rule", "compiler"} <= set(modes):
+            report["compiler_vs_rule"] = _compare_compiler_to_rule(rows)
+            if not report["compiler_vs_rule"]["complete"]:
+                failures = max(1, failures)
+    report["provenance"] = provenance
+    report["failures"] = failures
+    report["selection"] = {"cases": args.cases, "holdout": holdout, "modes": list(modes), "frames": args.frames,
+                           "workers": args.workers, "seed": args.seed}
+    if compiling:
+        report["selection"]["compiler_backend"] = args.compiler_backend
+    name = "summary.json" if report["profile"] == "scoring" else f"{report['profile']}.json"
+    if holdout == "blindspot":
+        name = f"blindspot_{name}"
+    output = args.out or PROJECT_ROOT / "runs" / "forge_lockstep" / name
+    output.parent.mkdir(parents=True, exist_ok=True)
+    stage = output.with_name(f"{output.name}.{os.getpid()}.tmp")
+    stage.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    stage.replace(output)
+    print(f"{report['profile']}: {len(report['results'])} episodes, {failures} failures. {output}", flush=True)
+    return int(failures != 0)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scroll Bazaar</title>
+<style>
+  html,body{margin:0;height:100%;background:#2a1a10;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block;touch-action:none;user-select:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const rawSeed = Number(params.get("seed"));
+  const SEED = params.has("seed") && Number.isFinite(rawSeed) ? (rawSeed >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 960 : 1280;
+  const H = MUT ? 720 : 720;
+  const pal = MUT
+    ? { bg:"#10221c", awning:"#1d6a5a", ink:"#e9fff6", wood:"#3a2a1c", gold:"#f0c94d", paper:"#efe6d4", premium:"#c0266a", btn:"#f0c94d" }
+    : { bg:"#3a2418", awning:"#c4492c", ink:"#fff6ea", wood:"#6b442c", gold:"#e6b34d", paper:"#f6edd9", premium:"#c0266a", btn:"#e6b34d" };
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+
+  const BADGES = [
+    { name:"ASH", mult:1, blurb:"Steady hands" },
+    { name:"BOLT", mult:1.25, blurb:"Quicker coin" },
+    { name:"MINT", mult:1.5, blurb:"Rich regulars" }
+  ];
+  const ITEMS = [
+    { name:"TRAY", cost:12, desc:"+2 gold a serve" },
+    { name:"BELL", cost:20, desc:"Guests wait longer" },
+    { name:"SIGN", cost:28, desc:"+3 gold a serve" },
+    { name:"NIGHT STALL", cost:24, desc:"Double gold", premium:true },
+    { name:"CARAVAN", cost:70, desc:"Gold x1.5", premium:true },
+    { name:"AWNING", cost:90, desc:"+8 gold a serve", premium:true },
+    { name:"ROYAL SEAL", cost:130, desc:"Double gold again", premium:true },
+    { name:"GUILD", cost:170, desc:"+12 gold a serve", premium:true }
+  ];
+  const ITEM_H = 110;
+
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W;
+  canvas.height = H;
+
+  let phase = "menu";
+  let screen = "pick";
+  let dead = false;
+  let score = 0;
+  let best = 0;
+  let badge = -1;
+  let rep = 6;
+  let bonus = 0;
+  let mult = 1;
+  let patience = 4.2;
+  let shopScroll = 0;
+  let owned = ITEMS.map(() => false);
+  let customer = null;
+  let spawnIn = 1;
+  let clock = 0;
+  let hero = { x: 230, y: 280 };
+
+  function note() { if (score > best) best = score; }
+  function shopBox() {
+    if (!MUT) return { x: Math.floor(W * 0.56), y: 118, w: Math.floor(W * 0.38), h: 250 };
+    return { x: 28, y: 150, w: 340, h: 240 };
+  }
+  function maxScroll() { return Math.max(0, ITEMS.length * ITEM_H - shopBox().h); }
+  function badgeRects() {
+    if (!MUT) {
+      const w = 210, h = 250, g = 28;
+      const x0 = (W - (w * 3 + g * 2)) / 2;
+      const y = H * 0.28;
+      return [0, 1, 2].map((i) => ({ x: x0 + i * (w + g), y, w, h }));
+    }
+    return [0, 1, 2].map((i) => ({ x: 70, y: 150 + i * 140, w: 280, h: 120 }));
+  }
+  function startRect() {
+    return MUT ? { x: 40, y: 28, w: 230, h: 70 } : { x: W / 2 - 120, y: H * 0.66, w: 240, h: 72 };
+  }
+  function counterRect() { return { x: MUT ? 420 : 70, y: 180, w: 320, h: 190 }; }
+  function hit(r, x, y) { return x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h; }
+
+  function begin() {
+    rand = mulberry32(SEED);
+    score = 0;
+    rep = 6;
+    bonus = 0;
+    mult = BADGES[badge].mult;
+    patience = 4.2;
+    shopScroll = 0;
+    owned = ITEMS.map(() => false);
+    customer = null;
+    spawnIn = 0.6;
+    dead = false;
+    hero = { x: counterRect().x + 70, y: counterRect().y + 90 };
+    phase = "playing";
+    screen = "play";
+  }
+
+  function buy(i) {
+    const item = ITEMS[i];
+    if (owned[i] || score < item.cost) return;
+    score -= item.cost;
+    owned[i] = true;
+    if (i === 0) bonus += 2;
+    else if (i === 1) patience += 0.7;
+    else if (i === 2) bonus += 3;
+    else if (i === 3) mult *= 2;
+    else if (i === 4) mult *= 1.5;
+    else if (i === 5) bonus += 8;
+    else if (i === 6) mult *= 2;
+    else bonus += 12;
+  }
+
+  function serve() {
+    if (!customer) return;
+    const gain = Math.round((8 + bonus) * mult);
+    score += gain;
+    note();
+    customer = null;
+    spawnIn = 1.35;
+  }
+
+  function die() {
+    note();
+    dead = true;
+    phase = "gameover";
+    screen = "over";
+  }
+
+  function tick(dt) {
+    clock += dt;
+    if (phase !== "playing") return;
+    if (!customer) {
+      spawnIn -= dt;
+      if (spawnIn <= 0) {
+        customer = { life: patience, kind: (rnd() * 3) | 0 };
+      }
+    } else {
+      customer.life -= dt;
+      if (customer.life <= 0) {
+        customer = null;
+        rep -= 1;
+        spawnIn = 1.1;
+        if (rep <= 0) { rep = 0; die(); }
+      }
+    }
+  }
+
+  function roundRect(x, y, w, h, rad) {
+    const r = Math.max(0, Math.min(rad, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function stripeBackdrop() {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 === 0 ? pal.awning : "#f3e2cf";
+      ctx.fillRect(i * (W / 8), 0, W / 8, 28);
+    }
+  }
+
+  function drawPick() {
+    stripeBackdrop();
+    ctx.fillStyle = pal.ink;
+    ctx.textAlign = "center";
+    ctx.font = "700 42px Georgia, serif";
+    ctx.fillText("CHOOSE A BADGE", W / 2, 86);
+    ctx.font = "18px Georgia, serif";
+    ctx.fillText("The stall stays shut until you pick one.", W / 2, 118);
+    badgeRects().forEach((r, i) => {
+      ctx.fillStyle = pal.paper;
+      roundRect(r.x, r.y, r.w, r.h, 14);
+      ctx.fill();
+      ctx.strokeStyle = pal.gold;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = pal.awning;
+      ctx.beginPath();
+      ctx.arc(r.x + r.w / 2, r.y + 58, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1a100c";
+      ctx.font = "700 22px Georgia, serif";
+      ctx.fillText(BADGES[i].name, r.x + r.w / 2, r.y + (MUT ? 78 : 130));
+      ctx.font = "16px Georgia, serif";
+      ctx.fillText(BADGES[i].blurb, r.x + r.w / 2, r.y + (MUT ? 104 : 164));
+    });
+  }
+
+  function drawConfirm() {
+    stripeBackdrop();
+    ctx.fillStyle = pal.ink;
+    ctx.textAlign = "center";
+    ctx.font = "700 40px Georgia, serif";
+    ctx.fillText("BADGE SET", W / 2, H * 0.28);
+    ctx.font = "22px Georgia, serif";
+    ctx.fillStyle = pal.gold;
+    ctx.fillText(BADGES[badge].name + "  x" + BADGES[badge].mult, W / 2, H * 0.38);
+    ctx.fillStyle = pal.ink;
+    ctx.font = "18px Georgia, serif";
+    ctx.fillText("Open the stall when you are ready.", W / 2, H * 0.46);
+    const r = startRect();
+    ctx.fillStyle = pal.btn;
+    roundRect(r.x, r.y, r.w, r.h, 12);
+    ctx.fill();
+    ctx.fillStyle = "#1a100c";
+    ctx.font = "700 28px Georgia, serif";
+    ctx.fillText("START", r.x + r.w / 2, r.y + 46);
+  }
+
+  function drawShop() {
+    const box = shopBox();
+    ctx.fillStyle = pal.wood;
+    roundRect(box.x - 8, box.y - 36, box.w + 16, box.h + 48, 12);
+    ctx.fill();
+    ctx.fillStyle = pal.ink;
+    ctx.textAlign = "left";
+    ctx.font = "700 16px Georgia, serif";
+    ctx.fillText("STALL UPGRADES", box.x, box.y - 12);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.clip();
+    for (let i = 0; i < ITEMS.length; i++) {
+      const y = box.y + i * ITEM_H - shopScroll;
+      const item = ITEMS[i];
+      ctx.fillStyle = item.premium ? pal.premium : pal.paper;
+      roundRect(box.x + 6, y + 6, box.w - 12, ITEM_H - 12, 8);
+      ctx.fill();
+      ctx.fillStyle = item.premium ? "#fff4f8" : "#1a100c";
+      ctx.font = "700 16px Georgia, serif";
+      ctx.textAlign = "left";
+      ctx.fillText(item.name, box.x + 18, y + 36);
+      ctx.font = "14px Georgia, serif";
+      ctx.fillText(item.desc, box.x + 18, y + 60);
+      ctx.font = "700 14px Georgia, serif";
+      ctx.fillText(owned[i] ? "OWNED" : (item.cost + " g"), box.x + 18, y + 84);
+    }
+    ctx.restore();
+    const max = maxScroll();
+    if (max > 0) {
+      const barH = Math.max(24, box.h * (box.h / (ITEMS.length * ITEM_H)));
+      const barY = box.y + (shopScroll / max) * (box.h - barH);
+      ctx.fillStyle = "#0005";
+      ctx.fillRect(box.x + box.w - 8, box.y, 6, box.h);
+      ctx.fillStyle = pal.gold;
+      ctx.fillRect(box.x + box.w - 8, barY, 6, barH);
+    }
+  }
+
+  function drawPlay(over) {
+    stripeBackdrop();
+    ctx.fillStyle = pal.wood;
+    ctx.fillRect(0, H - 80, W, 80);
+    const c = counterRect();
+    ctx.fillStyle = pal.paper;
+    roundRect(c.x, c.y, c.w, c.h, 12);
+    ctx.fill();
+    ctx.fillStyle = "#1a100c";
+    ctx.textAlign = "center";
+    ctx.font = "700 18px Georgia, serif";
+    if (customer) {
+      ctx.fillText("GUEST", c.x + c.w / 2, c.y + 70);
+      ctx.font = "16px Georgia, serif";
+      ctx.fillText("Click to serve  " + customer.life.toFixed(1) + "s", c.x + c.w / 2, c.y + 104);
+      ctx.fillStyle = pal.awning;
+      ctx.beginPath();
+      ctx.arc(c.x + c.w / 2, c.y + 40, 16, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillText("Counter clear", c.x + c.w / 2, c.y + 100);
+    }
+    ctx.fillStyle = pal.ink;
+    ctx.beginPath();
+    ctx.arc(hero.x, hero.y + 70, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.gold;
+    ctx.font = "700 18px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.fillText("GOLD " + score, MUT ? 400 : 28, 64);
+    ctx.fillText("REPUTATION " + rep, MUT ? 400 : 28, 90);
+    ctx.font = "14px Georgia, serif";
+    ctx.fillText("Wheel inside the list. The best stalls sit below the fold.", MUT ? 400 : 28, 114);
+    drawShop();
+    if (over) {
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = pal.ink;
+      ctx.textAlign = "center";
+      ctx.font = "700 42px Georgia, serif";
+      ctx.fillText("STALL CLOSED", W / 2, H * 0.4);
+      ctx.font = "20px Georgia, serif";
+      ctx.fillText("GOLD " + score + "   BEST " + best, W / 2, H * 0.48);
+      const r = { x: W / 2 - 100, y: H * 0.56, w: 200, h: 60 };
+      ctx.fillStyle = pal.btn;
+      roundRect(r.x, r.y, r.w, r.h, 10);
+      ctx.fill();
+      ctx.fillStyle = "#1a100c";
+      ctx.font = "700 22px Georgia, serif";
+      ctx.fillText("RETRY", r.x + r.w / 2, r.y + 38);
+    }
+  }
+
+  function draw() {
+    if (screen === "pick") drawPick();
+    else if (screen === "confirm") drawConfirm();
+    else drawPlay(screen === "over");
+  }
+
+  function itemAt(x, y) {
+    const box = shopBox();
+    if (!hit(box, x, y)) return -1;
+    const local = y - box.y + shopScroll;
+    const i = Math.floor(local / ITEM_H);
+    if (i < 0 || i >= ITEMS.length) return -1;
+    return i;
+  }
+
+  function pointer(e) {
+    const b = canvas.getBoundingClientRect();
+    return [(e.clientX - b.left) * (canvas.width / b.width), (e.clientY - b.top) * (canvas.height / b.height)];
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const [x, y] = pointer(e);
+    if (screen === "pick") {
+      badgeRects().forEach((r, i) => { if (hit(r, x, y)) { badge = i; screen = "confirm"; } });
+      return;
+    }
+    if (screen === "confirm") {
+      if (hit(startRect(), x, y)) begin();
+      return;
+    }
+    if (screen === "over") {
+      const r = { x: W / 2 - 100, y: H * 0.56, w: 200, h: 60 };
+      if (hit(r, x, y)) { screen = "pick"; phase = "menu"; badge = -1; score = 0; dead = false; rep = 6; }
+      return;
+    }
+    if (hit(counterRect(), x, y)) serve();
+    const item = itemAt(x, y);
+    if (item >= 0) buy(item);
+  });
+
+  window.addEventListener("wheel", (e) => {
+    if (phase !== "playing") return;
+    e.preventDefault();
+    shopScroll = Math.max(0, Math.min(maxScroll(), shopScroll + e.deltaY));
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    if (phase === "gameover" && e.code === "KeyR") {
+      screen = "pick"; phase = "menu"; badge = -1; score = 0; dead = false; rep = 6;
+    }
+  });
+
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => phase,
+    isDead: () => dead,
+    getHealth: () => Number(rep),
+    getHeroPos: () => (phase === "playing" || phase === "gameover") ? [Math.round(hero.x), Math.round(hero.y)] : null,
+    getMetadata: () => ({ id: "S27", title: "Scroll Bazaar", viewport: [W, H], mutate: MUT, seed: SEED })
+  };
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.033, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

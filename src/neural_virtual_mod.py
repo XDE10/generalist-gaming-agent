@@ -19,7 +19,7 @@ import io
 import math
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import cv2
@@ -60,6 +60,8 @@ class ForensicRecord:
     entities: list[tuple[int, float, float, float, float, tuple[int, int, int]]]
     action_dir: tuple[float, float]
     camera_confidence: float = 0.0
+    action_known: bool = False
+    reused_picture: bool = False
 
 
 @dataclass
@@ -82,6 +84,8 @@ class VirtualModState:
     camera_confidence: float
     hazard_candidates_count: int
     process_ms: float
+    picture_frame: int | None = None
+    reused_picture: bool = False
 
 
 def decode_jpeg_bgr(jpeg_bytes: bytes, reduced: int = 1) -> np.ndarray:
@@ -124,16 +128,23 @@ def _color_dist(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
 class NeuralVirtualMod:
     """Game-agnostic real-time 20 FPS entity, camera-motion, and forensic extractor."""
 
-    def __init__(self, proc_width: int = 320, max_entities: int = 32) -> None:
-        self.proc_width = proc_width
+    def __init__(self, proc_width: int = 240, max_entities: int = 32, capture_hud: bool = True) -> None:
+        self.proc_width = min(256, max(160, int(proc_width)))
         self.max_entities = max_entities
+        self.capture_hud = capture_hud
         self.reset()
 
     def reset(self) -> None:
+        self._clear_page_state()
+        self._ledger = ActionLedger()
+        self._last_ledger_epoch: tuple[int, int] | None = None
+
+    def _clear_page_state(self) -> None:
         self._next_eid = 1
         self._tracks: dict[int, TrackedEntity] = {}
         self._prev_gray: np.ndarray | None = None  # last heavy (10 Hz) grayscale frame
         self._prev_heavy_frame: int | None = None
+        self._prev_heavy_jpeg: bytes | None = None
         self._light_prev_gray: np.ndarray | None = None
         self._light_target_wh: tuple[int, int] | None = None
         self._prev_t: float | None = None          # timestamp of last heavy frame
@@ -146,11 +157,12 @@ class NeuralVirtualMod:
         self._suspected_hazard_prototypes: list[tuple[tuple[int, int, int], float]] = []  # (bgr, area)
         self._last_small_bgr: np.ndarray | None = None
         self._last_full_jpeg: bytes | None = None
+        self._last_picture_frame: int | None = None
+        self._last_picture_jpeg: bytes | None = None
         self._last_state: VirtualModState | None = None
         self._last_scene_hist: np.ndarray | None = None
         self._death_latched = False
         self._lifecycle = GameLifecycle(confirmation_frames=2)
-        self._ledger = ActionLedger()
 
     @property
     def ledger(self) -> ActionLedger:
@@ -220,15 +232,16 @@ class NeuralVirtualMod:
         mask = cv2.dilate(mask, kernel, iterations=1)
 
         motion_ratio = float(np.count_nonzero(mask)) / float(sw * sh)
-        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        _, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
 
         detections = []
         min_area = max(6, int(sw * sh * 0.00012))
         max_area = int(sw * sh * 0.30)
-        for lbl in range(1, num_labels):
+        areas = stats[:, cv2.CC_STAT_AREA]
+        eligible = np.flatnonzero((areas[1:] >= min_area) & (areas[1:] <= max_area)) + 1
+        largest = eligible[np.argsort(-areas[eligible], kind="stable")[: self.max_entities]]
+        for lbl in largest:
             x, y, w, h, area = stats[lbl]
-            if area < min_area or area > max_area:
-                continue
             cx, cy = centroids[lbl]
             roi = curr_small_bgr[y : y + h, x : x + w]
             roi_m = labels[y : y + h, x : x + w] == lbl
@@ -240,8 +253,7 @@ class NeuralVirtualMod:
             detections.append(
                 (cx / sw, cy / sh, w / sw, h / sh, area / float(sw * sh), bgr)
             )
-        detections.sort(key=lambda item: -item[4])
-        return detections[: self.max_entities], motion_ratio
+        return detections, motion_ratio
 
     def _matches_hazard_candidate(self, bgr: tuple[int, int, int], area: float) -> bool:
         for pbgr, parea in self._suspected_hazard_prototypes:
@@ -258,7 +270,7 @@ class NeuralVirtualMod:
         cut_time = float(cut_time if cut_time is not None else (self._prev_t or 0.0))
         window = [
             rec for rec in self._forensic_ring
-            if 0.10 <= cut_time - rec.elapsed_s <= 0.40
+            if rec.action_known and not rec.reused_picture and 0.10 <= cut_time - rec.elapsed_s <= 0.40
         ]
         best_dist = 0.12
         suspect: tuple[tuple[int, int, int], float] | None = None
@@ -281,7 +293,7 @@ class NeuralVirtualMod:
         self,
         detections: list[tuple[float, float, float, float, float, tuple[int, int, int]]],
         dt: float,
-        action_dir: tuple[float, float],
+        action_dir: tuple[float, float] | None,
     ) -> None:
         dt = max(dt, 0.025)
         unmatched_tracks = set(self._tracks.keys())
@@ -300,7 +312,7 @@ class NeuralVirtualMod:
 
         matched_t = set()
         matched_d = set()
-        ax, ay = action_dir
+        ax, ay = action_dir or (0.0, 0.0)
         has_act = math.hypot(ax, ay) > 0.1
 
         for _, tid, di in pairs:
@@ -328,7 +340,7 @@ class NeuralVirtualMod:
                 cos_sim = (tr.vx * ax + tr.vy * ay) / (speed + 1e-6)
                 evidence = max(-1.0, min(1.0, cos_sim))
                 tr.causal_score = 0.92 * tr.causal_score + 0.08 * evidence
-            else:
+            elif action_dir is not None:
                 tr.causal_score *= 0.97
 
         for tid in list(unmatched_tracks - matched_t):
@@ -423,38 +435,38 @@ class NeuralVirtualMod:
     def update(self, obs: Any, ledger: ActionLedger | None = None) -> VirtualModState:
         t0 = time.perf_counter()
         active_ledger = self._ledger if ledger is None else ledger
+        reloaded = False
         if ledger is None:
             ledger_meta = active_ledger.on_observation(obs)
-            if ledger_meta.get("reloaded"):
-                self._tracks.clear()
-                self._prev_gray = None
-                self._prev_heavy_frame = None
-                self._light_prev_gray = None
+            reloaded = bool(ledger_meta.get("reloaded"))
 
-        frames = list(obs.frames) if getattr(obs, "frames", None) else [(obs.elapsed_s, obs.image)]
-        held_keys = (obs.held or {}).get("keys", [])
-        held_action_dir = action_direction_from_keys(held_keys)
+        epoch_key = (int(getattr(active_ledger, "episode_epoch", 0)), int(getattr(active_ledger, "epoch", 0)))
+        epoch_changed = reloaded or (self._last_ledger_epoch is not None and epoch_key != self._last_ledger_epoch)
+        if epoch_changed:
+            self._clear_page_state()
+        self._last_ledger_epoch = epoch_key
+
         current_frame = int(getattr(obs, "frame", 0) or 0)
-
-        def action_at(frame_number: int) -> tuple[float, float]:
-            # Authoritative pre-input state from ActionLedger (fixes frame-8 release erasure!)
-            st = active_ledger.pre_input(frame_number)
-            if st.keys_known and st.provenance in ("program", "held"):
-                return direction_from_keys(st.keys)
-            if st.keys_known and st.keys:
-                return direction_from_keys(st.keys)
-            # Fallback for first-frame / unit-test observations without prior history
-            for program in list(getattr(obs, "program", None) or []):
-                start_frame = int(program.get("start_frame", -1))
-                end_frame = int(program.get("end_frame", -1))
-                if start_frame < frame_number <= end_frame:
-                    return action_direction_from_keys(program.get("keys", []))
-            if st.keys_known:
-                return direction_from_keys(st.keys)
-            return held_action_dir
-
-        self._last_action_dir = held_action_dir
-        self._last_full_jpeg = obs.image
+        info = obs.info or {}
+        fps = max(1, int(info.get("fps", 20) or 20))
+        recent = (getattr(obs, "frames", None) or [])[-4:]
+        history = [] if epoch_changed else (getattr(obs, "history", None) or [])[-4:]
+        if epoch_changed:
+            recent = [(ts, jpeg) for ts, jpeg in recent if round(ts * fps) == current_frame]
+        if current_frame == 0 and not recent and obs.image:
+            recent = [(0.0, obs.image)]
+        previous_frame = self._last_picture_frame if self._last_picture_frame is not None else -1
+        samples = {
+            round(ts * fps): (ts, jpeg)
+            for ts, jpeg in [*history, *recent]
+            if previous_frame < round(ts * fps) <= current_frame and jpeg
+        }
+        frames = sorted(samples.items())
+        if self.capture_hud:
+            self._last_full_jpeg = obs.image
+        post = active_ledger.post_input(current_frame)
+        self._last_action_dir = direction_from_keys(post.keys) if post.keys_known else (0.0, 0.0)
+        reused_picture = True
 
         bg_vx = bg_vy = 0.0
         motion_ratio = 0.0
@@ -463,8 +475,8 @@ class NeuralVirtualMod:
         respawn_suspected = False
         camera_confidence = 0.0
         last_small = None
-        full_w = int((obs.info or {}).get("width", 0) or 0)
-        full_h = int((obs.info or {}).get("height", 0) or 0)
+        full_w = int(info.get("width", 0) or 0)
+        full_h = int(info.get("height", 0) or 0)
         # Lock a single exact light-frame resolution (fixes 1600x900 113x200 vs 112x200 bug!)
         if full_w > 0 and full_h > 0:
             self._light_target_wh = (max(16, (full_w + 7) // 8), max(16, (full_h + 7) // 8))
@@ -472,10 +484,14 @@ class NeuralVirtualMod:
         # All four source frames receive ultra-fast 1/8 grayscale DCT decode (<1.5ms/frame)
         # normalized to `_light_target_wh` for 20Hz differencing, histogram checks, and forensic capture.
         # Expensive 1/4 color decode + RANSAC + connected components + tracking run on frames 2 & 4 (10 Hz).
-        heavy_offsets = {1, 3} if len(frames) >= 4 else {len(frames) - 1}
-        for frame_offset, (ts, jpeg) in enumerate(frames):
-            sample_frame_idx = max(0, current_frame - (len(frames) - 1 - frame_offset))
-            frame_action_dir = action_at(sample_frame_idx)
+        recent_count = len({round(ts * fps) for ts, _ in recent} & samples.keys())
+        heavy_offsets = {len(frames) - 3, len(frames) - 1} if recent_count >= 4 else {len(frames) - 1}
+        for frame_offset, (sample_frame_idx, (ts, jpeg)) in enumerate(frames):
+            reused_picture = jpeg == self._last_picture_jpeg
+            self._last_picture_frame, self._last_picture_jpeg = sample_frame_idx, jpeg
+            frame_input = active_ledger.pre_input(sample_frame_idx)
+            frame_action_known = frame_input.keys_known
+            frame_action_dir = direction_from_keys(frame_input.keys) if frame_action_known else (0.0, 0.0)
             is_heavy = frame_offset in heavy_offsets
             if is_heavy:
                 small_bgr = decode_jpeg_bgr(jpeg, reduced=4)
@@ -524,28 +540,35 @@ class NeuralVirtualMod:
                 self._tracks.clear()
                 self._prev_gray = None
                 self._prev_heavy_frame = None
+                self._prev_heavy_jpeg = None
                 self._camera_causal_score *= 0.5
 
             if is_heavy and small_bgr is not None:
                 self._heavy_update_count += 1
-                scale = self.proc_width / float(sw_raw)
-                sh = max(64, int(round(sh_raw * scale)))
-                small = (
-                    cv2.resize(small_bgr, (self.proc_width, sh), interpolation=cv2.INTER_AREA)
-                    if abs(scale - 1.0) > 0.15 else small_bgr
-                )
+                scale = min(1.0, self.proc_width / max(sw_raw, sh_raw))
+                small = cv2.resize(
+                    small_bgr, (max(1, round(sw_raw * scale)), max(1, round(sh_raw * scale))),
+                    interpolation=cv2.INTER_AREA,
+                ) if scale < 1 else small_bgr
                 gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
 
                 # Use interval action exposure across `(prev_heavy_frame .. sample_frame_idx]`
+                # Unknown action windows MUST disable causal hero/camera scoring (never fall back to held!)
                 if self._prev_heavy_frame is not None and sample_frame_idx > self._prev_heavy_frame:
                     exp_x, exp_y, known_r = active_ledger.interval_direction_exposure(
                         self._prev_heavy_frame, sample_frame_idx
                     )
-                    heavy_action_dir = (exp_x, exp_y) if known_r >= 0.5 and math.hypot(exp_x, exp_y) > 0.05 else frame_action_dir
+                    if known_r == 1.0:
+                        heavy_action_dir = (exp_x, exp_y)
+                        heavy_action_known = True
+                    else:
+                        heavy_action_dir = (0.0, 0.0)
+                        heavy_action_known = False
                 else:
-                    heavy_action_dir = frame_action_dir
+                    heavy_action_dir = frame_action_dir if frame_action_known else (0.0, 0.0)
+                    heavy_action_known = frame_action_known
 
-                if self._prev_gray is not None and self._prev_gray.shape == gray.shape:
+                if self._prev_gray is not None and self._prev_gray.shape == gray.shape and jpeg != self._prev_heavy_jpeg:
                     dt = max(0.025, float(ts) - float(self._prev_t or 0.0))
                     sx, sy, camera_confidence = self._estimate_ego_motion_ransac(
                         self._prev_gray, gray
@@ -557,7 +580,8 @@ class NeuralVirtualMod:
                         bg_vx = bg_vy = 0.0
 
                     cam_speed = math.hypot(bg_vx, bg_vy)
-                    if (camera_confidence >= 0.25
+                    if (heavy_action_known
+                            and camera_confidence >= 0.25
                             and math.hypot(*heavy_action_dir) > 0.1
                             and cam_speed > 0.03):
                         cos_cam = (
@@ -567,7 +591,7 @@ class NeuralVirtualMod:
                         self._camera_causal_score = (
                             0.85 * self._camera_causal_score + 0.15 * cos_cam
                         )
-                    else:
+                    elif heavy_action_known:
                         self._camera_causal_score *= 0.99
 
                     dets, heavy_motion_ratio = self._detect_moving_blobs(
@@ -575,15 +599,16 @@ class NeuralVirtualMod:
                         sx if camera_confidence >= 0.25 else 0.0,
                         sy if camera_confidence >= 0.25 else 0.0,
                     )
-                    motion_ratio = max(light_motion_ratio, heavy_motion_ratio)
+                    motion_ratio = max(motion_ratio, light_motion_ratio, heavy_motion_ratio)
                     if not frame_scene_cut:
-                        self._update_tracks(dets, dt, heavy_action_dir)
+                        self._update_tracks(dets, dt, heavy_action_dir if heavy_action_known else None)
                 else:
                     motion_ratio = max(motion_ratio, light_motion_ratio)
 
                 self._prev_gray = gray
                 self._prev_t = float(ts)
                 self._prev_heavy_frame = sample_frame_idx
+                self._prev_heavy_jpeg = jpeg
             else:
                 motion_ratio = max(motion_ratio, light_motion_ratio)
 
@@ -606,14 +631,17 @@ class NeuralVirtualMod:
                 ],
                 action_dir=frame_action_dir,
                 camera_confidence=camera_confidence,
+                action_known=frame_action_known,
+                reused_picture=reused_picture,
             ))
             while self._forensic_ring and float(ts) - self._forensic_ring[0].elapsed_s > 3.0:
                 self._forensic_ring.popleft()
 
         if last_small is not None:
             self._last_small_bgr = last_small
-            thumb = cv2.resize(last_small, (120, 75), interpolation=cv2.INTER_AREA)
-            self._thumb_history.append((float(obs.elapsed_s), thumb))
+            if self.capture_hud:
+                thumb = cv2.resize(last_small, (120, 75), interpolation=cv2.INTER_AREA)
+                self._thumb_history.append((float(obs.elapsed_s), thumb))
 
         hero_id, alerts = self._compute_hero_and_ttc()
         stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
@@ -649,6 +677,8 @@ class NeuralVirtualMod:
             camera_confidence=camera_confidence,
             hazard_candidates_count=len(self._suspected_hazard_prototypes),
             process_ms=elapsed_ms,
+            picture_frame=self._last_picture_frame,
+            reused_picture=reused_picture,
         )
         self._last_state = state
         return state

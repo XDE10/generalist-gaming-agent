@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from src.neural_virtual_mod import NeuralVirtualMod
+from src.ocr_helper import OCRBox
 from src.ui_bootstrap import UIBootstrapEngine
 
 
@@ -20,7 +21,7 @@ class FrameAlignmentTests(unittest.TestCase):
     def _make_obs(self, frame, start_t, image, held=None):
         frames = []
         for i in range(4):
-            frames.append((start_t + i * 0.05, jpeg(image)))
+            frames.append((start_t + i * 0.05, jpeg(np.roll(image, frame - 4 + i, axis=1))))
         return SimpleNamespace(
             frames=frames, elapsed_s=start_t + 0.15, image=frames[-1][1],
             frame=frame, info={"width": 320, "height": 180},
@@ -49,7 +50,7 @@ class FrameAlignmentTests(unittest.TestCase):
         dx, dy, confidence = mod._estimate_ego_motion_ransac(blank, blank.copy())
         self.assertEqual(confidence, 0.0)
 
-    def test_held_action_fallback_restores_hero_candidate_tracking(self):
+    def test_known_previous_held_state_supports_hero_candidate_tracking(self):
         rng = np.random.default_rng(13)
         base = rng.integers(30, 220, (180, 320, 3), dtype=np.uint8)
         mod = NeuralVirtualMod(proc_width=320, max_entities=32)
@@ -108,16 +109,26 @@ class BootstrapRegressionTests(unittest.TestCase):
     def test_verification_compares_against_pre_action_snapshot(self):
         engine = UIBootstrapEngine()
         menu = np.full((120, 160, 3), 80, dtype=np.uint8)
-        start = engine.step(menu, "press any key", 160, 120, 0.0, False, 0.0)
+        start = engine.step(menu, "press any key", 160, 120, 0.0, False, 0.2, frame=4)
         self.assertEqual(start[0], "press_key")
 
         gameplay = menu.copy()
-        gameplay[40:52, 70:84] = 220  # small changed region (< old 18% threshold)
-        verify1 = engine.step(gameplay, "press any key", 160, 120, 0.001, False, 0.2)
+        gameplay[50:66, 61:93] = 220
+        gameplay[90:97, 20:104] = 180
+        cv2.putText(gameplay, "TIME 1", (4, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (235, 235, 235), 1)
+        verify1 = engine.step(
+            menu, "press any key", 160, 120, 0.001, False, 0.4, frame=8,
+            last_action={"tool": "press_key", "ok": True, "frame": 8, "received_frame": 4},
+        )
         self.assertEqual(verify1[2], "verify_transition")
 
         # Adjacent frames are identical, but both remain changed from the original menu.
-        handoff = engine.step(gameplay, "press any key", 160, 120, 0.001, False, 0.4)
+        verify2 = engine.step(gameplay, "press any key", 160, 120, 0.001, False, 0.6, frame=12)
+        self.assertEqual(verify2[2], "verify_transition")
+        handoff = engine.step(
+            gameplay, "press any key", 160, 120, 0.0, False, 0.8, frame=16,
+            ocr_boxes=[OCRBox("TIME 1", 0.95, 0.1, 0.1, 0.2, 0.1)], ocr_source_frame=12,
+        )
         self.assertIsNone(handoff)
         self.assertFalse(engine.active)
         self.assertFalse(engine.bootstrap_uncertain)
@@ -129,14 +140,18 @@ class BootstrapRegressionTests(unittest.TestCase):
         cv2.rectangle(menu, (60, 70), (100, 90), (220, 220, 220), 2)
         cv2.putText(menu, "PLAY", (64, 85), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (220, 220, 220), 1)
 
-        first = engine.step(menu, "Click PLAY to start", 160, 120, 0.0, False, 0.0)
+        ocr = [OCRBox("PLAY", 0.99, 0.5, 0.65, 0.21, 0.11)]
+        first = engine.step(menu, "Click PLAY to start", 160, 120, 0.0, False, 0.2, frame=4, ocr_boxes=ocr, ocr_source_frame=4)
         self.assertEqual(first[0], "click")
 
         # Simulate background asteroid drifting in the top-left corner while the clicked ROI is unchanged
         anim = menu.copy()
         anim[5:25, 5:35] = 200
-        v1 = engine.step(anim, "Click PLAY to start", 160, 120, 0.03, False, 0.2)
-        v2 = engine.step(anim, "Click PLAY to start", 160, 120, 0.03, False, 0.4)
+        v1 = engine.step(
+            anim, "Click PLAY to start", 160, 120, 0.03, False, 0.4, frame=8,
+            last_action={"tool": "click", "ok": True, "frame": 8, "received_frame": 4},
+        )
+        v2 = engine.step(anim, "Click PLAY to start", 160, 120, 0.03, False, 0.6, frame=12, ocr_source_frame=12)
         self.assertTrue(engine.active)
         self.assertEqual(v1[2], "verify_transition")
         self.assertEqual(v2[2], "verify_transition")

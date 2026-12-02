@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prism Paddle</title>
+<style>
+  html,body{margin:0;height:100%;background:#140818;overflow:hidden}
+  canvas{width:100vw;height:100vh;display:block;touch-action:none;user-select:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const rawSeed = Number(params.get("seed"));
+  const SEED = params.has("seed") && Number.isFinite(rawSeed) ? (rawSeed >>> 0) : ((Math.random() * 4294967296) >>> 0);
+  const MUT = params.get("mutate") === "1";
+  const W = MUT ? 1600 : 1280;
+  const H = MUT ? 900 : 720;
+  const pal = MUT
+    ? { bg0:"#061018", bg1:"#14324a", ink:"#e7fbff", paddle:"#7dfff2", ball:"#fff4c2", accent:"#ff5d8f" }
+    : { bg0:"#1a0c18", bg1:"#3a1848", ink:"#fff1ea", paddle:"#f2d2ff", ball:"#fff6d8", accent:"#ffb703" };
+  const BRICK = MUT
+    ? ["#1b9aaa", "#06d6a0", "#ffd166", "#ef476f", "#118ab2"]
+    : ["#ff5d8f", "#ff9f1c", "#ffe066", "#80ed99", "#72ddf7"];
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  let rand = mulberry32(SEED);
+  const rnd = () => rand();
+
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  canvas.width = W;
+  canvas.height = H;
+  const keys = new Set();
+
+  let phase = "menu";
+  let dead = false;
+  let score = 0;
+  let best = 0;
+  let lives = 3;
+  let wave = 1;
+  let speed = 420;
+  let paddleX = W / 2;
+  let paddleW = 128;
+  const paddleY = H - 42;
+  let ball = { x: W / 2, y: paddleY - 18, vx: 0, vy: 0, stuck: true, r: 8 };
+  let bricks = [];
+  let drops = [];
+  let wideT = 0, slowT = 0;
+  let clock = 0;
+
+  function note() { if (score > best) best = score; }
+  function currentPaddleW() { return wideT > 0 ? 200 : 128; }
+
+  function buildBricks() {
+    bricks = [];
+    const cols = 10, rows = 6, gap = 6, left = 48, top = 72;
+    const bw = (W - left * 2 - gap * (cols - 1)) / cols;
+    const bh = Math.min(30, Math.floor(H * 0.36 / rows));
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      bricks.push({
+        x: left + c * (bw + gap),
+        y: top + r * (bh + gap),
+        w: bw, h: bh,
+        hp: 1 + ((r + wave) % 3 === 2 ? 1 : 0),
+        kind: (r + c) % 5
+      });
+    }
+  }
+  function stick() {
+    paddleW = currentPaddleW();
+    ball.stuck = true;
+    ball.vx = 0; ball.vy = 0;
+    ball.x = paddleX;
+    ball.y = paddleY - 18;
+  }
+  function fresh() {
+    rand = mulberry32(SEED);
+    score = 0; lives = 3; wave = 1; speed = 420;
+    wideT = 0; slowT = 0; drops = [];
+    dead = false;
+    paddleX = W / 2;
+    buildBricks();
+    stick();
+    phase = "playing";
+  }
+  function die() {
+    note();
+    dead = true;
+    lives = 0;
+    phase = "gameover";
+  }
+  function launch() {
+    if (phase !== "playing" || !ball.stuck) return;
+    ball.stuck = false;
+    const bias = ((SEED % 9) - 4) / 20;
+    const mag = speed;
+    ball.vx = Math.sin(bias) * mag;
+    ball.vy = -Math.cos(bias) * mag;
+  }
+
+  function tick(dt) {
+    clock += dt;
+    if (phase !== "playing") return;
+    wideT = Math.max(0, wideT - dt);
+    slowT = Math.max(0, slowT - dt);
+    paddleW = currentPaddleW();
+    const left = MUT ? keys.has("KeyJ") : (keys.has("ArrowLeft") || keys.has("KeyA"));
+    const right = MUT ? keys.has("KeyL") : (keys.has("ArrowRight") || keys.has("KeyD"));
+    if (left) paddleX -= 520 * dt;
+    if (right) paddleX += 520 * dt;
+    paddleX = Math.max(paddleW / 2, Math.min(W - paddleW / 2, paddleX));
+    if (ball.stuck) { ball.x = paddleX; ball.y = paddleY - 18; return; }
+
+    const mag = (slowT > 0 ? 0.7 : 1) * speed;
+    const vm = Math.hypot(ball.vx, ball.vy) || 1;
+    ball.x += (ball.vx / vm) * mag * dt;
+    ball.y += (ball.vy / vm) * mag * dt;
+    if (ball.x < ball.r) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); }
+    if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx); }
+    if (ball.y < ball.r + 8) { ball.y = ball.r + 8; ball.vy = Math.abs(ball.vy); }
+
+    if (ball.vy > 0 && ball.y + ball.r >= paddleY && ball.y <= paddleY + 16 && Math.abs(ball.x - paddleX) <= paddleW / 2 + ball.r) {
+      const off = Math.max(-1, Math.min(1, (ball.x - paddleX) / (paddleW / 2)));
+      const angle = off * (Math.PI / 3);
+      ball.vx = Math.sin(angle) * mag;
+      ball.vy = -Math.cos(angle) * mag;
+      ball.y = paddleY - ball.r - 1;
+    }
+
+    for (const br of bricks) {
+      if (br.hp <= 0) continue;
+      if (ball.x > br.x - ball.r && ball.x < br.x + br.w + ball.r && ball.y > br.y - ball.r && ball.y < br.y + br.h + ball.r) {
+        const cx = Math.max(br.x, Math.min(ball.x, br.x + br.w));
+        const cy = Math.max(br.y, Math.min(ball.y, br.y + br.h));
+        if (Math.abs(ball.x - cx) > Math.abs(ball.y - cy)) ball.vx *= -1;
+        else ball.vy *= -1;
+        br.hp -= 1;
+        if (br.hp <= 0) {
+          score += 10 + br.kind * 4;
+          note();
+          if (rnd() < 0.4) {
+            const kinds = ["wide", "slow", "life", "gem"];
+            drops.push({ x: br.x + br.w / 2, y: br.y + br.h / 2, vy: 110, kind: kinds[(rnd() * 4) | 0], dead: false });
+          }
+        }
+        ball.y += ball.vy > 0 ? 2 : -2;
+        break;
+      }
+    }
+    if (bricks.every((b) => b.hp <= 0)) {
+      score += 100;
+      note();
+      wave += 1;
+      speed += 28;
+      buildBricks();
+      stick();
+    }
+    for (const d of drops) {
+      d.y += d.vy * dt;
+      if (d.y >= paddleY && d.y <= paddleY + 28 && Math.abs(d.x - paddleX) <= paddleW / 2) {
+        d.dead = true;
+        if (d.kind === "wide") wideT = 9;
+        else if (d.kind === "slow") slowT = 7;
+        else if (d.kind === "life") lives = Math.min(6, lives + 1);
+        else { score += 25; note(); }
+      }
+    }
+    drops = drops.filter((d) => !d.dead && d.y < H + 30);
+    if (ball.y > H + 24) {
+      lives -= 1;
+      if (lives <= 0) die();
+      else stick();
+    }
+  }
+
+  function playRect() { return { x: W / 2 - 120, y: H * 0.62, w: 240, h: 70 }; }
+  function hit(r, x, y) { return x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h; }
+  function roundRect(x, y, w, h, rad) {
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawWorld() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, pal.bg0);
+    g.addColorStop(1, pal.bg1);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    for (const br of bricks) {
+      if (br.hp <= 0) continue;
+      ctx.globalAlpha = br.hp > 1 ? 1 : 0.9;
+      ctx.fillStyle = BRICK[br.kind];
+      ctx.fillRect(br.x, br.y, br.w, br.h);
+      ctx.fillStyle = "#fff5";
+      ctx.fillRect(br.x, br.y, br.w, 4);
+    }
+    ctx.globalAlpha = 1;
+    for (const d of drops) {
+      ctx.fillStyle = d.kind === "life" ? "#9dffb0" : d.kind === "wide" ? "#9ad7ff" : d.kind === "slow" ? "#d0b3ff" : pal.accent;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = pal.paddle;
+    roundRect(paddleX - paddleW / 2, paddleY, paddleW, 14, 7);
+    ctx.fill();
+    ctx.fillStyle = pal.ball;
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.ink;
+    ctx.font = "700 18px Verdana, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("SCORE " + score, 24, 32);
+    ctx.textAlign = "right";
+    ctx.fillText("BALLS " + lives + "   WAVE " + wave, W - 24, 32);
+    if (ball.stuck && phase === "playing") {
+      ctx.textAlign = "center";
+      ctx.font = "16px Verdana, sans-serif";
+      ctx.fillText(MUT ? "Click or Space to launch    J / L move" : "Click or Space to launch    mouse or arrows move", W / 2, H - 70);
+    }
+  }
+
+  function drawMenu(over) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, pal.bg0); g.addColorStop(1, pal.bg1);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = "center";
+    ctx.fillStyle = pal.ink;
+    ctx.font = "700 58px Verdana, sans-serif";
+    ctx.fillText(over ? "BALL LOST" : "PRISM PADDLE", W / 2, H * 0.34);
+    ctx.font = "18px Verdana, sans-serif";
+    ctx.fillStyle = pal.accent;
+    ctx.fillText(over ? ("SCORE " + score + "   BEST " + best) : "Where the ball meets the paddle decides the bounce.", W / 2, H * 0.44);
+    const r = playRect();
+    ctx.fillStyle = pal.accent;
+    roundRect(r.x, r.y, r.w, r.h, 12);
+    ctx.fill();
+    ctx.fillStyle = "#1a0c08";
+    ctx.font = "700 26px Verdana, sans-serif";
+    ctx.fillText(over ? "RETRY" : "SERVE", r.x + r.w / 2, r.y + 44);
+  }
+  function draw() {
+    if (phase === "playing") drawWorld();
+    else if (phase === "gameover") { drawWorld(); ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(0, 0, W, H); drawMenu(true); }
+    else drawMenu(false);
+  }
+
+  function pointer(e) {
+    const b = canvas.getBoundingClientRect();
+    return [(e.clientX - b.left) * (canvas.width / b.width), (e.clientY - b.top) * (canvas.height / b.height)];
+  }
+  function aim(x) {
+    if (phase !== "playing") return;
+    const mx = MUT ? (W - x) : x;
+    paddleW = currentPaddleW();
+    paddleX = Math.max(paddleW / 2, Math.min(W - paddleW / 2, mx));
+    if (ball.stuck) ball.x = paddleX;
+  }
+  canvas.addEventListener("pointermove", (e) => aim(pointer(e)[0]));
+  canvas.addEventListener("pointerdown", (e) => {
+    const [x, y] = pointer(e);
+    if (phase === "menu" || phase === "gameover") {
+      if (hit(playRect(), x, y)) fresh();
+      return;
+    }
+    aim(x);
+    launch();
+  });
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
+    if (phase === "playing" && e.code === "Space") launch();
+    if (phase === "gameover" && e.code === "KeyR") fresh();
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.code));
+  window.addEventListener("blur", () => keys.clear());
+
+  window.__GGA_BENCH__ = {
+    getScore: () => Number(score),
+    getBestScore: () => Number(best),
+    getPhase: () => phase,
+    isDead: () => dead,
+    getHealth: () => Number(lives),
+    getHeroPos: () => (phase === "playing" || phase === "gameover") ? [Math.round(paddleX), Math.round(paddleY)] : null,
+    getMetadata: () => ({ id: "S26", title: "Prism Paddle", viewport: [W, H], mutate: MUT, seed: SEED })
+  };
+
+  let last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.033, (ts - last) / 1000);
+    last = ts;
+    tick(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

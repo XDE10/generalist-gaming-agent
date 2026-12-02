@@ -30,14 +30,19 @@ import cv2
 import numpy as np
 
 try:
+    from .action_ledger import receipt_status
     from .ocr_helper import OCRBox
 except ImportError:
+    from action_ledger import receipt_status
     from ocr_helper import OCRBox
 
 
 GENERIC_START_WORDS = ("play", "start", "begin", "enter", "deploy", "muster", "stoke", "cast off", "continue", "go")
 GENERIC_RESTART_WORDS = ("retry", "play again", "restart", "ok", "play", "try again")
 DECOY_MENU_WORDS = ("settings", "credits", "options", "audit", "wait", "quit", "exit", "volume", "music", "effects", "back")
+TERMINAL_UI = re.compile(r"\b(?:game\s*over|play again|try again|retry|restart|defeat|victory)\b")
+SUBMENU_UI = re.compile(r"\b(?:settings|options|credits|back|return to menu|loading|volume|quit)\b")
+GAMEPLAY_HUD = re.compile(r"\b(?:score|time|turn|life|lives|health|hp|hull|camp|gold|core|wave|level|energy|keys?)\b")
 
 _KEY_NORM = {
     "space": "Space",
@@ -69,6 +74,7 @@ class BootstrapCandidate:
     params: dict[str, Any]
     source: str
     score: float
+    anchor: tuple[float, float] | None = None
 
 
 def _norm_key_token(tok: str) -> str:
@@ -202,24 +208,124 @@ class UIBootstrapEngine:
         self.attempt_idx: int = 0
         self.tried_keys: set[str] = set()
         self.tried_points: list[tuple[int, int]] = []
-        self._last_observed_frame: np.ndarray | None = None
         self._pre_action_frame: np.ndarray | None = None
         self._pending_candidate: BootstrapCandidate | None = None
         self._awaiting_verification: bool = False
-        self.verification_streak: int = 0
         self._verification_age: int = 0
         self._exhausted_turns: int = 0
         self._ocr_wait_turns: int = 0
+        self._was_loading: bool = False
+        self._pre_action_ocr_label: str | None = None
+        self._pre_action_ocr_xy: tuple[float, float] | None = None
+        self._pre_action_edge: np.ndarray | None = None
+        self._action_sent_frame: int = -1
+        self._action_applied_frame: int | None = None
+        self.tried_ocr_points: list[tuple[int, int]] = []
         self.bootstrap_uncertain: bool = False
         self.menu_generation: int = 1
+        self.handoff_trace: list[dict[str, Any]] = []
         if not preserve_reentry_count:
             self.reentry_count = 0
 
     def trigger_reentry(self) -> None:
         self.reentry_count += 1
+        next_generation = self.menu_generation + 1
+        trace = self.handoff_trace
         self.reset(preserve_reentry_count=True)
         self.reentry_mode = True
-        self.menu_generation += 1
+        self.menu_generation = next_generation
+        self.handoff_trace = trace
+
+    @property
+    def ocr_min_frame(self) -> int:
+        if not self._awaiting_verification:
+            return 0
+        applied = self._action_applied_frame
+        return (applied if applied is not None else self._action_sent_frame) + 1
+
+    def note_receipt(
+        self, frame: int, cadence: int, *,
+        receipt: dict[str, Any] | None = None,
+        last_action: dict[str, Any] | None = None,
+    ) -> None:
+        candidate = self._pending_candidate
+        if not self._awaiting_verification or candidate is None:
+            return
+        if receipt is None:
+            raw = last_action or {}
+            hit, _ = receipt_status(raw, candidate.tool, self._action_sent_frame, cadence, frame)
+            accepted = hit is not None
+            target = raw.get("frame")
+        else:
+            accepted = (
+                receipt.get("matched") is True
+                and receipt.get("ok") is True
+                and receipt.get("matched_tool") == candidate.tool
+                and receipt.get("source_frame") == self._action_sent_frame
+            )
+            target = receipt.get("target_frame")
+        if accepted and type(target) is int and self._action_sent_frame < target <= frame:
+            self._action_applied_frame = target
+
+    def menu_ocr_roi(self, controls: str) -> tuple[float, float, float, float] | None:
+        if self._awaiting_verification or self._ocr_wait_turns < 2:
+            return None
+        spec = parse_brief_clauses(controls)
+        if not (spec.start_clicks or spec.wants_click_icon) or self.reentry_mode:
+            return None
+        roi_by_hint = {
+            "left": (0, 0.25, 0.42, 0.95),
+            "right": (0.58, 0.25, 1, 0.95),
+            "lower_right": (0.55, 0.55, 1, 1),
+            "lower_left": (0, 0.55, 0.45, 1),
+        }
+        return roi_by_hint.get(spec.spatial_hint, (0.24, 0.37, 0.76, 0.86))
+
+    @staticmethod
+    def _merge_multiline_ocr_boxes(ocr_boxes: list[OCRBox]) -> list[OCRBox]:
+        """Merge vertically stacked two-line button labels (e.g. S03 Keel 'CAST' + 'OFF' -> 'CAST OFF')."""
+        if len(ocr_boxes) < 2:
+            return list(ocr_boxes)
+        merged = list(ocr_boxes)
+        ordered = sorted(ocr_boxes, key=lambda b: (b.cy, b.cx))
+        seen_texts: set[tuple[str, int, int]] = set()
+        for i in range(len(ordered)):
+            top = ordered[i]
+            if len(top.text) > 18:
+                continue
+            for j in range(i + 1, len(ordered)):
+                bot = ordered[j]
+                if len(bot.text) > 18:
+                    continue
+                dy = bot.cy - top.cy
+                if dy <= 0.0:
+                    continue
+                max_h = max(top.h, bot.h, 0.015)
+                if dy > max_h * 2.2 + 0.035:
+                    break
+                max_w = max(top.w, bot.w, 0.03)
+                if abs(bot.cx - top.cx) <= max_w * 0.85 + 0.04:
+                    combo_text = f"{top.text} {bot.text}".strip()
+                    x1 = min(top.cx - top.w * 0.5, bot.cx - bot.w * 0.5)
+                    x2 = max(top.cx + top.w * 0.5, bot.cx + bot.w * 0.5)
+                    y1 = min(top.cy - top.h * 0.5, bot.cy - bot.h * 0.5)
+                    y2 = max(top.cy + top.h * 0.5, bot.cy + bot.h * 0.5)
+                    cx = max(0.0, min(1.0, (x1 + x2) * 0.5))
+                    cy = max(0.0, min(1.0, (y1 + y2) * 0.5))
+                    sig = (combo_text.lower(), int(cx * 50), int(cy * 50))
+                    if sig not in seen_texts:
+                        seen_texts.add(sig)
+                        merged.append(
+                            OCRBox(
+                                text=combo_text,
+                                conf=min(top.conf, bot.conf),
+                                cx=cx,
+                                cy=cy,
+                                w=max(0.0, min(1.0, x2 - x1)),
+                                h=max(0.0, min(1.0, y2 - y1)),
+                            )
+                        )
+        return merged
 
     @staticmethod
     def is_loading_or_blank(bgr_small: np.ndarray, ocr_boxes: list[OCRBox] | None = None) -> bool:
@@ -330,20 +436,22 @@ class UIBootstrapEngine:
         ocr_boxes: list[OCRBox] | None = None,
     ) -> list[BootstrapCandidate]:
         spec = parse_brief_clauses(controls)
-        ocr_list = ocr_boxes or []
+        ocr_list = self._merge_multiline_ocr_boxes(ocr_boxes or [])
         cands: list[BootstrapCandidate] = []
 
         # 1. Highest priority: explicit on-screen `PRESS <KEY>` prompt (overrides mutated/stale brief like S17 PRESS J!)
-        for screen_key, conf in self._extract_screen_key_prompts(ocr_list):
-            if conf >= 0.60:
-                cands.append(
-                    BootstrapCandidate(
-                        "press_key",
-                        {"key": screen_key, "hold_ms": 100},
-                        f"ocr_screen_key:{screen_key}",
-                        1.05 + 0.05 * conf,
+        for box in ocr_list:
+            for screen_key, conf in self._extract_screen_key_prompts([box]):
+                if conf >= 0.60:
+                    cands.append(
+                        BootstrapCandidate(
+                            "press_key",
+                            {"key": screen_key, "hold_ms": 100},
+                            f"ocr_screen_key:{screen_key}",
+                            1.05 + 0.05 * conf,
+                            (box.cx, box.cy),
+                        )
                     )
-                )
 
         # 2. OCR click targets matched against brief opening/restart phrases + spatial/decoy constraints
         target_phrases = spec.restart_clicks if is_reentry and spec.restart_clicks else spec.start_clicks
@@ -464,88 +572,222 @@ class UIBootstrapEngine:
         elapsed_s: float,
         ocr_boxes: list[OCRBox] | None = None,
         last_action: dict[str, Any] | None = None,
+        *,
+        frame: int = 0,
+        ocr_fresh: bool = True,
+        ocr_source_frame: int | None = None,
+        receipt: dict[str, Any] | None = None,
+        cadence: int = 4,
     ) -> tuple[str, dict[str, Any], str] | None:
-        """Return `(tool, params, reason)` while bootstrapping, or `None` once handed off."""
+        """Return `(tool, params, reason)` while bootstrapping, or `None` once handed off.
+
+        Confirmation requires 3 independent conditions:
+        1. Accepted input receipt (no silent confirmation on refused/missing receipt when receipts are active).
+        2. Original menu/control structure exited (ROI + pixel/edge shift, never OCR-miss on identical pixels).
+        3. Positive gameplay/layout evidence (no submenu/settings/gameover/loading text on fresh post-action OCR).
+        """
         if not self.active:
             return None
 
-        self._last_observed_frame = bgr_small.copy()
-        last_ok = True if not last_action else bool(last_action.get("ok", True))
+        ocr_fresh = bool(ocr_fresh and ocr_source_frame is not None and 0 <= frame - ocr_source_frame <= cadence * 2)
+        merged_ocr = self._merge_multiline_ocr_boxes((ocr_boxes or []) if ocr_fresh else [])
+        spec = parse_brief_clauses(controls)
 
-        # 1. Loading / blank screen guard (bounded to 18 turns ~3.6s so dark menus never deadlock)
-        if self.is_loading_or_blank(bgr_small, ocr_boxes=ocr_boxes):
+        def _trace(state: str, reason: str, **evidence: Any) -> None:
+            self.handoff_trace.append(
+                {
+                    "frame": frame,
+                    "menu_gen": self.menu_generation,
+                    "state": state,
+                    "reason": reason,
+                    "ocr_n": len(ocr_boxes or []),
+                    "ocr_fresh": ocr_fresh,
+                    "ocr_src_frame": ocr_source_frame,
+                    "issued_frame": self._action_sent_frame if self._awaiting_verification else None,
+                    "applied_frame": self._action_applied_frame,
+                    **evidence,
+                }
+            )
+
+        def _clear_pending() -> None:
+            self._awaiting_verification = False
+            self._pre_action_frame = None
+            self._pre_action_edge = None
+            self._pending_candidate = None
+            self._pre_action_ocr_label = None
+            self._pre_action_ocr_xy = None
+            self._action_sent_frame = -1
+            self._action_applied_frame = None
+            self._verification_age = 0
+
+        # 1. Loading / blank screen guard (bounded to 18 turns ~3.6s so dark menus never deadlock).
+        # Exempt dark gameplay frames ONLY during active post-action verification; subsequent genuine loading
+        # screens still trigger loading_guard normally!
+        ocr_says_loading = bool(
+            not self._awaiting_verification and merged_ocr
+            and any("loading" in b.text.lower() for b in merged_ocr)
+            and not any(w in " ".join(b.text.lower() for b in merged_ocr) for w in ("play", "start", "press", "begin", "enter"))
+        )
+        allow_pixel_blank = (not self._awaiting_verification) or self.loading_turns > 0
+        is_loading = ocr_says_loading or (allow_pixel_blank and self.is_loading_or_blank(bgr_small, ocr_boxes=merged_ocr))
+        if is_loading:
             self.loading_turns += 1
+            self._was_loading = True
+            _clear_pending()
             if self.loading_turns <= 18:
+                _trace("LOADING", "loading_guard")
                 return ("skip", {}, "loading_guard")
-            # Exceeded loading budget on dark screen: fall through to attempt brief openers (e.g. S19!)
         else:
+            if self._was_loading:
+                self._was_loading = False
+                self.loading_turns = 0
+                self.menu_generation += 1
+                _clear_pending()
+                self.tried_keys.clear()
+                self.tried_points.clear()
+                self.tried_ocr_points.clear()
+                self._ocr_wait_turns = 0
+                _trace("MENU", "loading_to_menu_settle")
+                return ("skip", {}, "loading_to_menu_settle")
             self.loading_turns = 0
 
-        # 2. Verify previous accepted candidate against immutable `_pre_action_frame`
-        if self._awaiting_verification and self._pre_action_frame is not None:
-            if not last_ok and self._verification_age == 0:
-                # Action was refused by harness: abort verification immediately & advance candidate
-                self._awaiting_verification = False
-                self._pre_action_frame = None
-                self._pending_candidate = None
-                self.verification_streak = 0
-                self._verification_age = 0
-            else:
-                if self._pre_action_frame.shape == bgr_small.shape:
-                    baseline_diff = cv2.absdiff(bgr_small, self._pre_action_frame)
-                    changed_ratio = float((baseline_diff.mean(axis=2) > 8).mean())
+        # 2. Verify strictly after the effective grid. Its own picture was drawn
+        # before the input, even though the receipt is already present.
+        if self._awaiting_verification and self._pre_action_frame is not None and self._pending_candidate is not None:
+            candidate = self._pending_candidate
+            self.note_receipt(frame, cadence, receipt=receipt, last_action=last_action)
+
+            applied = self._action_applied_frame
+            post_ocr = (
+                applied is not None and ocr_fresh and ocr_source_frame is not None
+                and applied < ocr_source_frame <= frame and frame - ocr_source_frame <= cadence * 2
+            )
+            text = " ".join(box.text.lower() for box in merged_ocr if box.conf >= 0.55) if post_ocr else ""
+            if TERMINAL_UI.search(text):
+                self.trigger_reentry()
+                _trace("MENU", "terminal_reentry")
+                return ("skip", {}, "terminal_reentry")
+            submenu = bool(SUBMENU_UI.search(text))
+            still_on_menu = bool(post_ocr and self._extract_screen_key_prompts(merged_ocr))
+            if post_ocr and self._pre_action_ocr_label and self._pre_action_ocr_xy:
+                px_n, py_n = self._pre_action_ocr_xy
+                still_on_menu |= any(
+                    self._fuzzy_match_score(self._pre_action_ocr_label, box.text) >= 0.65
+                    and abs(box.cx - px_n) < 0.09 and abs(box.cy - py_n) < 0.09
+                    for box in merged_ocr
+                )
+            elif post_ocr and candidate.tool == "click":
+                labels = spec.restart_clicks if self.reentry_mode else spec.start_clicks
+                still_on_menu |= any(
+                    self._fuzzy_match_score(label, box.text) >= 0.72 for label in labels for box in merged_ocr
+                )
+
+            structure_exit = False
+            gameplay_evidence = False
+            gameplay_signal = None
+            pre = self._pre_action_frame
+            boundary = self._action_sent_frame + cadence if applied is None else applied
+            if frame > boundary and pre.shape == bgr_small.shape:
+                sh, sw = bgr_small.shape[:2]
+                is_click = candidate.tool == "click"
+                cx, cy = candidate.anchor or (0.5, 0.57)
+                if is_click:
+                    cx = candidate.params["x"] / full_w
+                    cy = candidate.params["y"] / full_h
+                rx, ry = int(cx * sw), int(cy * sh)
+                if is_click:
+                    pad_x, pad_y = max(5, sw // 16), max(4, sh // 16)
                 else:
-                    changed_ratio = 0.0
+                    pad_x, pad_y = sw // 5, sh // (9 if candidate.anchor else 5)
+                x0, x1 = max(0, rx - pad_x), min(sw, rx + pad_x)
+                y0, y1 = max(0, ry - pad_y), min(sh, ry + pad_y)
+                changed = np.max(cv2.absdiff(bgr_small, pre), axis=2) > 10
+                control = changed[y0:y1, x0:x1]
+                structure_exit = control.size > 0 and float(control.mean()) > (0.12 if is_click else 0.018)
+                if structure_exit and post_ocr and not still_on_menu and not submenu:
+                    # Reserve the start-control ROI for the exit check. Look for a
+                    # *new* HUD at a viewport corner or edge, plus layout change
+                    # beyond the control. Numeric HUDs are often single glyphs.
+                    outside = changed.copy()
+                    outside[y0:y1, x0:x1] = False
+                    for box in merged_ocr:
+                        if box.conf < 0.53 or (0.28 < box.cx < 0.72 and 0.26 < box.cy < 0.74):
+                            continue
+                        label = box.text.strip()
+                        if not (GAMEPLAY_HUD.search(label.lower()) or re.fullmatch(r"[\d\s./:+sx-]+", label.lower())):
+                            continue
+                        px, py = int(box.cx * sw), int(box.cy * sh)
+                        hx = max(3, int(box.w * sw / 2) + 2)
+                        hy = max(3, int(box.h * sh / 2) + 2)
+                        hud = outside[max(0, py - hy):min(sh, py + hy), max(0, px - hx):min(sw, px + hx)]
+                        if hud.size and float(hud.mean()) > 0.04:
+                            gameplay_evidence = True
+                            gameplay_signal = "new_hud_text"
+                            break
+                    if not gameplay_evidence:
+                        gray = cv2.cvtColor(bgr_small, cv2.COLOR_BGR2GRAY)
+                        edges = cv2.Canny(gray, 45, 130) > 0
+                        new_edges = edges & (self._pre_action_edge == 0) & outside
+                        hud = new_edges[:max(5, sh // 7), :max(6, sw // 4)]
+                        min_outside = 0.008 if candidate.source.startswith("ocr_") else 0.025
+                        gameplay_evidence = (
+                            np.count_nonzero(hud) >= max(4, int(hud.size * 0.006))
+                            and float(outside.mean()) > min_outside
+                        )
+                        if gameplay_evidence:
+                            gameplay_signal = "new_hud_geometry"
 
-                roi_changed = 0.0
-                is_click = bool(self._pending_candidate and self._pending_candidate.tool == "click")
-                if is_click and self._pending_candidate is not None and self._pre_action_frame is not None:
-                    sh, sw = bgr_small.shape[:2]
-                    rx = int(np.clip(self._pending_candidate.params["x"] / max(full_w, 1) * sw, 0, sw - 1))
-                    ry = int(np.clip(self._pending_candidate.params["y"] / max(full_h, 1) * sh, 0, sh - 1))
-                    pad_x, pad_y = max(6, sw // 18), max(4, sh // 18)
-                    old_roi = self._pre_action_frame[max(0, ry - pad_y):min(sh, ry + pad_y), max(0, rx - pad_x):min(sw, rx + pad_x)]
-                    new_roi = bgr_small[max(0, ry - pad_y):min(sh, ry + pad_y), max(0, rx - pad_x):min(sw, rx + pad_x)]
-                    if old_roi.size and new_roi.shape == old_roi.shape:
-                        roi_diff = cv2.absdiff(new_roi, old_roi)
-                        roi_changed = float((roi_diff.mean(axis=2) > 8).mean())
+            if structure_exit and gameplay_evidence and not still_on_menu and not submenu:
+                self.active = False
+                self.reentry_mode = False
+                self.bootstrap_uncertain = False
+                _trace("CONFIRMED", "verified_handoff", control_exit=True, gameplay_signal=gameplay_signal)
+                _clear_pending()
+                return None
 
-                # Require genuine transition from pre-action menu; click candidates require clicked ROI to vanish/change
-                global_transition = scene_cut or changed_ratio > 0.008 or (not is_click and motion_ratio > 0.002)
-                click_transition = (not is_click) or scene_cut or roi_changed > 0.14 or changed_ratio > 0.30
-                transition_evidence = global_transition and click_transition
-                self.verification_streak = self.verification_streak + 1 if transition_evidence else 0
-                self._verification_age += 1
+            self._verification_age += 1
+            # Await an asynchronous usable observation after the applied grid.
+            # A clear still-visible prompt allows safe retry as soon as it is fresh.
+            deadline = self._action_sent_frame + cadence * 5 if applied is None else applied + cadence * 4
+            reason = "verify_submenu" if submenu else "verify_transition"
+            if (frame < deadline and not still_on_menu) and self._verification_age < 8:
+                _trace("VERIFY", reason, control_exit=structure_exit, gameplay_signal=gameplay_signal, menu_visible=still_on_menu)
+                return ("skip", {}, reason)
 
-                if self.verification_streak >= 2:
-                    self.active = False
-                    self.reentry_mode = False
-                    self._awaiting_verification = False
-                    self._pre_action_frame = None
-                    self._pending_candidate = None
-                    self.bootstrap_uncertain = False
-                    return None
+            _clear_pending()
+            if submenu or (structure_exit and not still_on_menu):
+                self.active = False
+                self.bootstrap_uncertain = True
+                _trace("UNCERTAIN", "unverified_scene_change")
+                return None
 
-                if self._verification_age < 3:
-                    return ("skip", {}, "verify_transition")
+        # 2.5 Wait up to 3 turns for fresh OCR on the current menu_generation before falling back to blind contours
+        needs_ocr_first = bool(spec.start_clicks or spec.start_keys or spec.wants_click_icon or self.reentry_mode)
+        if needs_ocr_first and not ocr_fresh and self._ocr_wait_turns < 3:
+            self._ocr_wait_turns += 1
+            _trace("MENU", "wait_fresh_ocr")
+            return ("skip", {}, "wait_fresh_ocr")
 
-                self._awaiting_verification = False
-                self._pre_action_frame = None
-                self._pending_candidate = None
-                self.verification_streak = 0
-                self._verification_age = 0
-
-        # 3. Pick highest-scoring untried candidate
+        # 3. Pick highest-scoring untried candidate (OCR clicks are NOT suppressed by earlier failed visual contours!)
         cands = self.build_candidates(
-            controls, bgr_small, full_w, full_h, is_reentry=self.reentry_mode, ocr_boxes=ocr_boxes
+            controls, bgr_small, full_w, full_h, is_reentry=self.reentry_mode, ocr_boxes=merged_ocr
         )
+        if (not ocr_fresh or not any(candidate.source.startswith("ocr_") for candidate in cands)) and needs_ocr_first and self._ocr_wait_turns < 3:
+            self._ocr_wait_turns += 1
+            _trace("MENU", "wait_fresh_ocr")
+            return ("skip", {}, "wait_fresh_ocr")
         chosen: BootstrapCandidate | None = None
         for cand in cands:
             if cand.tool == "click":
                 cx, cy = int(cand.params["x"]), int(cand.params["y"])
-                if any(abs(cx - px) < full_w * 0.035 and abs(cy - py) < full_h * 0.035 for px, py in self.tried_points):
-                    continue
-                self.tried_points.append((cx, cy))
+                if cand.source.startswith("ocr_"):
+                    if any(abs(cx - px) < full_w * 0.03 and abs(cy - py) < full_h * 0.03 for px, py in self.tried_ocr_points):
+                        continue
+                    self.tried_ocr_points.append((cx, cy))
+                else:
+                    if any(abs(cx - px) < full_w * 0.035 and abs(cy - py) < full_h * 0.035 for px, py in self.tried_points):
+                        continue
+                    self.tried_points.append((cx, cy))
                 chosen = cand
                 break
             key = str(cand.params.get("key", ""))
@@ -561,14 +803,28 @@ class UIBootstrapEngine:
             if self._exhausted_turns >= 3:
                 self.active = False
                 self.bootstrap_uncertain = True
+                _trace("UNCERTAIN", "bootstrap_exhausted_handoff")
                 return None
+            _trace("MENU", "bootstrap_candidates_exhausted")
             return ("skip", {}, "bootstrap_candidates_exhausted")
 
         self._exhausted_turns = 0
         self._pre_action_frame = bgr_small.copy()
+        self._pre_action_edge = cv2.Canny(cv2.cvtColor(bgr_small, cv2.COLOR_BGR2GRAY), 45, 130)
         self._pending_candidate = chosen
+        self._action_sent_frame = int(frame)
+        self._action_applied_frame = None
+        if chosen.tool == "click" and chosen.source.startswith(("ocr_brief:", "ocr_generic:")):
+            self._pre_action_ocr_label = chosen.source.split(":", 1)[1]
+            self._pre_action_ocr_xy = (
+                float(chosen.params["x"]) / max(float(full_w), 1.0),
+                float(chosen.params["y"]) / max(float(full_h), 1.0),
+            )
+        else:
+            self._pre_action_ocr_label = None
+            self._pre_action_ocr_xy = None
         self._awaiting_verification = True
-        self.verification_streak = 0
         self._verification_age = 0
         self.attempt_idx += 1
+        _trace("MENU", f"bootstrap:{chosen.source}")
         return (chosen.tool, chosen.params, f"bootstrap:{chosen.source}")

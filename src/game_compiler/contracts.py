@@ -1,0 +1,190 @@
+"""Deeply immutable P0/P1 contracts for CHIMERA: GAME COMPILER (GGC).
+
+All facts use explicit three-valued logic (`TRUE`, `FALSE`, `UNKNOWN`).
+All dicts inside frozen dataclasses are wrapped in `MappingProxyType` so neither
+P0 nor P1 workers can mutate shared snapshots or verified plans in place.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from types import MappingProxyType
+from typing import Any, Mapping
+
+
+class TriState(str, Enum):
+    TRUE = "TRUE"
+    FALSE = "FALSE"
+    UNKNOWN = "UNKNOWN"
+
+
+def _freeze(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_freeze(item) for item in value)
+    if value is None or type(value) in (str, int, float, bool, bytes) or isinstance(value, TriState):
+        return value
+    raise TypeError(f"Unsupported mutable snapshot value: {type(value).__name__}")
+
+
+def _to_wire(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _to_wire(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_to_wire(item) for item in value]
+    return value
+
+
+@dataclass(frozen=True)
+class FrameStamp:
+    episode_epoch: int
+    scene_epoch: int
+    frame: int
+
+    def same_generation(self, other: FrameStamp) -> bool:
+        return self.episode_epoch == other.episode_epoch and self.scene_epoch == other.scene_epoch
+
+
+@dataclass(frozen=True)
+class TargetHandle:
+    handle_id: str
+    kind: str  # "ocr_button" | "entity" | "hazard" | "pickup" | "ui_region"
+    label: str
+    cx: float  # normalized [0, 1]
+    cy: float  # normalized [0, 1]
+    w: float
+    h: float
+    conf: float
+    expires_at_frame: int
+    scene_epoch: int = 1
+    episode_epoch: int = 1
+    visible: bool = True
+    vx: float | None = None  # screen-normalized velocity per second
+    vy: float | None = None
+
+    def is_current(self, stamp: FrameStamp) -> bool:
+        return (
+            self.visible is True
+            and self.episode_epoch == stamp.episode_epoch
+            and self.scene_epoch == stamp.scene_epoch
+            and stamp.frame <= self.expires_at_frame
+        )
+
+
+@dataclass(frozen=True)
+class FrameView:
+    stamp: FrameStamp
+    viewport: tuple[int, int]
+    capabilities: frozenset[str]
+    targets: tuple[TargetHandle, ...]
+    facts: Mapping[str, TriState]
+    metrics: Mapping[str, float]
+    input_state: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "viewport", tuple(self.viewport))
+        object.__setattr__(self, "capabilities", frozenset(self.capabilities))
+        object.__setattr__(self, "targets", tuple(self.targets))
+        object.__setattr__(self, "facts", _freeze(self.facts))
+        object.__setattr__(self, "metrics", _freeze(self.metrics))
+        object.__setattr__(self, "input_state", _freeze(self.input_state))
+
+
+@dataclass(frozen=True)
+class ActionProposal:
+    tool: str
+    params: Mapping[str, Any]
+    lease_frames: int
+    evidence: str
+    skill_id: str = ""
+    abstained: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "params", _freeze(self.params))
+
+    def action_params(self) -> dict[str, Any]:
+        """Return an independent copy using the official action schema's dicts and lists."""
+        return _to_wire(self.params)
+
+
+@dataclass(frozen=True)
+class CompileRequest:
+    request_id: str
+    stamp: FrameStamp
+    brief_description: str
+    brief_controls: str
+    viewport: tuple[int, int]
+    facts: Mapping[str, str]
+    targets: tuple[Mapping[str, Any], ...]
+    recent_progress: tuple[Mapping[str, Any], ...]
+    allowed_skills: tuple[str, ...]
+    image_path: str | None = None
+    crop_boxes: tuple[tuple[float, float, float, float], ...] = ()
+    schema_version: str = "ggc_dsl_v1"
+    image_jpeg: bytes | None = None
+    capabilities: frozenset[str] = frozenset()
+    scene_hash: str = ""
+    category: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "viewport", tuple(self.viewport))
+        object.__setattr__(self, "facts", _freeze(self.facts))
+        object.__setattr__(self, "targets", _freeze(self.targets))
+        object.__setattr__(self, "recent_progress", _freeze(self.recent_progress))
+        object.__setattr__(self, "allowed_skills", tuple(self.allowed_skills))
+        object.__setattr__(self, "crop_boxes", _freeze(self.crop_boxes))
+        object.__setattr__(self, "capabilities", frozenset(self.capabilities))
+        if self.image_jpeg is not None and not isinstance(self.image_jpeg, bytes):
+            raise TypeError("CompileRequest.image_jpeg must be immutable bytes")
+
+
+@dataclass(frozen=True)
+class PredicateSpec:
+    fact: str
+    expected: TriState
+
+
+@dataclass(frozen=True)
+class PrimitiveSpec:
+    op: str  # "call_skill" | "observe_until"
+    skill_id: str | None = None
+    target_handle: str | None = None
+    args: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    max_frames: int = 4
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "args", _freeze(self.args))
+
+
+@dataclass(frozen=True)
+class OptionSpec:
+    option_id: str
+    goal: str
+    preconditions: tuple[PredicateSpec, ...]
+    invariants: tuple[PredicateSpec, ...]
+    steps: tuple[PrimitiveSpec, ...]
+    postconditions: tuple[PredicateSpec, ...]
+    abort_conditions: tuple[PredicateSpec, ...]
+    ttl_frames: int = 24
+    max_calls: int = 4
+
+    def __post_init__(self) -> None:
+        for field_name in ("preconditions", "invariants", "steps", "postconditions", "abort_conditions"):
+            object.__setattr__(self, field_name, tuple(getattr(self, field_name)))
+
+
+@dataclass(frozen=True)
+class VerifiedPlan:
+    schema_version: str
+    plan_version: int
+    issued_stamp: FrameStamp
+    expires_at_frame: int
+    primary: OptionSpec
+    fallbacks: tuple[OptionSpec, ...] = ()
+    _validated: bool = field(default=False, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "fallbacks", tuple(self.fallbacks))
