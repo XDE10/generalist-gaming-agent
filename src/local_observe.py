@@ -211,6 +211,8 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
         "final_elapsed_s": round(float(obs.elapsed_s), 2),
         "bootstrap_done_s": bootstrap_done_s,
         "bootstrap_actions": bootstrap_reasons[:6],
+        "bootstrap_uncertain": bootstrap.bootstrap_uncertain,
+        "bootstrap_attempts": bootstrap.attempt_idx,
         "dominant_mode": dominant_mode,
         "mode_counts": mode_counts,
         "avg_frames_per_obs": round(float(np.mean(frames_per_obs)) if frames_per_obs else 0.0, 2),
