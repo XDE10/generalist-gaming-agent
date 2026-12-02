@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import copy
 import json
+import tarfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -17,6 +18,8 @@ from scripts.ggc_blackwell_bench import (
     SAMPLE_NAME,
     WILD_CATEGORIES,
     WILD_DATASET_VERSION,
+    WILD_MANIFEST_NAME,
+    _archive_member_path,
     assess_response,
     compile_one,
     read_manifest,
@@ -183,7 +186,8 @@ class BlackwellMetricsTests(unittest.TestCase):
         self.assertEqual(summary["repair_succeeded_count"], 1)
 
     def test_wild_manifest_minimum_and_category_coverage(self):
-        categories = sorted(WILD_CATEGORIES)
+        # The frozen Colab-C capture covers four categories; no dialog modal was witnessed.
+        categories = sorted(WILD_CATEGORIES - {"dialog_modal"})
         rows = [
             {"dataset_version": WILD_DATASET_VERSION, "category": categories[i % len(categories)], "request_id": f"wild{i}"}
             for i in range(301)
@@ -191,10 +195,29 @@ class BlackwellMetricsTests(unittest.TestCase):
         manifest = Path("compile_requests_v2_multimodal.jsonl")
         with patch.object(Path, "read_text", return_value="\n".join(map(json.dumps, rows))):
             self.assertEqual(len(read_manifest(manifest)), 301)
-        for broken in (rows[:299], [{**row, "category": "unknown"} for row in rows], [*rows[:-1], rows[0]]):
+        missing_core = [row for row in rows if row["category"] != "static_board"]
+        missing_core += [
+            {**row, "request_id": f"replacement-{row['request_id']}"}
+            for row in missing_core[:301 - len(missing_core)]
+        ]
+        for broken in (rows[:299], [{**row, "category": "unknown"} for row in rows], [*rows[:-1], rows[0]], missing_core):
             with patch.object(Path, "read_text", return_value="\n".join(map(json.dumps, broken))):
                 with self.assertRaises(ValueError):
                     read_manifest(manifest)
+
+    def test_archive_members_must_be_regular_manifest_or_addressed_png(self):
+        screenshot = f"images/{'a' * 64}.png"
+        for relative in (WILD_MANIFEST_NAME, screenshot):
+            self.assertEqual(_archive_member_path(tarfile.TarInfo(f"vlm_corpus/{relative}")), PurePosixPath(relative))
+        unsafe = (f"../{WILD_MANIFEST_NAME}", f"/vlm_corpus/{screenshot}", "vlm_corpus/do-not-copy.txt")
+        for name in unsafe:
+            with self.subTest(member=name), self.assertRaises(ValueError):
+                _archive_member_path(tarfile.TarInfo(name))
+        link = tarfile.TarInfo(f"vlm_corpus/{screenshot}")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "../outside.png"
+        with self.assertRaises(ValueError):
+            _archive_member_path(link)
 
     def test_p0_summary_counts_only_overlapping_steps(self):
         intervals = [(1., 1.01, .99, 0), (2., 2.05, 2., 0), (3., 3.15, 2.99, 2), (4., 4.2, 4., 0)]

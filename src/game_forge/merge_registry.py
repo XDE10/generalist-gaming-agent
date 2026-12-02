@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -10,8 +11,11 @@ PROJECT = Path(__file__).resolve().parents[2]
 DATA = PROJECT / "data"
 FORGE_MANIFEST = PROJECT / "games" / "forge_games.json"
 OFFICIAL = DATA / "games.json"
-MERGED = DATA / "games.forge_merged.json"
-BACKUP = DATA / "games.json.bak"
+OVERLAY_DIR = (
+    Path("D:/Codex/Artifacts/generalist-ggc-registry") if os.name == "nt"
+    else PROJECT / "runs" / "forge_registry"
+)
+MERGED = OVERLAY_DIR / "games.forge_merged.json"
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -28,8 +32,12 @@ def merge_forge_into_registry(
         raise FileNotFoundError(forge_path)
     if not official_path.is_file():
         raise FileNotFoundError(official_path)
-    if backup and not BACKUP.exists():
-        shutil.copy2(official_path, BACKUP)
+    out_path = out_path.resolve()
+    backup_path = out_path.with_name(out_path.name + ".bak").resolve()
+    if out_path.is_relative_to(DATA.resolve()) or (backup and backup_path.is_relative_to(DATA.resolve())):
+        raise ValueError("Forge overlay output must be outside the official data directory")
+    if out_path == official_path.resolve() or (backup and backup_path == official_path.resolve()):
+        raise ValueError("Forge overlay output must differ from the input registry")
 
     official = _load_json(official_path)
     forge = _load_json(forge_path)
@@ -55,7 +63,10 @@ def merge_forge_into_registry(
             "published": bool(row.get("published", False)),
             "forge_seed": True,
         }
-    out_path.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if backup and not backup_path.exists():
+        shutil.copy2(official_path, backup_path)
+    out_path.write_text(json.dumps(merged, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     return out_path
 
 

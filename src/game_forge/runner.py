@@ -34,6 +34,7 @@ for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / "src"), str(DATA_ROOT)):
         sys.path.insert(0, p)
 
 from src.game_forge.lockstep_adapter import ForgeCase, load_forge_catalog, load_mutate_viewports, run_episode
+from src.telemetry_json import dumps as report_json_dumps
 
 EIGHT_CASES = (
     ("s03_keel", False), ("s03_keel", True), ("s06_four_rail", True),
@@ -804,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     output = args.out or PROJECT_ROOT / "runs" / "forge_lockstep" / name
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = output.with_name(f"{output.name}.{os.getpid()}.tmp")
-    stage.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    stage.write_text(report_json_dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     stage.replace(output)
     print(f"{report['profile']}: {len(report['results'])} episodes, {failures} failures. {output}", flush=True)
     return int(failures != 0)

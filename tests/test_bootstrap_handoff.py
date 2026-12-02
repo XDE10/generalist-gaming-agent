@@ -407,13 +407,128 @@ class BootstrapAndLedgerHandoffTests(unittest.TestCase):
         active_menu = [OCRBox("ENTER", .98, .85, .82, .14, .10)]
         rejected = boot.step(board, "Click the ENTER rune at the lower right.", 1280, 720,
                              0.5, True, .6, frame=12, ocr_boxes=active_menu, ocr_source_frame=12)
-        self.assertEqual(rejected[2], "original_menu_retained")
+        self.assertEqual(rejected[2], "recheck_original_menu")
         self.assertTrue(boot.handoff_trace[-1]["seen_menu_after_apply"])
         self.assertEqual(boot.handoff_trace[-1]["applied_frame"], 8)
         retry = self._static_step(boot, board, 16, "SCORE 0", source=16)
         self.assertIsNotNone(retry)
         self.assertTrue(boot.active)
         self.assertFalse(any(event["state"] == "CONFIRMED" for event in boot.handoff_trace))
+
+    def test_delayed_large_scene_replacement_needs_two_distinct_gameplay_ocr_sources(self):
+        for modal in (False, True):
+            with self.subTest(modal=modal):
+                boot, menu, _ = self._start_static()
+                play = np.full_like(menu, (44, 69, 82))
+                cv2.rectangle(play, (12, 7), (88, 23), (5, 20, 30), -1)
+                cv2.putText(play, "SCORE 1", (16, 20), cv2.FONT_HERSHEY_SIMPLEX, .45, (242, 245, 250), 1)
+                cv2.line(play, (60, 85), (220, 139), (120, 160, 205), 4)
+                original = [OCRBox("ENTER", .98, .85, .82, .14, .10)]
+                new = [OCRBox("SCORE 1", .98, .16, .085, .20, .075)]
+                if modal:
+                    new.append(OCRBox("SETTINGS", .98, .50, .46, .25, .08))
+
+                def frame(picture, f, boxes, source=None, receipt=None):
+                    return boot.step(
+                        picture, "Click the ENTER rune at the lower right.", 1280, 720, 0.0, False, f / 20,
+                        frame=f, ocr_boxes=boxes, ocr_source_frame=source, last_action=receipt,
+                    )
+
+                frame(menu, 8, [], receipt=_verdict("click", 8, 5))
+                frame(menu, 12, [])
+                self.assertEqual(frame(play, 16, original, 12)[2], "recheck_original_menu")
+                self.assertEqual(frame(play, 20, new, 16)[2], "recheck_original_menu")
+                self.assertEqual(boot.handoff_trace[-1]["replacement_ocr_sources"], 0 if modal else 1)
+                self.assertEqual(frame(play, 24, new, 16)[2], "recheck_original_menu")
+                self.assertEqual(boot.handoff_trace[-1]["replacement_ocr_sources"], 0 if modal else 1)
+                self.assertIsNone(frame(play, 28, new, 24))
+                trace = boot.handoff_trace[-1]
+                self.assertEqual(trace["state"], "UNCERTAIN" if modal else "CONFIRMED")
+                self.assertEqual(trace.get("retained_menu_superseded", False), not modal)
+
+    def test_current_persistent_title_allows_retry_only_after_two_effect_grids(self):
+        boot, menu, _ = self._start_static()
+        self._static_step(boot, menu, 8, "ENTER", verdict=_verdict("click", 8, 5))
+        original = [OCRBox("ENTER", .98, .85, .82, .14, .10)]
+        controls = "Click the ENTER rune at the lower right."
+        first = boot.step(menu, controls, 1280, 720, 0.0, False, .6, frame=12,
+                          ocr_boxes=original, ocr_source_frame=12)
+        self.assertEqual(first[2], "recheck_original_menu")
+        second = boot.step(menu, controls, 1280, 720, 0.0, False, .8, frame=16,
+                           ocr_boxes=original, ocr_source_frame=16)
+        self.assertEqual(second[2], "original_menu_retained")
+        self.assertFalse(boot._awaiting_verification)
+        self.assertTrue(boot.active)
+
+    def test_dark_settled_playfield_requires_persistent_compact_edges_not_a_loading_bar(self):
+        for mode in ("play", "bar", "loading_text"):
+            with self.subTest(mode=mode):
+                boot = UIBootstrapEngine()
+                menu = np.full((180, 320, 3), 13, dtype=np.uint8)
+                cv2.rectangle(menu, (99, 71), (178, 82), (47, 47, 47), -1)
+                cv2.rectangle(menu, (254, 131), (293, 161), (225, 225, 225), 2)
+                cv2.putText(menu, "ENTER", (255, 148), cv2.FONT_HERSHEY_SIMPLEX, .33, (235, 235, 235), 1)
+                play = np.full_like(menu, 8)
+                cv2.rectangle(play, (85, 38), (107, 56), (26, 26, 26), -1)
+                if mode == "bar":
+                    cv2.line(play, (4, 19), (79, 19), (230, 230, 230), 1)
+                else:
+                    cv2.putText(play, "0", (9, 19), cv2.FONT_HERSHEY_SIMPLEX, .40, (216, 216, 216), 1)
+                self.assertTrue(boot.is_loading_or_blank(play))
+                start = boot.step(
+                    menu, "Click ENTER.", 320, 180, 0.0, False, .2, frame=4,
+                    ocr_boxes=[OCRBox("ENTER", .99, .85, .82, .14, .10)], ocr_source_frame=4,
+                )
+                self.assertEqual(start[0], "click")
+                boot.step(menu, "", 320, 180, 0.0, False, .4, frame=8,
+                          last_action=_verdict("click", 8, 5))
+                boxes = [OCRBox("LOADING", .99, .12, .08, .10, .05)] if mode == "loading_text" else []
+                for f in (12, 16, 20):
+                    result = boot.step(play, "", 320, 180, 0.0, False, f / 20,
+                                       frame=f, ocr_boxes=boxes, ocr_source_frame=f)
+                    if f < 20:
+                        self.assertEqual(result[0], "skip")
+                trace = boot.handoff_trace[-1]
+                self.assertEqual(trace["state"], "CONFIRMED" if mode == "play" else "VERIFY", trace)
+                self.assertEqual(trace["gameplay_signal"], "settled_dark_playfield" if mode == "play" else None)
+
+    def test_persistent_new_corner_result_can_distinguish_play_from_title_animation(self):
+        def view(x, prompt, hud=None):
+            image = np.full((180, 320, 3), 29, dtype=np.uint8)
+            cv2.rectangle(image, (x, 60), (x + 11, 70), (210, 135, 180), -1)
+            if prompt:
+                cv2.putText(image, "PRESS J", (123, 140), cv2.FONT_HERSHEY_SIMPLEX, .52, (243, 243, 242), 1)
+            if hud is not None:
+                cv2.putText(image, "05", (hud, 18), cv2.FONT_HERSHEY_SIMPLEX, .40, (232, 245, 249), 1)
+            return image
+
+        for situation in ("new_corner_hud", "moving_corner_decoration", "retained_prompt"):
+            with self.subTest(situation=situation):
+                boot = UIBootstrapEngine()
+                for f, xpos in ((4, 60), (8, 88), (12, 116)):
+                    boxes = [OCRBox("PRESS J", .98, .50, .76, .17, .08)] if f == 12 else []
+                    action = boot.step(
+                        view(xpos, True), "After the loading bar, press F to start.", 320, 180,
+                        .0045, False, f / 20, frame=f, ocr_boxes=boxes,
+                        ocr_source_frame=f if boxes else None,
+                    )
+                self.assertEqual((action[0], action[1]["key"]), ("press_key", "j"))
+                self.assertGreater(boot._pre_action_bg_motion, .004)
+                boot.step(view(116, True), "", 320, 180, 0.0, False, .8,
+                          frame=16, last_action=_verdict("press_key", 16, 13))
+                for index, f in enumerate((20, 24, 28)):
+                    xpos = 153 + 28 * index
+                    hud = 7 + 22 * index if situation == "moving_corner_decoration" else 7
+                    result = boot.step(
+                        view(xpos, situation == "retained_prompt", hud), "", 320, 180, .0045, False, f / 20,
+                        frame=f, ocr_boxes=[], ocr_source_frame=f,
+                    )
+                    if f < 28:
+                        self.assertEqual(result[0], "skip")
+                trace = boot.handoff_trace[-1]
+                intended = situation == "new_corner_hud"
+                self.assertEqual(trace["state"], "CONFIRMED" if intended else "VERIFY", trace)
+                self.assertEqual(trace["gameplay_signal"], "persistent_corner_hud" if intended else None)
 
     def test_stale_original_prompt_cannot_authorize_retry_into_changed_pixels(self):
         boot, menu, board = self._start_static()

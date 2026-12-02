@@ -19,6 +19,7 @@ from urllib.parse import quote
 from PIL import Image, ImageStat, UnidentifiedImageError
 
 from ..game_compiler.contracts import CompileRequest
+from ..telemetry_json import dumps as report_json_dumps
 
 DATASET_VERSION = "ggc_multimodal_v2"
 FORMAL_MANIFEST = "compile_requests_v2_multimodal.jsonl"
@@ -142,7 +143,7 @@ class CorpusCollector:
             "source_timestamp_s": request.source_timestamp_s,
             "crop_compute_ms": request.crop_compute_ms,
         }
-        snapshot = json.dumps(_wire(payload), ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        snapshot = report_json_dumps(_wire(payload), ensure_ascii=False, separators=(",", ":"))
         capture = CorpusCapture(self.game_id, self.family, self.seed, self.mode, source_phase,
                                 category, basis, image_digest, image, snapshot)
         if victim is not None:
@@ -283,7 +284,7 @@ def _emit(candidate: _Prepared, out_dir: Path) -> dict[str, Any]:
 
 
 def _manifest(path: Path, rows: Iterable[dict[str, Any]]) -> None:
-    body = "".join(json.dumps(row, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n" for row in rows)
+    body = "".join(report_json_dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in rows)
     _atomic_write(path, body.encode("utf-8"))
 
 

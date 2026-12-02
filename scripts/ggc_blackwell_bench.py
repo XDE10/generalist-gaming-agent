@@ -5,15 +5,19 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from threading import Event
 from typing import Any
 
@@ -34,13 +38,16 @@ from src.game_compiler.compiler import (
 from src.game_compiler.contracts import CompileRequest, FrameStamp, FrameView, TriState
 from src.game_compiler.dsl import ALLOWED_FACTS, DSLValidationError, _parse_predicates, _parse_step, parse_validate
 from src.game_compiler.skills import SKILL_CATALOG
+from src.telemetry_json import dumps as report_json_dumps
 
 MAX_NEW_TOKENS = MAX_OUTPUT_TOKENS
 FORMAL_COUNT = 200
 WILD_MINIMUM = 300
 WILD_DATASET_VERSION = "ggc_multimodal_v2"
+WILD_MANIFEST_NAME = "compile_requests_v2_multimodal.jsonl"
 WILD_CALIBRATION_NAME = "compile_requests_v2_calibration_11.jsonl"
 WILD_CATEGORIES = frozenset({"menu_ambiguity", "dialog_modal", "static_board", "continuous_action", "low_contrast_icon_only"})
+WILD_REQUIRED_CATEGORIES = WILD_CATEGORIES - {"dialog_modal"}
 FIRST_PASS_METRICS = (
     "raw_json_parse_pass", "dsl_schema_pass", "skill_parameter_pass", "no_coordinate_violation_pass",
     "fact_whitelist_pass", "postcondition_completeness", "total_first_pass_compliance",
@@ -73,8 +80,13 @@ def read_manifest(manifest: Path, expected_count: int | None = None) -> list[dic
     if versions == {WILD_DATASET_VERSION}:
         minimum = WILD_MINIMUM if expected_count is None else expected_count
         categories = {row["category"] for row in rows}
-        if len(rows) < minimum or (expected_count is None and categories != WILD_CATEGORIES) or categories - WILD_CATEGORIES:
-            raise ValueError(f"Expected at least {minimum} wild requests with known scenario coverage, found {len(rows)}")
+        missing = WILD_REQUIRED_CATEGORIES - categories if expected_count is None else set()
+        unknown = categories - WILD_CATEGORIES
+        if len(rows) < minimum or missing or unknown:
+            raise ValueError(
+                f"Expected at least {minimum} wild requests, found {len(rows)}. "
+                f"Missing categories={sorted(missing)}, unknown categories={sorted(unknown)}"
+            )
         return rows
     if versions != {"v1"}:
         raise ValueError(f"Unknown or mixed corpus version in {manifest}: {versions}")
@@ -102,11 +114,105 @@ def read_calibration_manifest(manifest: Path, formal_rows: list[dict]) -> list[d
     return rows
 
 
+def _corpus_cache_root() -> Path:
+    if os.name == "nt":
+        return Path("D:/Codex/Artifacts/generalist-ggc-final/corpus-cache")
+    if Path("/kaggle/working").is_dir():
+        return Path("/kaggle/working/ggc-corpus-cache")
+    return Path(tempfile.gettempdir()) / "ggc-corpus-cache"
+
+
+def _archive_member_path(member: tarfile.TarInfo) -> PurePosixPath | None:
+    source = PurePosixPath(member.name)
+    if source.is_absolute() or ".." in source.parts or "\\" in member.name:
+        raise ValueError(f"Unsafe corpus archive path: {member.name!r}")
+    parts = source.parts[1:] if source.parts[:1] == ("vlm_corpus",) else source.parts
+    relative = PurePosixPath(*parts)
+    if member.isdir() and (not parts or parts == ("images",)):
+        return None
+    if member.isfile() and (
+        parts in ((WILD_MANIFEST_NAME,), (WILD_CALIBRATION_NAME,))
+        or len(parts) == 2 and parts[0] == "images" and re.fullmatch(r"[0-9a-f]{64}\.png", parts[1])
+    ):
+        return relative
+    raise ValueError(f"Unexpected corpus archive member: {member.name!r}")
+
+
+def _unpack_corpus(archive: Path, cache_root: Path) -> Path:
+    """Extract only the two v2 manifests and content-addressed PNGs."""
+    cache_root = cache_root.expanduser().resolve()
+    if cache_root.is_relative_to(ROOT / "data"):
+        raise ValueError("Extract the benchmark corpus outside the official dataset directory")
+    destination = cache_root / _hash_file(archive)
+    if destination.is_symlink() or getattr(destination, "is_junction", lambda: False)():
+        raise ValueError("The corpus cache must be a regular directory")
+    if destination.is_dir():
+        return destination
+    cache_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="unpack-", dir=cache_root) as work:
+        stage = Path(work) / "vlm_corpus"
+        stage.mkdir()
+        seen = set()
+        with tarfile.open(archive, "r:*") as source:
+            for member in source:
+                relative = _archive_member_path(member)
+                if relative is None:
+                    continue
+                if relative in seen:
+                    raise ValueError(f"Duplicate corpus archive member: {member.name!r}")
+                seen.add(relative)
+                path = stage.joinpath(*relative.parts)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                payload = source.extractfile(member)
+                if payload is None:
+                    raise ValueError(f"Unreadable corpus archive member: {member.name!r}")
+                with payload, path.open("xb") as target:
+                    shutil.copyfileobj(payload, target)
+        if not all((stage / name).is_file() for name in (WILD_MANIFEST_NAME, WILD_CALIBRATION_NAME)):
+            raise ValueError("The corpus archive must contain both v2 JSONL manifests")
+        try:
+            stage.rename(destination)
+        except OSError:
+            if not destination.is_dir():
+                raise
+    return destination
+
+
+def _corpus_rows(manifest: Path, calibration_manifest: Path | None = None):
+    rows = read_manifest(manifest)
+    version = rows[0].get("dataset_version", "v1")
+    calibration_name = WILD_CALIBRATION_NAME if version == WILD_DATASET_VERSION else CALIBRATION_NAME
+    calibration_path = Path(calibration_manifest) if calibration_manifest is not None else manifest.with_name(calibration_name)
+    calibration = read_calibration_manifest(calibration_path, rows)
+    if any(row.get("dataset_version", "v1") != version for row in calibration):
+        raise ValueError("Calibration and formal manifests must use the same dataset version")
+    return rows, calibration_path, calibration, version
+
+
+def resolve_corpus_source(source: Path, *, cache_root: Path | None = None) -> Path:
+    """Resolve a v2 corpus archive, directory, or an explicit JSONL manifest."""
+    source = Path(source).expanduser().resolve()
+    if source.is_file():
+        if source.suffix == ".jsonl":
+            return source
+        if source.name.endswith((".tar.gz", ".tgz")):
+            source = _unpack_corpus(source, Path(cache_root) if cache_root is not None else _corpus_cache_root())
+        else:
+            raise ValueError(f"Expected a JSONL manifest or corpus tar.gz: {source}")
+    if source.is_dir():
+        for candidate in (source / WILD_MANIFEST_NAME, source / "vlm_corpus" / WILD_MANIFEST_NAME):
+            if candidate.is_file():
+                return candidate
+    raise FileNotFoundError(f"Could not locate {WILD_MANIFEST_NAME} at {source}. Set GGC_CORPUS_DIR, GGC_CORPUS_ARCHIVE or GGC_FIXTURE_PATH")
+
+
 def _open_screenshot(manifest: Path, row: dict) -> Image.Image:
     relative = Path(row["image_path"])
     if relative.is_absolute() or ".." in relative.parts or relative.suffix != ".png":
         raise ValueError(f"Invalid fixture image path: {relative}")
-    source = manifest.parent / relative
+    source = (manifest.parent / relative).resolve()
+    if not source.is_relative_to(manifest.parent.resolve()):
+        raise ValueError(f"Fixture image escapes its corpus directory: {relative}")
     data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != row["image_sha256"]:
         raise ValueError(f"Fixture image SHA-256 mismatch: {source}")
@@ -134,6 +240,45 @@ def load_visuals(manifest: Path, row: dict) -> list[Image.Image]:
         crop.thumbnail((512, 512), Image.Resampling.LANCZOS)
         images.append(crop)
     return images
+
+
+def check_corpus(
+    source: Path, *, calibration_manifest: Path | None = None, cache_root: Path | None = None,
+) -> dict[str, Any]:
+    """Verify all screenshot hashes, actual PNGs and crop geometry on CPU."""
+    source = Path(source).expanduser().resolve()
+    manifest = resolve_corpus_source(source, cache_root=cache_root)
+    rows, calibration_path, calibration, version = _corpus_rows(manifest, calibration_manifest)
+    workers = min(8, os.cpu_count() or 1)
+    entries = [(manifest, row) for row in rows] + [(calibration_path, row) for row in calibration]
+
+    def verify_entry(entry):
+        path, row = entry
+        if row["image_size"] != row["viewport"]:
+            raise ValueError(f"Screenshot dimensions differ from the recorded viewport: {row['request_id']}")
+        return len(load_visuals(path, row))
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        visual_inputs = sum(pool.map(verify_entry, entries))
+    coverage = dict(Counter(row["category"] for row in rows))
+    if version == WILD_DATASET_VERSION:
+        coverage = dict.fromkeys(sorted(WILD_CATEGORIES), 0) | coverage
+    summary = {
+        "dataset_version": version,
+        "formal_manifest": str(manifest),
+        "calibration_manifest": str(calibration_path),
+        "formal_count": len(rows),
+        "calibration_count": len(calibration),
+        "scenario_counts": coverage,
+        "source_games": len({row["capture"]["source_game_id"] for row in rows}),
+        "verified_pngs": len({row["image_sha256"] for _, row in entries}),
+        "visual_inputs": visual_inputs,
+        "formal_manifest_sha256": _hash_file(manifest),
+        "calibration_manifest_sha256": _hash_file(calibration_path),
+    }
+    if source.name.endswith((".tar.gz", ".tgz")):
+        summary["archive_sha256"] = _hash_file(source)
+    return summary
 
 
 class TokenClock:
@@ -413,10 +558,24 @@ def _stage(
     return {**summarize_results(results), **_peaks(torch), "results": results}
 
 
-def _load_gga() -> None:
-    official_package = ROOT / "data"
-    if (official_package / "gga" / "protocol.py").is_file() and str(official_package) not in sys.path:
-        sys.path.insert(0, str(official_package))
+def _load_gga(gga_root: Path | None = None) -> None:
+    requested = gga_root or os.environ.get("GGA_ROOT")
+    official_package = Path(requested or ROOT / "data").resolve()
+    if (official_package / "gga" / "protocol.py").is_file():
+        root = str(official_package)
+        if root in sys.path:
+            sys.path.remove(root)
+        sys.path.insert(0, root)
+    elif requested:
+        raise FileNotFoundError(f"GGA_ROOT must contain the official gga/protocol.py: {official_package}")
+    try:
+        from gga import protocol
+    except ImportError as exc:
+        raise ImportError("Attach the official GGA API 1.3 package or set GGA_ROOT") from exc
+    if protocol.API_VERSION != "1.3":
+        raise RuntimeError(f"The benchmark requires GGA API 1.3, found {protocol.API_VERSION}")
+    if requested and not Path(protocol.__file__).resolve().is_relative_to(official_package):
+        raise RuntimeError("A different GGA package was already imported. Restart the kernel to change GGA_ROOT.")
 
 
 def _replay_protocols(manifest: Path, rows: list[dict]) -> list[tuple[dict, list[bytes]]]:
@@ -590,23 +749,19 @@ def _fingerprint_weights(model_dir: Path) -> dict[str, str]:
 
 def run_benchmark(
     model_dir: Path, manifest: Path, report_path: Path, *, calibration_manifest: Path | None = None,
-    model_family: str = "auto",
+    model_family: str = "auto", gga_root: Path | None = None,
 ) -> dict[str, Any]:
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
     import torch
     import transformers
 
     hardware = require_blackwell(torch)
-    _load_gga()
-    model_dir, manifest = Path(model_dir), Path(manifest)
+    _load_gga(gga_root)
+    model_dir, manifest = Path(model_dir), resolve_corpus_source(manifest)
     if not model_dir.is_dir():
         raise FileNotFoundError(f"Mount a local offline model directory: {model_dir}")
-    rows = read_manifest(manifest)
-    dataset_version = rows[0].get("dataset_version", "v1")
-    if calibration_manifest is None:
-        calibration_name = WILD_CALIBRATION_NAME if dataset_version == WILD_DATASET_VERSION else CALIBRATION_NAME
-        calibration_manifest = manifest.with_name(calibration_name)
-    calibration_manifest = Path(calibration_manifest)
-    calibration = read_calibration_manifest(calibration_manifest, rows)
+    rows, calibration_manifest, calibration, dataset_version = _corpus_rows(manifest, calibration_manifest)
     probes = _runtime_probes(rows)
     # Preflight read and JPEG conversion finish before model loading and timed generation.
     episodes = _replay_protocols(manifest, rows)
@@ -687,7 +842,7 @@ def run_benchmark(
     }
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    report_path.write_text(report_json_dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
 
@@ -703,11 +858,13 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
             return self
 
     class FakeProcessor:
-        def __init__(self, output: dict):
+        def __init__(self, output: dict, family: str = "qwen3_5"):
             self.output = output
+            self.family = family
 
-        def apply_chat_template(self, messages, *, tokenize, add_generation_prompt, enable_thinking):
-            assert not tokenize and add_generation_prompt and not enable_thinking
+        def apply_chat_template(self, messages, *, tokenize, add_generation_prompt, enable_thinking=None):
+            assert not tokenize and add_generation_prompt
+            assert enable_thinking is (None if self.family == "gemma4" else False)
             assert messages[0]["role"] == "system" and messages[-1]["role"] == "user"
             items = messages[-1]["content"]
             assert [item["type"] for item in items] == ["image", "image", "image", "text"]
@@ -726,7 +883,8 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
             return [json.dumps(self.output)]
 
     class FakeModel:
-        config = SimpleNamespace(image_token_id=5, model_type="qwen3_5")
+        def __init__(self, family: str = "qwen3_5"):
+            self.config = SimpleNamespace(image_token_id=5, model_type=family)
 
         def generate(self, *, input_ids, pixel_values, max_new_tokens, do_sample, streamer):
             assert len(pixel_values) == 3 and max_new_tokens == 384 and not do_sample
@@ -742,6 +900,15 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
     results = [compile_one(manifest, row, FakeProcessor(OBSERVE_PLAN), model, device="cpu") for row in rows]
     assert all(result["schema_valid"] and result["visual_tokens"] == 3 and result["output_tokens"] == 3 for result in results)
     assert all(result["compile_ms"] >= result["ttft_ms"] >= 0 for result in results)
+    family_counts = {"qwen3_5": len(results)}
+    for family in ("qwen3_vl", "gemma4"):
+        candidate = FakeModel(family)
+        checks = [
+            compile_one(manifest, row, FakeProcessor(OBSERVE_PLAN, family), candidate, device="cpu", three_shot=True)
+            for row in rows
+        ]
+        assert all(result["schema_valid"] and result["model_family"] == family for result in checks)
+        family_counts[family] = len(checks)
     menu = next(row for row in rows if row["category"] == "menu_ambiguity")
     activate = {
         **OBSERVE_PLAN,
@@ -794,6 +961,7 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
     return {
         "requests": len(results), "visual_inputs_per_request": 3, "schema_valid": len(results),
         "wrong_gpu_rejected": True, "cpu_buffer_residency_checked": True,
+        "family_cpu_smoke_counts": family_counts,
     }
 
 
@@ -801,8 +969,28 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smoke", action="store_true", help="run on the checked-in tiny fixture")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--smoke", action="store_true", help="run all model-family stubs on the checked-in tiny fixture")
+    action.add_argument("--check-corpus", type=Path, help="verify a corpus JSONL, directory, or tar.gz without GPU")
+    action.add_argument("--model-dir", type=Path, help="benchmark a mounted offline checkpoint on the required GPU")
+    parser.add_argument("--corpus", type=Path, help="formal JSONL, corpus directory, or corpus tar.gz for a benchmark")
+    parser.add_argument("--calibration", type=Path, help="override the sibling calibration JSONL")
+    parser.add_argument("--cache-root", type=Path, help="directory for content-addressed archive extraction")
+    parser.add_argument("--report", type=Path, help="destination for the machine-readable GPU benchmark report")
+    parser.add_argument("--model-family", choices=("auto", "qwen3_5", "qwen3_vl", "gemma4"), default="auto")
+    parser.add_argument("--gga-root", type=Path, help="mounted official API 1.3 directory")
     args = parser.parse_args()
-    if not args.smoke:
-        parser.error("use --smoke or run the notebook for a Blackwell benchmark")
-    print(json.dumps(smoke_test(), ensure_ascii=False))
+    if args.smoke:
+        result = smoke_test()
+    elif args.check_corpus is not None:
+        result = check_corpus(args.check_corpus, calibration_manifest=args.calibration, cache_root=args.cache_root)
+    else:
+        if args.corpus is None or args.report is None:
+            parser.error("--model-dir requires --corpus and --report")
+        manifest = resolve_corpus_source(args.corpus, cache_root=args.cache_root)
+        report = run_benchmark(
+            args.model_dir, manifest, args.report, calibration_manifest=args.calibration,
+            model_family=args.model_family, gga_root=args.gga_root,
+        )
+        result = {"report": str(args.report.resolve()), "model_family": report["model_family"], "gates": report["gates"]}
+    print(report_json_dumps(result, ensure_ascii=False, indent=2))

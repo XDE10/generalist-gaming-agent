@@ -6,7 +6,6 @@ frame attribution, Hero candidate tracking, and saves a 4-game Jarvis HUD compos
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
 import time
@@ -22,6 +21,8 @@ DATA_ROOT = PROJECT_ROOT / "data"
 for p in (str(PROJECT_ROOT), str(DATA_ROOT), str(PROJECT_ROOT / "src")):
     if p not in sys.path:
         sys.path.insert(0, p)
+
+from src.telemetry_json import dumps as report_json_dumps
 
 def _patch_playwright_chrome() -> str:
     candidates = [
@@ -170,7 +171,7 @@ def run_one_game(game_id: str, seconds: float = 14.0, perf_profile: bool = False
         "decision_trace": decisions,
         **tel,
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (out_dir / "summary.json").write_text(report_json_dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
@@ -221,14 +222,14 @@ def main() -> None:
     with ProcessPoolExecutor(max_workers=4) as ex:
         for res in ex.map(_worker_run, [(gid, secs, perf) for gid in games]):
             print(f"\n=== Completed {res['game_id']} ===", flush=True)
-            print(json.dumps(res, indent=2), flush=True)
+            print(report_json_dumps(res, indent=2), flush=True)
             results.append(res)
 
     if not perf:
         preview = build_composite_preview(games)
         print(f"\nComposite Jarvis HUD saved to: {preview}", flush=True)
     report_path = PROJECT_ROOT / "runs" / "inspect" / ("perf_2000_summary.json" if perf else "all_summary.json")
-    report_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    report_path.write_text(report_json_dumps(results, indent=2), encoding="utf-8")
     print(f"Report saved to: {report_path}", flush=True)
 
 

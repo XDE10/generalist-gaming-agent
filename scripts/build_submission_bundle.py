@@ -36,6 +36,7 @@ RUNTIME_FILES = (
     "src/game_lifecycle.py",
     "src/neural_virtual_mod.py",
     "src/ocr_helper.py",
+    "src/telemetry_json.py",
     "src/ui_bootstrap.py",
 )
 
@@ -187,6 +188,12 @@ import os
 import sys
 from pathlib import Path
 
+def deny_network(event, _args):
+    if event in ('socket.connect', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.sendto'):
+        raise RuntimeError('Outbound networking is disabled for isolated verification')
+
+sys.addaudithook(deny_network)
+
 from PIL import Image
 
 dataset, bundle = map(Path, sys.argv[1:])
@@ -235,6 +242,8 @@ try:
     action = agent.step(obs, tools)
     if not isinstance(action, protocol.Action):
         raise TypeError('Expected an actual API 1.3 Action')
+    if agent.telemetry_summary()['submission']['step_faults']:
+        raise RuntimeError('The agent fault guard handled an unexpected exception')
     protocol.validate(action.tool, action.params, width, height)
     json.dumps(dataclasses.asdict(action), allow_nan=False)
     dependencies = {
@@ -249,7 +258,7 @@ try:
         'tool': action.tool, 'mode': agent.mode,
         'ocr_backend': agent.ocr.backend_name, 'ocr_warmup_ok': agent.ocr.warmup_ok,
         'dependencies': dependencies, 'weights_loaded': False, 'python_version': sys.version.split()[0],
-        'compiler_imports_verified': True,
+        'compiler_imports_verified': True, 'python_network_blocked': True,
     }, sort_keys=True))
 finally:
     agent.close()

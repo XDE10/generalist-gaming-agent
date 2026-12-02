@@ -93,6 +93,7 @@ class ForgeLockstepContractTests(unittest.TestCase):
         self.assertEqual(smoke_test(), {
             "requests": 5, "visual_inputs_per_request": 3, "schema_valid": 5, "wrong_gpu_rejected": True,
             "cpu_buffer_residency_checked": True,
+            "family_cpu_smoke_counts": {"gemma4": 5, "qwen3_5": 5, "qwen3_vl": 5},
         })
 
     def test_grid_metrics_include_unobserved_and_exclude_terminal(self) -> None:

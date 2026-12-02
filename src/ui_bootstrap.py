@@ -144,6 +144,27 @@ def _has_dialogue_panel(changed: np.ndarray) -> bool:
             footer_controls.append(y)
     return any(bottom + 0.017 * height <= footer for bottom in panel_bottoms for footer in footer_controls)
 
+
+def _compact_corner_marks(edges: np.ndarray) -> tuple[tuple[int, int], ...]:
+    """Find new glyph-sized edge clusters at the corners, excluding long loading bars."""
+    h, w = edges.shape
+    band, side = max(5, h // 6), max(6, w // 4)
+    points = []
+    for y in (0, h - band):
+        for x in (0, w - side):
+            crop = edges[y:y + band, x:x + side].astype(np.uint8)
+            if np.count_nonzero(crop) < 4:
+                continue
+            _, _, components, centers = cv2.connectedComponentsWithStats(crop, connectivity=8)
+            for (_, _, fw, fh, area), (cx, cy) in zip(components[1:], centers[1:]):
+                if (
+                    area >= 4 and 2 <= fw <= max(8, w // 16) and 2 <= fh <= max(6, h // 14)
+                    and fw <= fh * 4 and fh <= fw * 4
+                ):
+                    points.append((x + round(cx), y + round(cy)))
+    return tuple(points)
+
+
 _KEY_NORM = {
     "space": "Space",
     "spacebar": "Space",
@@ -327,8 +348,14 @@ class UIBootstrapEngine:
         self._verify_settled_streak = 0
         self._verify_growth: tuple[int, float, float] | None = None
         self._verify_growth_steps = 0
+        self._verify_corner_marks: tuple[int, tuple[tuple[int, int], ...]] | None = None
+        self._verify_corner_streak = 0
         self._verify_ocr_guard = (False, False, False)
         self.seen_menu_after_apply = False
+        self._retained_prompt_src: int | None = None
+        self._replacement_started: int | None = None
+        self._replacement_ocr_src: int | None = None
+        self._replacement_ocr_count = 0
         self._last_menu_picture: tuple[int, np.ndarray] | None = None
         self._menu_motion = deque(maxlen=4)
         self._pre_action_bg_motion = 0.0
@@ -816,8 +843,32 @@ class UIBootstrapEngine:
             "interframe_change": round(interframe_change, 4),
             "settled_streak": self._verify_settled_streak,
         }
-        if not structure_exit or self.is_loading_or_blank(bgr):
+        marks = ()
+        if structure_exit and local_loss >= 0.65 and 0.0018 <= outside_change <= 0.10:
+            marks = _compact_corner_marks(edge_gain)
+        previous_marks = self._verify_corner_marks
+        if previous_marks is None or previous_marks[0] < frame:
+            survivors = ()
+            if previous_marks is not None and frame - previous_marks[0] == cadence:
+                survivors = tuple(
+                    (x, y) for x, y in marks
+                    if any(abs(x - px) <= 1 and abs(y - py) <= 1 for px, py in previous_marks[1])
+                )
+            self._verify_corner_streak = self._verify_corner_streak + 1 if survivors else 0
+            self._verify_corner_marks = frame, survivors or marks
+        evidence["corner_hud_streak"] = self._verify_corner_streak
+        if not structure_exit:
             return structure_exit, None, evidence
+        if self.is_loading_or_blank(bgr):
+            # Some sparse playfields are dark enough to trip the loading guard.
+            # Require settled independent corner geometry after the prompt left.
+            loading_text = any(box.conf >= .5 and "loading" in _ocr_tokens(box.text) for box in boxes) if post_ocr else False
+            if (
+                post_ocr and not loading_text and self._verify_corner_streak >= 2 and self._verify_settled_streak >= 2
+                and local_loss >= 0.65 and outside_change >= 0.010 and clear_of_background
+            ):
+                return True, "settled_dark_playfield", evidence
+            return True, None, evidence
         if outside_change >= 0.13 and _has_dialogue_panel(changed):
             evidence["dialogue_panel_geometry"] = True
             return True, None, evidence
@@ -865,13 +916,16 @@ class UIBootstrapEngine:
                 sparse_board = local_loss >= 0.52 and 0.010 <= outside_change <= 0.10
                 if sparse_hud or sparse_board:
                     return True, "sparse_layout_transition", evidence
+            if (
+                self._verify_corner_streak >= 2 and local_loss >= 0.68 and outside_change >= 0.0038
+                and outside_change >= self._pre_action_bg_motion * 0.85
+            ):
+                return True, "persistent_corner_hud", evidence
 
         min_motion = 1 if post_ocr and startup_text_gone else 2
         broad_dynamics = outside_change >= 0.009 and edge_ratio >= 0.002
-        sparse_dynamics = (local_loss >= 0.68 and outside_change >= 0.0038 and edge_ratio >= 0.0005
-                           and self._verify_motion_streak >= 2 and post_ocr)
         if (frame > applied + cadence and self._verify_motion_streak >= min_motion
-                and (broad_dynamics or sparse_dynamics) and (startup_text_gone or edge_loss >= 0.24 or sparse_dynamics)):
+                and broad_dynamics and (startup_text_gone or edge_loss >= 0.24)):
             return True, "post_action_dynamics", evidence
         return True, None, evidence
 
@@ -944,8 +998,14 @@ class UIBootstrapEngine:
             self._verify_settled_streak = 0
             self._verify_growth = None
             self._verify_growth_steps = 0
+            self._verify_corner_marks = None
+            self._verify_corner_streak = 0
             self._verify_ocr_guard = (False, False, False)
             self.seen_menu_after_apply = False
+            self._retained_prompt_src = None
+            self._replacement_started = None
+            self._replacement_ocr_src = None
+            self._replacement_ocr_count = 0
             self._action_sent_frame = -1
             self._action_applied_frame = None
             self._verification_age = 0
@@ -1023,6 +1083,12 @@ class UIBootstrapEngine:
                 dialogue |= self._verify_ocr_guard[2]
                 self._verify_ocr_guard = still_on_menu, submenu, dialogue
                 self.seen_menu_after_apply |= still_on_menu
+                if still_on_menu and (
+                    self._retained_prompt_src is None or ocr_source_frame > self._retained_prompt_src
+                ):
+                    self._retained_prompt_src = ocr_source_frame
+                    self._replacement_ocr_src = None
+                    self._replacement_ocr_count = 0
             else:
                 still_on_menu, submenu, dialogue = self._verify_ocr_guard
             startup_text_gone = post_ocr and not still_on_menu and self._pre_action_prompt_seen
@@ -1040,22 +1106,52 @@ class UIBootstrapEngine:
                 evidence["dialogue_label"] = _dialogue_label(next_button.text)
 
             if self.seen_menu_after_apply:
-                if ocr_source_frame is not None and any(
-                    self._button_still_matches(box, ocr_source_frame, frame, bgr_small) for box in retained_boxes
+                # A delayed launch can keep drawing the title after its button
+                # was accepted. Two different, newer sources must independently
+                # witness gameplay text after a substantial visual replacement.
+                changed_share = evidence.get("outside_change", 0)
+                replacement = (
+                    structure_exit and changed_share >= 0.45 and evidence.get("new_edge_ratio", 0) >= 0.006
+                    and changed_share > self._pre_action_bg_motion * 1.25 + 0.0015
+                )
+                if not replacement:
+                    self._replacement_started = None
+                    self._replacement_ocr_src = None
+                    self._replacement_ocr_count = 0
+                elif self._replacement_started is None:
+                    self._replacement_started = frame
+                if (
+                    replacement and post_ocr and not still_on_menu and not submenu and not dialogue
+                    and gameplay_signal == "new_hud_text"
+                    and ocr_source_frame >= self._replacement_started
+                    and ocr_source_frame > self._retained_prompt_src
+                    and (self._replacement_ocr_src is None or ocr_source_frame > self._replacement_ocr_src)
+                ):
+                    self._replacement_ocr_src = ocr_source_frame
+                    self._replacement_ocr_count += 1
+                evidence["replacement_ocr_sources"] = self._replacement_ocr_count
+                if self._replacement_ocr_count >= 2:
+                    self.seen_menu_after_apply = False
+                    evidence["retained_menu_superseded"] = True
+                elif (
+                    not structure_exit and frame >= applied + cadence * 2 and ocr_source_frame is not None
+                    and any(self._button_still_matches(box, ocr_source_frame, frame, bgr_small)
+                            for box in retained_boxes)
                 ):
                     _trace("VERIFY", "original_menu_retained", **evidence)
                     _clear_pending()
                     return ("skip", {}, "original_menu_retained")
                 # A real post-action prompt invalidates this attempt, but an
                 # old prompt may not authorize another click in today's image.
-                if frame < applied + cadence * 5:
-                    _trace("VERIFY", "recheck_original_menu", **evidence)
-                    return ("skip", {}, "recheck_original_menu")
-                self.active = False
-                self.bootstrap_uncertain = True
-                _trace("UNCERTAIN", "original_menu_unresolved", **evidence)
-                _clear_pending()
-                return None
+                if self.seen_menu_after_apply:
+                    if frame < applied + cadence * 5:
+                        _trace("VERIFY", "recheck_original_menu", **evidence)
+                        return ("skip", {}, "recheck_original_menu")
+                    self.active = False
+                    self.bootstrap_uncertain = True
+                    _trace("UNCERTAIN", "original_menu_unresolved", **evidence)
+                    _clear_pending()
+                    return None
 
             if (dialogue and next_button is not None and not submenu and applied is not None and ocr_source_frame is not None
                     and self._button_still_matches(next_button, ocr_source_frame, frame, bgr_small)):

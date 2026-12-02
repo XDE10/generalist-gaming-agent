@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,11 @@ from typing import Any
 from PIL import Image, ImageChops, ImageStat
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.telemetry_json import dumps as report_json_dumps
+
 CAPTURE_DIR = ROOT / "runs" / "forge_regress"
 OUT_DIR = ROOT / "runs" / "ggc_bench"
 SAMPLE_DIR = ROOT / "tests" / "fixtures" / "ggc_bench_sample"
@@ -236,7 +242,7 @@ def generate(capture_dir: Path, out_dir: Path, sample_dir: Path, workers: int) -
         (sample_dir / SAMPLE_NAME, samples),
     ):
         manifest.write_text(
-            "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in values),
+            "".join(report_json_dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in values),
             encoding="utf-8",
             newline="\n",
         )

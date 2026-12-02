@@ -306,6 +306,74 @@ class SkillCardAgentTests(unittest.TestCase):
 
 
 class OfflineSubmissionTests(unittest.TestCase):
+    @unittest.skipUnless(HAS_GGA, "official API 1.3 package unavailable")
+    def test_step_failure_releases_program_and_resumes_only_at_episode_boundary(self):
+        from gga.protocol import Observation, tools, validate
+        from src.chimera_agent import ChimeraAgent
+        from src.ocr_helper import OfflineOCRHelper
+
+        Agent = _repository_agent_class()
+        with patch.dict(os.environ, {"CHIMERA_MODE": "shadow"}), patch.object(OfflineOCRHelper, "warmup"):
+            os.environ.pop("GGC_VLM_DIR", None)
+            agent = Agent()
+        worker = agent._compiler.worker
+        self.addCleanup(agent.close)
+        make_obs = lambda frame, held=None: Observation(
+            image=b"", elapsed_s=frame / 20, frame=frame, held=held or {},
+            info={"width": 320, "height": 240}, last_action={"ok": True} if frame else {},
+        )
+        tool_list = tools(320, 240)
+        original_step = ChimeraAgent.step
+        with patch.object(ChimeraAgent, "step", side_effect=ValueError("do not expose exception text")) as failure:
+            action = agent.step(make_obs(4, {"keys": ["KeyW"]}), tool_list)
+            self.assertEqual(action.tool, "wait")
+            self.assertTrue(validate(action.tool, action.params, 320, 240)["release_inputs"])
+            blocked = agent.step(make_obs(8), tool_list)
+            self.assertEqual((blocked.tool, blocked.meta["reason"]), ("skip", "failed_episode_observe_only"))
+            failure.assert_called_once()
+        with patch.object(ChimeraAgent, "step", autospec=True, side_effect=original_step) as next_step:
+            restored = agent.step(make_obs(0), tool_list)
+            validate(restored.tool, restored.params, 320, 240)
+            next_step.assert_called_once()
+        telemetry = agent.telemetry_summary()["submission"]
+        self.assertEqual((telemetry["step_faults"], telemetry["last_step_fault"]), (1, "ValueError"))
+        self.assertNotIn("do not expose", json.dumps(telemetry))
+        agent.close()
+        agent.close()
+        self.assertFalse(worker._thread.is_alive())
+        self.assertEqual(agent.step(make_obs(0), tool_list).meta["reason"], "agent_closed")
+
+    def test_ocr_warmup_failure_falls_back_or_disables_queue(self):
+        from src.ocr_helper import OCRBox, OCRStamp, OfflineOCRHelper
+
+        for secondary_available in (True, False):
+            with self.subTest(secondary_available=secondary_available):
+                helper = OfflineOCRHelper()
+                self.addCleanup(helper.close)
+
+                def primary():
+                    helper._engine, helper._backend_name = object(), "rapidocr_openvino_v2"
+
+                def secondary():
+                    if secondary_available:
+                        helper._engine, helper._backend_name = object(), "rapidocr_onnxruntime"
+
+                boxes = [OCRBox("PLAY", 1.0, .5, .5, .2, .1)]
+                with (
+                    patch.object(helper, "_ensure_init", side_effect=primary) as init,
+                    patch.object(helper, "_init_legacy", side_effect=secondary) as fallback,
+                    patch.object(helper, "_run_engine_raw", side_effect=[RuntimeError(), boxes]),
+                ):
+                    expected = "rapidocr_onnxruntime" if secondary_available else "none"
+                    self.assertEqual(helper.warmup(), expected)
+                    self.assertEqual(helper.warmup(), expected)
+                    init.assert_called_once()
+                    fallback.assert_called_once()
+                self.assertIs(helper.warmup_ok, secondary_available)
+                if not secondary_available:
+                    self.assertEqual(helper.warmup_error, "warmup_inference_failed")
+                    self.assertFalse(helper.offer(OCRStamp(0, 0, 0), b"not scheduled"))
+
     def test_default_submission_does_not_enter_vlm_import_or_hardware_checks(self):
         from src.ocr_helper import OfflineOCRHelper
 

@@ -20,6 +20,10 @@ from .dsl import (
     DSLValidationError, _no_duplicate_keys_hook, _reject_constant, parse_validate,
 )
 from .frame_view import FrameViewBuilder, select_controlled_crops
+if __package__ == "game_compiler":
+    from telemetry_json import dumps as compact_json_dumps
+else:
+    from ..telemetry_json import dumps as compact_json_dumps
 
 __all__ = [
     "AsyncCompilerWorker", "BackendOutput", "CompileResult", "CompilerBackend", "FrameViewBuilder",
@@ -627,7 +631,7 @@ def serialize_compact_state(request: CompileRequest) -> str:
         "targets": compact_targets,
         "progress": list(request.recent_progress[-2:]),
     }
-    return json.dumps(data, default=str, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return compact_json_dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
 def _prompt(request: CompileRequest) -> str:

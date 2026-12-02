@@ -40,6 +40,7 @@ from .lockstep_adapter import (
     summarize_grid,
 )
 from .wild_corpus import CorpusCapture, CorpusCollector, export_corpus
+from ..telemetry_json import dumps as report_json_dumps
 
 FPS = 20
 CADENCE = 4
@@ -604,7 +605,7 @@ def main(argv: list[str] | None = None) -> int:
             report["corpus_error"] = f"{type(exc).__name__}: {exc}"
     args.out.parent.mkdir(parents=True, exist_ok=True)
     stage = args.out.with_name(f"{args.out.name}.{os.getpid()}.tmp")
-    stage.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    stage.write_text(report_json_dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     stage.replace(args.out)
     corpus_incomplete = "corpus" in report and not report["corpus"]["target_met"]
     return int(bool(report["failures"] or report.get("corpus_error") or corpus_incomplete))

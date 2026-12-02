@@ -5,9 +5,12 @@ with `step(obs, tools) -> Action`). All implementation lives in `src/chimera_age
 """
 from __future__ import annotations
 
+import atexit
+import math
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 _ROOT = Path(__file__).resolve().parent
 if not (_ROOT / "src" / "chimera_agent.py").is_file():
@@ -33,6 +36,55 @@ class Agent(ChimeraAgent):
             "compiler_backend": "vlm" if backend is not None else "heuristic" if mode == "shadow" else None,
         }
         super().__init__(enable_ocr=True, sync_ocr_on_menu=False, mode=mode, compiler_backend=backend)
+        self._closed = False
+        self._step_fault: tuple[int, float] | None = None
+        self._step_faults = 0
+        self._last_step_fault: str | None = None
+        atexit.register(self.close)
+
+    @staticmethod
+    def _frame_clock(obs: Any) -> tuple[int, float] | None:
+        frame, elapsed = getattr(obs, "frame", None), getattr(obs, "elapsed_s", None)
+        if type(frame) is int and frame >= 0 and type(elapsed) in (int, float) and math.isfinite(elapsed):
+            return frame, float(elapsed)
+        return None
+
+    @staticmethod
+    def _safe_stop(obs: Any, reason: str):
+        from gga.protocol import Action
+
+        held = getattr(obs, "held", None)
+        if getattr(obs, "program", None) or (isinstance(held, dict) and (held.get("keys") or held.get("buttons"))):
+            return Action("wait", {"duration_ms": 50, "release_inputs": True}, {"reason": reason})
+        return Action("skip", {}, {"reason": reason})
+
+    def step(self, obs: Any, tools: list[Any]):
+        if self._closed:
+            return self._safe_stop(obs, "agent_closed")
+        try:
+            if self._step_fault is not None:
+                clock = self._frame_clock(obs)
+                prior_frame, prior_elapsed = self._step_fault
+                if clock is None or not (
+                    clock[0] < prior_frame or clock[1] < prior_elapsed - 1e-6
+                    or (clock == (0, 0.0) and not getattr(obs, "last_action", None))
+                ):
+                    return self._safe_stop(obs, "failed_episode_observe_only")
+                self._reset_episode()
+                self._step_fault = None
+            return super().step(obs, tools)
+        except Exception as exc:
+            # A partially updated ledger or macro cannot authorize further input.
+            self._step_fault = self._frame_clock(obs) or (0, 0.0)
+            self._step_faults += 1
+            self._last_step_fault = type(exc).__name__[:64]
+            return self._safe_stop(obs, "step_exception")
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            atexit.unregister(self.close)
+            super().close()
 
     @staticmethod
     def _runtime(requested: str, mounted: str):
@@ -71,4 +123,10 @@ class Agent(ChimeraAgent):
             return "rule", None, "vlm_load_failed"
 
     def telemetry_summary(self) -> dict:
-        return {**super().telemetry_summary(), "submission": dict(self.submission_status)}
+        return {**super().telemetry_summary(), "submission": {
+            **self.submission_status,
+            "step_faults": self._step_faults,
+            "last_step_fault": self._last_step_fault,
+            "ocr_warmup_ok": self.ocr.warmup_ok,
+            "ocr_warmup_error": self.ocr.warmup_error,
+        }}

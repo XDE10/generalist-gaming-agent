@@ -79,23 +79,32 @@ class OfflineOCRHelper:
 
     def warmup(self) -> str:
         """Initialize backend AND run an offline dummy inference verifying real recognition output."""
-        self._ensure_init()
-        if self._engine is None:
-            self.warmup_ok = False
-            self.warmup_error = "no_ocr_backend"
+        if self._warmed_up:
             return self._backend_name
-        if not self._warmed_up:
-            try:
-                dummy = np.full((64, 160, 3), 18, dtype=np.uint8)
-                cv2.putText(dummy, "PLAY", (24, 44), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (245, 245, 245), 2)
-                boxes = self._run_engine_raw(dummy)
-                self._warmed_up = True
-                self.warmup_ok = any("play" in b.text.lower() for b in boxes)
-                self.warmup_error = None if self.warmup_ok else "warmup_empty_recognition"
-            except Exception as exc:
-                self.warmup_ok = False
-                self.warmup_error = f"{type(exc).__name__}: {exc}"
+        self._ensure_init()
+        self._warmed_up = True
+        self._warmup_engine()
+        if not self.warmup_ok and self._backend_name == "rapidocr_openvino_v2":
+            self._engine, self._backend_name = None, "none"
+            self._init_legacy()
+            if self._engine is not None:
+                self._warmup_engine()
+        if not self.warmup_ok:
+            self._engine, self._backend_name = None, "none"
         return self._backend_name
+
+    def _warmup_engine(self) -> None:
+        if self._engine is None:
+            self.warmup_error = "no_ocr_backend"
+            return
+        try:
+            dummy = np.full((64, 160, 3), 18, dtype=np.uint8)
+            cv2.putText(dummy, "PLAY", (24, 44), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (245, 245, 245), 2)
+            boxes = self._run_engine_raw(dummy)
+            self.warmup_ok = any("play" in b.text.lower() for b in boxes)
+            self.warmup_error = None if self.warmup_ok else "warmup_empty_recognition"
+        except Exception:
+            self.warmup_error = "warmup_inference_failed"
 
     @property
     def backend_name(self) -> str:
@@ -112,6 +121,7 @@ class OfflineOCRHelper:
             # 1. Unified rapidocr with OpenVINO (rock-solid CPU PP-OCRv6, zero CUDA contention)
             try:
                 import rapidocr
+                from openvino import Core
                 from rapidocr import EngineType, ModelType, OCRVersion, RapidOCR
 
                 model_dir = Path(rapidocr.__file__).resolve().parent / "models"
@@ -128,6 +138,12 @@ class OfflineOCRHelper:
                     for det, rec, version, model_type in variants for folder in candidates
                     if (folder / det).is_file() and (folder / rec).is_file()
                 )
+                # RapidOCR downloads a dictionary when the ONNX misses this metadata.
+                runtime_info = Core().read_model(str(rec)).get_rt_info()
+                framework = runtime_info["framework"] if "framework" in runtime_info else {}
+                character = getattr(framework.get("character"), "value", None)
+                if not isinstance(character, str) or not character.strip():
+                    raise ValueError("Offline OCR recognizer lacks embedded character metadata")
 
                 self._engine = RapidOCR(
                     params={
@@ -150,21 +166,32 @@ class OfflineOCRHelper:
                 return
             except Exception:
                 pass
-            # 2. Fallback to legacy rapidocr_onnxruntime if available on Linux Kaggle
-            if sys.platform == "win32":
-                return
-            try:
-                from rapidocr_onnxruntime import RapidOCR as LegacyRapidOCR
+            self._init_legacy()
 
-                self._engine = LegacyRapidOCR(
-                    use_cls=False, det_use_cuda=False, cls_use_cuda=False, rec_use_cuda=False,
-                    intra_op_num_threads=1, inter_op_num_threads=1,
-                    det_limit_side_len=448, det_limit_type="max",
-                )
-                self._backend_name = "rapidocr_onnxruntime"
+    def _init_legacy(self) -> None:
+        if sys.platform == "win32":
+            return
+        try:
+            from rapidocr_onnxruntime import RapidOCR as LegacyRapidOCR
+
+            package = find_spec("rapidocr_onnxruntime")
+            if package is None or package.origin is None:
                 return
-            except Exception:
-                pass
+            models = Path(package.origin).resolve().parent / "models"
+            det = models / "ch_PP-OCRv4_det_infer.onnx"
+            cls = models / "ch_ppocr_mobile_v2.0_cls_infer.onnx"
+            rec = models / "ch_PP-OCRv4_rec_infer.onnx"
+            if not all(path.is_file() for path in (det, cls, rec)):
+                return
+            self._engine = LegacyRapidOCR(
+                use_cls=False, det_use_cuda=False, cls_use_cuda=False, rec_use_cuda=False,
+                det_model_path=str(det), cls_model_path=str(cls), rec_model_path=str(rec),
+                intra_op_num_threads=1, inter_op_num_threads=1,
+                det_limit_side_len=448, det_limit_type="max",
+            )
+            self._backend_name = "rapidocr_onnxruntime"
+        except Exception:
+            pass
 
     @staticmethod
     def _enhance_for_ui_text(bgr: np.ndarray) -> np.ndarray:
@@ -323,7 +350,7 @@ class OfflineOCRHelper:
         roi: tuple[float, float, float, float] | None = None,
     ) -> bool:
         """Keep one OCR inference in flight and one overwritable latest request."""
-        if not self._enabled or not jpeg_bytes:
+        if not self._enabled or not jpeg_bytes or (self._warmed_up and self._engine is None):
             return False
         with self._state_lock:
             if self._closed or (self._newest_stamp is not None and stamp <= self._newest_stamp):
@@ -350,7 +377,7 @@ class OfflineOCRHelper:
 
     def submit_async(self, generation: int, bgr_full: np.ndarray) -> None:
         """Legacy helper: submit a pre-decoded menu frame for non-blocking background OCR."""
-        if not self._enabled:
+        if not self._enabled or (self._warmed_up and self._engine is None):
             return
         with self._state_lock:
             if self._closed or self._working or generation <= self._legacy_submitted:
@@ -379,4 +406,5 @@ class OfflineOCRHelper:
             self._queued_request = None
             self._latest_result = None
             self._legacy_result = (-1, ())
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._pool.shutdown(wait=True, cancel_futures=True)
+        self._engine = None

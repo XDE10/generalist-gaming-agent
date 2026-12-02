@@ -7,7 +7,6 @@ Writes runs/forge_regress/<game_id>/summary.json and frame_*.jpg.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 import time
@@ -19,8 +18,11 @@ SRC = PROJECT / "src"
 sys.path.insert(0, str(DATA))
 sys.path.insert(0, str(SRC))
 
+from game_forge.merge_registry import MERGED, merge_forge_into_registry
+from telemetry_json import dumps as report_json_dumps
+
 os.environ.setdefault("GGA_HEADLESS", "1")
-os.environ["GGA_GAMES_JSON"] = str(DATA / "games.forge_merged.json")
+os.environ.setdefault("GGA_GAMES_JSON", str(MERGED))
 
 
 def _patch_playwright_chrome() -> str:
@@ -48,11 +50,9 @@ def _patch_playwright_chrome() -> str:
 
 
 def ensure_merged_registry() -> Path:
-    from game_forge.merge_registry import merge_forge_into_registry
-
-    out = DATA / "games.forge_merged.json"
+    out = Path(os.environ["GGA_GAMES_JSON"])
     if not out.is_file():
-        merge_forge_into_registry()
+        merge_forge_into_registry(out_path=out)
     # refresh forge readers in gga
     import importlib
     import gga.readers as readers_mod
@@ -159,7 +159,7 @@ def run_game(game_id: str, seconds: float, mutate: bool, seed: int, out_root: Pa
         "bench_degraded_stub": degraded,
         "final_elapsed_s": round(float(obs.elapsed_s), 3),
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (out_dir / "summary.json").write_text(report_json_dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
@@ -217,7 +217,7 @@ def main() -> int:
         print(f"\n=== {gid} ===", flush=True)
         try:
             summary = run_game(gid, args.seconds, mutate=False, seed=0, out_root=args.out)
-            print(json.dumps(summary, indent=2), flush=True)
+            print(report_json_dumps(summary, indent=2), flush=True)
             if not summary.get("bench_ok"):
                 failures += 1
             results.append(summary)
@@ -225,7 +225,7 @@ def main() -> int:
             failures += 1
             err = {"game_id": gid, "error": str(exc)}
             results.append(err)
-            print(json.dumps(err, indent=2), flush=True)
+            print(report_json_dumps(err, indent=2), flush=True)
 
     report = {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -234,7 +234,7 @@ def main() -> int:
         "results": results,
     }
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "all_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (args.out / "all_summary.json").write_text(report_json_dumps(report, indent=2), encoding="utf-8")
     print(f"\nWrote {args.out / 'all_summary.json'} failures={failures}", flush=True)
     return 1 if failures else 0
 

@@ -7,13 +7,13 @@ cd D:\Projects\generalist-gaming-agent
 .\.venv\Scripts\python.exe src\game_forge\merge_registry.py
 ```
 
-生成 `data/games.forge_merged.json`（官方 4 款 + `games/forge_games.json` 当前 20 款，v2 目录名为 `S01_cinder_wake` 等）。
+在 `D:\Codex\Artifacts\generalist-ggc-registry\` 生成合并 registry。Linux 默认输出到 `runs/forge_registry/`。官方 registry 只读。
 
 ## 1) Lockstep + `__GGA_BENCH__` 回归
 
 ```powershell
 $env:GGA_HEADLESS="1"
-$env:GGA_GAMES_JSON="D:\Projects\generalist-gaming-agent\data\games.forge_merged.json"
+$env:GGA_GAMES_JSON="D:\Codex\Artifacts\generalist-ggc-registry\games.forge_merged.json"
 .\.venv\Scripts\python.exe scripts\run_forge_lockstep.py --seconds 10
 ```
 
@@ -22,14 +22,14 @@ $env:GGA_GAMES_JSON="D:\Projects\generalist-gaming-agent\data\games.forge_merged
 ## 2) 本地评测 registry
 
 - 官方：`data/games.json`
-- Forge 合并：`data/games.forge_merged.json`（通过 `GGA_GAMES_JSON` 覆盖）
+- Forge 合并：将 `GGA_GAMES_JSON` 指向生成的 `games.forge_merged.json`
 - `forge/` 前缀 entry 由 `gga/spec.py` 解析到仓库根 `games/`
 - HTML 在 serve 时注入 `__ggaGroundTruthRead`（`data/gga/forge_bridge.py`）
 
 用官方 runner 跑 Forge 单局示例：
 
 ```powershell
-$env:GGA_GAMES_JSON="...\data\games.forge_merged.json"
+$env:GGA_GAMES_JSON="D:\Codex\Artifacts\generalist-ggc-registry\games.forge_merged.json"
 $env:GGA_HEADLESS="1"
 python -m gga.runner --game s03_drift_dodge --agent random --minutes 0.5
 ```
