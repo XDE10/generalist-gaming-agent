@@ -131,9 +131,8 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
             if st.ttc_alerts:
                 ttc_hits += 1
 
-            # Trigger bootstrap re-entry on scene cut (e.g., game over back to title)
-            if not bootstrap.active and st.scene_cut and obs.elapsed_s > 3.5:
-                bootstrap.trigger_reentry()
+            # A visual scene cut is not death evidence. Re-entry must be triggered
+            # by an independent lifecycle signal (HUD zero, explicit game-over UI, etc.).
 
             boot_cmd = None
             if mod.last_small_bgr is not None:
