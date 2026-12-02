@@ -1,0 +1,20 @@
+name: CHIMERA v3.1 tests
+
+on:
+  push:
+    branches: [codex/chimera-v3.1-redteam-fixes]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-and-ablation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip numpy opencv-python-headless pillow
+      - name: Run unit and synthetic ablation tests
+        run: python -m unittest discover -s tests -v

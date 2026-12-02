@@ -131,9 +131,8 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
             if st.ttc_alerts:
                 ttc_hits += 1
 
-            # Trigger bootstrap re-entry on scene cut (e.g., game over back to title)
-            if not bootstrap.active and st.scene_cut and obs.elapsed_s > 3.5:
-                bootstrap.trigger_reentry()
+            # A visual scene cut is not death evidence. Re-entry must be triggered
+            # by an independent lifecycle signal (HUD zero, explicit game-over UI, etc.).
 
             boot_cmd = None
             if mod.last_small_bgr is not None:
@@ -149,19 +148,6 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
 
             if boot_cmd is None and bootstrap_done_s is None:
                 bootstrap_done_s = round(float(obs.elapsed_s), 2)
-
-            # Capture clearest gameplay HUD frame (only after bootstrap succeeded and not on a scene cut)
-            if not bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
-                stable_ents = sum(1 for e in st.entities if e.age >= 2)
-                richness = (
-                    (10.0 if st.perception_mode == "TRACKING" else 4.0)
-                    + stable_ents * 2.0
-                    + (25.0 if st.hero_id else 0.0)
-                    + len(st.ttc_alerts) * 8.0
-                )
-                if richness > best_hud_score or best_hud is None:
-                    best_hud_score = richness
-                    best_hud = mod.render_jarvis_hud(max_width=760)
 
             if boot_cmd is not None:
                 tool_name, params, reason = boot_cmd
@@ -185,6 +171,19 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
 
             step_ms = (time.perf_counter() - t0) * 1000.0
             step_times_ms.append(step_ms)
+
+            # Debug HUD snapshot rendering happens outside P0 step() timing (mirrors async P1 thread)
+            if not bootstrap.active and not st.scene_cut and obs.elapsed_s >= 1.4:
+                stable_ents = sum(1 for e in st.entities if e.age >= 2)
+                richness = (
+                    (10.0 if st.perception_mode == "TRACKING" else 4.0)
+                    + stable_ents * 2.0
+                    + (25.0 if st.hero_id else 0.0)
+                    + len(st.ttc_alerts) * 8.0
+                )
+                if richness > best_hud_score or best_hud is None:
+                    best_hud_score = richness
+                    best_hud = mod.render_jarvis_hud(max_width=760)
 
             game.handle_tool(act.tool, act.params)
             turn += 1
@@ -212,6 +211,8 @@ def run_one_game(game_id: str, seconds: float = 16.0) -> dict[str, Any]:
         "final_elapsed_s": round(float(obs.elapsed_s), 2),
         "bootstrap_done_s": bootstrap_done_s,
         "bootstrap_actions": bootstrap_reasons[:6],
+        "bootstrap_uncertain": bootstrap.bootstrap_uncertain,
+        "bootstrap_attempts": bootstrap.attempt_idx,
         "dominant_mode": dominant_mode,
         "mode_counts": mode_counts,
         "avg_frames_per_obs": round(float(np.mean(frames_per_obs)) if frames_per_obs else 0.0, 2),

@@ -41,13 +41,23 @@ class UIBootstrapEngine:
         self._last_attempt_frame: np.ndarray | None = None
         self._last_candidate: BootstrapCandidate | None = None
         self._settled_gameplay_turns: int = 0
+        self.verification_streak: int = 0
+        self.reentry_mode: bool = False
+        self.reentry_count: int = 0
+        self._pre_action_frame: np.ndarray | None = None
+        self._pending_candidate: BootstrapCandidate | None = None
+        self._awaiting_verification: bool = False
+        self._verification_age: int = 0
+        self._last_observed_frame: np.ndarray | None = None
+        self._exhausted_turns: int = 0
+        self.bootstrap_uncertain: bool = False
 
     def trigger_reentry(self) -> None:
-        """Called when a SCENE_CUT suggests a game-over / menu return."""
-        self.active = True
-        self.attempt_idx = 0
-        self.tried_points.clear()
-        self._settled_gameplay_turns = 0
+        """Start a clean re-entry attempt; caller must supply independent death/menu evidence."""
+        count = self.reentry_count + 1
+        self.reset()
+        self.reentry_count = count
+        self.reentry_mode = True
 
     @staticmethod
     def is_loading_or_blank(bgr_small: np.ndarray) -> bool:
@@ -189,65 +199,131 @@ class UIBootstrapEngine:
         scene_cut: bool,
         elapsed_s: float,
     ) -> tuple[str, dict[str, Any], str] | None:
-        """Return (tool, params, reason) if still bootstrapping, else None (hand over to gameplay)."""
+        """Return a bootstrap action, or None when gameplay/uncertain handoff is safe."""
         if not self.active:
             return None
 
-        # 1. Loading / blank-screen guard: wait patiently without firing openers into a loading bar
+        previous_observed = self._last_observed_frame
+        self._last_observed_frame = bgr_small.copy()
+        changed_since_observation = 0.0
+        if previous_observed is not None and previous_observed.shape == bgr_small.shape:
+            frame_diff = cv2.absdiff(bgr_small, previous_observed)
+            changed_since_observation = float((frame_diff.mean(axis=2) > 8).mean())
+
         if self.is_loading_or_blank(bgr_small):
             self.loading_turns += 1
             if self.loading_turns <= 40:
                 return ("wait", {"duration_ms": 200}, "loading_guard")
+            # A blank timeout is not evidence of gameplay. Stay passive rather than
+            # clicking arbitrary coordinates into an unknown/loading screen.
+            return ("wait", {"duration_ms": 500}, "loading_timeout_needs_recovery")
+        self.loading_turns = 0
 
-        # 2. Check if previous bootstrap action triggered a real UI exit (not just animated menu background!)
-        if self._last_attempt_frame is not None and self._last_attempt_frame.shape == bgr_small.shape:
-            diff = cv2.absdiff(bgr_small, self._last_attempt_frame)
-            changed_ratio = float((diff.mean(axis=2) > 16).mean())
-            roi_vanished = True
-            if self._last_candidate is not None and self._last_candidate.tool == "click":
+        # VERIFY against the immutable pre-action menu snapshot, never against the
+        # immediately preceding post-action frame. This matters when gameplay has
+        # only a few small moving objects (e.g. a quiet first frame after Space).
+        if self._awaiting_verification and self._pre_action_frame is not None:
+            if self._pre_action_frame.shape == bgr_small.shape:
+                baseline_diff = cv2.absdiff(bgr_small, self._pre_action_frame)
+                changed_ratio = float((baseline_diff.mean(axis=2) > 8).mean())
+            else:
+                changed_ratio = 0.0
+
+            roi_changed = 0.0
+            is_click = bool(self._pending_candidate and self._pending_candidate.tool == "click")
+            if is_click and self._pending_candidate is not None and self._pre_action_frame is not None:
                 sh, sw = bgr_small.shape[:2]
-                rx = int(np.clip(self._last_candidate.params["x"] / max(full_w, 1) * sw, 0, sw - 1))
-                ry = int(np.clip(self._last_candidate.params["y"] / max(full_h, 1) * sh, 0, sh - 1))
+                rx = int(np.clip(self._pending_candidate.params["x"] / max(full_w, 1) * sw, 0, sw - 1))
+                ry = int(np.clip(self._pending_candidate.params["y"] / max(full_h, 1) * sh, 0, sh - 1))
                 pad_x, pad_y = max(6, sw // 18), max(4, sh // 18)
-                patch_diff = diff[max(0, ry - pad_y) : min(sh, ry + pad_y), max(0, rx - pad_x) : min(sw, rx + pad_x)]
-                roi_changed = float((patch_diff.mean(axis=2) > 16).mean()) if patch_diff.size else 0.0
-                # For click openers, require the clicked button ROI itself to disappear/change!
-                roi_vanished = roi_changed > 0.22
-            if (scene_cut or changed_ratio > 0.18) and roi_vanished:
-                self._settled_gameplay_turns += 1
-                if not self.is_loading_or_blank(bgr_small):
-                    self.active = False
-                    self._last_attempt_frame = None
-                    return None
+                old_roi = self._pre_action_frame[
+                    max(0, ry-pad_y):min(sh, ry+pad_y),
+                    max(0, rx-pad_x):min(sw, rx+pad_x)
+                ]
+                new_roi = bgr_small[
+                    max(0, ry-pad_y):min(sh, ry+pad_y),
+                    max(0, rx-pad_x):min(sw, rx+pad_x)
+                ]
+                if old_roi.size and new_roi.shape == old_roi.shape:
+                    roi_diff = cv2.absdiff(new_roi, old_roi)
+                    roi_changed = float((roi_diff.mean(axis=2) > 8).mean())
 
-        # 3. Pick highest-scoring untried candidate
-        is_reentry = elapsed_s > 2.5
-        cands = self.build_candidates(controls, bgr_small, full_w, full_h, is_reentry=is_reentry)
+            # A small amount of sustained world motion is sufficient for key openers.
+            # For click openers, reject animated menu backgrounds (e.g. drifting asteroids)
+            # unless the clicked button ROI itself changed/vanished or a major scene cut occurred.
+            global_transition = scene_cut or changed_ratio > 0.006 or motion_ratio > 0.0008
+            click_transition = (
+                (not is_click) or scene_cut or roi_changed > 0.14 or changed_ratio > 0.30
+            )
+            transition_evidence = global_transition and click_transition
+            self.verification_streak = self.verification_streak + 1 if transition_evidence else 0
+            self._verification_age += 1
+
+            if self.verification_streak >= 2:
+                self.active = False
+                self.reentry_mode = False
+                self._awaiting_verification = False
+                self._pre_action_frame = None
+                self._pending_candidate = None
+                self.bootstrap_uncertain = False
+                return None
+
+            if self._verification_age < 3:
+                return ("wait", {"duration_ms": 100}, "verify_transition")
+
+            # The attempted action did not establish a transition. Mark it as tried
+            # and continue to the next candidate, retaining the original action history.
+            self._awaiting_verification = False
+            self._pre_action_frame = None
+            self._pending_candidate = None
+            self.verification_streak = 0
+            self._verification_age = 0
+
+        cands = self.build_candidates(
+            controls, bgr_small, full_w, full_h, is_reentry=self.reentry_mode
+        )
         chosen: BootstrapCandidate | None = None
         for cand in cands:
             if cand.tool == "click":
                 cx, cy = int(cand.params["x"]), int(cand.params["y"])
-                if any(abs(cx - px) < full_w * 0.04 and abs(cy - py) < full_h * 0.04 for px, py in self.tried_points):
+                if any(
+                    abs(cx-px) < full_w*0.04 and abs(cy-py) < full_h*0.04
+                    for px, py in self.tried_points
+                ):
                     continue
                 self.tried_points.append((cx, cy))
                 chosen = cand
                 break
-            else:
-                k = str(cand.params.get("key", ""))
-                sig = f"{cand.tool}:{k}:{self.attempt_idx // 6}"
-                if sig in self.tried_keys:
-                    continue
-                self.tried_keys.add(sig)
-                chosen = cand
-                break
+            key = str(cand.params.get("key", ""))
+            signature = f"{cand.tool}:{key}"
+            if signature in self.tried_keys:
+                continue
+            self.tried_keys.add(signature)
+            chosen = cand
+            break
 
-        self._last_attempt_frame = bgr_small.copy()
+        if chosen is None:
+            self._exhausted_turns += 1
+            # If the scene is visibly active/nonblank, do not deadlock for the full
+            # episode. Yield control with an explicit uncertainty flag for the slow
+            # strategy/VLM layer to recover from.
+            active_scene = (
+                not self.is_loading_or_blank(bgr_small)
+                and (motion_ratio > 0.0008 or changed_since_observation > 0.003)
+            )
+            if self._exhausted_turns >= 3 and active_scene:
+                self.active = False
+                self.bootstrap_uncertain = True
+                self._awaiting_verification = False
+                self._pre_action_frame = None
+                return None
+            return ("wait", {"duration_ms": 200}, "bootstrap_candidates_exhausted")
+
+        self._exhausted_turns = 0
         self.attempt_idx += 1
-
-        if chosen is None or self.attempt_idx > 10:
-            # Hand over to gameplay controller if all menu probes exhausted
-            self.active = False
-            return None
-
-        self._last_candidate = chosen
+        self._pre_action_frame = bgr_small.copy()
+        self._pending_candidate = chosen
+        self._awaiting_verification = True
+        self._verification_age = 0
+        self.verification_streak = 0
         return (chosen.tool, chosen.params, f"bootstrap:{chosen.source}")
