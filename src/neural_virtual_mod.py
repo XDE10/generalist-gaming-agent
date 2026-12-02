@@ -26,6 +26,11 @@ import cv2
 import numpy as np
 from PIL import Image
 
+try:
+    from .game_lifecycle import GameLifecycle
+except ImportError:  # direct src/ import in the Kaggle submission
+    from game_lifecycle import GameLifecycle
+
 
 @dataclass
 class TrackedEntity:
@@ -138,6 +143,7 @@ class NeuralVirtualMod:
         self._last_state: VirtualModState | None = None
         self._last_scene_hist: np.ndarray | None = None
         self._death_latched = False
+        self._lifecycle = GameLifecycle(confirmation_frames=2)
 
     @property
     def last_small_bgr(self) -> np.ndarray | None:
@@ -517,8 +523,16 @@ class NeuralVirtualMod:
         stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
         mode = self._classify_perception_mode(motion_ratio, stable_count)
 
-        # Death/respawn are separate lifecycle events and are deliberately not
-        # inferred from scene_cut alone. A future HUD/OCR adapter may set these.
+        # Lifecycle state is separate from visual scene cuts. This visual-only
+        # module supplies hero/gameplay evidence; HUD/OCR adapters can later feed
+        # explicit health_zero/death_ui signals into GameLifecycle.
+        lifecycle_event = self._lifecycle.update(
+            scene_cut=scene_cut,
+            hero_visible=hero_id is not None,
+            gameplay_evidence=(mode == "TRACKING" and stable_count >= 2),
+        )
+        death_suspected = lifecycle_event.death_suspected
+        respawn_suspected = lifecycle_event.respawn_suspected
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         state = VirtualModState(
