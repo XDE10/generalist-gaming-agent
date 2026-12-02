@@ -16,7 +16,8 @@
 2. `collab/PROTOCOL.md` — 协作与交付规范
 3. `collab/reviews/R08_6pro_w6_audit_and_scoring_leap.md` — 上一轮 6 Pro 红队审计与 6 项 P1/P2 建议（核对 Wave 7–9 落地完成度）
 4. `docs/KAGGLE_BLACKWELL_RUNBOOK.md` — Blackwell RTX PRO 6000 96 GB 实测与提交运行手册
-5. `game_factory/README.md` + `game_factory/catalog_audit.json`（头部统计）— PR #6 游戏目录与验证框架
+5. `docs/OPUS55_WAVE9_CHAMPIONSHIP_BLUEPRINT.md`（818 行 / 63.5 KB）— Opus 5.5 Max 刚完成的完整夺冠蓝图（含 CPG、Arbiter/HarmMonitor、Attributor、SoM、vLLM 子进程、A3 角色置换消融、G0–G6 Kill Gates，请批判性审查并与真实代码交叉核对！）
+6. `game_factory/README.md` + `game_factory/catalog_audit.json`（头部统计）— PR #6 游戏目录与验证框架
 
 ### Tier 1 — Wave 8 & Wave 9 核心源码（逐行精读，重点查接线、状态机与漏洞！）
 1. `src/chimera_agent.py`（578 行）— 主循环、状态重置、`GameMemory/RunMemory`、`OnlineCausalIdentifier`、`BestScoreRunManager`、gameplay OCR
