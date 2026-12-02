@@ -41,13 +41,16 @@ class UIBootstrapEngine:
         self._last_attempt_frame: np.ndarray | None = None
         self._last_candidate: BootstrapCandidate | None = None
         self._settled_gameplay_turns: int = 0
+        self.verification_streak: int = 0
+        self.reentry_mode: bool = False
+        self.reentry_count: int = 0
 
     def trigger_reentry(self) -> None:
-        """Called when a SCENE_CUT suggests a game-over / menu return."""
-        self.active = True
-        self.attempt_idx = 0
-        self.tried_points.clear()
-        self._settled_gameplay_turns = 0
+        """Start a clean re-entry attempt; caller must supply independent death/menu evidence."""
+        count = self.reentry_count + 1
+        self.reset()
+        self.reentry_count = count
+        self.reentry_mode = True
 
     @staticmethod
     def is_loading_or_blank(bgr_small: np.ndarray) -> bool:
@@ -213,16 +216,19 @@ class UIBootstrapEngine:
                 roi_changed = float((patch_diff.mean(axis=2) > 16).mean()) if patch_diff.size else 0.0
                 # For click openers, require the clicked button ROI itself to disappear/change!
                 roi_vanished = roi_changed > 0.22
-            if (scene_cut or changed_ratio > 0.18) and roi_vanished:
-                self._settled_gameplay_turns += 1
-                if not self.is_loading_or_blank(bgr_small):
-                    self.active = False
-                    self._last_attempt_frame = None
-                    return None
+            # A changed button is not proof of gameplay (hover/press animations and
+            # settings panels also change it). Require sustained global transition
+            # evidence across multiple observations. Death/re-entry is caller-owned.
+            transition_evidence = changed_ratio > 0.18 and roi_vanished and not self.is_loading_or_blank(bgr_small)
+            self.verification_streak = self.verification_streak + 1 if transition_evidence else 0
+            if self.verification_streak >= 2:
+                self.active = False
+                self.reentry_mode = False
+                self._last_attempt_frame = None
+                return None
 
         # 3. Pick highest-scoring untried candidate
-        is_reentry = elapsed_s > 2.5
-        cands = self.build_candidates(controls, bgr_small, full_w, full_h, is_reentry=is_reentry)
+        cands = self.build_candidates(controls, bgr_small, full_w, full_h, is_reentry=self.reentry_mode)
         chosen: BootstrapCandidate | None = None
         for cand in cands:
             if cand.tool == "click":
@@ -245,9 +251,10 @@ class UIBootstrapEngine:
         self.attempt_idx += 1
 
         if chosen is None or self.attempt_idx > 10:
-            # Hand over to gameplay controller if all menu probes exhausted
-            self.active = False
-            return None
+            # Never silently declare success when candidates are exhausted. Stay in
+            # a passive state so the caller can request semantic/OCR recovery.
+            self._last_attempt_frame = None
+            return ("wait", {"duration_ms": 200}, "bootstrap_candidates_exhausted")
 
         self._last_candidate = chosen
         return (chosen.tool, chosen.params, f"bootstrap:{chosen.source}")
