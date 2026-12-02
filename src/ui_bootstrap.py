@@ -843,7 +843,7 @@ class UIBootstrapEngine:
             # Evaluate the whole top and bottom, retaining sensitivity to small
             # HUDs by comparing local segments within each band.
             bands = np.concatenate((edge_gain[1:band_height], edge_gain[-band_height:-1]))
-            hud_pixels = np.count_nonzero(bands)
+            hud_pixels = int(np.count_nonzero(bands))
             evidence["new_hud_band_pixels"] = hud_pixels
             min_outside = 0.008 if candidate.source.startswith("ocr_") else 0.019
             if clear_of_background and outside_change >= min_outside and any(
@@ -909,18 +909,22 @@ class UIBootstrapEngine:
         spec = parse_brief_clauses(controls)
 
         def _trace(state: str, reason: str, **evidence: Any) -> None:
+            clean_ev = {
+                k: (v.item() if isinstance(v, np.generic) else v)
+                for k, v in evidence.items()
+            }
             self.handoff_trace.append(
                 {
-                    "frame": frame,
-                    "menu_gen": self.menu_generation,
+                    "frame": int(frame),
+                    "menu_gen": int(self.menu_generation),
                     "state": state,
                     "reason": reason,
                     "ocr_n": len(ocr_boxes or []),
-                    "ocr_fresh": ocr_fresh,
-                    "ocr_src_frame": ocr_source_frame,
-                    "issued_frame": self._action_sent_frame if self._awaiting_verification else None,
-                    "applied_frame": self._action_applied_frame,
-                    **evidence,
+                    "ocr_fresh": bool(ocr_fresh),
+                    "ocr_src_frame": None if ocr_source_frame is None else int(ocr_source_frame),
+                    "issued_frame": int(self._action_sent_frame) if self._awaiting_verification else None,
+                    "applied_frame": None if self._action_applied_frame is None else int(self._action_applied_frame),
+                    **clean_ev,
                 }
             )
 
