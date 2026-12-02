@@ -40,6 +40,12 @@ from src.game_compiler.compiler import (
 from src.game_compiler.contracts import CompileRequest, FrameStamp, FrameView, TriState
 from src.game_compiler.dsl import ALLOWED_FACTS, DSLValidationError, _parse_predicates, _parse_step, parse_validate
 from src.game_compiler.skills import SKILL_CATALOG
+from src.game_compiler.som import (
+    cpg_eval_messages,
+    evaluate_role_predictions,
+    render_som,
+    validate_cpg_eval_response,
+)
 from src.game_forge.wild_corpus import DIALOGUE_MODAL, FORGE_MODAL_POOL, WILD_POOL
 from src.telemetry_json import dumps as report_json_dumps
 
@@ -1145,11 +1151,288 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
         assert "vision.constant" in str(exc)
     else:
         raise AssertionError("A persistent CPU buffer was accepted")
+
+    # Wave 10.1 CPG dual-arm (No-SoM vs SoM) positive + negative smoke check
+    _cpg_eval_smoke_check()
     return {
         "requests": len(results), "visual_inputs_per_request": 3, "schema_valid": len(results),
         "wrong_gpu_rejected": True, "cpu_buffer_residency_checked": True,
         "family_cpu_smoke_counts": family_counts,
     }
+
+
+def _load_cpg_eval_rows(manifest: Path) -> list[dict[str, Any]]:
+    rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not rows or len({r["sample_id"] for r in rows}) != len(rows):
+        raise ValueError(f"Invalid or duplicate sample_id in CPG eval manifest: {manifest}")
+    return rows
+
+
+def compile_cpg_one(
+    manifest: Path,
+    row: Mapping[str, Any],
+    processor: Any,
+    model: Any,
+    *,
+    use_som: bool,
+    device: Any,
+    torch: Any = None,
+    model_family: str = "auto",
+    max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
+) -> dict[str, Any]:
+    """Run one dual-arm CPG+role compilation (No-SoM or SoM) and score against ground-truth roles."""
+    start = time.perf_counter()
+    raw_img_path = manifest.parent / str(row["raw_image"])
+    with Image.open(raw_img_path) as im:
+        raw_img = im.convert("RGB")
+    marks = row.get("marks") or []
+    som_img, mark_map = render_som(raw_img, marks)
+    image = som_img if use_som else raw_img
+    family = resolve_model_family(model, model_family)
+    messages = cpg_eval_messages(row.get("world_summary") or {}, mark_map, use_som=use_som)
+    prompt = apply_native_template(processor, messages, family)
+    arm = "som" if use_som else "no_som"
+    context = {
+        "sample_id": row["sample_id"],
+        "bucket": row.get("bucket", "unknown"),
+        "arm": arm,
+        "model_family": family,
+        "max_visual_tokens": max_visual_tokens,
+    }
+    try:
+        inputs, visual = _encode_visual_prompt(processor, model, prompt, [image], max_visual_tokens)
+    except _VisualTokenBudgetError as exc:
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        return {
+            **context,
+            **_visual_fields(exc.stats),
+            "schema_valid": False,
+            "policy_valid": False,
+            "roles_valid": False,
+            "illegal_bindings": 0,
+            "errors": [exc.reason],
+            "parsed_roles": {},
+            "truth_roles": dict(row.get("truth_roles") or {}),
+            "compile_ms": elapsed_ms,
+            "ttft_ms": None,
+            "gpu_s": None,
+            "output_tokens": 0,
+        }
+    inputs = inputs.to(device)
+    clock = TokenClock()
+    if torch is None:
+        output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, do_sample=False, streamer=clock)
+        gpu_ms = None
+    else:
+        event_start = torch.cuda.Event(enable_timing=True)
+        event_end = torch.cuda.Event(enable_timing=True)
+        with torch.inference_mode():
+            event_start.record()
+            output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, do_sample=False, streamer=clock)
+            event_end.record()
+        event_end.synchronize()
+        gpu_ms = event_start.elapsed_time(event_end)
+    generated = output[:, inputs["input_ids"].shape[1]:]
+    raw = decode_generated_output(processor, model, generated)
+    verdict = validate_cpg_eval_response(raw, mark_map.keys())
+    complete = time.perf_counter()
+    first = clock.token_times[0] if clock.token_times else complete
+    return {
+        **context,
+        **_visual_fields(visual),
+        "schema_valid": verdict["schema_valid"],
+        "policy_valid": verdict["policy_valid"],
+        "roles_valid": verdict["roles_valid"],
+        "illegal_bindings": verdict["illegal_bindings"],
+        "errors": verdict["errors"],
+        "parsed_roles": verdict["parsed_roles"],
+        "truth_roles": dict(row.get("truth_roles") or {}),
+        "compile_ms": (complete - start) * 1000.0,
+        "ttft_ms": (first - start) * 1000.0,
+        "gpu_s": gpu_ms / 1000.0 if gpu_ms is not None else None,
+        "output_tokens": int(generated.shape[1]),
+    }
+
+
+def summarize_cpg_arm(records: list[dict[str, Any]]) -> dict[str, Any]:
+    if not records:
+        raise ValueError("Cannot summarize empty CPG eval arm")
+    n = len(records)
+    first_pass = sum(1 for r in records if r["schema_valid"])
+    illegal = sum(int(r["illegal_bindings"]) for r in records)
+    role_metrics = evaluate_role_predictions(
+        [r["parsed_roles"] if r["schema_valid"] else {} for r in records],
+        [r["truth_roles"] for r in records],
+    )
+    compile_stats = _stats([r["compile_ms"] for r in records if r.get("compile_ms") is not None])
+    gates = {
+        "first_pass_gate": first_pass >= max(1, math.ceil(n * (46.0 / 48.0))),
+        "zero_illegal_bindings": illegal == 0,
+        "macro_f1_gate": role_metrics["macro_f1"] >= 0.75,
+        "hazard_recall_gate": (role_metrics["hazard_recall"] is None or role_metrics["hazard_recall"] >= 0.90),
+        "compile_p95_gate": (compile_stats["p95"] is not None and compile_stats["p95"] <= 6000.0),
+    }
+    return {
+        "count": n,
+        "first_pass_count": first_pass,
+        "first_pass_rate": round(first_pass / n, 4),
+        "illegal_bindings_total": illegal,
+        "role_metrics": role_metrics,
+        "compile_ms": compile_stats,
+        "gates": gates,
+        "all_gates_pass": all(gates.values()),
+    }
+
+
+def run_cpg_benchmarks(
+    model_dirs: Mapping[str, Path],
+    cpg_manifest: Path,
+    report_dir: Path,
+    *,
+    quantization: str = "bf16",
+    max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
+    resume: bool = False,
+) -> dict[str, Any]:
+    """Run paired No-SoM vs SoM CPG+role evaluation across mounted models on Blackwell 96 GB."""
+    import torch
+
+    hw = require_blackwell(torch)
+    rows = _load_cpg_eval_rows(cpg_manifest)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    out: dict[str, Any] = {"hardware": hw, "manifest": str(cpg_manifest), "samples": len(rows), "models": {}}
+
+    for family, model_dir in model_dirs.items():
+        rep_path = report_dir / f"cpg_eval_{family}.json"
+        if resume and rep_path.is_file():
+            cached = json.loads(rep_path.read_text(encoding="utf-8"))
+            if cached.get("status") == "completed" and cached.get("samples") == len(rows):
+                out["models"][family] = cached
+                continue
+        processor = model = None
+        try:
+            processor, model, load_info = _load_model(model_dir, torch, quantization=quantization)
+            device = next(model.parameters()).device
+            arms: dict[str, Any] = {}
+            for use_som in (False, True):
+                arm_name = "som" if use_som else "no_som"
+                recs = [
+                    compile_cpg_one(
+                        cpg_manifest, row, processor, model,
+                        use_som=use_som, device=device, torch=torch,
+                        model_family=family, max_visual_tokens=max_visual_tokens,
+                    )
+                    for row in rows
+                ]
+                arms[arm_name] = summarize_cpg_arm(recs)
+            som_delta = round(
+                arms["som"]["role_metrics"]["macro_f1"] - arms["no_som"]["role_metrics"]["macro_f1"], 4
+            )
+            entry = {
+                "status": "completed",
+                "model_family": family,
+                "quantization": quantization,
+                "samples": len(rows),
+                "load": load_info,
+                "peaks": _peaks(torch),
+                "arms": arms,
+                "som_macro_f1_delta": som_delta,
+                "som_uplift_gate_5pp": som_delta >= 0.05,
+                "vram_peak_gate_76gib": _peaks(torch)["peak_allocated_gib"] <= 76.0,
+            }
+        except Exception as exc:
+            entry = {"status": "failed", "model_family": family, "error": f"{type(exc).__name__}: {exc}"}
+        finally:
+            del processor, model
+            gc.collect()
+            torch.cuda.empty_cache()
+        rep_path.write_text(report_json_dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
+        out["models"][family] = entry
+    return out
+
+
+def _cpg_eval_smoke_check() -> dict[str, Any]:
+    """CPU-only positive + negative smoke for Wave 10.1 dual-arm No-SoM vs SoM CPG eval."""
+    import numpy as np
+    from types import SimpleNamespace
+
+    valid_payload = {
+        "policy": {
+            "schema_version": "ggc_policy_v2",
+            "ttl_frames": 300,
+            "model_class": "constant_velocity",
+            "weights": {"survive": 1.2, "reward": 0.8, "progress": 0.5, "explore": 0.3},
+            "rules": [{"id": "r1", "when": {"fact": "hazard_imminent", "op": "eq", "value": True}, "action_kind": "evade_max_ttc"}],
+            "params": {
+                "ttc_horizon_frames": 8, "dodge_margin_px": 16.0, "bfs_horizon": 8,
+                "bfs_budget_us": 1500, "roi_min_samples": 2, "stall_frames": 120,
+            },
+        },
+        "roles": {"M1": "hero", "M2": "hazard", "M3": "reward"},
+    }
+    bad_binding_payload = {
+        **valid_payload,
+        "roles": {"M1": "hero", "M99": "hazard"},
+    }
+
+    class _Batch(dict):
+        def to(self, _dev):
+            return self
+
+    class _FakeProc:
+        def __init__(self, payload: dict):
+            self.payload = payload
+
+        def apply_chat_template(self, messages, *, tokenize, add_generation_prompt, enable_thinking=None):
+            assert not tokenize and add_generation_prompt
+            return messages[-1]["content"][-1]["text"]
+
+        def __call__(self, *, text, images, return_tensors):
+            assert len(images) == 1 and images[0].mode == "RGB"
+            return _Batch(input_ids=np.array([[11, 5, 5]]), pixel_values=tuple(np.asarray(i) for i in images))
+
+        def batch_decode(self, output, *, skip_special_tokens):
+            return [json.dumps(self.payload)]
+
+    class _FakeMod:
+        config = SimpleNamespace(image_token_id=5, model_type="qwen3_5")
+
+        def generate(self, *, input_ids, pixel_values, max_new_tokens, do_sample, streamer):
+            streamer.put(input_ids)
+            streamer.put(np.array([20]))
+            streamer.end()
+            return np.concatenate([input_ids, [[20]]], axis=1)
+
+    with tempfile.TemporaryDirectory() as td:
+        tdir = Path(td)
+        img_p = tdir / "frame0.png"
+        Image.new("RGB", (320, 240), (20, 24, 32)).save(img_p)
+        row = {
+            "sample_id": "smoke_cpg_01",
+            "bucket": "survival_evade",
+            "raw_image": "frame0.png",
+            "world_summary": {"mode": "gameplay", "controls": ["ArrowLeft", "ArrowRight"]},
+            "marks": [
+                {"mark_id": "M1", "x": 0.3, "y": 0.5, "w": 0.08, "h": 0.08, "kind_hint": "hero"},
+                {"mark_id": "M2", "x": 0.7, "y": 0.5, "w": 0.08, "h": 0.08, "vx": -0.2, "kind_hint": "hazard"},
+                {"mark_id": "M3", "x": 0.5, "y": 0.25, "w": 0.06, "h": 0.06, "kind_hint": "reward"},
+            ],
+            "truth_roles": {"M1": "hero", "M2": "hazard", "M3": "reward"},
+        }
+        man = tdir / "cpg.jsonl"
+        man.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        r_nosom = compile_cpg_one(man, row, _FakeProc(valid_payload), _FakeMod(), use_som=False, device="cpu")
+        r_som = compile_cpg_one(man, row, _FakeProc(valid_payload), _FakeMod(), use_som=True, device="cpu")
+        r_bad = compile_cpg_one(man, row, _FakeProc(bad_binding_payload), _FakeMod(), use_som=True, device="cpu")
+        assert r_nosom["schema_valid"] and r_som["schema_valid"]
+        assert not r_bad["schema_valid"] and r_bad["illegal_bindings"] == 1
+        sum_som = summarize_cpg_arm([r_som])
+        assert sum_som["all_gates_pass"] and sum_som["role_metrics"]["macro_f1"] == 1.0
+        return {
+            "no_som_valid": r_nosom["schema_valid"],
+            "som_valid": r_som["schema_valid"],
+            "illegal_binding_rejected": (not r_bad["schema_valid"] and r_bad["illegal_bindings"] == 1),
+            "som_macro_f1": sum_som["role_metrics"]["macro_f1"],
+        }
 
 
 if __name__ == "__main__":
@@ -1162,6 +1445,7 @@ if __name__ == "__main__":
     action.add_argument("--model-dir", type=Path, help="benchmark a mounted offline checkpoint on the required GPU")
     action.add_argument("--model", action="append", metavar="FAMILY=PATH", help="benchmark one mount per repeated model family")
     parser.add_argument("--corpus", type=Path, help="formal JSONL, corpus directory, or corpus tar.gz for a benchmark")
+    parser.add_argument("--cpg-eval", type=Path, help="Wave 10.1 dual-arm No-SoM vs SoM CPG evaluation JSONL manifest")
     parser.add_argument("--calibration", type=Path, help="override the sibling calibration JSONL")
     parser.add_argument("--cache-root", type=Path, help="directory for content-addressed archive extraction")
     parser.add_argument("--report", type=Path, help="destination for the machine-readable GPU benchmark report")
@@ -1178,29 +1462,47 @@ if __name__ == "__main__":
     elif args.check_corpus is not None:
         result = check_corpus(args.check_corpus, calibration_manifest=args.calibration, cache_root=args.cache_root)
     else:
-        if args.corpus is None or (args.report is None) == (args.report_dir is None):
-            parser.error("A model benchmark requires --corpus and exactly one of --report or --report-dir")
-        if args.max_visual_tokens < 1:
-            parser.error("--max-visual-tokens must be positive")
-        if args.model:
-            if args.report is not None or args.model_family != "auto":
-                parser.error("--model requires --report-dir and declares its family in FAMILY=PATH")
-            model_dirs = {}
-            for value in args.model:
-                family, _, path = value.partition("=")
-                if not path or family not in {"qwen3_5", "qwen3_vl", "gemma4"} or family in model_dirs:
-                    parser.error("Each --model requires a distinct FAMILY=PATH with a supported family")
-                model_dirs[family] = Path(path)
+        if args.cpg_eval is not None:
+            if args.report_dir is None:
+                parser.error("--cpg-eval requires --report-dir")
+            if args.model:
+                model_dirs = {}
+                for value in args.model:
+                    family, _, path = value.partition("=")
+                    if not path or family not in {"qwen3_5", "qwen3_vl", "gemma4"} or family in model_dirs:
+                        parser.error("Each --model requires a distinct FAMILY=PATH with a supported family")
+                    model_dirs[family] = Path(path)
+            else:
+                model_dirs = {args.model_family: args.model_dir}
+            result = run_cpg_benchmarks(
+                model_dirs, args.cpg_eval, args.report_dir,
+                quantization=args.quantization, max_visual_tokens=args.max_visual_tokens, resume=args.resume,
+            )
+            failed = any(r.get("status") == "failed" for r in result["models"].values())
         else:
-            model_dirs = {args.model_family: args.model_dir}
-        manifest = resolve_corpus_source(args.corpus, cache_root=args.cache_root)
-        reports = run_benchmarks(
-            model_dirs, manifest, args.report_dir or args.report.parent, calibration_manifest=args.calibration,
-            gga_root=args.gga_root, quantization=args.quantization, max_visual_tokens=args.max_visual_tokens,
-            resume=args.resume, single_report=args.report,
-        )
-        failed = any(report["status"] == "failed" for report in reports.values())
-        result = {"models": reports} if args.model else reports[args.model_family]
+            if args.corpus is None or (args.report is None) == (args.report_dir is None):
+                parser.error("A model benchmark requires --corpus and exactly one of --report or --report-dir")
+            if args.max_visual_tokens < 1:
+                parser.error("--max-visual-tokens must be positive")
+            if args.model:
+                if args.report is not None or args.model_family != "auto":
+                    parser.error("--model requires --report-dir and declares its family in FAMILY=PATH")
+                model_dirs = {}
+                for value in args.model:
+                    family, _, path = value.partition("=")
+                    if not path or family not in {"qwen3_5", "qwen3_vl", "gemma4"} or family in model_dirs:
+                        parser.error("Each --model requires a distinct FAMILY=PATH with a supported family")
+                    model_dirs[family] = Path(path)
+            else:
+                model_dirs = {args.model_family: args.model_dir}
+            manifest = resolve_corpus_source(args.corpus, cache_root=args.cache_root)
+            reports = run_benchmarks(
+                model_dirs, manifest, args.report_dir or args.report.parent, calibration_manifest=args.calibration,
+                gga_root=args.gga_root, quantization=args.quantization, max_visual_tokens=args.max_visual_tokens,
+                resume=args.resume, single_report=args.report,
+            )
+            failed = any(report["status"] == "failed" for report in reports.values())
+            result = {"models": reports} if args.model else reports[args.model_family]
     print(report_json_dumps(result, ensure_ascii=False, indent=2))
     if failed:
         raise SystemExit(1)
