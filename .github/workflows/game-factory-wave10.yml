@@ -40,5 +40,13 @@ jobs:
         run: |
           python -m http.server 8765 > /tmp/game-factory-http.log 2>&1 &
           echo $! > /tmp/game-factory-http.pid
+      - name: Wait for local static server
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8765/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/game-factory-http.log
+          exit 1
       - name: Run real browser interaction smoke
         run: node scripts/smoke_game_factory_browser.mjs
