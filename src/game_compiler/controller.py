@@ -7,30 +7,34 @@ from typing import Any
 
 from .compiler import AsyncCompilerWorker, CompilerBackend, HeuristicCompilerBackend
 from .contracts import ActionProposal, FrameStamp, FrameView, TriState
+from .evidence import current_record
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
 from .progress import ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
-from .skills import SKILL_CATALOG, SkillExecutor, can_preserve_inputs, program_lease, release_inputs
+from .skills import SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
 
 
 class CompilerController:
     """Use the same verification and guarded executor for live and shadow modes."""
 
     def __init__(self, backend: CompilerBackend | None, route_policy: str = "uubr",
-                 skill_cards: SkillCardStore | None = None, *, shadow: bool = False) -> None:
+                 skill_cards: SkillCardStore | None = None, *, shadow: bool = False,
+                 evidence_enabled: bool = True, bandit_mode: str = "active",
+                 max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0) -> None:
         backend = backend if backend is not None else HeuristicCompilerBackend()
         self._heuristic = isinstance(backend, HeuristicCompilerBackend)
-        self._online_heuristic = self._heuristic and not backend.fixed_grid_direction
+        self._online_heuristic = self._heuristic and not backend.fixed_grid_direction and evidence_enabled
+        self._local_backend = backend if type(backend) is HeuristicCompilerBackend and self._online_heuristic and not shadow else None
         self._shadow = shadow
-        self.builder = FrameViewBuilder()
+        self.builder = FrameViewBuilder(evidence_enabled=evidence_enabled)
         self.progress = ProgressLedger()
-        self.bandit = SkillPortfolioBandit()
+        self.bandit = SkillPortfolioBandit(mode=bandit_mode)
         self.router = UUBRRouter(
-            policy=route_policy, max_gpu_seconds_per_episode=8.0,
+            policy=route_policy, max_gpu_seconds_per_episode=max_gpu_seconds_per_episode,
             cooldown_frames=8 if self._online_heuristic else 24,
-            max_consults_per_episode=1500 if self._online_heuristic else 24,
+            max_consults_per_episode=max_consults_per_episode,
         )
         self.skills = SkillExecutor(require_online_evidence=self._online_heuristic)
         self.macro = MacroRuntime(self.skills)
@@ -44,6 +48,8 @@ class CompilerController:
         self._last_stamp: FrameStamp | None = None
         self._high_urgency = False
         self._plan_failed = False
+        self._skill_backoff: dict[str, int] = {}
+        self._bandit_context: str | None = None
 
     def reset_episode(self) -> None:
         self._finish_pending_card(failure_mode="interrupted")
@@ -60,6 +66,8 @@ class CompilerController:
         self._turn_counts.clear()
         self._offered_card_signature = None
         self._card_backoff_until = 0
+        self._skill_backoff.clear()
+        self._bandit_context = None
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
@@ -114,7 +122,9 @@ class CompilerController:
             self._card_backoff_until = 0
             self._plan_failed = False
             self._high_urgency = False
+            self._skill_backoff.clear()
         self._last_stamp = stamp
+        self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
         self.bandit.observe(progress, stamp.frame)
@@ -122,19 +132,26 @@ class CompilerController:
             event.channel == "effect_observed" or event.channel == "score_delta" and event.after > event.before
         ))
         if effects:
+            self._turn_counts["action_effect"] += len(effects)
             view = replace(view, facts={**view.facts, "input_effect_seen": TriState.TRUE})
         may_act = can_control and view.facts["gameplay_confirmed"] == TriState.TRUE
         completed = self.worker.poll_result(stamp)
         plan = None
+        acquisition_deadline = None
         if completed is not None:
             self._completions.append({
                 "request_id": completed.request_id, "issued_frame": completed.stamp.frame,
                 "observed_frame": stamp.frame, "status": completed.status, "schema_valid": completed.schema_valid,
                 "ttft_ms": completed.ttft_ms, "total_ms": completed.total_ms,
                 "output_tokens": completed.output_tokens, "gpu_s": completed.gpu_s,
+                "input_tokens": completed.input_tokens, "visual_tokens": completed.visual_tokens,
+                "crop_sizes": getattr(completed, "crop_sizes", ()),
+                "visual_resolution_retried": getattr(completed, "visual_resolution_retried", False),
+                "error_code": getattr(completed, "error_code", None),
             })
             if self.router.mark_finished(completed.stamp, stamp, completed.gpu_s):
                 plan = completed.plan
+                acquisition_deadline = completed.expires_at_frame
         route = self.router.route(view, progress, has_valid_macro=self.macro.active or (plan is not None and may_act),
                                   inflight=self.worker.inflight,
                                   measured_gpu_seconds=self.worker.gpu_seconds_for(stamp.episode_epoch),
@@ -157,9 +174,9 @@ class CompilerController:
 
         if cancelled is not None and not can_preserve_inputs(view):
             return cancelled
-        if route.mode == "REQUEST_COMPILE" and state.picture_frame == stamp.frame:
+        if self._local_backend is None and route.mode == "REQUEST_COMPILE" and state.picture_frame == stamp.frame:
             progress_context = self.progress.recent()
-            preferences = self.bandit.preferences(stamp.frame)
+            preferences = self.bandit.preferences(stamp.frame, context=self._bandit_context)
             priors = {}
             if self.skill_cards is not None:
                 signature = self._signature(view, obs, bootstrap)
@@ -184,17 +201,33 @@ class CompilerController:
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
 
-        if (plan is not None and self._online_heuristic and not self._shadow
-                and plan.primary.option_id == "observe_scene"):
-            plan = None
+        if (self._local_backend is not None and not self.macro.active and route.urgency == "LOW"
+                and view.facts["scene_changed"] == TriState.FALSE):
+            allowed = tuple(skill for skill in SKILL_CATALOG if stamp.frame >= self._skill_backoff.get(skill, 0))
+            request = self.builder.request(
+                obs, view, small_bgr, self.progress.recent(), allowed_skills=allowed,
+                option_preferences=self.bandit.preferences(stamp.frame, context=self._bandit_context),
+                include_crops=False,
+            )
+            if request is not None:
+                plan = self._local_backend.compile_action(request)
+                self._turn_counts["local_action_plans" if plan is not None else "no_actionable_evidence"] += 1
+                if self.bandit.stalled and plan is not None:
+                    self.bandit.clear_stall()
+                    self._turn_counts["stall_recompiles"] += 1
         if plan is not None and not self.macro.active:
-            if self.macro.start(plan, view, expires_at_frame=completed.expires_at_frame):
+            if self.macro.start(plan, view, expires_at_frame=acquisition_deadline):
                 self._turn_counts["plans_started"] += 1
                 self._plan_failed = False
             else:
                 self._turn_counts["plans_abstained"] += 1
                 self._plan_failed = True
         proposal = self.macro.tick(view, receipt, effect_decisions=effects)
+        if self.macro.effect_outcome is not None and self.macro.effect_outcome[1]:
+            self._turn_counts["effect_macro_completions"] += 1
+        if self.macro.abstained_skill is not None:
+            self._turn_counts["skill_abstentions"] += 1
+            self._skill_backoff[self.macro.abstained_skill] = stamp.frame + 8
         if (proposal is None and not self.macro.active and self._online_heuristic
                 and view.facts.get("hazard_imminent") == TriState.FALSE):
             key = view.input_state.get("probe_key")
@@ -239,7 +272,7 @@ class CompilerController:
             self._turn_counts["proposals_dispatched"] += 1
             if proposal.tool in {"click", "sequence", "scroll"} and self._last_stamp is not None:
                 self.bandit.record_action(decision_id, proposal.skill_id, self._last_stamp.frame,
-                                          option_id=self.macro.option_id)
+                                          option_id=self.macro.option_id, context=self._bandit_context)
             if self._offered_card_signature is not None:
                 self._finish_pending_card(failure_mode="interrupted")
                 self._pending_card = decision_id, proposal.skill_id, self._offered_card_signature
@@ -247,4 +280,57 @@ class CompilerController:
     def stats(self) -> dict[str, Any]:
         return {**self.worker.stats(), **self._turn_counts,
                 "consults": self.router.consult_count, "macro_aborts": self.macro.abort_count,
-                "macro_completions": self.macro.complete_count, "recent_completions": list(self._completions)}
+                "macro_completions": self.macro.complete_count, "bandit_shadow_stalled": self.bandit.shadow_stalled,
+                "recent_completions": list(self._completions)}
+
+
+class RuleEvidenceController:
+    """Direct evidence-guided rule arm with the same input safety checks and no compiler."""
+
+    def __init__(self) -> None:
+        self.builder = FrameViewBuilder()
+        self.skills = SkillExecutor(require_online_evidence=True)
+        self.progress = ProgressLedger()
+        self._counts: Counter[str] = Counter()
+
+    def reset_episode(self) -> None:
+        self.builder.reset()
+        self.progress.reset()
+        self._counts.clear()
+
+    def finish_episode(self) -> None:
+        self.builder.reset()
+        self.progress.reset()
+
+    def close(self) -> None:
+        pass
+
+    def record_action(self, proposal, action, decision_id, *, shadow) -> None:
+        if not shadow and proposal.tool == action.tool and proposal.action_params() == action.params:
+            self._counts["proposals_dispatched"] += 1
+
+    def tick(self, obs, ledger, state, ocr_result, bootstrap, small_bgr, *, can_control, track_frames=()):
+        view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr, track_frames=track_frames)
+        events = self.progress.observe(view, ledger.last_receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        self._counts["action_effect"] += sum(event.channel == "effect_observed" for event in events)
+        if not can_control or view.facts["gameplay_confirmed"] != TriState.TRUE or view.facts["hazard_imminent"] != TriState.FALSE:
+            return None
+        frame = next_grid_frame(view)
+        if frame is None:
+            return None
+        state = view.input_state
+        grid = current_record(state.get("grid_evidence"), "grid_evidence", view.stamp).get("directions", ())
+        offers = [("grid_step", {"direction": grid[0], "lockout_safe": True}, 1)] if grid else []
+        if state.get("observed_move_key"):
+            offers.append(("reactive_move", {}, 2))
+        for skill, args, limit in offers:
+            proposal = self.skills.propose(skill, view, args, max_frames=limit)
+            if proposal is not None and not proposal.abstained:
+                lease = program_lease(view, proposal.tool, proposal.action_params(), frame)
+                if lease is not None and lease <= proposal.lease_frames:
+                    return proposal
+            self._counts["skill_abstentions"] += 1
+        return None
+
+    def stats(self) -> dict[str, Any]:
+        return {"consults": 0, "gpu_s": 0., **self._counts}

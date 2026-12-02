@@ -11,7 +11,7 @@ import tempfile
 from collections import Counter, defaultdict, deque
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -30,19 +30,26 @@ CATEGORIES = (
 WILD_POOL = "wild_js13k"
 FORGE_MODAL_POOL = "forge_modal_augment"
 DIALOGUE_MODAL = "dialogue_modal"
+SPLIT_HINTS = frozenset({"train", "val", "blind"})
 _EXPORT_CATEGORIES = (*CATEGORIES, DIALOGUE_MODAL)
 _PHASES = {"loading", "menu", "playing", "gameover"}
 _ICON_BRIEF = re.compile(
     r"\b(?:icon|glyph|symbol)[\s-]only\b|\b(?:no text|no written words|without text|unlettered)\b", re.I,
 )
 _MODAL_BRIEF = re.compile(
-    r"\b(?:cards?|choices?|choose|pick|dialog(?:ue)?|shop|upgrades?|pages?|scroll|wheel|options?)\b", re.I,
+    r"\b(?:cards?|hands?|choices?|choose|pick|draft|dialog(?:ue)?|shops?|stores?|buy|purchase|"
+    r"upgrades?|pages?|records?|tabs?|panels?|scroll|wheel|options?|next|continue)\b", re.I,
 )
-_CHOICE = re.compile(r"\b(?:choose|select|pick|draft)\s+(?:one|a|an|your|\d+|from)\b", re.I)
-_SHOP = re.compile(r"\b(?:scroll|wheel|below the fold|shop|buy|purchase|upgrades|owned)\b", re.I)
-_HAND = re.compile(r"\b(?:end turn|draw|discard|energy|mana|hand)\b", re.I)
+_CHOICE = re.compile(r"\b(?:choose|select|pick|draft)\s+(?:one|a|an|your|\d+|from)\b"
+                     r"|\b(?:upgrade|reward)\s+(?:choice|draft)\b", re.I)
+_SHOP = re.compile(r"\b(?:scroll|wheel|below the fold|shop|buy|purchase|upgrades?|owned|price|cost|hire)\b", re.I)
+_HAND = re.compile(r"\b(?:end\s*turn|draw|discard|energy|mana|hand)\b", re.I)
+_HAND_BRIEF = re.compile(r"\b(?:cards?|deck|end turn|discard)\b", re.I)
+_PAGES = re.compile(r"\b(?:pages?|records?|dialog(?:ue)?|conversation|chapters?|slides?)\b", re.I)
+_NAVIGATION = re.compile(r"\s*(?:next(?: page)?|continue|proceed|advance|skip(?: intro)?)\s*", re.I)
 _FORGE_MODAL_REASONS = frozenset({
     "multi_page_dialogue", "choice_panel", "card_hand", "shop_panel", "scored_modal_crop", "icon_navigation",
+    "modal_context_unresolved",
 })
 
 
@@ -54,6 +61,35 @@ def _wire(value: Any) -> Any:
     if isinstance(value, (set, frozenset)):
         return [_wire(item) for item in sorted(value)]
     return value
+
+
+def _source_group(pool: str, game_id: str, source_digest: str | None) -> str:
+    digest = source_digest or hashlib.sha256(f"{pool}/{game_id}".casefold().encode()).hexdigest()
+    if re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise ValueError("Invalid game source digest")
+    return f"sha256:{digest}"
+
+
+def _split_hint(group: str, catalog: str | None) -> str:
+    return "blind" if catalog == "blindspot" else "val" if int(group[7:15], 16) % 5 == 0 else "train"
+
+
+def validate_grouped_splits(rows: Iterable[dict[str, Any]]) -> None:
+    """Validate split isolation across manifests and game/variant aliases."""
+    groups = {}
+    aliases = {}
+    for row in rows:
+        group, split = row.get("source_group"), row.get("split_hint")
+        if group is None and split is None:
+            continue  # Existing sample manifests lack group metadata.
+        if not isinstance(group, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", group) or split not in SPLIT_HINTS:
+            raise ValueError(f"Invalid source group or split for {row.get('request_id')}")
+        capture = row["capture"]
+        if capture.get("source_forge_catalog") == "blindspot" and split != "blind":
+            raise ValueError("Blindspot source assigned outside its blind split")
+        alias = row.get("source_pool", WILD_POOL), capture["source_game_id"].casefold()
+        if groups.setdefault(group, split) != split or aliases.setdefault(alias, split) != split:
+            raise ValueError(f"Source group spans multiple splits: {group}")
 
 
 def _crops_valid(boxes: tuple) -> bool:
@@ -97,6 +133,64 @@ def _icon_group(image: Any) -> tuple[float, float, float, float] | None:
     return None
 
 
+def _panel_geometry(image: Any) -> tuple[tuple[float, float, float, float], ...]:
+    import cv2
+    import numpy as np
+
+    if image is None or getattr(image, "ndim", 0) != 3 or not image.size:
+        return ()
+    width, height = (240, 160)
+    small = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
+    # Color channel edges also detect dark card boundaries with matched luminance.
+    gradient = cv2.morphologyEx(small, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    mask = np.where(gradient.max(axis=2) >= 22, 255, 0).astype(np.uint8)
+    contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    regions = []
+    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:60]:
+        x, y, w, h = cv2.boundingRect(contour)
+        if (w < .10 * width or h < .045 * height or w > .91 * width or h > .86 * height
+                or x <= 1 or y <= 1 or x + w >= width - 1 or y + h >= height - 1
+                or cv2.contourArea(contour) < .66 * w * h):
+            continue
+        bounds = (x / width, y / height, (x + w) / width, (y + h) / height)
+        if any(max(abs(a - b) for a, b in zip(bounds, previous)) < .025 for previous in regions):
+            continue
+        regions.append(bounds)
+    return tuple(regions)
+
+
+def _aligned_items(regions: tuple, minimum: int = 3) -> tuple | None:
+    for region in regions:
+        x0, y0, x1, y1 = region
+        w, h = x1 - x0, y1 - y0
+        if not .08 <= w <= .42 or not .09 <= h <= .57:
+            continue
+        similar = [candidate for candidate in regions if
+                   abs(candidate[3] - candidate[1] - h) <= .045
+                   and abs(candidate[2] - candidate[0] - w) <= .045]
+        for axis in (0, 1):
+            aligned = sorted((part for part in similar if abs(part[1 - axis] - region[1 - axis]) <= .06),
+                             key=lambda part: part[axis])
+            distinct = []
+            for part in aligned:
+                if not distinct or part[axis] > distinct[-1][axis + 2] - .03:
+                    distinct.append(part)
+            if len(distinct) >= minimum:
+                return _region_union(distinct)
+    return None
+
+
+def _region_union(regions: Iterable[tuple]) -> tuple:
+    regions = tuple(regions)
+    return tuple(fn(region[side] for region in regions) for side, fn in enumerate((min, min, max, max)))
+
+
+def _text_region(boxes: Iterable[Any]) -> tuple:
+    return _region_union((max(0., box.cx - box.w / 2 - .045), max(0., box.cy - box.h / 2 - .06),
+                          min(1., box.cx + box.w / 2 + .045), min(1., box.cy + box.h / 2 + .06))
+                         for box in boxes)
+
+
 def classify_forge_modal(
     request: CompileRequest, *, source_phase: str | None, boxes: Iterable[Any], image: Any = None,
 ) -> tuple[str, tuple[float, float, float, float]] | None:
@@ -105,45 +199,56 @@ def classify_forge_modal(
 
     if source_phase not in {"menu", "playing", "gameover"}:
         return None
-    text = [box for box in list(boxes)[:64] if .65 <= box.conf <= 1
+    text = [box for box in list(boxes)[:64] if .54 <= box.conf <= 1
             and .02 <= box.cx <= .98 and .02 <= box.cy <= .98 and 0 < box.w <= 1 and 0 < box.h <= 1]
+    if source_phase == "gameover":
+        return ("icon_navigation", icons) if (not text and _ICON_BRIEF.search(request.brief_description)
+                                               and (icons := _icon_group(image)) is not None) else None
     labels = [box.text for box in text]
+    brief = f"{request.brief_description} {request.brief_controls}"
     scored = next((witness["box"] for witness in request.crop_witnesses
                    if witness.get("reason") == "modal_ambiguity" and "box" in witness), None)
-    dialogue, button = _dialogue_controls(text)
+    _, button = _dialogue_controls(text)
+    # A narrow button at an unusual edge can be rejected by the live bootstrap,
+    # but a complete OCR navigation label is sufficient to annotate the image.
+    button = button or next((box for box in text if _NAVIGATION.fullmatch(box.text) and box.cy >= .40), None)
+    pages = [box for box in text if _DIALOGUE_PAGE.search(box.text)]
     choice = [box for box in text if _CHOICE.search(box.text)]
     hand = [box for box in text if _HAND.search(box.text)]
     shop = [box for box in text if _SHOP.search(box.text)]
-    if source_phase != "gameover" and dialogue and button is not None and (
-        any(_DIALOGUE_PAGE.search(label) for label in labels)
-        or sum(len(label.split()) >= 5 for label in labels) >= 2
-    ):
-        mechanism, region = "multi_page_dialogue", text
-    elif source_phase != "gameover" and choice and len(text) >= 4:
-        mechanism, region = "choice_panel", text
-    elif source_phase == "playing" and len(hand) >= 3 and any(
-        re.search(r"\bend turn\b", box.text, re.I) for box in hand
-    ):
-        mechanism, region = "card_hand", hand
-    elif source_phase == "playing" and len(shop) >= 2 and len(text) >= 5:
-        mechanism, region = "shop_panel", shop
-    elif scored is not None and source_phase != "gameover":
+    if button is not None and (pages or sum(len(label.split()) >= 5 for label in labels) >= 2
+                               or _PAGES.search(brief) and any(len(label.split()) >= 6 for label in labels)):
+        return "multi_page_dialogue", _text_region(text)
+    if choice and len(text) >= 4:
+        return "choice_panel", _text_region(text)
+    end_turn = any(re.fullmatch(r"\s*end\s*turn\s*", box.text, re.I) for box in hand)
+    if source_phase == "playing" and end_turn and len(hand) >= 3:
+        # Include nearby card names/descriptions rather than only the End Turn button.
+        return "card_hand", _text_region([box for box in text if box.cy >= .42] or hand)
+    if len(shop) >= 2 and len(text) >= 5:
+        return "shop_panel", _text_region([box for box in text if box.cy >= .09] or shop)
+    if scored is not None:
         return "scored_modal_crop", tuple(scored)
-    elif source_phase in {"menu", "gameover"} and not text and _ICON_BRIEF.search(
-        f"{request.brief_description} {request.brief_controls}"
-    ):
+    if source_phase == "menu" and not text and _ICON_BRIEF.search(brief):
         icons = _icon_group(image)
         return ("icon_navigation", icons) if icons is not None else None
-    else:
+    if not (regions := _panel_geometry(image)):
         return None
-    # Give the model both the choices and their shared context. An independent
-    # overview-detail crop is retained by the caller.
-    return mechanism, (
-        max(0., min(box.cx - box.w / 2 for box in region) - .045),
-        max(0., min(box.cy - box.h / 2 for box in region) - .06),
-        min(1., max(box.cx + box.w / 2 for box in region) + .045),
-        min(1., max(box.cy + box.h / 2 for box in region) + .06),
-    )
+    aligned = _aligned_items(regions)
+    if choice and aligned:
+        return "choice_panel", _region_union((aligned, _text_region(choice)))
+    if (source_phase == "playing" and _HAND_BRIEF.search(brief)
+            and (end_turn or hand and aligned)):
+        return "card_hand", _region_union((aligned or regions[0], _text_region(hand)))
+    if _SHOP.search(brief) and shop and (aligned or len(regions) >= 2):
+        return "shop_panel", _region_union((aligned or regions[0], _text_region(shop)))
+    if button is not None and _PAGES.search(brief) and (regions[0][2] - regions[0][0]) >= .50:
+        return "multi_page_dialogue", _region_union((regions[0], _text_region([button])))
+    if _MODAL_BRIEF.search(brief) and aligned and (source_phase == "playing" or choice or button):
+        # An observed panel without enough role/label evidence is useful as a
+        # negative, never as proof that a modal or actionable target exists.
+        return "modal_context_unresolved", aligned
+    return None
 
 
 @dataclass(frozen=True)
@@ -163,6 +268,8 @@ class CorpusCapture:
     source_pool: str = WILD_POOL
     source_forge_catalog: str | None = None
     source_mutate: bool | None = None
+    source_digest: str | None = None
+    modal_annotation: dict[str, Any] | None = None
 
 
 class CorpusCollector:
@@ -171,6 +278,7 @@ class CorpusCollector:
     def __init__(
         self, game_id: str, family: str, seed: int, mode: str, max_candidates: int = 120,
         *, source_pool: str = WILD_POOL, source_catalog: str | None = None, mutate: bool | None = None,
+        source_digest: str | None = None,
     ):
         if type(max_candidates) is not int or max_candidates < 1:
             raise ValueError("max_candidates must be a positive integer")
@@ -187,6 +295,8 @@ class CorpusCollector:
         self.source_pool = source_pool
         self.source_catalog = source_catalog
         self.mutate = mutate
+        self.source_digest = source_digest
+        _source_group(source_pool, game_id, source_digest)
         self._captures: dict[str, CorpusCapture] = {}
         self._by_category: Counter[str] = Counter()
 
@@ -197,24 +307,52 @@ class CorpusCollector:
     def add_forge_modal(self, request: CompileRequest, *, source_phase: str, boxes: Iterable[Any], image: Any) -> bool:
         if self.source_pool != FORGE_MODAL_POOL:
             raise ValueError("Forge modal samples require the Forge source pool")
+        boxes = tuple(boxes)
         classified = classify_forge_modal(request, source_phase=source_phase, boxes=boxes, image=image)
-        if classified is None or not _crops_valid(request.crop_boxes):
+        if classified is None:
             return False
-        from ..game_compiler.frame_view import _bounded_box, _iou
+        from ..game_compiler.frame_view import _MENU_LABEL, _bounded_box, _iou, _target
 
         mechanism, region = classified
         modal = _bounded_box(region, request.viewport) if mechanism != "scored_modal_crop" else region
-        detail_index = min(range(2), key=lambda index: _iou(modal, request.crop_boxes[index]))
-        detail = request.crop_boxes[detail_index]
-        if modal == detail:
+        flow_crops = tuple(tuple(box) for box in request.crop_boxes if tuple(box) != modal)
+        detail = min(flow_crops, key=lambda box: _iou(modal, box), default=None)
+        if detail is None or _iou(modal, detail) > .55:
+            detail = min(((.03, .03, .45, .45), (.55, .03, .97, .45),
+                          (.03, .55, .45, .97), (.55, .55, .97, .97)), key=lambda box: _iou(modal, box))
+        if not _crops_valid((modal, detail)):
             return False
-        detail_witness = next((witness for witness in request.crop_witnesses if witness.get("box") == detail), {})
+        annotation = {
+            "mechanism": mechanism,
+            "modal_present": ("UNKNOWN" if mechanism in {"icon_navigation", "modal_context_unresolved",
+                                                         "scored_modal_crop"} else "TRUE"),
+        }
+        if mechanism != "multi_page_dialogue":
+            annotation.update(hard_negative=True, expected_action="observe_or_abstain",
+                              basis="effects_or_target_identity_unverified")
+        detail_witness = next((witness for witness in request.crop_witnesses if witness.get("box") == detail),
+                              {"box": detail, "reason": "overview_detail"})
+        stamp = request.stamp
+        visible_text = []
+        for box in sorted(boxes, key=lambda item: (-item.conf, item.cy, item.cx))[:12]:
+            label = box.text.strip()[:96]
+            if not label or not .60 <= box.conf <= 1:
+                continue
+            center = f"{label.casefold()}:{box.cx:.2f}:{box.cy:.2f}"
+            kind = "ocr_button" if _MENU_LABEL.search(label) or _NAVIGATION.fullmatch(label) else "ocr_text"
+            handle = "modal_" + hashlib.blake2s(center.encode("utf-8"), digest_size=5).hexdigest()
+            target = _target(handle, kind, label, (box.cx, box.cy, box.w, box.h), box.conf, stamp,
+                             stamp.frame + 4, source_frame=stamp.frame)
+            if target is not None and all(item["handle_id"] != handle for item in visible_text):
+                visible_text.append(asdict(target))
         return self.add(replace(
             request, category=DIALOGUE_MODAL, crop_boxes=(modal, detail),
             crop_witnesses=({"box": modal, "reason": mechanism}, detail_witness),
-        ), source_phase=source_phase)
+            targets=(*visible_text, *(target for target in request.targets if not target["kind"].startswith("ocr_"))),
+        ), source_phase=source_phase, modal_annotation=annotation)
 
-    def add(self, request: CompileRequest, *, source_phase: str | None = None) -> bool:
+    def add(self, request: CompileRequest, *, source_phase: str | None = None,
+            modal_annotation: dict[str, Any] | None = None) -> bool:
         stamp = request.stamp
         image = request.image_jpeg
         if not image or not _crops_valid(request.crop_boxes) or any(
@@ -279,7 +417,8 @@ class CorpusCollector:
         snapshot = report_json_dumps(_wire(payload), ensure_ascii=False, separators=(",", ":"))
         capture = CorpusCapture(self.game_id, self.family, self.seed, self.mode, source_phase,
                                 category, basis, image_digest, image, snapshot,
-                                self.source_pool, self.source_catalog, self.mutate)
+                                self.source_pool, self.source_catalog, self.mutate, self.source_digest,
+                                modal_annotation)
         if victim is not None:
             del self._captures[victim.source_sha256]
             self._by_category[old_bucket(victim)] -= 1
@@ -296,6 +435,24 @@ class _Prepared:
     category: str
     basis: str
     luminosity_span: int
+    visual_fingerprint: tuple[int, tuple[int, int, int]]
+
+
+def _visual_fingerprint(rgb: Image.Image) -> tuple[int, tuple[int, int, int]]:
+    """Use compressed edges and mean color to reject near-identical encodings."""
+    import numpy as np
+
+    thumb = rgb.resize((33, 32), Image.Resampling.BOX)
+    gray = np.asarray(thumb.convert("L"), dtype=np.int16)
+    dx = np.diff(gray, axis=1)
+    edge_bits = np.packbits(np.stack((dx >= 9, dx <= -9)))
+    return int.from_bytes(edge_bits.tobytes(), "big"), tuple(round(value) for value in ImageStat.Stat(thumb).mean)
+
+
+def _near_duplicate(fingerprint: tuple[int, tuple[int, int, int]], seen: Iterable[tuple]) -> bool:
+    edges, colors = fingerprint
+    return any(max(abs(a - b) for a, b in zip(colors, previous_colors, strict=True)) <= 2
+               and (edges ^ previous_edges).bit_count() <= 4 for previous_edges, previous_colors in seen)
 
 
 def _inspect(capture: CorpusCapture) -> _Prepared | None:
@@ -333,7 +490,7 @@ def _inspect(capture: CorpusCapture) -> _Prepared | None:
             category, basis = "low_contrast_icon_only", "icon_only_brief_and_no_ocr_targets"
         elif 5 <= span <= 44:
             category, basis = "low_contrast_icon_only", "measured_luma_span"
-    return _Prepared(capture, payload, pixels.hexdigest(), category, basis, span)
+    return _Prepared(capture, payload, pixels.hexdigest(), category, basis, span, _visual_fingerprint(rgb))
 
 
 def _capture_key(candidate: _Prepared) -> tuple:
@@ -343,20 +500,24 @@ def _capture_key(candidate: _Prepared) -> tuple:
 
 
 def _balanced(candidates: Iterable[_Prepared]) -> Iterable[_Prepared]:
-    groups: dict[str, dict[tuple[str, str], deque[_Prepared]]] = defaultdict(lambda: defaultdict(deque))
+    groups: dict[str, dict[tuple[str, str, str], deque[_Prepared]]] = defaultdict(lambda: defaultdict(deque))
     for candidate in sorted(candidates, key=_capture_key):
-        groups[candidate.category][(candidate.capture.family, candidate.capture.game_id)].append(candidate)
+        basis = candidate.basis if candidate.category == DIALOGUE_MODAL else ""
+        groups[candidate.category][(candidate.capture.family, candidate.capture.game_id, basis)].append(candidate)
     families: Counter[str] = Counter()
     games: Counter[tuple[str, str]] = Counter()
+    mechanisms: Counter[str] = Counter()
     while groups:
         for category in _EXPORT_CATEGORIES:
             if category not in groups:
                 continue
             group = groups[category]
-            key = min(group, key=lambda item: (families[item[0]], games[item], item))
+            key = min(group, key=lambda item: (mechanisms[item[2]] if item[2] else 0,
+                                               families[item[0]], games[item[:2]], item))
             selected = group[key].popleft()
             families[key[0]] += 1
-            games[key] += 1
+            games[key[:2]] += 1
+            mechanisms[key[2]] += 1
             if not group[key]:
                 del group[key]
             if not group:
@@ -393,15 +554,19 @@ def _emit(candidate: _Prepared, out_dir: Path) -> dict[str, Any]:
         f"memory://{cap.source_pool}{scope}/{quote(cap.game_id, safe='')}/{cap.seed}/{quote(cap.mode, safe='')}/"
         f"{stamp['episode_epoch']}-{stamp['scene_epoch']}-{stamp['frame']}-{cap.source_sha256}.jpg"
     )
+    source_group = _source_group(cap.source_pool, cap.game_id, cap.source_digest)
     return {
         **candidate.payload,
         "dataset_version": DATASET_VERSION,
         "request_id": f"{'forge_modal' if cap.source_pool == FORGE_MODAL_POOL else 'wild'}_{candidate.pixel_sha256}",
         "source_pool": cap.source_pool,
+        "source_group": source_group,
+        "split_hint": _split_hint(source_group, cap.source_forge_catalog),
         "category": candidate.category,
         "image_path": relative.as_posix(),
         "image_sha256": hashlib.sha256(png).hexdigest(),
         "image_size": candidate.payload["viewport"],
+        **({"modal_annotation": cap.modal_annotation} if cap.modal_annotation is not None else {}),
         "capture": {
             "source_game_id": cap.game_id,
             "source_game_family": cap.family,
@@ -451,13 +616,22 @@ def export_corpus(
             available[row.category], row.capture.source_phase is None, _capture_key(row),
         )):
             distinct.setdefault(candidate.pixel_sha256, candidate)
-        selected = list(_balanced(distinct.values()))
+        selected = []
+        seen_visual = []
+        for item in _balanced(distinct.values()):
+            # Preserve the historical wild export contract. The augmentation
+            # never fills its quota with near-identical frames.
+            if forge_only and _near_duplicate(item.visual_fingerprint, seen_visual):
+                continue
+            selected.append(item)
+            seen_visual.append(item.visual_fingerprint)
         formal = list(pool.map(lambda item: _emit(item, out_dir), selected[:limit]))
         calibration = (
             list(pool.map(lambda item: _emit(item, out_dir), selected[limit:limit + 11]))
             if not forge_only and len(selected) >= limit + 11 else []
         )
 
+    validate_grouped_splits((*formal, *calibration))
     manifest = out_dir / FORMAL_MANIFEST
     calibration_path = out_dir / CALIBRATION_MANIFEST
     if calibration:
@@ -479,6 +653,9 @@ def export_corpus(
         "unique_images": len(selected),
         "duplicates": len(prepared) - len(selected),
         "categories": dict(sorted(coverage.items())),
+        "mechanisms": dict(Counter(row["capture"]["category_basis"] for row in formal)),
+        "hard_negatives": sum(bool(row.get("modal_annotation", {}).get("hard_negative")) for row in formal),
+        "split_counts": dict(Counter(row["split_hint"] for row in formal)),
         "families": dict(sorted(families.items())),
         "missing_categories": [category for category in ((DIALOGUE_MODAL,) if forge_only else CATEGORIES)
                                if category not in coverage],
@@ -505,11 +682,16 @@ def _read_export(root: Path, name: str, source_pool: str) -> list[dict[str, Any]
                 raise ValueError(f"Invalid Forge modal provenance in {root / name}")
             if not _crops_valid(tuple(row["crop_boxes"])):
                 raise ValueError(f"Invalid crop geometry for {row['request_id']}")
-            rows.append({**row, "source_pool": pool})
+            row = {**row, "source_pool": pool}
+            if "source_group" not in row and "split_hint" not in row:
+                group = _source_group(pool, capture["source_game_id"], None)
+                row.update(source_group=group, split_hint=_split_hint(group, capture.get("source_forge_catalog")))
+            rows.append(row)
+    validate_grouped_splits(rows)
     return rows
 
 
-def _check_export_image(entry: tuple[Path, dict]) -> tuple[Path, dict]:
+def _check_export_image(entry: tuple[Path, dict]) -> tuple[Path, dict, tuple]:
     root, row = entry
     relative = Path(row["image_path"])
     path = (root / relative).resolve()
@@ -522,10 +704,12 @@ def _check_export_image(entry: tuple[Path, dict]) -> tuple[Path, dict]:
         if image.format != "PNG" or list(image.size) != row["viewport"] or row["image_size"] != row["viewport"]:
             raise ValueError(f"Screenshot dimensions or format disagree with the observation: {path}")
         pixels = hashlib.sha256(f"{image.width}x{image.height}:".encode("ascii"))
-        pixels.update(image.convert("RGB").tobytes())
+        rgb = image.convert("RGB")
+        pixels.update(rgb.tobytes())
+        fingerprint = _visual_fingerprint(rgb)
     if pixels.hexdigest() != row["capture"]["pixel_sha256"]:
         raise ValueError(f"Screenshot pixel checksum mismatch: {path}")
-    return path, {**row, "image_path": f"images/{row['image_sha256']}.png"}
+    return path, {**row, "image_path": f"images/{row['image_sha256']}.png"}, fingerprint
 
 
 def _identities(row: dict) -> tuple[str, ...]:
@@ -533,8 +717,8 @@ def _identities(row: dict) -> tuple[str, ...]:
     return row["request_id"], row["image_sha256"], capture["source_sha256"], capture["pixel_sha256"], capture["source_file"]
 
 
-def _balanced_modal_rows(entries: Iterable[tuple[Path, dict]]) -> Iterable[tuple[Path, dict]]:
-    groups: dict[tuple[str, str, str, str], deque[tuple[Path, dict]]] = defaultdict(deque)
+def _balanced_modal_rows(entries: Iterable[tuple[Path, dict, tuple]]) -> Iterable[tuple[Path, dict, tuple]]:
+    groups: dict[tuple[str, str, str, str], deque[tuple[Path, dict, tuple]]] = defaultdict(deque)
     for entry in sorted(entries, key=lambda item: (
         item[1]["capture"]["source_seed"], item[1]["capture"]["source_frame"], item[1]["request_id"],
     )):
@@ -571,6 +755,7 @@ def merge_modal_corpus(
     if not initial or [row.get("calibration_stage") for row in calibration] != ["cold", *(["warmup"] * 10)]:
         raise ValueError("Wild export must have formal requests and its original 11-row calibration split")
     supplemental = [(root, row) for root in forge for row in _read_export(root, FORMAL_MANIFEST, FORGE_MODAL_POOL)]
+    validate_grouped_splits((*initial, *calibration, *(row for _, row in supplemental)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         verified = list(pool.map(_check_export_image, [*((wild, row) for row in initial + calibration), *supplemental]))
         wild_rows = verified[:len(initial)]
@@ -585,13 +770,15 @@ def merge_modal_corpus(
                 bucket.add(value)
             return True
 
-        for _, row in (*wild_rows, *calibration_rows):
+        for _, row, _ in (*wild_rows, *calibration_rows):
             if not add(row):
                 raise ValueError("Frozen wild formal and calibration captures must be distinct")
         distinct = []
+        visuals = [fingerprint for _, _, fingerprint in (*wild_rows, *calibration_rows)]
         for entry in _balanced_modal_rows(verified[len(initial) + len(calibration):]):
-            if add(entry[1]):
+            if not _near_duplicate(entry[2], visuals) and add(entry[1]):
                 distinct.append(entry)
+                visuals.append(entry[2])
                 if len(distinct) == limit:
                     break
         if len(distinct) < minimum:
@@ -600,13 +787,13 @@ def merge_modal_corpus(
         (output / "images").mkdir(parents=True, exist_ok=True)
 
         def copy(entry):
-            path, row = entry
+            path, row, _ = entry
             _atomic_write(output / row["image_path"], path.read_bytes())
 
         list(pool.map(copy, [*wild_rows, *calibration_rows, *distinct]))
-    formal = [row for _, row in (*wild_rows, *distinct)]
+    formal = [row for _, row, _ in (*wild_rows, *distinct)]
     _manifest(output / FORMAL_MANIFEST, formal)
-    _manifest(output / CALIBRATION_MANIFEST, (row for _, row in calibration_rows))
+    _manifest(output / CALIBRATION_MANIFEST, (row for _, row, _ in calibration_rows))
     by_pool = defaultdict(Counter)
     for row in formal:
         by_pool[row["source_pool"]][row["category"]] += 1
@@ -614,6 +801,9 @@ def merge_modal_corpus(
         "manifest": str(output / FORMAL_MANIFEST), "written": len(formal),
         "calibration_written": len(calibration_rows), "dialogue_modal": len(distinct),
         "by_source_pool": {pool: dict(counts) for pool, counts in by_pool.items()},
+        "split_counts": dict(Counter(row["split_hint"] for row in formal)),
+        "hard_negatives": sum(bool(row.get("modal_annotation", {}).get("hard_negative"))
+                              for _, row, _ in distinct),
         "target_met": len(distinct) >= limit,
     }
 
@@ -622,7 +812,7 @@ def _run_forge_modal_case(case, interval: int) -> tuple[tuple[CorpusCapture, ...
     from ..game_compiler.frame_view import FrameViewBuilder
     from ..neural_virtual_mod import decode_jpeg_bgr
     from ..ocr_helper import OfflineOCRHelper
-    from .lockstep_adapter import load_forge_catalog, run_episode
+    from .lockstep_adapter import PROJECT_ROOT, load_forge_catalog, run_episode
     from .wild_js13k_runner import _snapshot_request
 
     spec = load_forge_catalog(case.holdout)[case.game_id]
@@ -641,15 +831,16 @@ def _run_forge_modal_case(case, interval: int) -> tuple[tuple[CorpusCapture, ...
         if digest in snapshots:
             return
         request = _snapshot_request(builder, obs, agent)
-        if request is not None and _crops_valid(request.crop_boxes):
+        if request is not None:
             snapshots[digest] = request, phase
 
     result = run_episode(case, capture=capture)
     if not result.ok:
         return (), result.error or "Forge lockstep capture failed"
     collector = CorpusCollector(case.game_id, str(spec.get("genre") or "unknown").casefold(), case.seed, case.mode,
-                                max_candidates=24, source_pool=FORGE_MODAL_POOL, source_catalog=case.holdout,
-                                mutate=case.mutate)
+                                max_candidates=36, source_pool=FORGE_MODAL_POOL, source_catalog=case.holdout,
+                                mutate=case.mutate, source_digest=hashlib.sha256(
+                                    (PROJECT_ROOT / spec["entry"]).read_bytes()).hexdigest())
     # OCR is run on the saved observation outside the play loop so no stale
     # menu text or extra OCR work can affect the captured policy trajectory.
     ocr = OfflineOCRHelper()
@@ -662,6 +853,11 @@ def _run_forge_modal_case(case, interval: int) -> tuple[tuple[CorpusCapture, ...
     return collector.captures, None
 
 
+def _modal_catalog_candidate(spec: Mapping[str, Any]) -> bool:
+    brief = f"{spec.get('description', '')} {spec.get('controls', '')}"
+    return bool(_MODAL_BRIEF.search(brief) or _ICON_BRIEF.search(brief))
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -670,9 +866,9 @@ def main(argv: list[str] | None = None) -> int:
     capture = commands.add_parser("capture-forge-modal", help="record real Forge lockstep observations on Colab")
     capture.add_argument("--catalog", choices=("main", "blindspot", "both"), default="both")
     capture.add_argument("--variant", choices=("base", "mutate", "both"), default="both")
-    capture.add_argument("--seed", action="append", type=int, help="repeat to sample independent runs (default: 42)")
-    capture.add_argument("--frames", type=int, default=1200)
-    capture.add_argument("--interval", type=int, default=20, help="frames between samples in the same phase")
+    capture.add_argument("--seed", action="append", type=int, help="repeat for independent runs (default: 42,137,911)")
+    capture.add_argument("--frames", type=int, default=400)
+    capture.add_argument("--interval", type=int, default=4, help="frames between samples in the same phase")
     capture.add_argument("--mode", choices=("rule", "compiler"), default="rule")
     capture.add_argument("--limit", type=int, default=120, help="maximum modal requests to export for merging")
     merge = commands.add_parser("merge-modal", help="add Forge exports to the frozen wild corpus")
@@ -702,18 +898,15 @@ def main(argv: list[str] | None = None) -> int:
         from .lockstep_adapter import ForgeCase, load_forge_catalog
         from .wild_js13k_runner import _init_worker
 
-        seeds = args.seed or [42]
+        seeds = args.seed or [42, 137, 911]
         if any(not 0 <= seed < 2**32 for seed in seeds) or args.frames < 8 or args.interval < 4:
             parser.error("expected unsigned seeds, at least 8 frames and an interval of at least 4 frames")
         catalogs = ("main", "blindspot") if args.catalog == "both" else (args.catalog,)
         variants = (False, True) if args.variant == "both" else (args.variant == "mutate",)
         cases = []
         for catalog in catalogs:
-            candidates = []
-            for game_id, spec in load_forge_catalog(catalog).items():
-                brief = f"{spec['description']} {spec['controls']}"
-                if _MODAL_BRIEF.search(brief) or _ICON_BRIEF.search(brief):
-                    candidates.append(game_id)
+            candidates = [game_id for game_id, spec in load_forge_catalog(catalog).items()
+                          if _modal_catalog_candidate(spec)]
             cases.extend(ForgeCase(game_id, mutate=mutate, seed=seed, episode_frames=args.frames,
                                    mode=args.mode, holdout=catalog)
                          for game_id, mutate, seed in product(candidates, variants, dict.fromkeys(seeds)))
@@ -741,7 +934,8 @@ def main(argv: list[str] | None = None) -> int:
         report["episode_failures"] = failures
         report["cases"] = len(cases)
     print(report_json_dumps(report, indent=2, ensure_ascii=False))
-    return int(args.command == "capture-forge-modal" and (not report["written"] or bool(report["episode_failures"])))
+    return int(args.command == "capture-forge-modal"
+               and (report["written"] < min(args.limit, 60) or bool(report["episode_failures"])))
 
 
 if __name__ == "__main__":

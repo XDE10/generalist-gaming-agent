@@ -534,6 +534,7 @@ def _run_case(
 ) -> tuple[dict[str, Any], tuple[CorpusCapture, ...]]:
     collector = None if not capture_candidates else CorpusCollector(
         game.game_id, game.family, seed, mode, max_candidates=capture_candidates,
+        source_digest=hashlib.sha256(game.entry.read_bytes()).hexdigest(),
     )
     report = run_episode(game, frames=frames, seed=seed, mode=mode,
                          capture=collector.add if collector is not None else None)

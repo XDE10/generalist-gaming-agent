@@ -33,7 +33,9 @@ for p in (str(PROJECT_ROOT), str(PROJECT_ROOT / "src"), str(DATA_ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from src.game_forge.lockstep_adapter import ForgeCase, load_forge_catalog, load_mutate_viewports, run_episode
+from src.game_forge.lockstep_adapter import (
+    FORGE_MODES, REPLAY_ABLATION_MODES, ForgeCase, load_forge_catalog, load_mutate_viewports, run_episode,
+)
 from src.telemetry_json import dumps as report_json_dumps
 
 EIGHT_CASES = (
@@ -618,6 +620,112 @@ def _compare_compiler_to_rule(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _ablation_ci(conditions: list[dict[str, Any]], *, repetitions: int, seed: int) -> list[float] | None:
+    """Resample whole source games so correlated seeds and variants stay together."""
+    games: dict[str, list[float]] = {}
+    for condition in conditions:
+        games.setdefault(condition["game_id"], []).append(condition["delta"])
+    if len(games) < 2:
+        return None
+    groups = [games[name] for name in sorted(games)]
+    sums = np.array([math.fsum(group) for group in groups])
+    counts = np.array([len(group) for group in groups])
+    samples = np.random.default_rng(seed).integers(0, len(groups), size=(repetitions, len(groups)))
+    means = sums[samples].sum(axis=1) / counts[samples].sum(axis=1)
+    return [float(value) for value in np.percentile(means, (2.5, 97.5))]
+
+
+def paired_ablation(
+    rows: list[dict[str, Any]], expected: list[ForgeCase], *, baseline: str, challenger: str,
+    calibration: dict[tuple, dict[str, Any]] | None = None, repetitions: int = 2000, bootstrap_seed: int = 8921,
+) -> dict[str, Any]:
+    """Compare strictly matched GGA episodes against a common score floor."""
+    from gga.scoring import floor_of, normalize
+
+    if baseline == challenger or type(repetitions) is not int or repetitions < 1:
+        raise ValueError("Ablation requires two distinct arms and positive bootstrap repetitions")
+    modes = {baseline, challenger}
+    roster: dict[tuple, list[str]] = {}
+    for case in expected:
+        if case.mode in modes:
+            key = case.game_id, case.mutate, case.seed, tuple(case.viewport), case.episode_frames
+            roster.setdefault(key, []).append(case.mode)
+    groups: dict[tuple, list[dict[str, Any]]] = {key: [] for key in roster}
+    unexpected = []
+    for row in rows:
+        if row["mode"] in modes:
+            key = _pair_key(row)
+            if key in groups:
+                groups[key].append(row)
+            else:
+                unexpected.append({"key": key, "mode": row["mode"]})
+    pairs = []
+    invalid = []
+    for key, samples in sorted(groups.items()):
+        gid, mutate, seed, viewport, frames = key
+        condition = {"game_id": gid, "mutate": mutate, "seed": seed,
+                     "viewport": list(viewport), "episode_frames": frames}
+        if len(roster[key]) != 2 or set(roster[key]) != modes or len(samples) != 2 or {
+            row["mode"] for row in samples
+        } != modes:
+            invalid.append({**condition, "reason": "expected one valid row per registered arm",
+                            "observed_modes": [row["mode"] for row in samples]})
+            continue
+        a, b = [next(row for row in samples if row["mode"] == mode) for mode in (baseline, challenger)]
+        if (not a["ok"] or not b["ok"] or a.get("scoring") != b.get("scoring")
+                or a.get("query") != b.get("query") or a.get("holdout") != b.get("holdout")
+                or a.get("browser_seed") != b.get("browser_seed")
+                or a.get("browser_version") != b.get("browser_version")
+                or not all(type(row.get("raw_best")) in (int, float) and math.isfinite(row["raw_best"])
+                           for row in samples)):
+            invalid.append({**condition, "reason": "episode contract, seed, browser or scoring mismatch"})
+            continue
+        scoring = a["scoring"]
+        direction = scoring["direction"]
+        floor_row = None if calibration is None else calibration.get(_condition_key(a))
+        if calibration is not None and (floor_row is None or floor_row["scoring"] != scoring):
+            invalid.append({**condition, "reason": "missing or incompatible frozen idle calibration"})
+            continue
+        floor = floor_of({"floor": scoring.get("floor"), "idle": (
+            floor_row["raw_best"] if floor_row is not None and direction == "maximize" else None
+        )})
+        try:
+            scores = [normalize(row["raw_best"], float(scoring["reference"]), direction, floor) for row in (a, b)]
+        except (TypeError, ValueError, OverflowError) as exc:
+            invalid.append({**condition, "reason": str(exc)})
+            continue
+        raw_delta = b["raw_best"] - a["raw_best"]
+        a["normalized_score"], b["normalized_score"] = scores
+        pairs.append({
+            **condition, "direction": direction, "effective_floor": floor, "baseline_score": scores[0],
+            "challenger_score": scores[1], "delta": scores[1] - scores[0], "baseline_raw_best": a["raw_best"],
+            "challenger_raw_best": b["raw_best"], "raw_delta": raw_delta,
+            "raw_regression": raw_delta < 0 if direction == "maximize" else raw_delta > 0,
+        })
+    by_condition: dict[tuple, list[float]] = {}
+    for pair in pairs:
+        key = pair["game_id"], pair["mutate"], tuple(pair["viewport"]), pair["episode_frames"]
+        by_condition.setdefault(key, []).append(pair["delta"])
+    effects = sorted(
+        ({"game_id": key[0], "mutate": key[1], "viewport": list(key[2]), "episode_frames": key[3],
+          "delta": statistics.fmean(values), "seeds": len(values)} for key, values in by_condition.items()),
+        key=lambda row: (row["delta"], row["game_id"], row["mutate"], row["viewport"], row["episode_frames"]),
+    )
+    complete = bool(roster) and len(pairs) == len(roster) and not unexpected
+    worst_four = effects[:4] if complete else []
+    return {
+        "baseline": baseline, "challenger": challenger, "expected_pairs": len(roster), "valid_pairs": len(pairs),
+        "complete": complete, "pairs": pairs, "invalid_pairs": invalid, "unexpected_episodes": unexpected,
+        "raw_regressions": sum(pair["raw_regression"] for pair in pairs),
+        "calibration_method": "manifest_floor" if calibration is None else "frozen_idle_artifact",
+        "paired_mean_delta": statistics.fmean(row["delta"] for row in effects) if complete else None,
+        "paired_bootstrap_95_ci": _ablation_ci(effects, repetitions=repetitions, seed=bootstrap_seed) if complete else None,
+        "bootstrap_unit": "source_game", "bootstrap_repetitions": repetitions, "bootstrap_seed": bootstrap_seed,
+        "worst_four": worst_four,
+        "worst_four_mean": statistics.fmean(row["delta"] for row in worst_four) if worst_four else None,
+    }
+
+
 def _provenance(argv: list[str], catalog: dict[str, dict[str, Any]], holdout: str) -> dict[str, Any]:
     from gga import game, protocol
 
@@ -662,7 +770,14 @@ def _mode_summary(rows: list[dict[str, Any]], timing: bool) -> dict[str, Any]:
         "next_grid_hit_rate": hits / opportunities if opportunities else None,
         "longest_missed_grid_streak": max((row["longest_missed_grid_streak"] for row in usable), default=None),
         "policy_fallbacks": sum(row["policy_fallback_count"] for row in usable),
+        "gameovers": sum(row.get("gameovers", 0) for row in usable),
+        "reentries": sum(row.get("reentries", 0) for row in usable),
     }
+    compiler_stats = [row["compiler_stats"] for row in usable if row.get("compiler_stats")]
+    if compiler_stats:
+        for counter in ("cache_hits", "cache_misses", "macro_completions", "macro_aborts", "plans_abstained",
+                        "proposals_dispatched", "action_effects", "gpu_s"):
+            summary[counter] = sum(stats.get(counter, 0) for stats in compiler_stats)
     step = [decision["step_ms"] for row in usable for decision in row["decision_trace"]]
     receipts = [decision["receipt"] for row in usable for decision in row["decision_trace"]]
     wall = [receipt["wall_latency_s"] * 1000 for receipt in receipts
@@ -704,7 +819,7 @@ def _run_cases(cases: list[ForgeCase], workers: int) -> list[dict[str, Any]]:
                   f" frames={row.get('frames_run', 0)} pid={row.get('worker_pid')} {row.get('error') or ''}",
                   flush=True)
             rows.append(row)
-    return sorted(rows, key=lambda row: (row["game_id"], row["mutate"], row["mode"]))
+    return sorted(rows, key=lambda row: (row["game_id"], row["mutate"], row["seed"], row["mode"]))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -712,32 +827,41 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", choices=("all", "eight", "slice", "blindspot"), default="all",
                         help="main catalog, eight regressions, historical slice, or isolated blindspot holdout")
-    parser.add_argument("--modes", default=None, help="comma-separated idle,rule,shadow,compiler (default: idle,rule)")
+    parser.add_argument("--modes", default=None, help="comma-separated modes: " + ",".join(sorted(FORGE_MODES)))
+    parser.add_argument("--replay-ablation", action="store_true", help="run Rule/Replay x Evidence off/on")
     parser.add_argument("--compiler-backend", choices=("heuristic", "replay"), default="heuristic")
     parser.add_argument("--replay-cache", type=Path, help="recorded compile replies for the Replay backend")
     parser.add_argument("--frames", type=int, default=1200)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", action="append", type=int, help="repeat to pair independent seeds (default: 42)")
+    parser.add_argument("--bootstrap-repetitions", type=int, default=2000)
+    parser.add_argument("--bootstrap-seed", type=int, default=8921)
     parser.add_argument("--workers", type=int, default=int(os.environ.get("FORGE_WORKERS", "4")))
     parser.add_argument("--out", type=Path, help="scoring, timing and legacy use distinct report names by default")
     parser.add_argument("--idle-calibration", type=Path, help="freeze floors from a separate idle-only scoring report")
     parser.add_argument("--timing-only", action="store_true", help="collect driver receipts without page truth")
     parser.add_argument("--legacy", action="store_true", help="run the historical browser diagnostic")
     args = parser.parse_args(argv)
-    default_modes = "rule" if args.legacy else "idle,rule"
+    seeds = tuple(dict.fromkeys(args.seed or (42,)))
+    if args.replay_ablation and args.modes is not None:
+        parser.error("--replay-ablation selects its four modes automatically")
+    default_modes = ",".join(REPLAY_ABLATION_MODES) if args.replay_ablation else "rule" if args.legacy else "idle,rule"
     modes = tuple(mode.strip() for mode in (default_modes if args.modes is None else args.modes).split(","))
-    if set(modes) - {"idle", "rule", "shadow", "compiler"} or len(set(modes)) != len(modes):
+    if set(modes) - FORGE_MODES or len(set(modes)) != len(modes):
         parser.error("--modes must list distinct modes")
     compiling = bool({"shadow", "compiler"} & set(modes))
-    if compiling and args.compiler_backend == "replay" and not args.replay_cache:
-        parser.error("--compiler-backend replay requires --replay-cache")
-    if args.replay_cache and (not compiling or args.compiler_backend != "replay" or not args.replay_cache.is_file()):
-        parser.error("--replay-cache requires a readable file and Replay in shadow or compiler mode")
-    if args.frames < 1 or args.workers < 1 or not 0 <= args.seed < 2**32:
+    replay = bool({"replay", "replay_evidence"} & set(modes)) or compiling and args.compiler_backend == "replay"
+    if replay and not args.replay_cache:
+        parser.error("Replay mode requires --replay-cache")
+    if args.replay_cache and (not replay or not args.replay_cache.is_file()):
+        parser.error("--replay-cache requires a readable file and at least one Replay mode")
+    if args.frames < 1 or args.workers < 1 or any(not 0 <= seed < 2**32 for seed in seeds):
         parser.error("--frames and --workers must be positive and --seed must be an unsigned 32-bit integer")
-    if args.legacy and (modes != ("rule",) or args.timing_only or args.frames != 1200 or args.seed != 42
+    if not 1 <= args.bootstrap_repetitions <= 100_000 or args.bootstrap_seed < 0:
+        parser.error("Bootstrap repetitions must be in [1, 100000] and seed must be nonnegative")
+    if args.legacy and (modes != ("rule",) or args.timing_only or args.frames != 1200 or seeds != (42,)
                         or args.cases == "blindspot"):
         parser.error("--legacy uses the historical rule policy, horizon and seed")
-    if args.idle_calibration and (args.legacy or args.timing_only or "idle" not in modes or len(modes) < 2):
+    if args.idle_calibration and (args.legacy or args.timing_only or len(modes) < 2):
         parser.error("--idle-calibration requires a paired scoring run")
     calibration, calibration_hash = (
         _read_idle_calibration(args.idle_calibration) if args.idle_calibration else (None, None)
@@ -754,19 +878,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.replay_cache:
         from src.game_compiler.compiler import ReplayCompilerBackend
 
-        ReplayCompilerBackend.from_file(args.replay_cache)
+        ReplayCompilerBackend.from_file(args.replay_cache, exact=True)
         provenance["replay_cache_sha256"] = hashlib.sha256(args.replay_cache.read_bytes()).hexdigest()
     if args.legacy:
         report = _legacy_report(catalog, chosen, args.workers)
         failures = len(chosen) - report["all"]["contract_pass"]
     else:
         cases = [
-            ForgeCase(gid, mutate, args.seed,
+            ForgeCase(gid, mutate, seed,
                       tuple(mutate_viewports[gid] if mutate else catalog[gid]["viewport"]),
                       args.frames, mode, collect_truth_each_step=not args.timing_only,
                       compiler_backend=args.compiler_backend,
                       replay_cache=str(args.replay_cache.resolve()) if args.replay_cache else None, holdout=holdout)
-            for (gid, mutate), mode in product(chosen, modes)
+            for (gid, mutate), seed, mode in product(chosen, seeds, modes)
         ]
         profile = "timing" if args.timing_only else "scoring"
         started = time.perf_counter()
@@ -779,7 +903,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         failures = sum(not row["timing_ok" if args.timing_only else "ok"] for row in rows)
         if not args.timing_only and "idle" in modes:
-            for challenger in ("rule", "shadow", "compiler"):
+            for challenger in sorted(FORGE_MODES - {"idle"}):
                 if challenger not in modes:
                     continue
                 name = "paired" if challenger == "rule" else f"{challenger}_paired"
@@ -793,10 +917,24 @@ def main(argv: list[str] | None = None) -> int:
             report["compiler_vs_rule"] = _compare_compiler_to_rule(rows)
             if not report["compiler_vs_rule"]["complete"]:
                 failures = max(1, failures)
+        if not args.timing_only and set(modes) & {"replay", "rule_evidence", "replay_evidence"}:
+            contrasts = (
+                ("rule", "replay"), ("rule", "rule_evidence"), ("rule", "replay_evidence"),
+                ("rule_evidence", "replay_evidence"), ("replay", "replay_evidence"),
+            )
+            report["ablation"] = {
+                f"{challenger}_vs_{baseline}": paired_ablation(
+                    rows, cases, baseline=baseline, challenger=challenger, calibration=calibration,
+                    repetitions=args.bootstrap_repetitions, bootstrap_seed=args.bootstrap_seed,
+                )
+                for baseline, challenger in contrasts if {baseline, challenger} <= set(modes)
+            }
+            if any(not contrast["complete"] for contrast in report["ablation"].values()):
+                failures = max(1, failures)
     report["provenance"] = provenance
     report["failures"] = failures
     report["selection"] = {"cases": args.cases, "holdout": holdout, "modes": list(modes), "frames": args.frames,
-                           "workers": args.workers, "seed": args.seed}
+                           "workers": args.workers, "seed": seeds[0], "seeds": list(seeds)}
     if compiling:
         report["selection"]["compiler_backend"] = args.compiler_backend
     name = "summary.json" if report["profile"] == "scoring" else f"{report['profile']}.json"

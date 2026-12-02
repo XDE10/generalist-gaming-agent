@@ -21,6 +21,7 @@ from .contracts import (
     TriState,
     VerifiedPlan,
 )
+from .facts import FACT_REGISTRY
 
 SCHEMA_VERSION = "ggc_dsl_v1"
 MAX_FALLBACKS = 2
@@ -47,28 +48,7 @@ ALLOWED_OPTION_KEYS = {
 ALLOWED_STEP_KEYS = {"op", "skill_id", "target_handle", "args", "max_frames"}
 ALLOWED_PRED_KEYS = {"fact", "expected"}
 ALLOWED_OPS = {"call_skill", "observe_until"}
-ALLOWED_FACTS = {
-    "gameplay_confirmed",
-    "hazard_imminent",
-    "plan_failed",
-    "target_resolved",
-    "target_visible",
-    "scene_changed",
-    "running_program_safe",
-    "hero_locked",
-    "bought",
-    "done",
-    "animation_active",
-    "on_ground",
-    "lane_aligned",
-    "landed",
-    "phase_window_ready",
-    "phase_hit",
-    "tooltip_visible",
-    "highlight_visible",
-    "content_changed",
-    "input_effect_seen",
-}
+ALLOWED_FACTS = frozenset(FACT_REGISTRY)
 ALLOWED_BUTTONS = {"left", "right", "middle"}
 ALLOWED_KEY_HINTS = {"ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d"}
 GRID_DIRECTIONS = frozenset({"up", "down", "left", "right"})

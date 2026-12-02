@@ -118,7 +118,12 @@ class Agent(ChimeraAgent):
         except Exception:
             return "rule", None, "hardware_unsupported"
         try:
-            return requested, VLMCompilerBackend(mount), None
+            options: dict[str, Any] = {}
+            if quantization := os.environ.get("GGC_VLM_QUANTIZATION"):
+                options["quantization"] = quantization.strip().casefold()
+            if visual_tokens := os.environ.get("GGC_MAX_VISUAL_TOKENS"):
+                options["max_visual_tokens"] = int(visual_tokens)
+            return requested, VLMCompilerBackend(mount, **options), None
         except Exception:
             return "rule", None, "vlm_load_failed"
 

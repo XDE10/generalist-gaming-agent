@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from .contracts import FrameStamp, TargetHandle, TriState
+from .evidence import EVIDENCE_TTL, current_record, evidence_record
 from .progress import ObservedEffect
 from .skills import GRID_KEYS, _predict_phase
 
@@ -44,6 +45,15 @@ _SIZE = (96, 72)
 _EDGE_KERNEL = np.ones((3, 3), np.uint8)
 _MAX_TARGETS = 12
 _MIN_MOVE = .009
+_VISUAL_PROVENANCE = {
+    "grid_evidence": ("matched_direction_pulses", "grid_pitch", "clear_neighbor"),
+    "drive_evidence": ("tracked_actor", "lane_edges", "matched_steering"),
+    "jump_evidence": ("ground_contact", "matched_jump", "observed_landing"),
+    "phase_evidence": ("track_history", "matched_timing_control"),
+    "hover_evidence": ("known_pointer", "interior_ui_geometry"),
+    "aim_evidence": ("visible_target", "tracked_velocity", "pointer_fire_affordance"),
+    "drag_evidence": ("matched_pointer_exposure", "tracked_displacement"),
+}
 
 
 @dataclass
@@ -62,6 +72,7 @@ class _Sample:
     gray: np.ndarray | None
     ground: tuple[int, int, int] | None
     motion: float
+    reused_picture: bool
 
     def offset(self, before: _Sample | None) -> tuple[float, float] | None:
         if before is None or not self.camera_still or not before.camera_still or not self.actor or not before.actor:
@@ -217,6 +228,8 @@ class OnlineEvidenceExtractor:
         self._visits: Counter[tuple[int, int]] = Counter()
         self._probes: dict[str, tuple[int, int]] = {}
         self._sample_frame = -1
+        self._proofs: dict[str, dict[str, Any]] = {}
+        self._regions: tuple[TargetHandle, ...] = ()
 
     def extract(
         self, stamp: FrameStamp, state: Any, ledger: Any, *, brief: str = "",
@@ -226,7 +239,10 @@ class OnlineEvidenceExtractor:
         viewport: tuple[int, int] = (0, 0), gameplay: bool = True, picture_current: bool = True,
         track_frames: tuple = (),
     ) -> EvidenceSnapshot:
-        out = EvidenceSnapshot()
+        out = EvidenceSnapshot(facts={
+            "on_ground": TriState.UNKNOWN, "phase_window_ready": TriState.UNKNOWN,
+            "input_effect_seen": TriState.UNKNOWN,
+        })
         if self._stamp is None or not stamp.same_generation(self._stamp) or stamp.frame < self._stamp.frame:
             self.reset()
         self._stamp = stamp
@@ -238,18 +254,22 @@ class OnlineEvidenceExtractor:
             self._candidates = _candidate_keys(brief, move_keys)
             self._calibration.clear()
             self._pending = None
+            self._proofs.clear()
+            self._regions = ()
         frame = stamp.frame
         if frame - self._sample_frame > 2 * cadence:
             self._prev = self._drift = self._pending = self._jump = None
             self._quiet = self._grounded = 0
             self._animation = TriState.UNKNOWN
             self._track_history.clear()
+            self._proofs.clear()
         self._sample_frame = frame
         gray = _thumbnail(small_bgr)
         hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
         camera_speed = math.hypot(state.bg_vx, state.bg_vy)
         still = (camera_speed < .045 and (state.camera_confidence >= .25 or state.motion_ratio <= .04))
-        current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None, state.motion_ratio)
+        current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None,
+                          state.motion_ratio, bool(state.reused_picture))
         previous = self._prev
         displacement = current.offset(previous)
         self._prev = current
@@ -276,10 +296,12 @@ class OnlineEvidenceExtractor:
                 nearby = (*nearby, panel)
                 out.targets += (panel,)
             hover = self._hover_target(nearby, pointer, pointer_known, viewport, gray)
+            if hover is not None and (type(hover.source_frame) is not int
+                    or not 0 <= frame - hover.source_frame <= EVIDENCE_TTL["hover_evidence"]):
+                hover = None
         else:
             hover = None
         receipt = ledger.last_receipt
-        out.facts["input_effect_seen"] = TriState.UNKNOWN
         if previous is not None and gray is not None and previous.gray is not None:
             # This is a fresh baseline after observing a known neutral interval.
             previous_input = ledger.pre_input(frame)
@@ -292,38 +314,109 @@ class OnlineEvidenceExtractor:
         self._note_action(receipt, current, viewport, cadence, displacement, nearby)
         self._drift = displacement
 
-        verified, metadata = self._verified(frame)
-        out.inputs.update(verified_controls=verified, verified_control_evidence=metadata)
+        verified, metadata = self._verified(stamp)
+        out.inputs["verified_controls"] = {}
+        if metadata:
+            out.inputs["verified_controls"] = evidence_record(
+                "verified_controls", stamp, {"controls": metadata},
+                confidence=min(row["confidence"] for row in metadata.values()),
+                provenance=("matched_input", "repeated_visual_response"),
+                source_frame=max(row["source_frame"] for row in metadata.values()),
+            )
         if hover is not None:
-            proof = {"source_frame": frame, "target_handle": hover.handle_id, "hover_safe": True, "scrollable": False}
+            proof = {"source_frame": hover.source_frame, "target_handle": hover.handle_id,
+                     "hover_safe": True, "scrollable": False}
             proof["pointer_at_target"] = pointer is not None and min(viewport) > 0 and (
                 abs(hover.cx - pointer[0] / viewport[0]) < .015
                 and abs(hover.cy - pointer[1] / viewport[1]) < .015
             )
             if _SCROLL.search(brief):
                 for direction in ("up", "down"):
-                    if self._scrolled.get((hover.handle_id, direction), -100) >= frame - 32:
+                    if self._scrolled.get((hover.handle_id, direction), -100) >= frame - EVIDENCE_TTL["hover_evidence"]:
                         proof.update(scrollable=True, **{f"can_scroll_{direction}": True})
             out.inputs["hover_evidence"] = proof
         if gray is not None and still:
             self._target_evidence(out, stamp, nearby, hero, current, brief, verified, capabilities, cadence)
-            self._probe_hint(out, current, nearby, brief, verified)
+            self._probe_hint(out, current, nearby, verified)
         if still:
             self._phase(out, stamp, nearby, metadata, track_frames, cadence)
         else:
             self._track_history.clear()
+        same_geometry = (
+            still and previous is not None and previous.camera_still and gray is not None
+            and previous.gray is not None and not state.ttc_alerts
+            and np.array_equal(gray, previous.gray)
+            and (hero is None and previous.actor is None or displacement is not None
+                 and math.hypot(*displacement) <= .006)
+        )
+        self._stamp_visual_proofs(out, stamp, targets, same_geometry, pointer_known, pointer, viewport)
+        phase = out.inputs.get("phase_evidence")
+        if phase and "timing_btn" in verified:
+            effect = (frame // cadence + 1) * cadence
+            source = phase["source_frame"]
+            measured = phase["latency_frames"] == (source // cadence + 1) * cadence - source
+            out.facts["phase_window_ready"] = TriState.TRUE if measured and _predict_phase(
+                phase["samples"], phase["target_phase"], phase["source_frame"], effect + 1, 2,
+            ) is not None else TriState.FALSE
         return out
 
-    def _verified(self, frame: int) -> tuple[dict, dict]:
+    def _stamp_visual_proofs(self, out, stamp, targets, same_geometry, pointer_known, pointer, viewport):
+        candidates = {t.handle_id: t for t in (*targets, *out.targets) if t.is_current(stamp)}
+        if same_geometry:
+            candidates.update({t.handle_id: t for t in self._regions if t.is_current(stamp)
+                               and t.handle_id not in candidates})
+        for field, provenance in _VISUAL_PROVENANCE.items():
+            payload = out.inputs.get(field)
+            if payload:
+                out.inputs[field] = evidence_record(
+                    field, stamp, payload, confidence=payload.get("confidence", .85), provenance=provenance,
+                    source_frame=payload.get("source_frame"),
+                )
+                self._proofs[field] = out.inputs[field]
+                continue
+            old = current_record(self._proofs.pop(field, None), field, stamp)
+            # No reuse after a changed image, an explicit negative, or disappearance of a referenced handle.
+            if not same_geometry or field in out.inputs or not old:
+                continue
+            handles = tuple(old.get(key) for key in (
+                "phase_source", "vehicle_handle", "lane_handle", "actor_handle", "platform_handle", "target_handle",
+            ) if old.get(key))
+            handles += tuple(old.get("handles", ()))
+            if any(handle not in candidates for handle in handles):
+                continue
+            proof = dict(old)
+            if field == "hover_evidence":
+                if not pointer_known or min(viewport) <= 0:
+                    continue
+                target = candidates[proof["target_handle"]]
+                proof["pointer_at_target"] = pointer is not None and (
+                    abs(target.cx - pointer[0] / viewport[0]) < .015
+                    and abs(target.cy - pointer[1] / viewport[1]) < .015
+                )
+            if field == "grid_evidence" and out.facts["animation_active"] != TriState.FALSE:
+                continue
+            self._proofs[field] = proof
+            out.inputs[field] = proof
+            for handle in handles:
+                target = candidates[handle]
+                if target in self._regions and target not in out.targets:
+                    out.targets += (target,)
+        self._regions = out.targets
+
+    def _verified(self, stamp: FrameStamp) -> tuple[dict, dict]:
+        frame = stamp.frame
         keys, evidence = {}, {}
         for (control, key), cal in self._calibration.items():
-            if cal.count < 2 or frame - cal.frame > 400:
+            if cal.count < 2 or frame - cal.frame > EVIDENCE_TTL["verified_controls"]:
                 continue
             if control in evidence and evidence[control]["source_frame"] >= cal.frame:
                 continue
             keys[control] = key
-            evidence[control] = {"source_frame": cal.frame, "confidence": min(.98, .76 + cal.count * .06),
-                                 "latency_frames": cal.latency}
+            evidence[control] = evidence_record(
+                "verified_controls", stamp, {"key": key, "latency_frames": cal.latency},
+                confidence=min(.98, .76 + cal.count * .06),
+                provenance=("matched_input", "repeated_visual_response"), source_frame=cal.frame,
+            )
         return keys, evidence
 
     def _note_action(self, receipt, current, viewport, cadence, displacement, targets) -> None:
@@ -445,7 +538,7 @@ class OnlineEvidenceExtractor:
                 effect = fraction if .018 <= fraction <= .12 else None
         if effect is not None:
             cal = self._calibration.setdefault((control, action.key), _Calibration())
-            if cal.latency != action.latency or frame - cal.frame > 400:
+            if cal.latency != action.latency or frame - cal.frame > EVIDENCE_TTL["verified_controls"]:
                 cal.count = 0
                 cal.samples.clear()
             cal.count = min(8, cal.count + 1)
@@ -576,12 +669,12 @@ class OnlineEvidenceExtractor:
             not _covers(t, x, y), t.kind != "ui_region", t.kind == "ocr_text", (t.cx - x) ** 2 + (t.cy - y) ** 2,
         ), default=None)
 
-    def _probe_hint(self, out, current, targets, brief, verified) -> None:
+    def _probe_hint(self, out, current, targets, verified) -> None:
         if self._pending is not None or out.facts.get("input_effect_seen") != TriState.FALSE:
             return
         if any(t.kind in {"hazard", "ocr_button", "ui_region"} for t in targets):
             return
-        for control in ("jump_btn", "timing_btn", "action_btn"):
+        for control in ("jump_btn", "timing_btn"):
             keys = self._candidates.get(control, ())
             if len(keys) != 1 or control in verified:
                 continue
@@ -598,11 +691,9 @@ class OnlineEvidenceExtractor:
                 space = current.gray[max(0, height - 22):max(0, height - 8), x - 4:x + 5]
                 if min(foot - left, right - foot) < 8 or not space.size or int(space.max()) - int(space.min()) > 22:
                     continue
-            elif control == "timing_btn":
+            else:
                 if current.motion > .012 or not any(t.kind == "entity" for t in targets):
                     continue
-            elif current.actor is None or current.motion > .012 or not re.search(r"\b(?:fire|shoot)\b", brief, re.I):
-                continue
             out.inputs["probe_key"] = key
             return
 
@@ -667,7 +758,7 @@ class OnlineEvidenceExtractor:
             clauses = re.split(r"[.!?;\n]", brief)
             if any(_FIRE.search(clause) and _POINTER.search(clause) and not _MENU.search(clause) for clause in clauses):
                 labels = tuple(t for t in targets if t.kind == "ocr_text" and _AIM_LABEL.fullmatch(t.label.strip()))
-                out.inputs["aim_handles"] = tuple(
+                aim = tuple(
                     t.handle_id for t in nearby if t.vx is not None and t.vy is not None and (
                         t.kind == "hazard" or t.kind == "entity" and any(
                             abs(label.cx - t.cx) <= t.w / 2 + .025
@@ -675,9 +766,16 @@ class OnlineEvidenceExtractor:
                         )
                     )
                 )
+                if aim:
+                    out.inputs["aim_evidence"] = {"handles": aim}
+                elif not current.reused_picture:
+                    out.inputs["aim_evidence"] = {}
             if _DRAG.search(brief):
-                out.inputs["drag_handles"] = tuple(t.handle_id for t in nearby
-                                                   if self._dragged.get(t.handle_id, -100) >= frame - 32)
+                dragged = tuple(t.handle_id for t in nearby
+                                if self._dragged.get(t.handle_id, -100) >= frame - EVIDENCE_TTL["drag_evidence"])
+                if dragged:
+                    source = min(self._dragged[handle] for handle in dragged)
+                    out.inputs["drag_evidence"] = {"handles": dragged, "source_frame": source}
         if hero is None:
             return
         self._visits[int(hero.cx * 10), int(hero.cy * 10)] += 1
@@ -685,7 +783,9 @@ class OnlineEvidenceExtractor:
         if out.facts.get("animation_active") == TriState.FALSE:
             grid = self._grid_directions(current.gray, nearby, hero, verified)
             if grid:
-                out.inputs["grid_directions"] = grid
+                out.inputs["grid_evidence"] = {"directions": grid, "actor_handle": hero.handle_id}
+            else:
+                self._proofs.pop("grid_evidence", None)
         self._platform(out, stamp, hero, current, verified, cadence, nearby)
         self._drive(out, stamp, hero, current.gray, verified, cadence)
 

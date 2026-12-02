@@ -14,6 +14,7 @@ import numpy as np
 
 from .contracts import CompileRequest, FrameStamp, FrameView, TargetHandle, TriState
 from .evidence_extractor import OnlineEvidenceExtractor
+from .facts import FACT_REGISTRY
 from .progress import ProgressEvent
 from .skills import SKILL_CATALOG
 
@@ -105,13 +106,14 @@ def _receipt_summary(receipt: Mapping[str, Any], frame: int, keys, buttons, prog
 class FrameViewBuilder:
     """Track scene generations, exact input knowledge and bounded visual evidence."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, evidence_enabled: bool = True) -> None:
         self._brief: str | None = None
-        self.evidence = OnlineEvidenceExtractor()
+        self.evidence = OnlineEvidenceExtractor() if evidence_enabled else None
         self.reset()
 
     def reset(self) -> None:
-        self.evidence.reset()
+        if self.evidence is not None:
+            self.evidence.reset()
         self.observed_effect = None
         self._generation = None
         self._scene_epoch = 0
@@ -198,15 +200,19 @@ class FrameViewBuilder:
         hero = next((target for target in targets if target.kind == "hero"), None)
         if hero is not None:
             metrics.update({"hero_cx": hero.cx, "hero_cy": hero.cy})
-        online = self.evidence.extract(
-            stamp, state, ledger, brief=brief, move_keys=move_keys, capabilities=capabilities, targets=targets,
-            pointer=post.pointer, pointer_known=post.pointer_known, viewport=viewport, small_bgr=small_bgr,
-            cadence=cadence, gameplay=confirmed, picture_current=is_current, track_frames=track_frames,
-        )
-        self.observed_effect = online.effect
-        if "animation_active" in online.facts:
-            self._animation = online.facts["animation_active"]
-        targets = (*targets, *online.targets)
+        online_facts, online_inputs = {}, {}
+        self.observed_effect = None
+        if self.evidence is not None:
+            online = self.evidence.extract(
+                stamp, state, ledger, brief=brief, move_keys=move_keys, capabilities=capabilities, targets=targets,
+                pointer=post.pointer, pointer_known=post.pointer_known, viewport=viewport, small_bgr=small_bgr,
+                cadence=cadence, gameplay=confirmed, picture_current=is_current, track_frames=track_frames,
+            )
+            self.observed_effect = online.effect
+            online_facts, online_inputs = online.facts, online.inputs
+            if "animation_active" in online_facts:
+                self._animation = online_facts["animation_active"]
+            targets = (*targets, *online.targets)
         nearest = self._nearest_threat(state, targets, hero, metrics) if is_current else None
         if nearest is not None:
             hazard_imminent = TriState.TRUE if nearest <= 0.45 else TriState.FALSE
@@ -227,18 +233,18 @@ class FrameViewBuilder:
             running_safe = (TriState.TRUE if all(step["end_frame"] <= frame + cadence for step in live_steps)
                             else TriState.FALSE)
 
-        facts = {
+        facts = dict.fromkeys(FACT_REGISTRY, TriState.UNKNOWN)
+        facts.update({
             "gameplay_confirmed": TriState.TRUE if confirmed else TriState.UNKNOWN,
             "hazard_imminent": hazard_imminent,
             "animation_active": self._animation if stable else TriState.UNKNOWN,
             "hero_locked": TriState.TRUE if hero is not None else TriState.UNKNOWN,
             "target_visible": TriState.TRUE if targets else TriState.UNKNOWN,
-            "target_resolved": TriState.UNKNOWN,
             "scene_changed": TriState.TRUE if changed else TriState.FALSE,
             "plan_failed": TriState.TRUE if plan_failed else TriState.FALSE,
             "running_program_safe": running_safe,
-            **online.facts,
-        }
+            **online_facts,
+        })
         input_state = {
             "keys": keys, "buttons": buttons, "pointer": post.pointer if post.pointer_known else None,
             "program": program, "running_tool": self._running_tool, "grid_frames": cadence,
@@ -246,7 +252,7 @@ class FrameViewBuilder:
             "pointer_known": post.pointer_known, "program_known": program is not None,
             "allowed_move_keys": move_keys, "allowed_click_buttons": ("left",),
             "ledger": _receipt_summary(receipt, frame, keys, buttons, program),
-            **online.inputs,
+            **online_inputs,
         }
         return FrameView(stamp, viewport, capabilities, targets, facts, metrics, input_state)
 
@@ -377,9 +383,8 @@ class FrameViewBuilder:
             ledger=view.input_state.get("ledger", {}), crop_witnesses=tuple(asdict(crop) for crop in crops),
             source_timestamp_s=_number(getattr(obs, "elapsed_s", None)), crop_compute_ms=crop_compute_ms,
             evidence={key: view.input_state[key] for key in (
-                "verified_controls", "verified_control_evidence", "observed_move_key", "move_direction",
-                "grid_directions", "aim_handles", "drag_handles", "phase_evidence", "hover_evidence",
-                "drive_evidence", "jump_evidence", "grid_frames",
+                "verified_controls", "observed_move_key", "move_direction", "grid_evidence", "aim_evidence",
+                "drag_evidence", "phase_evidence", "hover_evidence", "drive_evidence", "jump_evidence", "grid_frames",
             ) if key in view.input_state},
             option_preferences=option_preferences or {},
         )

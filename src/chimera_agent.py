@@ -22,19 +22,23 @@ from typing import Any
 try:
     from .action_ledger import ActionLedger
     from .dynamics_identifier import DynamicsIdentifier
+    from .game_compiler.contracts import FrameStamp
+    from .game_compiler.progress import NumericHUDTracker
     from .neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from .ocr_helper import OCRStamp, OfflineOCRHelper
     from .ui_bootstrap import TERMINAL_UI, UIBootstrapEngine
 except ImportError:
     from action_ledger import ActionLedger
     from dynamics_identifier import DynamicsIdentifier
+    from game_compiler.contracts import FrameStamp
+    from game_compiler.progress import NumericHUDTracker
     from neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from ocr_helper import OCRStamp, OfflineOCRHelper
     from ui_bootstrap import TERMINAL_UI, UIBootstrapEngine
 
 _END_HEADING = re.compile(r"(?:game\s*over|defeat|victory|you (?:died|lose|win)|(?:final )?results|final score(?:\s*[:=]?\s*\d+)?)")
 _RETRY_LABEL = re.compile(r"(?:play again|try again|retry|restart|press \w+ to (?:retry|restart|play again))")
-_STRONG_END = re.compile(r"(?:game\s*over|defeat|you (?:died|lose))")
+_GAME_OVER = re.compile(r"game\s*over")
 
 
 def _infer_move_keys(controls: str) -> tuple[str, ...]:
@@ -60,11 +64,20 @@ class ChimeraAgent:
         enable_skill_cards: bool = False,
         skill_card_mode: str = "shadow",
         skill_card_capacity: int = 64,
+        gameplay_ocr_grids: int = 7,
+        evidence_enabled: bool | None = None,
+        bandit_mode: str | None = None,
+        max_consults_per_episode: int = 16,
+        max_gpu_seconds_per_episode: float = 6.0,
     ) -> None:
         if mode not in {"rule", "shadow", "compiler"}:
             raise ValueError(f"unknown ChimeraAgent mode {mode!r}")
         if mode == "rule" and compiler_backend is not None:
             raise ValueError("a compiler backend requires shadow or compiler mode")
+        if type(gameplay_ocr_grids) is not int or gameplay_ocr_grids < 1:
+            raise ValueError("gameplay_ocr_grids must be a positive integer")
+        if evidence_enabled is not None and type(evidence_enabled) is not bool:
+            raise ValueError("evidence_enabled must be a boolean or None")
         self.mode = mode
         self.ledger = ActionLedger()
         self.mod = NeuralVirtualMod(proc_width=240, max_entities=32, capture_hud=capture_hud)
@@ -87,10 +100,13 @@ class ChimeraAgent:
         self._hero_lock_turns: int = 0
         self._ttc_alert_turns: int = 0
         self._restarts: int = 0
-        self._gameplay_ocr_frame = -100
-        self._gameplay_observed_frame: int | None = None
-        self._gameplay_scene_start = 0
-        self._terminal_witness: tuple[int, str, float, float] | None = None
+        self._terminal_reentries = 0
+        self._gameplay_ocr_count = 0
+        self._gameplay_ocr_grids = gameplay_ocr_grids
+        self._hud = NumericHUDTracker()
+        self._historical_best: int | None = None
+        self._gameplay_scene_epoch = 0
+        self._reset_gameplay_tracking()
         self.skill_cards = None
         if enable_skill_cards:
             if __package__:
@@ -105,8 +121,30 @@ class ChimeraAgent:
                 from .game_compiler.controller import CompilerController
             else:
                 from game_compiler.controller import CompilerController
-            self._compiler = CompilerController(compiler_backend, compiler_route, skill_cards=self.skill_cards,
-                                                shadow=mode == "shadow")
+            self._compiler = CompilerController(
+                compiler_backend, compiler_route, skill_cards=self.skill_cards, shadow=mode == "shadow",
+                evidence_enabled=evidence_enabled is not False,
+                bandit_mode=("shadow" if mode == "shadow" else "active") if bandit_mode is None else bandit_mode,
+                max_consults_per_episode=max_consults_per_episode,
+                max_gpu_seconds_per_episode=max_gpu_seconds_per_episode,
+            )
+        elif evidence_enabled:
+            if __package__:
+                from .game_compiler.controller import RuleEvidenceController
+            else:
+                from game_compiler.controller import RuleEvidenceController
+            self._compiler = RuleEvidenceController()
+
+    def _reset_gameplay_tracking(self, frame: int = -1) -> None:
+        self._gameplay_ocr_frame = frame - 100
+        self._gameplay_observed_frame: int | None = None
+        self._gameplay_scene_start = frame
+        self._gameplay_scene_epoch += 1
+        self._gameplay_death_suspected = False
+        self._terminal_witness: tuple[int, float, float] | None = None
+        self._gameplay_score_changed_frame: int | None = None
+        self._plateau_sampled = False
+        self._hud.reset_scene(frame)
 
     def _reset_episode(self, *, reset_ledger: bool = True) -> None:
         if reset_ledger:
@@ -125,10 +163,12 @@ class ChimeraAgent:
         self._hero_lock_turns = 0
         self._ttc_alert_turns = 0
         self._restarts = 0
-        self._gameplay_ocr_frame = -100
-        self._gameplay_observed_frame = None
-        self._gameplay_scene_start = 0
-        self._terminal_witness = None
+        self._terminal_reentries = 0
+        self._gameplay_ocr_count = 0
+        self._gameplay_scene_epoch = 0
+        self._hud.reset()
+        self._historical_best = None
+        self._reset_gameplay_tracking()
         self._episode_ended = False
         if self._compiler is not None:
             self._compiler.reset_episode()
@@ -211,7 +251,7 @@ class ChimeraAgent:
         return ("skip", {}, "coded_probe_quiet")
 
     def _terminal_screen(self, result: Any, cadence: int) -> bool:
-        """Require a terminal heading plus a retry affordance or repeated strong heading."""
+        """Confirm the run ended using OCR evidence independent of a scene cut."""
         if result is None:
             return False
         source = result.stamp.source_frame
@@ -221,34 +261,83 @@ class ChimeraAgent:
         retry = [(text, box) for text, box in labels if _RETRY_LABEL.fullmatch(text)]
         headings = [(text, box) for text, box in labels if _END_HEADING.fullmatch(text)
                     and (TERMINAL_UI.search(text) or text.startswith(("you ", "final ", "results")))]
-        if not headings:
-            if self._terminal_witness is not None and source > self._terminal_witness[0]:
-                self._terminal_witness = None
+        readings = self._hud.readings
+        lives = readings.get("lives")
+        active_lives = lives is not None and 0 <= source - lives.frame <= 2 * cadence and lives.value > 0
+        no_lives = lives is not None and lives.frame == source and lives.value == 0
+        health = readings.get("health")
+        depleted = health is not None and health.frame == source and health.value == 0
+        current, displayed_best = readings.get("score"), readings.get("best_score")
+        reference = displayed_best.value if displayed_best is not None else self._historical_best
+        record_in_play = (
+            current is not None and 0 <= source - current.frame <= 2 * cadence
+            and reference is not None and current.value > reference
+        )
+        game_over = max((box for text, box in headings if _GAME_OVER.fullmatch(text)),
+                        key=lambda box: box.conf, default=None)
+        if game_over is not None:
+            same_panel = any(button.cy >= game_over.cy and abs(game_over.cx - button.cx) <= .30
+                             for _, button in retry)
+            previous = self._terminal_witness
+            repeated = (
+                previous is not None and 0 < source - previous[0] <= 2 * cadence
+                and game_over.conf >= .90 and abs(game_over.cx - previous[1]) <= .04
+                and abs(game_over.cy - previous[2]) <= .04
+            )
+            if (same_panel and game_over.conf >= .85) or repeated:
+                return True
+            if previous is None or source > previous[0]:
+                self._terminal_witness = source, game_over.cx, game_over.cy
+        elif self._terminal_witness is not None and source > self._terminal_witness[0]:
+            self._terminal_witness = None
+        if active_lives or record_in_play:
             return False
-        text, box = max(headings, key=lambda candidate: candidate[1].conf)
-        if any(other.cy >= box.cy and abs(box.cx - other.cx) <= .30 for _, other in retry):
+        if no_lives and retry and (depleted or self._gameplay_death_suspected):
             return True
-        previous = self._terminal_witness
-        self._terminal_witness = source, text, box.cx, box.cy
-        return (previous is not None and _STRONG_END.fullmatch(text) is not None and box.conf >= .90
-                and 0 < source - previous[0] <= 4 * cadence and text == previous[1]
-                and abs(box.cx - previous[2]) <= .04 and abs(box.cy - previous[3]) <= .04)
+        return any(text.startswith("final ") and any(
+            button.cy >= head.cy and abs(head.cx - button.cx) <= .30 for _, button in retry
+        ) for text, head in headings)
+
+    def _observe_gameplay_hud(self, result: Any, frame: int, epoch: int) -> None:
+        if result is not None and result.stamp.menu_epoch != self.bootstrap.menu_generation:
+            result = None
+        deltas = self._hud.observe(FrameStamp(epoch, self._gameplay_scene_epoch, frame), result)
+        current = self._hud.readings.get("score")
+        if current is not None and (
+                self._gameplay_score_changed_frame is None
+                or any(delta.channel == "score_delta" and delta.before != delta.after for delta in deltas)):
+            self._gameplay_score_changed_frame = current.frame
+            self._plateau_sampled = False
 
     def _poll_gameplay_ocr(self, obs: Any, state: VirtualModState, frame: int, epoch: int, cadence: int) -> Any:
         previous = self._gameplay_observed_frame
-        if state.scene_cut or previous is None:
+        if state.scene_cut:
+            self._reset_gameplay_tracking(frame)
+        elif previous is None:
             self._gameplay_scene_start = frame
-            self._terminal_witness = None
         menu_epoch = self.bootstrap.menu_generation
         result = self.ocr.poll_stamped(epoch, menu_epoch, min_frame=max(self._gameplay_scene_start, frame - 2 * cadence))
-        if result is not None and result.stamp.source_frame > frame:
+        if result is not None and (
+            result.stamp.episode_epoch != epoch or result.stamp.menu_epoch != menu_epoch
+            or not max(self._gameplay_scene_start, frame - 2 * cadence) <= result.stamp.source_frame <= frame
+        ):
             result = None
-        stride = 2 * cadence if self._compiler is not None or self._terminal_witness is not None else 3 * cadence
-        self._gameplay_observed_frame = frame
+        stride = self._gameplay_ocr_grids * cadence
         continuous = previous is not None and 0 < frame - previous <= 2 * cadence
-        if (state.scene_cut or continuous) and frame - self._gameplay_ocr_frame >= stride:
-            self.ocr.offer(OCRStamp(epoch, menu_epoch, frame), obs.image, reduced=2)
-            self._gameplay_ocr_frame = frame
+        new_death_signal = continuous and state.death_suspected and not self._gameplay_death_suspected
+        self._gameplay_death_suspected = state.death_suspected
+        witness = self._terminal_witness
+        verifying_end = witness is not None and 0 < frame - witness[0] <= 2 * cadence
+        changed = self._gameplay_score_changed_frame
+        plateau = (changed is not None and not self._plateau_sampled and frame - changed >= 3 * stride
+                   and self._hud.readings.get("score") is not None)
+        self._gameplay_observed_frame = frame
+        due = state.scene_cut or new_death_signal or verifying_end or plateau
+        if (due or ((continuous or previous is None) and frame - self._gameplay_ocr_frame >= stride)):
+            if self.ocr.offer(OCRStamp(epoch, menu_epoch, frame), obs.image, reduced=2):
+                self._gameplay_ocr_frame = frame
+                self._plateau_sampled |= plateau
+                self._gameplay_ocr_count += 1
         return result
 
     def step(self, obs: Any, tools: list[Any]) -> Any:
@@ -279,10 +368,8 @@ class ChimeraAgent:
             self.dynamics = DynamicsIdentifier()
             self._bootstrap_done_frame = None
             self._bootstrap_done_elapsed_s = None
-            self._gameplay_ocr_frame = -100
-            self._gameplay_observed_frame = None
-            self._gameplay_scene_start = ledger_meta["frame"]
-            self._terminal_witness = None
+            self._historical_best = self._hud.best_score
+            self._reset_gameplay_tracking(ledger_meta["frame"])
 
         # 2. Authoritative ActionLedger commit + 20Hz/10Hz NeuralVirtualMod perception
         st = self.mod.update(obs, ledger=self.ledger)
@@ -301,16 +388,21 @@ class ChimeraAgent:
         ocr_res = None
         terminal_ocr = None
         duplicate = ledger_meta["duplicate_frame"]
-        if not duplicate and not self.bootstrap.active and st.picture_frame == curr_frame:
+        if (not duplicate and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
+                and st.picture_frame == curr_frame):
+            if ledger_meta["skipped_grids"] > 1:
+                self._reset_gameplay_tracking(curr_frame)
+                self._gameplay_observed_frame = curr_frame
             ocr_res = self._poll_gameplay_ocr(obs, st, curr_frame, episode_epoch, cadence)
+            self._observe_gameplay_hud(ocr_res, curr_frame, episode_epoch)
             if self._terminal_screen(ocr_res, cadence):
                 terminal_ocr = ocr_res
                 self.bootstrap.trigger_reentry()
                 self._restarts += 1
-                self.ocr.reset_generation()
-                self._gameplay_scene_start = curr_frame
-                self._gameplay_observed_frame = None
-                self._terminal_witness = None
+                self._terminal_reentries += 1
+                # The new menu generation excludes stale gameplay completions.
+                self._historical_best = self._hud.best_score
+                self._reset_gameplay_tracking(curr_frame)
                 self.dynamics = DynamicsIdentifier()
         if not duplicate and self.bootstrap.active and self.mod.last_small_bgr is not None and st.picture_frame == curr_frame:
             menu_ep = self.bootstrap.menu_generation
@@ -388,7 +480,7 @@ class ChimeraAgent:
                 ),
                 track_frames=self.mod.recent_track_frames(curr_frame - 8 * cadence),
             )
-            if self.mode == "compiler" and compiler_proposal is not None and boot_cmd is None:
+            if self.mode != "shadow" and compiler_proposal is not None and boot_cmd is None:
                 tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),
                                              compiler_proposal.evidence)
 
@@ -438,6 +530,9 @@ class ChimeraAgent:
             "hero_lock_turns": self._hero_lock_turns,
             "ttc_alert_turns": self._ttc_alert_turns,
             "restarts": self._restarts,
+            "terminal_reentries": self._terminal_reentries,
+            "gameplay_ocr_requests": self._gameplay_ocr_count,
+            "hud_best_score": self._hud.best_score,
             "grid_hits": self.ledger.grid_hits,
             "grid_misses": self.ledger.grid_misses,
             "receipt_hits": self.ledger.receipt_hits,

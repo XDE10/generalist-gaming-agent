@@ -1,9 +1,11 @@
 """Single-worker compiler with a latest-request slot and verified plan handoff."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
+import os
 import re
 import time
 import unicodedata
@@ -15,6 +17,7 @@ from types import MappingProxyType
 from typing import Any, Mapping, Protocol
 
 from .contracts import CompileRequest, FrameStamp, TriState, VerifiedPlan
+from .evidence import current_record, verified_control
 from .dsl import (
     ALLOWED_FACTS, ALLOWED_OPS, MAX_JSON_BYTES, SCHEMA_VERSION, SKILL_ARG_ENUMS, SKILL_ARG_WHITELIST,
     DSLValidationError, _no_duplicate_keys_hook, _reject_constant, parse_validate,
@@ -33,6 +36,8 @@ __all__ = [
 ]
 
 MAX_OUTPUT_TOKENS = 384
+DEFAULT_MAX_VISUAL_TOKENS = 4096
+VLM_QUANTIZATIONS = ("nf4", "bf16", "fp8")
 MAX_PROMPT_TARGETS = 8
 MAX_TEXT_CHARS = 48
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -87,6 +92,8 @@ class BackendOutput:
     input_tokens: int | None = None
     visual_tokens: int | None = None
     allow_repair: bool = False
+    crop_sizes: tuple[tuple[int, int], ...] = ()
+    visual_resolution_retried: bool = False
 
 
 class CompilerBackend(Protocol):
@@ -113,6 +120,8 @@ class CompileResult:
     expires_at_frame: int | None = None
     input_tokens: int | None = None
     visual_tokens: int | None = None
+    crop_sizes: tuple[tuple[int, int], ...] = ()
+    visual_resolution_retried: bool = False
 
     @property
     def total_ms(self) -> float:
@@ -332,6 +341,8 @@ class AsyncCompilerWorker:
                     "ready": "schema_valid", "invalid": "schema_invalid", "error": "errors", "cache_miss": "cache_misses",
                 }[result.status]
                 self._counts[count_key] += 1
+                if result.error in {"visual_token_cap_exceeded", "visual_token_count_unavailable"}:
+                    self._counts[result.error] += 1
                 if work.epoch != self._epoch[0] or self._closed:
                     self._counts["stale_results"] += 1
                 elif work.sequence != self._sequence:
@@ -384,6 +395,12 @@ class AsyncCompilerWorker:
             status, error = "invalid", str(exc)[:240]
         except _ReplayMiss:
             status, error = "cache_miss", "No recorded response for request identity"
+        except _VisualTokenBudgetError as exc:
+            status, error = "error", exc.reason
+            output = BackendOutput(
+                "", input_tokens=exc.stats.input_tokens, visual_tokens=exc.stats.visual_tokens,
+                crop_sizes=exc.stats.crop_sizes, visual_resolution_retried=exc.stats.retried,
+            )
         except Exception as exc:
             status, error = "error", f"{type(exc).__name__}: {exc}"[:240]
         if status != "ready":
@@ -397,6 +414,7 @@ class AsyncCompilerWorker:
             output_tokens=output.output_tokens, fallback_crops=output.fallback_crops,
             expires_at_frame=expires,
             input_tokens=output.input_tokens, visual_tokens=output.visual_tokens,
+            crop_sizes=output.crop_sizes, visual_resolution_retried=output.visual_resolution_retried,
         )
 
 
@@ -425,6 +443,24 @@ class HeuristicCompilerBackend:
         return self._grid_direction is not None
 
     def compile(self, request: CompileRequest) -> str:
+        return self._serialize(self._choose(request))
+
+    def compile_action(self, request: CompileRequest) -> VerifiedPlan | None:
+        """Select and validate the bounded local templates while their evidence is fresh."""
+        primary = self._choose(request)
+        if primary["option_id"] == "observe_scene":
+            return None
+        return parse_validate(self._serialize(primary), request.allowed_skills, issued_stamp=request.stamp,
+                              allowed_targets=_current_target_expiries(request))
+
+    @staticmethod
+    def _serialize(primary: dict[str, Any]) -> str:
+        doc = {"schema_version": SCHEMA_VERSION, "ttl_frames": 40, "primary": primary}
+        if primary["option_id"] != "observe_scene":
+            doc["fallbacks"] = [_observation()]
+        return json.dumps(doc, separators=(",", ":"))
+
+    def _choose(self, request: CompileRequest) -> dict[str, Any]:
         skills = request.allowed_skills
         facts = request.facts
         primary = _observation()
@@ -436,10 +472,14 @@ class HeuristicCompilerBackend:
         keyboard, mouse = ("keyboard" in request.capabilities, "mouse" in request.capabilities)
         safe = facts.get("hazard_imminent") == TriState.FALSE
         cadence = evidence.get("grid_frames", 4)
+        effect_frame = (request.stamp.frame // cadence + 1) * cadence
+
+        def proof(field):
+            return current_record(evidence.get(field), field, request.stamp)
 
         def offer(skill, option_id, goal, priority, *, args=None, target=None, lease=2, pre=(),
                   post="input_effect_seen", guarded=True):
-            if skill not in skills or (target is not None and visible.get(target, -1) < request.stamp.frame + 2 * cadence):
+            if skill not in skills or (target is not None and visible.get(target, -1) < effect_frame):
                 return
             step = {"op": "call_skill", "skill_id": skill, "max_frames": lease}
             if args:
@@ -447,8 +487,6 @@ class HeuristicCompilerBackend:
             if target is not None:
                 step["target_handle"] = target
             preconditions = [_predicate("gameplay_confirmed"), _predicate("hazard_imminent", False), *pre]
-            if post == "input_effect_seen":
-                preconditions.append(_predicate(post, False))
             options = {
                 "option_id": option_id, "goal": goal, "max_calls": 1,
                 "preconditions": preconditions,
@@ -483,9 +521,9 @@ class HeuristicCompilerBackend:
                 }
         elif gameplay and safe:
             if keyboard and facts.get("animation_active") == TriState.FALSE:
-                directions = evidence.get("grid_directions", ())
+                directions = proof("grid_evidence").get("directions", ())
                 for rank, direction in enumerate(directions):
-                    if evidence.get("verified_controls", {}).get(f"move_{direction}"):
+                    if verified_control(evidence, request.stamp, f"move_{direction}"):
                         offer("grid_step", f"grid_{direction}", "Explore a reachable neighboring board cell",
                               .90 - rank * .05, args={"direction": direction, "lockout_safe": True},
                               lease=1, pre=(_predicate("animation_active", False),))
@@ -495,29 +533,33 @@ class HeuristicCompilerBackend:
                           pre=(_predicate("animation_active", False),), post="animation_active", guarded=False)
             if mouse:
                 by_handle = {target["handle_id"]: target for target in request.targets if "handle_id" in target}
-                for handle in evidence.get("aim_handles", ())[:4]:
+                for handle in proof("aim_evidence").get("handles", ())[:4]:
                     target = by_handle.get(handle, {})
                     predictive = all(type(target.get(axis)) in (int, float) for axis in ("vx", "vy"))
                     offer("aim_and_fire", "aim_visible_threat", "Fire a short pulse at a tracked threat", .95,
-                          args={"fire_frames": 1, "prediction_s": .2 if predictive else 0.}, target=handle)
-                hover = evidence.get("hover_evidence", {})
-                if hover.get("hover_safe") and not hover.get("pointer_at_target"):
+                          args={"fire_frames": 1, "prediction_s": (effect_frame - request.stamp.frame) / 20
+                                if predictive else 0.}, target=handle)
+                hover = proof("hover_evidence")
+                if hover.get("hover_safe") and hover.get("can_scroll_down"):
+                    offer("hover_and_scroll", "scroll_visible_panel", "Reveal verified content below the current panel",
+                          .54, target=hover.get("target_handle"), lease=1, args={"operation": "scroll_down"})
+                elif hover.get("hover_safe") and not hover.get("pointer_at_target"):
                     offer("hover_and_scroll", "hover_inspect", "Reveal an interior control without clicking", .42,
                           target=hover.get("target_handle"), args={"operation": "hover", "hover_observe_frames": 1})
             if keyboard:
-                phase = evidence.get("phase_evidence", {})
-                if phase.get("target_phase"):
+                phase = proof("phase_evidence")
+                if phase.get("target_phase") and facts.get("phase_window_ready") == TriState.TRUE:
                     offer("phase_timing", "timed_action", "Tap in the measured periodic window", 1.05,
                           target=phase.get("phase_source"), lease=1, pre=(_predicate("phase_window_ready"),),
                           args={"action_control_id": phase["action_control_id"], "action_kind": "tap",
                                 "target_phase": phase["target_phase"], "tolerance_frames": 2})
-                jump = evidence.get("jump_evidence", {})
-                if jump.get("landing_safe"):
+                jump = proof("jump_evidence")
+                if jump.get("landing_safe") and facts.get("on_ground") == TriState.TRUE:
                     offer("platform_jump", "proven_jump", "Jump within the measured landing envelope", .55,
                           target=jump.get("platform_handle"), lease=1, pre=(_predicate("on_ground"),),
                           args={"jump_control_id": jump["jump_control_id"], "jump_style": "tap",
                                 "max_air_frames": jump["air_frames"]})
-                drive = evidence.get("drive_evidence", {})
+                drive = proof("drive_evidence")
                 if drive.get("steering_confirmed"):
                     error = .7 * drive["lane_error"] + .3 * drive["heading_error"]
                     if abs(error) >= .05:
@@ -527,7 +569,7 @@ class HeuristicCompilerBackend:
                               args={"steering": steer, "horizon_frames": 1})
                 move = evidence.get("observed_move_key")
                 direction = evidence.get("move_direction")
-                if move and direction and move == evidence.get("verified_controls", {}).get(f"move_{direction}"):
+                if move and direction and move == verified_control(evidence, request.stamp, f"move_{direction}"):
                     offer("reactive_move", f"seek_{direction}", "Move toward a visible objective or a less visited area",
                           .74, args={"key_hint": move})
             best_score, best = max(candidates, key=lambda candidate: candidate[0], default=(0., primary))
@@ -535,33 +577,48 @@ class HeuristicCompilerBackend:
                 primary = best
             elif not self.fixed_grid_direction:
                 primary = {**primary, "steps": [{"op": "call_skill", "skill_id": "observe", "max_frames": 1}]}
-        doc = {"schema_version": SCHEMA_VERSION, "ttl_frames": 40, "primary": primary}
-        if primary["option_id"] != "observe_scene":
-            doc["fallbacks"] = [_observation()]
-        return json.dumps(doc, separators=(",", ":"))
+        return primary
 
 
 ReplayKey = tuple[int, str, str]
+REPLAY_IDENTITY_VERSION = "ggc_replay_v2"
 
 
 class ReplayCompilerBackend:
-    """Read exact recorded candidates by episode epoch, scene hash and category."""
+    """Play back a raw candidate only against its recorded compiler request."""
 
-    def __init__(self, cache: Mapping[ReplayKey, str] | str | Path) -> None:
+    def __init__(self, cache: Mapping[ReplayKey, str] | str | Path, *, exact: bool = False) -> None:
+        self._exact_cache: dict[str, str] = {}
+        candidates: dict[ReplayKey, str] = {}
         if isinstance(cache, (Path, str)):
             text = Path(cache).read_text(encoding="utf-8")
             if text.lstrip().startswith("["):
                 rows = json.loads(text)
             else:
                 rows = [json.loads(line) for line in text.splitlines() if line.strip()]
-            candidates: dict[ReplayKey, str] = {}
             for row in rows:
+                if not isinstance(row, dict):
+                    raise ValueError("Invalid compile replay row")
+                if "identity" in row:
+                    key = self._identity_key(row["identity"])
+                    if key in self._exact_cache:
+                        raise ValueError("Duplicate compile replay identity")
+                    if not isinstance(row.get("raw"), str):
+                        raise ValueError("Compile replay candidate must be a string")
+                    self._exact_cache[key] = row["raw"]
+                    continue
+                if exact:
+                    raise ValueError("Forge Replay requires exact ggc_replay_v2 identities")
                 key = (row["episode_epoch"], row["scene_hash"], row["category"])
                 if key in candidates:
                     raise ValueError(f"Duplicate compile replay identity: {key!r}")
                 candidates[key] = row["raw"]
         else:
             candidates = dict(cache)
+        if exact and not self._exact_cache:
+            raise ValueError("Forge Replay requires a nonempty exact replay cache")
+        if self._exact_cache and candidates:
+            raise ValueError("Do not mix legacy and exact compile replay entries")
         for key, raw in candidates.items():
             if (
                 not isinstance(key, tuple) or len(key) != 3 or type(key[0]) is not int or key[0] < 0
@@ -570,19 +627,79 @@ class ReplayCompilerBackend:
             ):
                 raise ValueError(f"Invalid compile replay entry for identity {key!r}")
         self._cache = MappingProxyType(candidates)
+        # Bind legacy API fixtures once. Forge rejects these incomplete keys.
+        self._legacy_bindings: dict[ReplayKey, str] = {}
         self._lock = Lock()
         self._cache_hits = self._cache_misses = 0
 
     @classmethod
-    def from_file(cls, path: str | Path) -> ReplayCompilerBackend:
-        return cls(path)
+    def from_file(cls, path: str | Path, *, exact: bool = False) -> ReplayCompilerBackend:
+        return cls(path, exact=exact)
+
+    @staticmethod
+    def _identity_key(identity: Mapping[str, Any]) -> str:
+        try:
+            if (
+                set(identity) != {"version", "stamp", "scene_hash", "view_sha256", "schema_version",
+                                  "allowed_skills", "targets"}
+                or identity["version"] != REPLAY_IDENTITY_VERSION
+                or set(identity["stamp"]) != {"episode_epoch", "scene_epoch", "frame"}
+                or any(type(n) is not int or n < 0 for n in identity["stamp"].values())
+                or re.fullmatch(r"[0-9a-f]{64}", identity["view_sha256"]) is None
+                or not isinstance(identity["scene_hash"], str) or not identity["scene_hash"]
+                or not isinstance(identity["schema_version"], str)
+                or not isinstance(identity["allowed_skills"], (list, tuple))
+                or not all(isinstance(skill, str) for skill in identity["allowed_skills"])
+                or not isinstance(identity["targets"], (list, tuple))
+                or any(not isinstance(target, (list, tuple)) or len(target) != 2
+                       or not isinstance(target[0], str) or type(target[1]) is not int or target[1] < 0
+                       for target in identity["targets"])
+            ):
+                raise ValueError("Invalid exact compile replay identity")
+            return compact_json_dumps(identity, sort_keys=True, separators=(",", ":"))
+        except (AttributeError, KeyError, TypeError) as exc:
+            raise ValueError("Invalid exact compile replay identity") from exc
+
+    @staticmethod
+    def record(request: CompileRequest, raw: str) -> dict[str, Any]:
+        """Record a candidate with only the identity of its currently visible inputs."""
+        if not isinstance(raw, str):
+            raise ValueError("Compile replay candidate must be a string")
+        stamp = request.stamp
+        view = {
+            "categories": request.category, "viewport": request.viewport, "facts": request.facts,
+            "targets": request.targets, "progress": request.recent_progress, "ledger": request.ledger,
+            "evidence": request.evidence, "preferences": request.option_preferences,
+            "capabilities": sorted(request.capabilities), "crops": request.crop_boxes,
+            "brief_description": request.brief_description, "brief_controls": request.brief_controls,
+            "image_sha256": hashlib.sha256(request.image_jpeg).hexdigest() if request.image_jpeg is not None else None,
+        }
+        return {
+            "identity": {
+                "version": REPLAY_IDENTITY_VERSION,
+                "stamp": {"episode_epoch": stamp.episode_epoch, "scene_epoch": stamp.scene_epoch,
+                          "frame": stamp.frame},
+                "scene_hash": request.scene_hash,
+                "schema_version": request.schema_version,
+                "view_sha256": hashlib.sha256(compact_json_dumps(
+                    view, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+                "allowed_skills": request.allowed_skills,
+                "targets": sorted(_current_target_expiries(request).items()),
+            },
+            "raw": raw,
+        }
 
     def compile(self, request: CompileRequest) -> str:
-        key = (request.stamp.episode_epoch, request.scene_hash, request.category)
+        identity = self.record(request, "")["identity"]
+        key = self._identity_key(identity)
         with self._lock:
-            if key in self._cache:
+            if key in self._exact_cache:
                 self._cache_hits += 1
-                return self._cache[key]
+                return self._exact_cache[key]
+            legacy = (request.stamp.episode_epoch, request.scene_hash, request.category)
+            if legacy in self._cache and key == self._legacy_bindings.setdefault(legacy, key):
+                self._cache_hits += 1
+                return self._cache[legacy]
             self._cache_misses += 1
         raise _ReplayMiss(key)
 
@@ -704,20 +821,25 @@ def serialize_compact_state(request: CompileRequest) -> str:
     }
     context = request.evidence
     affordances = {}
-    if context.get("verified_controls"):
-        affordances["control_ids"] = sorted(context["verified_controls"])
-    if context.get("grid_directions"):
-        affordances["grid_directions"] = context["grid_directions"]
+    controls = current_record(context.get("verified_controls"), "verified_controls", request.stamp).get("controls", {})
+    if controls:
+        affordances["control_ids"] = sorted(key for key in controls if verified_control(context, request.stamp, key))
+    grid = current_record(context.get("grid_evidence"), "grid_evidence", request.stamp)
+    if grid:
+        affordances["grid_directions"] = grid["directions"]
     for kind in ("aim", "drag"):
-        if context.get(f"{kind}_handles"):
-            affordances[kind] = context[f"{kind}_handles"][:4]
+        field = f"{kind}_evidence"
+        proof = current_record(context.get(field), field, request.stamp)
+        if proof.get("handles"):
+            affordances[kind] = proof["handles"][:4]
     for kind, keys in (
         ("phase", ("phase_source", "action_control_id", "target_phase", "latency_frames")),
         ("hover", ("target_handle", "scrollable", "can_scroll_up", "can_scroll_down")),
         ("drive", ("lane_handle", "vehicle_handle", "steering_confirmed")),
         ("jump", ("platform_handle", "actor_handle", "jump_control_id", "air_frames")),
     ):
-        proof = context.get(f"{kind}_evidence", {})
+        field = f"{kind}_evidence"
+        proof = current_record(context.get(field), field, request.stamp)
         if proof:
             affordances[kind] = {key: proof[key] for key in keys if key in proof}
     if affordances:
@@ -924,16 +1046,67 @@ def _visual_token_count(inputs: Any, processor: Any, model: Any) -> int | None:
         count = int((token_types == 1).sum().item())
         if count:
             return count
+    tokens = set()
     for owner in (getattr(model, "config", None), processor, getattr(processor, "tokenizer", None)):
         for attr in ("image_token_id", "image_token_index", "image_token_ids"):
             value = getattr(owner, attr, None)
             candidates = value if isinstance(value, (tuple, list)) else (value,)
-            for token_id in candidates:
-                if type(token_id) is int:
-                    count = int((inputs["input_ids"] == token_id).sum().item())
-                    if count:
-                        return count
-    return None
+            tokens.update(token_id for token_id in candidates if type(token_id) is int)
+    count = sum(int((inputs["input_ids"] == token_id).sum().item()) for token_id in tokens)
+    return count or None
+
+
+@dataclass(frozen=True)
+class _VisualPromptStats:
+    input_tokens: int
+    visual_tokens: int | None
+    image_sizes: tuple[tuple[int, int], ...]
+    retried: bool
+
+    @property
+    def crop_sizes(self) -> tuple[tuple[int, int], ...]:
+        return self.image_sizes[1:]
+
+
+class _VisualTokenBudgetError(RuntimeError):
+    def __init__(self, reason: str, stats: _VisualPromptStats) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.stats = stats
+
+
+def _encode_visual_prompt(
+    processor: Any, model: Any, prompt: str, images: list[Any], max_visual_tokens: int,
+) -> tuple[Any, _VisualPromptStats]:
+    """Count actual language-model image placeholders before moving inputs to CUDA."""
+    from PIL import Image
+
+    if type(max_visual_tokens) is not int or max_visual_tokens < 1:
+        raise ValueError("max_visual_tokens must be a positive integer")
+    retried = False
+    while True:
+        inputs = processor(text=[prompt], images=images, return_tensors="pt")
+        if not any(name in inputs for name in ("pixel_values", "pixel_values_images")):
+            raise RuntimeError("VLM processor did not return visual tensors")
+        stats = _VisualPromptStats(
+            int(inputs["input_ids"].shape[1]), _visual_token_count(inputs, processor, model),
+            tuple(image.size for image in images), retried,
+        )
+        if stats.visual_tokens is None:
+            raise _VisualTokenBudgetError("visual_token_count_unavailable", stats)
+        if stats.visual_tokens <= max_visual_tokens:
+            return inputs, stats
+        if retried:
+            raise _VisualTokenBudgetError("visual_token_cap_exceeded", stats)
+        smaller = [image.copy() for image in images]
+        for index, image in enumerate(smaller):
+            bound = 320 if index == 0 else 384
+            image.thumbnail((bound, bound), Image.Resampling.LANCZOS)
+        if tuple(image.size for image in smaller) == stats.image_sizes:
+            raise _VisualTokenBudgetError("visual_token_cap_exceeded", stats)
+        # Preprocessing can hold large CPU tensors; free the first encoding before re-running it.
+        del inputs
+        images, retried = smaller, True
 
 
 def _check_device_residency(model: Any) -> dict[str, Any]:
@@ -988,32 +1161,68 @@ def require_kaggle_blackwell(torch: Any) -> dict[str, Any]:
     return {"name": gpu.name, "memory_gib": memory_gib, "capability": list(capability)}
 
 
-def _load_offline_vlm(model_dir: Path, torch: Any) -> tuple[Any, Any, dict[str, Any]]:
+def _load_offline_vlm(
+    model_dir: Path, torch: Any, *, quantization: str = "nf4",
+) -> tuple[Any, Any, dict[str, Any]]:
+    if quantization not in VLM_QUANTIZATIONS:
+        raise ValueError(f"Unsupported VLM quantization: {quantization!r}")
     if not model_dir.is_dir():
         raise FileNotFoundError(f"Local VLM mount unavailable: {model_dir}")
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError("Offline VLM backend requires a CUDA GPU with BF16 support")
-    from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
+    if quantization == "fp8" and torch.cuda.get_device_capability(0) < (8, 9):
+        raise RuntimeError("Native FP8 requires CUDA compute capability 8.9 or newer")
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor
 
     config = AutoConfig.from_pretrained(model_dir, local_files_only=True)
     quant = getattr(config, "quantization_config", None)
+    fields = quant if isinstance(quant, dict) else quant.to_dict() if quant is not None else {}
     options = {}
-    if quant is None:
-        quant = BitsAndBytesConfig(
-            load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16,
-        )
-        options["quantization_config"] = quant
-    fields = quant if isinstance(quant, dict) else quant.to_dict()
-    if fields.get("load_in_4bit") is not True and fields.get("bits") != 4:
-        raise RuntimeError("Offline VLM backend requires a 4-bit quantization profile")
+    if quantization == "nf4":
+        if not fields:
+            from transformers import BitsAndBytesConfig
+
+            quant = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16,
+            )
+            options["quantization_config"] = quant
+            fields = quant.to_dict()
+        if fields.get("load_in_4bit") is not True and fields.get("bits") != 4:
+            raise RuntimeError("The nf4 profile requires a 4-bit checkpoint or unquantized weights")
+        effective = str(fields.get("bnb_4bit_quant_type") or fields.get("quant_method") or "4-bit")
+    elif quantization == "bf16":
+        if fields:
+            raise RuntimeError("Native BF16 requires an unquantized checkpoint")
+        effective = "bf16"
+    else:
+        if not fields:
+            from transformers import FineGrainedFP8Config
+
+            quant = FineGrainedFP8Config()
+            options["quantization_config"] = quant
+            fields = quant.to_dict()
+        if fields.get("quant_method") not in {"fp8", "mxfp8"} or fields.get("dequantize", False):
+            raise RuntimeError("Native FP8 requires a fine-grained FP8 checkpoint or unquantized weights")
+        effective = str(fields["quant_method"])
     processor = AutoProcessor.from_pretrained(model_dir, local_files_only=True)
     model = AutoModelForImageTextToText.from_pretrained(
         model_dir, local_files_only=True, dtype=torch.bfloat16, device_map={"": 0}, **options,
     ).eval()
-    module_types = {type(module).__name__.lower() for module in model.modules()}
-    if not any("4bit" in name or "quantlinear" in name or "wqlinear" in name for name in module_types):
-        raise RuntimeError("The loaded model has no supported 4-bit weight modules")
-    return processor, model, {"quantization": fields, **_check_device_residency(model)}
+    if quantization == "nf4":
+        module_types = {type(module).__name__.lower() for module in model.modules()}
+        if not any("4bit" in name or "quantlinear" in name or "wqlinear" in name for name in module_types):
+            raise RuntimeError("The loaded model has no supported 4-bit weight modules")
+    elif quantization == "bf16":
+        if model.get_input_embeddings().weight.dtype != torch.bfloat16:
+            raise RuntimeError("Model did not load its embeddings in native BF16")
+    elif not any(str(parameter.dtype).startswith("torch.float8_e4m3") for _, parameter in model.named_parameters()):
+        raise RuntimeError("Model did not retain native FP8 weight tensors")
+    return processor, model, {
+        "requested_quantization": quantization, "effective_quantization": effective,
+        "quantization": fields, **_check_device_residency(model),
+    }
 
 
 class VLMCompilerBackend:
@@ -1023,9 +1232,14 @@ class VLMCompilerBackend:
         self, model_dir: str | Path | None = None, *,
         processor: Any = None, model: Any = None, torch_module: Any = None, device: Any = None,
         model_family: str = "auto", use_three_shot: bool = False, enable_repair: bool = True,
+        quantization: str = "nf4", max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
     ) -> None:
         if model_family not in ("auto", "qwen3_5", "qwen3_vl", "gemma4"):
             raise ValueError(f"Unsupported VLM model_family: {model_family!r}")
+        if quantization not in VLM_QUANTIZATIONS:
+            raise ValueError(f"Unsupported VLM quantization: {quantization!r}")
+        if type(max_visual_tokens) is not int or max_visual_tokens < 1:
+            raise ValueError("max_visual_tokens must be a positive integer")
         if model is None and processor is None:
             if model_dir is None:
                 raise ValueError("VLM backend needs a local model directory")
@@ -1034,7 +1248,7 @@ class VLMCompilerBackend:
                 raise FileNotFoundError(f"Local VLM mount unavailable: {model_dir}")
             import torch as torch_module
 
-            processor, model, _ = _load_offline_vlm(model_dir, torch_module)
+            processor, model, _ = _load_offline_vlm(model_dir, torch_module, quantization=quantization)
         elif processor is None or model is None:
             raise ValueError("Provide both processor and model when injecting a VLM")
         self._processor = processor
@@ -1044,6 +1258,7 @@ class VLMCompilerBackend:
         self._model_family = resolve_model_family(model, model_family)
         self._use_three_shot = bool(use_three_shot)
         self._enable_repair = bool(enable_repair)
+        self._max_visual_tokens = max_visual_tokens
 
     def _apply_template(self, messages: list[dict[str, Any]]) -> str:
         return apply_native_template(self._processor, messages, self._model_family)
@@ -1053,11 +1268,7 @@ class VLMCompilerBackend:
         images, fallback_count = _visual_inputs(request)
         messages = compiler_messages(request, len(images), three_shot=self._use_three_shot)
         prompt = self._apply_template(messages)
-        inputs = self._processor(text=[prompt], images=images, return_tensors="pt")
-        if not any(name in inputs for name in ("pixel_values", "pixel_values_images")):
-            raise RuntimeError("VLM processor did not return visual tensors")
-        input_tokens = int(inputs["input_ids"].shape[1])
-        visual_tokens = _visual_token_count(inputs, self._processor, self._model)
+        inputs, visual = _encode_visual_prompt(self._processor, self._model, prompt, images, self._max_visual_tokens)
         inputs = inputs.to(self._device)
         clock = _TokenClock()
         gen_args = {"max_new_tokens": MAX_OUTPUT_TOKENS, "do_sample": False, "streamer": clock}
@@ -1086,6 +1297,7 @@ class VLMCompilerBackend:
             raw, gpu_seconds=gpu_seconds, ttft_ms=(clock.first - started) * 1000,
             tokens_per_second=(output_tokens - 1) / decode_span if decode_span > 0 else None,
             output_tokens=output_tokens, fallback_crops=fallback_count,
-            input_tokens=input_tokens, visual_tokens=visual_tokens,
+            input_tokens=visual.input_tokens, visual_tokens=visual.visual_tokens, crop_sizes=visual.crop_sizes,
+            visual_resolution_retried=visual.retried,
             allow_repair=self._enable_repair,
         )

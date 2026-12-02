@@ -28,6 +28,8 @@ for _path in (PROJECT_ROOT, PROJECT_ROOT / "src", DATA_ROOT):
 _EPISODE_LOCK = threading.Lock()
 _PHASES = {"loading", "menu", "playing", "gameover"}
 _UNSET = object()
+REPLAY_ABLATION_MODES = ("rule", "replay", "rule_evidence", "replay_evidence")
+FORGE_MODES = frozenset({"idle", "shadow", "compiler", *REPLAY_ABLATION_MODES})
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class EpisodeResult:
     holdout: str = "main"
     compiler_backend: str | None = None
     compiler_stats: dict[str, Any] | None = None
+    reentries: int = 0
+    gameovers: int = 0
     frames_run: int = 0
     turns: int = 0
     initial_phase: str | None = None
@@ -373,6 +377,7 @@ class _TruthRecorder:
              "truth_post": self.by_frame.get((frame, "post"))}
             for frame in frames
         ]
+        previous_phase = None
         for row in result.handoff_trace:
             frame = row["episode_frame"]
             pre, post = row["truth_pre"], row["truth_post"]
@@ -383,6 +388,12 @@ class _TruthRecorder:
                 result.first_playing_frame = frame
             if result.first_terminal_frame is None and "gameover" in phases:
                 result.first_terminal_frame = frame
+            for phase in phases:
+                if phase is None:
+                    continue
+                if phase == "gameover" and previous_phase != phase:
+                    result.gameovers += 1
+                previous_phase = phase
         start = self.by_frame.get((0, "pre")) or {}
         end = self.by_frame.get((result.episode_frames, "pre")) or {}
         result.initial_phase = start.get("phase")
@@ -581,14 +592,16 @@ def run_episode(case: ForgeCase, mode: str | None = None, *, capture: Callable |
     """Run one case. Each ProcessPool worker owns one active episode at a time."""
     if mode is not None:
         case = replace(case, mode=mode)
-    if case.mode not in {"idle", "rule", "shadow", "compiler"}:
+    if case.mode not in FORGE_MODES:
         raise ValueError(f"unknown Forge mode {case.mode!r}")
     if capture is not None and (case.mode == "idle" or not case.collect_truth_each_step):
         raise ValueError("Forge captures require an active agent and stamped observations")
-    compiling = case.mode in {"shadow", "compiler"}
-    if compiling and case.compiler_backend not in {"heuristic", "replay"}:
+    explicit_replay = case.mode in {"replay", "replay_evidence"}
+    compiling = case.mode in {"shadow", "compiler"} or explicit_replay
+    backend_name = "replay" if explicit_replay else case.compiler_backend
+    if compiling and backend_name not in {"heuristic", "replay"}:
         raise ValueError(f"unsupported Forge compiler backend {case.compiler_backend!r}")
-    if compiling and case.compiler_backend == "replay" and not case.replay_cache:
+    if compiling and backend_name == "replay" and not case.replay_cache:
         raise ValueError("Forge Replay backend requires a replay cache")
     if type(case.episode_frames) is not int or case.episode_frames < 1:
         raise ValueError("episode_frames must be a positive integer")
@@ -606,7 +619,7 @@ def run_episode(case: ForgeCase, mode: str | None = None, *, capture: Callable |
     query = urlencode({"seed": case.seed, **({"mutate": 1} if case.mutate else {})})
     result = EpisodeResult(case.game_id, case.mutate, case.seed, case.mode, viewport,
                            case.episode_frames, query, dict(spec["scoring"]), holdout=case.holdout,
-                           compiler_backend=case.compiler_backend if compiling else None)
+                           compiler_backend=backend_name if compiling else None)
     game = agent = recorder = None
     with _EPISODE_LOCK, _episode_environment(case.seed, query), ExitStack() as stack:
         try:
@@ -616,9 +629,15 @@ def run_episode(case: ForgeCase, mode: str | None = None, *, capture: Callable |
                 if compiling:
                     from src.game_compiler.compiler import HeuristicCompilerBackend, ReplayCompilerBackend
 
-                    backend = (HeuristicCompilerBackend() if case.compiler_backend == "heuristic"
-                               else ReplayCompilerBackend.from_file(case.replay_cache))
-                    agent = ChimeraAgent(enable_ocr=True, mode=case.mode, compiler_backend=backend)
+                    backend = (HeuristicCompilerBackend() if backend_name == "heuristic"
+                               else ReplayCompilerBackend.from_file(case.replay_cache, exact=True))
+                    if explicit_replay:
+                        agent = ChimeraAgent(enable_ocr=True, mode="compiler", compiler_backend=backend,
+                                              evidence_enabled=case.mode == "replay_evidence")
+                    else:
+                        agent = ChimeraAgent(enable_ocr=True, mode=case.mode, compiler_backend=backend)
+                elif case.mode == "rule_evidence":
+                    agent = ChimeraAgent(enable_ocr=True, mode="rule", evidence_enabled=True)
                 else:
                     agent = ChimeraAgent(enable_ocr=True, sync_ocr_on_menu=False, mode="rule")
                 stack.callback(getattr(agent, "close", agent.ocr.close))
@@ -646,8 +665,10 @@ def run_episode(case: ForgeCase, mode: str | None = None, *, capture: Callable |
                 result.browser_version = getattr(game._browser, "environment", {}).get("browser")
                 if game.driver_error is not None:
                     result.errors.append(f"driver error: {game.driver_error}")
-    if compiling and agent is not None:
-        result.compiler_stats = agent.telemetry_summary()["compiler_stats"]
+    if agent is not None:
+        telemetry = agent.telemetry_summary()
+        result.compiler_stats = telemetry.get("compiler_stats")
+        result.reentries = telemetry.get("restarts", 0)
     if result.frames_run != case.episode_frames:
         result.errors.append(f"ran {result.frames_run}/{case.episode_frames} frames")
     if result.browser_seed != case.seed:

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any, Mapping
 
 from .contracts import ActionProposal, FrameView, TargetHandle, TriState
+from .evidence import current_record, verified_control
 
 SKILL_CATALOG: tuple[str, ...] = (
     "observe", "activate_target", "reactive_move", "aim_and_fire", "grid_step", "drag_throw",
@@ -102,19 +103,11 @@ def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_fra
 
 
 def _current_evidence(view: FrameView, field: str) -> Mapping[str, Any]:
-    evidence = view.input_state.get(field)
-    if isinstance(evidence, Mapping) and type(evidence.get("source_frame")) is int:
-        if evidence["source_frame"] == view.stamp.frame:
-            return evidence
-    return {}
+    return current_record(view.input_state.get(field), field, view.stamp)
 
 
 def _control_key(view: FrameView, control_id: Any) -> str | None:
-    controls = view.input_state.get("verified_controls")
-    if not isinstance(controls, Mapping) or not isinstance(control_id, str):
-        return None
-    key = controls.get(control_id)
-    return key if isinstance(key, str) and key else None
+    return verified_control(view.input_state, view.stamp, control_id) if isinstance(control_id, str) else None
 
 
 def _key_steps(holds: list[tuple[str, int]]) -> list[dict[str, Any]]:
@@ -249,6 +242,10 @@ class SkillExecutor:
                 return self._pulse(key, min(cap_frames, 2), "dodge")
 
             key = view.input_state.get("observed_move_key")
+            if self._require_online_evidence and key != _control_key(
+                view, f"move_{view.input_state.get('move_direction')}",
+            ):
+                return _abstain(skill_id, "movement_control_unverified")
             if danger == TriState.FALSE and key and key in move_keys and cfg.get("key_hint", key) == key:
                 if any(key in (arrows, wasd) for arrows, wasd, _, _ in MOVE_KEYS):
                     return self._pulse(key, cap_frames, "local_evidence")
@@ -277,10 +274,11 @@ class SkillExecutor:
         direction = cfg.get("direction")
         candidates = GRID_KEYS.get(direction, ()) if isinstance(direction, str) else ()
         allowed = view.input_state.get("allowed_move_keys", ())
-        controls = view.input_state.get("verified_controls", {})
-        verified = controls.get(f"move_{direction}")
+        verified = _control_key(view, f"move_{direction}")
+        proof = _current_evidence(view, "grid_evidence")
         if self._require_online_evidence and (
-                verified not in candidates or direction not in view.input_state.get("grid_directions", ())):
+                verified not in candidates or direction not in proof.get("directions", ())
+                or not self._live_target(view, proof.get("actor_handle"), ACTOR_KINDS)):
             return _abstain(skill_id, "current_grid_neighbor_unverified")
         if verified in candidates:
             candidates = (verified,)
@@ -399,8 +397,10 @@ class SkillExecutor:
         tolerance, wait_limit = cfg.get("tolerance_frames", 1), cfg.get("max_wait_frames", 8)
         key = _control_key(view, control) if control == proof.get("action_control_id") else None
         frame, effect = view.stamp.frame, next_grid_frame(view)
-        latency = proof.get("latency_frames")
-        if key is None or type(latency) is not int or effect is None or latency != effect - frame:
+        latency, source_frame = proof.get("latency_frames"), proof.get("source_frame")
+        cadence = view.input_state.get("grid_frames", 4)
+        if (key is None or effect is None or type(source_frame) is not int or type(latency) is not int
+                or latency != (source_frame // cadence + 1) * cadence - source_frame):
             return _abstain(skill_id, "phase_control_or_latency_unverified")
         if self._require_online_evidence and phase != proof.get("target_phase"):
             return _abstain(skill_id, "phase_target_changed")
@@ -419,7 +419,7 @@ class SkillExecutor:
         # For a one-frame tap, any conflict-induced lease extension also delays the press.
         last_possible_start = effect + proposal.lease_frames - 1
         predictions = {
-            _predict_phase(proof.get("samples"), phase, frame, start + 1, tolerance)
+            _predict_phase(proof.get("samples"), phase, source_frame, start + 1, tolerance)
             for start in range(effect, last_possible_start + 1)
         }
         if None in predictions or len(predictions) != 1 or source.expires_at_frame < last_possible_start:
@@ -480,8 +480,8 @@ class SkillExecutor:
         kinds = AIMABLE_KINDS if skill_id == "aim_and_fire" else DRAGGABLE_KINDS
         if not self._trusted_target(target, kinds):
             return _abstain(skill_id, "target_untrusted")
-        required_handles = "aim_handles" if skill_id == "aim_and_fire" else "drag_handles"
-        if self._require_online_evidence and target_handle not in view.input_state.get(required_handles, ()):
+        field = "aim_evidence" if skill_id == "aim_and_fire" else "drag_evidence"
+        if self._require_online_evidence and target_handle not in _current_evidence(view, field).get("handles", ()):
             return _abstain(skill_id, "current_pointer_affordance_unverified")
 
         if skill_id == "aim_and_fire":
@@ -494,6 +494,10 @@ class SkillExecutor:
                 if not all(type(speed) in (float, int) and -math.inf < speed < math.inf for speed in (target.vx, target.vy)):
                     return _abstain(skill_id, "target_velocity_unknown")
                 try:
+                    if self._require_online_evidence and type(target.source_frame) is int:
+                        prediction = max(prediction, (effect_frame - target.source_frame) / 20)
+                        if prediction > .25:
+                            return _abstain(skill_id, "target_prediction_too_far")
                     x += target.vx * prediction
                     y += target.vy * prediction
                 except OverflowError:

@@ -15,6 +15,7 @@ class MacroSpec:
     option: OptionSpec
     started_frame: int
     expires_at_frame: int
+    verify_until_frame: int
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,7 @@ class MacroRuntime:
             option=opt,
             started_frame=view.stamp.frame,
             expires_at_frame=min(deadline, view.stamp.frame + opt.ttl_frames),
+            verify_until_frame=min(plan.expires_at_frame, view.stamp.frame + opt.ttl_frames),
         )
         self._reset_steps()
         self._last_reason = f"started:{opt.option_id}"
@@ -172,7 +174,16 @@ class MacroRuntime:
             return self.invalidate("epoch_changed")
         if receipt.get("ok") is False or receipt.get("dropped"):
             return self.invalidate("receipt_error_or_dropped")
-        if frame < self._active.started_frame or frame >= self._active.expires_at_frame:
+        action_scoped = len(opt.postconditions) == 1 and (
+            opt.postconditions[0].fact == "input_effect_seen" and opt.postconditions[0].expected == TriState.TRUE
+        )
+        # After target expiry, keep only the observation window for an already
+        # sent pulse. No more skill primitives gain authority from that plan.
+        verifying = action_scoped and (self._pending is not None or self._effect_decision_id is not None) and all(
+            step.op == "observe_until" for step in opt.steps[self._step_idx + int(self._pending is not None):]
+        )
+        deadline = self._active.verify_until_frame if verifying else self._active.expires_at_frame
+        if frame < self._active.started_frame or frame >= deadline:
             return self.invalidate("ttl_expired")
 
         if self._eval_any_true(opt.abort_conditions, view.facts):
@@ -201,7 +212,9 @@ class MacroRuntime:
                     return self.invalidate("unexpected_replacement")
                 self._pending = None
                 self._step_idx += 1
-                if dispatch.proposal.tool in ("click", "sequence", "scroll") and dispatch.post_before == TriState.FALSE:
+                if dispatch.proposal.tool in ("click", "sequence", "scroll") and (
+                    dispatch.post_before == TriState.FALSE or action_scoped
+                ):
                     self._effect_frame = dispatch.effect_frame
                     self._effect_decision_id = decision_id
             elif frame >= dispatch.effect_frame * 2 - dispatch.frame:

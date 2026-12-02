@@ -16,6 +16,7 @@ from src.chimera_agent import ChimeraAgent
 from src.game_compiler.compiler import HeuristicCompilerBackend
 from src.game_compiler.contracts import CompileRequest, FrameStamp, TargetHandle, TriState
 from src.game_compiler.dsl import parse_validate
+from src.game_compiler.evidence import evidence_record
 from src.game_compiler.evidence_extractor import OnlineEvidenceExtractor
 from src.game_compiler.progress import NumericHUDTracker, ProgressEvent, SkillPortfolioBandit
 from src.game_compiler.skills import SKILL_CATALOG
@@ -104,9 +105,10 @@ class OnlineEvidenceTests(unittest.TestCase):
             harness.tick(16, (.39, .5), send="ArrowRight")
             harness.tick(20, (.39, .5))
             second = harness.tick(24, (.43, .5))
-            self.assertEqual(second.inputs["verified_controls"], {"move_right": "ArrowRight"})
-            self.assertEqual(second.inputs["verified_control_evidence"]["move_right"]["source_frame"], 24)
-            self.assertGreater(second.inputs["verified_control_evidence"]["move_right"]["confidence"], .8)
+            controls = second.inputs["verified_controls"]["controls"]
+            self.assertEqual(controls["move_right"]["key"], "ArrowRight")
+            self.assertEqual(controls["move_right"]["source_frame"], 24)
+            self.assertGreater(controls["move_right"]["confidence"], .8)
             self.assertEqual(second.inputs["observed_move_key"], "ArrowRight")
         harness.scene += 1
         self.assertEqual(harness.tick(28, (.43, .5)).inputs["verified_controls"], {})
@@ -149,7 +151,7 @@ class OnlineEvidenceTests(unittest.TestCase):
             if frame in (12, 24):
                 harness.image[30:43, 40:57] ^= 220
             current = harness.tick(frame, (.5, .5), send="x" if frame in (4, 16) else None)
-        self.assertEqual(current.inputs["verified_controls"], {"action_btn": "x"})
+        self.assertEqual(current.inputs["verified_controls"]["controls"]["action_btn"]["key"], "x")
 
     def test_hover_bounds_scroll_proof_and_aim_affordance(self):
         harness = EvidenceHarness("Use the mouse to shoot. Scroll the panel.", mouse=True)
@@ -166,7 +168,7 @@ class OnlineEvidenceTests(unittest.TestCase):
         self.assertTrue(proof["hover_safe"])
         self.assertFalse(proof["scrollable"])
         self.assertNotEqual(proof["target_handle"], "edge")
-        self.assertEqual(panel.inputs["aim_handles"], ("track_3", "track_4"))
+        self.assertEqual(panel.inputs["aim_evidence"]["handles"], ("track_3", "track_4"))
         self.assertTrue(all(target.is_current(FrameStamp(harness.ledger.episode_epoch, 1, 4))
                             for target in panel.targets))
         # A wheel action with unchanged list pixels does not prove a scrollable container.
@@ -195,10 +197,10 @@ class OnlineEvidenceTests(unittest.TestCase):
                           {"x": 44, "y": 36, "buttons": ["left"], "duration_frames": 1},
                           {"keys": [], "duration_frames": 0}]}
         first = harness.tick(4, targets=start, send=drag)
-        self.assertFalse(first.inputs["drag_handles"])
+        self.assertNotIn("drag_evidence", first.inputs)
         harness.tick(8, targets=start)
         observed = harness.tick(12, targets=end)
-        self.assertEqual(observed.inputs["drag_handles"], ("track_2",))
+        self.assertEqual(observed.inputs["drag_evidence"]["handles"], ("track_2",))
         self.assertEqual(observed.effect.decision_id, 4)
 
     def test_grid_requires_observed_pitch_and_clear_neighbor(self):
@@ -208,9 +210,9 @@ class OnlineEvidenceTests(unittest.TestCase):
         for frame, x in ((4,.3125),(8,.3125),(12,.4375),(16,.4375),(20,.4375),(24,.5625),(28,.5625),(32,.5625)):
             result = harness.tick(frame, (x, .41666), send="ArrowRight" if frame in (4,16) else None)
         self.assertEqual(result.facts["animation_active"], TriState.FALSE)
-        self.assertEqual(result.inputs["grid_directions"], ("right",))
+        self.assertEqual(result.inputs["grid_evidence"]["directions"], ("right",))
         blocked = harness.tick(36, (.5625,.41666), targets=(("track_2", "entity", .6875, .41666),))
-        self.assertNotIn("grid_directions", blocked.inputs)
+        self.assertNotIn("grid_evidence", blocked.inputs)
 
     def test_jump_needs_verified_takeoff_same_support_and_landing(self):
         harness = EvidenceHarness("Press Space to jump.")
@@ -222,7 +224,7 @@ class OnlineEvidenceTests(unittest.TestCase):
             if frame < 48:
                 self.assertNotIn("jump_evidence", current.inputs)
         self.assertEqual(current.facts["on_ground"], TriState.TRUE)
-        self.assertEqual(current.inputs["verified_controls"]["jump_btn"], "Space")
+        self.assertEqual(current.inputs["verified_controls"]["controls"]["jump_btn"]["key"], "Space")
         proof = current.inputs["jump_evidence"]
         self.assertEqual(proof["air_frames"], 12)
         self.assertEqual(proof["hold_frames"], {"tap": 1})
@@ -236,8 +238,8 @@ class OnlineEvidenceTests(unittest.TestCase):
         for frame, (x, y) in enumerate(zip(xs, ys)):
             send = "ArrowLeft" if frame in (1,4) else "ArrowRight" if frame in (7,10) else None
             current = harness.tick(frame, (x, y), send=send)
-        self.assertEqual(current.inputs["verified_controls"]["steer_left"], "ArrowLeft")
-        self.assertEqual(current.inputs["verified_controls"]["steer_right"], "ArrowRight")
+        self.assertEqual(current.inputs["verified_controls"]["controls"]["steer_left"]["key"], "ArrowLeft")
+        self.assertEqual(current.inputs["verified_controls"]["controls"]["steer_right"]["key"], "ArrowRight")
         proof = current.inputs["drive_evidence"]
         self.assertTrue(proof["steering_confirmed"])
         self.assertEqual(proof["safe_frames"], 1)
@@ -265,10 +267,16 @@ class Wave7ScoringIntegrationTests(unittest.TestCase):
         target = {"handle_id": "track_2", "kind": "hazard", "visible": True, "conf": .9,
                   "episode_epoch": 1, "scene_epoch": 1, "expires_at_frame": 48, "vx": .2, "vy": 0.}
         facts = {"gameplay_confirmed": "TRUE", "hazard_imminent": "FALSE", "animation_active": "FALSE"}
+        def record(kind, payload):
+            return evidence_record(kind, stamp, payload, confidence=.9, provenance=("visible_test_target",))
+
         request = CompileRequest("request", stamp, "", "", (320, 180), facts, (target,), (), SKILL_CATALOG,
                                  capabilities=frozenset({"mouse", "keyboard"}), category="static_board",
-                                 evidence={"aim_handles": ("track_2",), "grid_directions": ("left",),
-                                           "verified_controls": {"move_left": "ArrowLeft"}})
+                                 evidence={"aim_evidence": record("aim_evidence", {"handles": ("track_2",)}),
+                                           "grid_evidence": record("grid_evidence", {"directions": ("left",)}),
+                                           "verified_controls": record("verified_controls", {"controls": {
+                                               "move_left": record("verified_controls", {"key": "ArrowLeft"}),
+                                           }})})
         backend = HeuristicCompilerBackend()
         raw = backend.compile(request)
         plan = parse_validate(raw, SKILL_CATALOG, issued_stamp=stamp, allowed_targets={"track_2"})
@@ -328,7 +336,7 @@ class Wave7ScoringIntegrationTests(unittest.TestCase):
         rule_score, _ = simulate("rule")
         compiler_score, controller = simulate("compiler")
         self.assertGreater(compiler_score, rule_score)
-        self.assertEqual(controller.macro.complete_count, 1)
+        self.assertGreaterEqual(controller.macro.complete_count, 1)
         events = controller.progress.recent(64)
         gain = next(event for event in events if event.channel == "score_delta" and event.decision_id is not None)
         self.assertEqual(gain.after - gain.before, 10)

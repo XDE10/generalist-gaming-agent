@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import hashlib
 import math
 import re
 from typing import Any, Mapping
@@ -11,11 +12,17 @@ from .contracts import FrameStamp, FrameView, TriState
 
 
 _HUD_AGE = 16
+_HUD_SAMPLE_GAP = 40
 _EFFECT_FRAMES = 8
 _HUD_LABELS = {
     "score_delta": r"(?:score|points?|pts)",
+    "best_score_delta": r"(?:best(?:\s+score)?|hi(?:gh)?[\s-]*score|record\s+score)",
     "resource_delta": r"(?:resource(?:s)?|coins?|gold|cash|credits?|energy|ammo|fuel|gems?|mana)",
-    "health_delta": r"(?:health|hp|hearts?|life|lives)",
+    "health_delta": r"(?:health|hp|hearts?)",
+    "lives_delta": r"(?:life|lives)",
+    "wave_delta": r"(?:wave|round)",
+    "level_delta": r"(?:level|stage)",
+    "objective_count_delta": r"(?:objectives?(?:\s+(?:cleared|completed))?|goals?\s+(?:cleared|completed))",
 }
 _HUD_INTEGER = r"([0-9]{1,12}|[0-9]{1,3}(?:,[0-9]{3}){1,3})"
 _HUD_NUMBER = re.compile(rf"^{_HUD_INTEGER}$")
@@ -51,7 +58,7 @@ class ObservedEffect:
 
 
 @dataclass(frozen=True)
-class _HUDReading:
+class HUDReading:
     label: str
     value: int
     frame: int
@@ -60,8 +67,11 @@ class _HUDReading:
     w: float
     h: float
     confidence: float
+    anchor_id: str
+    raw_text_hash: str
+    monotonicity: str
 
-    def same_region(self, other: _HUDReading) -> bool:
+    def same_region(self, other: HUDReading) -> bool:
         return (
             self.label == other.label
             and abs(self.x - other.x) <= min(.025, (self.w + other.w) / 3)
@@ -77,14 +87,25 @@ class NumericHUDTracker:
         self.reset()
 
     def reset(self) -> None:
+        self._episode: int | None = None
+        self.best_score: int | None = None
+        self.reset_scene()
+
+    def reset_scene(self, first_frame: int = -1) -> None:
         self._generation: tuple[int, int, int] | None = None
-        self._scene_start = -1
+        self._scene_start = first_frame
         self._last_frame = -1
-        self._readings: dict[str, _HUDReading] = {}
+        self._readings: dict[str, HUDReading] = {}
+        self._current: dict[str, HUDReading] = {}
+
+    @property
+    def readings(self) -> Mapping[str, HUDReading]:
+        """Fresh, uniquely labeled counters keyed by semantic name."""
+        return {channel.removesuffix("_delta"): item for channel, item in self._current.items()}
 
     @property
     def known(self) -> dict[str, TriState]:
-        return {channel: TriState.TRUE if channel in self._readings else TriState.UNKNOWN
+        return {channel: TriState.TRUE if channel in self._current else TriState.UNKNOWN
                 for channel in _HUD_LABELS}
 
     @property
@@ -93,10 +114,12 @@ class NumericHUDTracker:
 
     def observe(self, stamp: FrameStamp, ocr_result: Any) -> tuple[ProgressEvent, ...]:
         """Return same-region comparisons, including unchanged readings for drift checks."""
-        if self._generation is not None and self._generation[:2] != (stamp.episode_epoch, stamp.scene_epoch):
+        if self._episode != stamp.episode_epoch:
             self.reset()
-            self._scene_start = stamp.frame
-        self._readings = {key: item for key, item in self._readings.items() if stamp.frame - item.frame <= _HUD_AGE}
+            self._episode = stamp.episode_epoch
+        if self._generation is not None and self._generation[:2] != (stamp.episode_epoch, stamp.scene_epoch):
+            self.reset_scene(stamp.frame)
+        self._current = {key: item for key, item in self._current.items() if stamp.frame - item.frame <= _HUD_AGE}
         if ocr_result is None:
             return ()
         source = ocr_result.stamp
@@ -108,6 +131,7 @@ class NumericHUDTracker:
             if self._generation is not None and source.menu_epoch < self._generation[2]:
                 return ()
             self._readings.clear()
+            self._current.clear()
             self._last_frame = -1
             self._generation = generation
         frame = source.source_frame
@@ -115,16 +139,26 @@ class NumericHUDTracker:
             return ()
         self._last_frame = frame
         found = self._locate(ocr_result.boxes, frame)
-        previous, self._readings = self._readings, found
+        previous = self._readings
+        for channel, item in found.items():
+            old = previous.get(channel)
+            if old is not None and old.same_region(item) and 0 < frame - old.frame <= _HUD_SAMPLE_GAP:
+                found[channel] = replace(item, anchor_id=old.anchor_id)
+        self._readings = found
+        self._current = found
+        observed = [found[channel].value for channel in ("score_delta", "best_score_delta") if channel in found]
+        if observed:
+            self.best_score = max(observed if self.best_score is None else (*observed, self.best_score))
         return tuple(
             ProgressEvent(channel, old.value, item.value, (old.frame, frame), None,
                           min(old.confidence, item.confidence))
             for channel, item in found.items()
-            if (old := previous.get(channel)) is not None and old.same_region(item) and frame - old.frame <= _HUD_AGE
+            if (old := previous.get(channel)) is not None and old.same_region(item)
+            and 0 < frame - old.frame <= _HUD_SAMPLE_GAP
         )
 
     @staticmethod
-    def _locate(boxes: Any, frame: int) -> dict[str, _HUDReading]:
+    def _locate(boxes: Any, frame: int) -> dict[str, HUDReading]:
         boxes = tuple(
             box for box in boxes[:48]
             if .82 <= box.conf <= 1 and 0 <= box.cx <= 1 and 0 <= box.cy <= 1
@@ -132,7 +166,7 @@ class NumericHUDTracker:
             and (box.cy <= .22 or box.cy >= .83 or box.cx <= .15 or box.cx >= .85)
         )
         nearby_numbers = [(box, match[1]) for box in boxes if (match := _HUD_NUMBER.fullmatch(box.text.strip()))]
-        found: dict[str, list[_HUDReading]] = defaultdict(list)
+        found: dict[str, list[HUDReading]] = defaultdict(list)
         for box in boxes:
             label = box.text.strip()
             if len(label) > 40:
@@ -151,9 +185,14 @@ class NumericHUDTracker:
                     if len(neighbors) != 1:
                         continue
                     numeric, value = neighbors[0]
-                found[channel].append(_HUDReading(
-                    match[1].lower(), int(value.replace(",", "")), frame, numeric.cx, numeric.cy,
-                    numeric.w, numeric.h, min(numeric.conf, box.conf),
+                semantic = channel.removesuffix("_delta")
+                normalized_label = re.sub(r"[\s-]+", "_", match[1].lower())
+                anchor = f"{semantic}:{round(numeric.cx * 40)}:{round(numeric.cy * 50)}"
+                digest = hashlib.blake2s(f"{label}|{value}".encode("utf-8"), digest_size=6).hexdigest()
+                found[channel].append(HUDReading(
+                    normalized_label, int(value.replace(",", "")), frame, numeric.cx, numeric.cy,
+                    numeric.w, numeric.h, min(numeric.conf, box.conf), anchor, digest,
+                    "monotone_up" if semantic == "best_score" else "non_monotone",
                 ))
                 break
         # Multiple simultaneously visible counters of a channel have ambiguous ownership.
@@ -164,34 +203,51 @@ class NumericHUDTracker:
 class _Attempt:
     skill: str
     option: str | None
+    context: str | None
     issued: int
     accepted: bool = False
     effect: bool = False
     scored: bool = False
+    harm: bool = False
 
 
 @dataclass
 class _Credit:
-    count: int = 0
-    ema: float = 0.0
+    successes: float = 0.
+    failures: float = 0.
+    updated_frame: int = 0
     blocked_until: int = -1
+
+    def discounted(self, frame: int) -> tuple[float, float]:
+        weight = 0.5 ** (max(0, frame - self.updated_frame) / 240)
+        return self.successes * weight, self.failures * weight
 
 
 class SkillPortfolioBandit:
-    """Bounded per-scene EMA/UCB credit, based on completed action trials."""
+    """Discounted Beta-Bernoulli credit with a skeptical prior and a shadow arm."""
 
-    def __init__(self, *, stall_attempts: int = 3, outcome_frames: int = 40) -> None:
+    def __init__(self, *, mode: str = "active", stall_attempts: int = 3, outcome_frames: int = 72) -> None:
         if stall_attempts < 1 or outcome_frames < 1:
             raise ValueError("bandit windows must be positive")
+        if mode not in {"shadow", "active"}:
+            raise ValueError("bandit mode must be shadow or active")
+        self.mode = mode
         self._stall_attempts = stall_attempts
         self._outcome_frames = outcome_frames
         self.reset()
 
     def reset(self) -> None:
         self._pending: dict[int, _Attempt] = {}
-        self._credits: dict[str, _Credit] = {}
-        self._trials = self._dry_trials = 0
-        self.stalled = False
+        self._credits: dict[tuple[str | None, str], _Credit] = {}
+        self.clear_stall()
+
+    @property
+    def stalled(self) -> bool:
+        return self.mode == "active" and self.shadow_stalled
+
+    @property
+    def shadow_stalled(self) -> bool:
+        return self._dry_trials >= self._stall_attempts
 
     def discard_pending(self) -> None:
         self._pending.clear()
@@ -199,12 +255,14 @@ class SkillPortfolioBandit:
 
     def clear_stall(self) -> None:
         self._dry_trials = 0
-        self.stalled = False
 
-    def record_action(self, decision_id: int, skill_id: str, frame: int, *, option_id: str | None = None) -> None:
+    def record_action(
+        self, decision_id: int, skill_id: str, frame: int, *,
+        option_id: str | None = None, context: str | None = None,
+    ) -> None:
         if len(self._pending) >= 32:
             self._pending.pop(next(iter(self._pending)))
-        self._pending.setdefault(decision_id, _Attempt(skill_id, option_id, frame))
+        self._pending.setdefault(decision_id, _Attempt(skill_id, option_id, context, frame))
 
     def observe(self, events: tuple[ProgressEvent, ...], frame: int) -> None:
         for event in events:
@@ -217,36 +275,49 @@ class SkillPortfolioBandit:
                 attempt.effect = True
             elif event.channel == "score_delta" and event.after > event.before:
                 attempt.scored = True
+            elif event.channel in ("health_delta", "lives_delta") and event.after < event.before:
+                attempt.harm = True
         for decision_id, attempt in tuple(self._pending.items()):
             if not attempt.scored and frame - attempt.issued < self._outcome_frames:
                 continue
             del self._pending[decision_id]
             if not attempt.accepted:
                 continue
-            self._trials += 1
-            self._dry_trials = 0 if attempt.scored else self._dry_trials + 1
-            self.stalled = self._dry_trials >= self._stall_attempts
-            # A mechanical response alone receives weak credit. Repeated motions
-            # without a gain can still send the policy back to exploration.
-            reward = 1.0 if attempt.scored else .15 if attempt.effect else -.35
+            success = attempt.scored and not attempt.harm
+            self._dry_trials = 0 if success else self._dry_trials + 1
+            # Only receipt-bound scoring is a full success. A mechanical response
+            # without gain is neutral with respect to the prior mean of 0.4.
+            positive, negative = ((1., 0.) if success else (0., 1.) if attempt.harm
+                                  else (.2, .3) if attempt.effect else (0., .5))
             for name in dict.fromkeys((attempt.skill, attempt.option)):
                 if name is None:
                     continue
-                if name not in self._credits and len(self._credits) >= 64:
+                key = attempt.context, name
+                if key not in self._credits and len(self._credits) >= 64:
                     self._credits.pop(next(iter(self._credits)))
-                credit = self._credits.setdefault(name, _Credit())
-                credit.ema = reward if credit.count == 0 else .7 * credit.ema + .3 * reward
-                credit.count += 1
-                if self.stalled:
+                credit = self._credits.setdefault(key, _Credit())
+                successes, failures = credit.discounted(frame)
+                credit.successes, credit.failures = successes + positive, failures + negative
+                credit.updated_frame = frame
+                if success:
+                    credit.blocked_until = -1
+                elif self.shadow_stalled:
                     credit.blocked_until = frame + 48
 
-    def preferences(self, frame: int) -> dict[str, float]:
-        """Untried alternatives have zero prior; stalled choices stay penalized briefly."""
-        volume = math.log1p(self._trials)
-        return {
-            name: credit.ema + .12 * math.sqrt(volume / credit.count) - (1.5 if frame < credit.blocked_until else 0.)
-            for name, credit in self._credits.items()
-        }
+    def preferences(self, frame: int, *, context: str | None = None) -> dict[str, float]:
+        """Expose posterior credit to the policy only in active mode."""
+        return self.shadow_preferences(frame, context=context) if self.mode == "active" else {}
+
+    def shadow_preferences(self, frame: int, *, context: str | None = None) -> dict[str, float]:
+        """Report posterior uplift from Beta(4, 6), plus bounded stall backoff."""
+        scores = {}
+        for (bucket, name), credit in self._credits.items():
+            if bucket != context:
+                continue
+            successes, failures = credit.discounted(frame)
+            uplift = (4. + successes) / (10. + successes + failures) - .4
+            scores[name] = uplift - (1.5 if frame < credit.blocked_until else 0.)
+        return scores
 
 
 class ProgressLedger:
@@ -267,15 +338,16 @@ class ProgressLedger:
         self._events.clear()
         self._prev_view = None
         self._pending_effect = None
+        self.hud.reset()
         self._reset_hud()
 
-    def _reset_hud(self) -> None:
-        self.hud.reset()
+    def _reset_hud(self, first_frame: int = -1) -> None:
+        self.hud.reset_scene(first_frame)
         self._hud_exposure.clear()
         self._hud_quiet.clear()
         self._hud_drift.clear()
         self._pending_score = None
-        self._scene_start = -1
+        self._scene_start = first_frame
 
     def _numeric_events(self, stamp: FrameStamp, ocr_result: Any, emitted: list[ProgressEvent]) -> None:
         if ocr_result is not None and ocr_result.stamp.source_frame < self._scene_start:
@@ -312,16 +384,19 @@ class ProgressLedger:
             if delta.after == delta.before:
                 continue
             owner = None
-            if trusted and len(actions) == 1 and not older and after - actions[0][0] <= _EFFECT_FRAMES:
+            if trusted and len(actions) == 1 and not older and channel not in self._hud_drift:
                 applied, candidate = actions[0]
-                if channel not in self._hud_drift and (channel != "score_delta" or (
-                    delta.after > delta.before
-                    and (before - 32 <= self._hud_quiet.get(channel, -100) <= before or any(
+                tight_window = after - applied <= _EFFECT_FRAMES
+                if channel == "score_delta" and delta.after > delta.before:
+                    quiet = before - _HUD_SAMPLE_GAP <= self._hud_quiet.get(channel, -100) <= before
+                    local_effect = any(
                         event.channel == "effect_observed" and event.decision_id == candidate
-                        and applied <= event.frame_window[0] < event.frame_window[1] <= after
+                        and applied <= event.frame_window[0] < event.frame_window[1] <= min(after, applied + _EFFECT_FRAMES)
                         for group in (emitted, self._events) for event in group
-                    ))
-                )):
+                    )
+                    if local_effect or (quiet and tight_window):
+                        owner = candidate
+                elif tight_window and channel in ("health_delta", "lives_delta", "resource_delta"):
                     owner = candidate
             observed = ProgressEvent(channel, delta.before, delta.after, delta.frame_window, owner, delta.confidence)
             if channel == "score_delta" and owner is not None:
@@ -337,6 +412,8 @@ class ProgressLedger:
         emitted: list[ProgressEvent] = []
         prev = self._prev_view
         self._prev_view = view
+        if view.facts.get("gameplay_confirmed") != TriState.TRUE:
+            ocr_result = None
 
         if prev is None:
             self._scene_start = view.stamp.frame
@@ -397,8 +474,7 @@ class ProgressLedger:
             self._pending_effect = None if matched_tool == "wait" else (decision_id, target)
 
         if not same_scene:
-            self._reset_hud()
-            self._scene_start = view.stamp.frame
+            self._reset_hud(view.stamp.frame)
         else:
             starts_action = accepted and matched_tool not in ("skip", "wait")
             self._hud_exposure.append((*fw, target if starts_action else None,

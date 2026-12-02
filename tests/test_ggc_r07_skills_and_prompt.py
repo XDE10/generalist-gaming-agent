@@ -23,6 +23,7 @@ from src.game_compiler.compiler import (
 )
 from src.game_compiler.contracts import CompileRequest, FrameStamp, FrameView, TargetHandle, TriState
 from src.game_compiler.dsl import DSLValidationError, parse_validate
+from src.game_compiler.evidence import EVIDENCE_TTL, evidence_record
 from src.game_compiler.frame_view import select_scored_crops
 from src.game_compiler.skills import SKILL_CATALOG, SkillExecutor
 
@@ -71,6 +72,17 @@ def _make_view(
     }
     if input_state:
         default_input.update(input_state)
+    for field in EVIDENCE_TTL:
+        if field not in default_input:
+            continue
+        payload = default_input[field]
+        if field == "verified_controls":
+            payload = {"controls": {control: evidence_record(
+                field, stamp, {"key": key}, confidence=.95, provenance=("matched_test_action",),
+            ) for control, key in payload.items()}}
+        default_input[field] = evidence_record(field, stamp, payload, confidence=.95,
+                                               provenance=("test_observation",),
+                                               source_frame=payload.get("source_frame"))
     return FrameView(
         stamp=stamp,
         viewport=(1280, 720),

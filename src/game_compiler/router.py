@@ -25,15 +25,22 @@ class UUBRRouter:
         *,
         policy: str = "uubr",  # "periodic" | "event" | "uubr"
         cooldown_frames: int = 24,
-        max_consults_per_episode: int = 24,
-        max_gpu_seconds_per_episode: float = math.inf,
+        max_consults_per_episode: int = 16,
+        max_gpu_seconds_per_episode: float = 6.0,
+        emergency_reserve: float = .25,
     ) -> None:
         if policy not in ("periodic", "event", "uubr"):
             raise ValueError(f"Unknown router policy: {policy!r}")
+        if (type(max_consults_per_episode) is not int or max_consults_per_episode < 0
+                or max_gpu_seconds_per_episode < 0 or math.isnan(max_gpu_seconds_per_episode)
+                or not 0 <= emergency_reserve < 1):
+            raise ValueError("Invalid consultation limits or emergency reserve")
         self.policy = policy
         self.cooldown_frames = cooldown_frames
         self.max_consults_per_episode = max_consults_per_episode
         self.max_gpu_seconds_per_episode = max_gpu_seconds_per_episode
+        self.normal_consult_limit = max_consults_per_episode - int(max_consults_per_episode * emergency_reserve)
+        self.normal_gpu_limit = max_gpu_seconds_per_episode * (1 - emergency_reserve)
         self.reset()
 
     def reset(self) -> None:
@@ -121,12 +128,23 @@ class UUBRRouter:
         if urgency == "HIGH":
             return RouteDecision("REACTIVE", urgency, uncertainty, branching, "high_urgency_local_skill")
 
+        emergency = (
+            self.policy == "uubr" and not has_valid_macro
+            and view.facts.get("gameplay_confirmed") == TriState.TRUE
+            and (view.facts.get("plan_failed") == TriState.TRUE or any(
+                event.channel in {"health_delta", "lives_delta"} and event.after < event.before
+                for event in progress
+            ))
+        )
+        urgent_budget = emergency and urgency == "LOW"
+        consult_limit = self.max_consults_per_episode if urgent_budget else self.normal_consult_limit
+        gpu_limit = self.max_gpu_seconds_per_episode if urgent_budget else self.normal_gpu_limit
         budget_ok = (
             not inflight
             and not hold_consult
             and self._outstanding is None
-            and self.consult_count < self.max_consults_per_episode
-            and self.gpu_seconds < self.max_gpu_seconds_per_episode
+            and self.consult_count < consult_limit
+            and self.gpu_seconds < gpu_limit
             and (self._last_consult_frame is None or frame - self._last_consult_frame >= self.cooldown_frames)
         )
 
@@ -140,6 +158,10 @@ class UUBRRouter:
         if stalled and urgency == "LOW" and budget_ok and view.facts.get("gameplay_confirmed") == TriState.TRUE:
             self._offered = view.stamp
             return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "skill_stall")
+
+        if urgent_budget and budget_ok:
+            self._offered = view.stamp
+            return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "emergency_consult")
 
         if has_valid_macro and uncertainty == "LOW":
             return RouteDecision("REUSE", urgency, uncertainty, branching, "reuse_verified_macro")

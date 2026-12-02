@@ -352,17 +352,23 @@ class OfflineOCRHelper:
         """Keep one OCR inference in flight and one overwritable latest request."""
         if not self._enabled or not jpeg_bytes or (self._warmed_up and self._engine is None):
             return False
-        with self._state_lock:
+        if not self._state_lock.acquire(blocking=False):
+            return False
+        try:
             if self._closed or (self._newest_stamp is not None and stamp <= self._newest_stamp):
                 return False
             self._newest_stamp = stamp
             snapshot = bytes(jpeg_bytes)
             self._schedule_locked(_Request(stamp, -1, lambda: self._detect_jpeg_bytes(snapshot, reduced, roi)))
             return True
+        finally:
+            self._state_lock.release()
 
     def poll_stamped(self, episode_epoch: int, menu_epoch: int, min_frame: int = 0) -> OCRResult | None:
         """Poll completed OCR strictly matching `(episode_epoch, menu_epoch)` and `source_frame >= min_frame`."""
-        with self._state_lock:
+        if not self._state_lock.acquire(blocking=False):
+            return None
+        try:
             result = self._latest_result
             if result is not None and self._newest_stamp is not None:
                 key = (episode_epoch, menu_epoch)
@@ -374,6 +380,8 @@ class OfflineOCRHelper:
                 ):
                     return result
             return None
+        finally:
+            self._state_lock.release()
 
     def submit_async(self, generation: int, bgr_full: np.ndarray) -> None:
         """Legacy helper: submit a pre-decoded menu frame for non-blocking background OCR."""

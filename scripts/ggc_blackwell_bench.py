@@ -1,6 +1,7 @@
 """Offline Track C benchmark with a smoke test that needs no model or CUDA."""
 from __future__ import annotations
 
+import gc
 import hashlib
 import io
 import json
@@ -19,7 +20,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from threading import Event
-from typing import Any
+from typing import Any, Mapping
 
 from PIL import Image
 
@@ -31,7 +32,8 @@ from scripts.generate_compile_requests import (
     CALIBRATION_NAME, CALIBRATION_WARMUP_COUNT, CROP_BOXES, SAMPLE_DIR, SAMPLE_NAME,
 )
 from src.game_compiler.compiler import (
-    MAX_OUTPUT_TOKENS, _check_device_residency, _current_target_expiries, _load_offline_vlm, _visual_token_count,
+    DEFAULT_MAX_VISUAL_TOKENS, MAX_OUTPUT_TOKENS, VLM_QUANTIZATIONS, _VisualTokenBudgetError,
+    _check_device_residency, _current_target_expiries, _encode_visual_prompt, _load_offline_vlm,
     apply_native_template, compiler_messages, contains_raw_coordinates, decode_generated_output,
     decode_json_output, deterministic_repair, resolve_model_family,
 )
@@ -81,6 +83,9 @@ def _row_pool(row: dict) -> str:
 
 def read_manifest(manifest: Path, expected_count: int | None = None) -> list[dict[str, Any]]:
     rows = _read_rows(manifest, expected_count)
+    from src.game_forge.wild_corpus import validate_grouped_splits
+
+    validate_grouped_splits(rows)
     versions = {row.get("dataset_version", "v1") for row in rows}
     if versions == {WILD_DATASET_VERSION}:
         minimum = WILD_MINIMUM if expected_count is None else expected_count
@@ -125,6 +130,9 @@ def read_manifest(manifest: Path, expected_count: int | None = None) -> list[dic
 
 def read_calibration_manifest(manifest: Path, formal_rows: list[dict]) -> list[dict[str, Any]]:
     rows = _read_rows(manifest, CALIBRATION_WARMUP_COUNT + 1)
+    from src.game_forge.wild_corpus import validate_grouped_splits
+
+    validate_grouped_splits((*formal_rows, *rows))
     if [row["calibration_stage"] for row in rows] != ["cold", *(["warmup"] * CALIBRATION_WARMUP_COUNT)]:
         raise ValueError("Calibration manifest must specify one cold row followed by ten warmup rows")
     if any(_row_pool(row) == FORGE_MODAL_POOL or str(row.get("capture", {}).get("source_file", "")).startswith(
@@ -445,6 +453,7 @@ def assess_response(raw: str, request: CompileRequest) -> dict[str, Any]:
 def compile_one(
     manifest: Path, row: dict, processor: Any, model: Any, *,
     device: Any, torch: Any = None, model_family: str = "auto", three_shot: bool = False,
+    max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
 ) -> dict[str, Any]:
     start = time.perf_counter()
     images = load_visuals(manifest, row)
@@ -452,12 +461,27 @@ def compile_one(
     family = resolve_model_family(model, model_family)
     messages = compiler_messages(request, len(images), three_shot=three_shot)
     prompt = apply_native_template(processor, messages, family)
-    inputs = processor(text=[prompt], images=images, return_tensors="pt")
-    if not any(key in inputs for key in ("pixel_values", "pixel_values_images")):
-        raise RuntimeError("AutoProcessor did not produce visual tensors")
-    visual_tokens = _visual_token_count(inputs, processor, model)
-    if visual_tokens is None:
-        raise RuntimeError("Processor/model did not expose countable image tokens")
+    context = {
+        "request_id": row["request_id"], "category": row["category"], "source_pool": _row_pool(row),
+        "model_family": family, "template_profile": "three_shot" if three_shot else "zero_shot",
+        "max_visual_tokens": max_visual_tokens,
+    }
+    context.update({key: row[key] for key in ("source_group", "split_hint") if key in row})
+    try:
+        inputs, visual = _encode_visual_prompt(processor, model, prompt, images, max_visual_tokens)
+    except _VisualTokenBudgetError as exc:
+        visual = exc.stats
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return {
+            **context, **_visual_fields(visual), "raw": None, "schema_valid": False,
+            "compile_error": exc.reason, "schema_error": exc.reason,
+            "first_pass": dict.fromkeys(FIRST_PASS_METRICS, False), "first_pass_error": exc.reason,
+            "repair_attempted": False, "repair_changed": False, "repair_succeeded": False,
+            "compile_ms": elapsed_ms, "queue_wait_ms": 0.0, "visual_and_prompt_ms": elapsed_ms,
+            "validation_ms": None, "ttft_ms": None, "prefill_to_first_token_ms": None,
+            "generation_ttft_ms": None, "decode_ms": None, "generation_cuda_event_ms": None,
+            "gpu_s": None, "output_tokens": 0, "decode_tokens_per_s": None,
+        }
     inputs = inputs.to(device)
     clock = TokenClock()
     generated_at = time.perf_counter()
@@ -488,13 +512,10 @@ def compile_one(
     first = clock.token_times[0]
     span = clock.token_times[-1] - first
     return {
-        "request_id": row["request_id"],
-        "category": row["category"],
-        "source_pool": _row_pool(row),
+        **context,
         **verdict,
         "raw": raw,
-        "model_family": family,
-        "template_profile": "three_shot" if three_shot else "zero_shot",
+        "compile_error": None,
         "compile_ms": (complete - start) * 1000,
         "queue_wait_ms": 0.0,
         "visual_and_prompt_ms": (generated_at - start) * 1000,
@@ -507,9 +528,16 @@ def compile_one(
         "gpu_s": gpu_ms / 1000 if gpu_ms is not None else None,
         "output_tokens": n_tokens,
         "decode_tokens_per_s": (n_tokens - 1) / span if span > 0 else None,
-        "input_tokens": int(inputs["input_ids"].shape[1]),
-        "visual_tokens": visual_tokens,
-        "image_sizes": [list(image.size) for image in images],
+        **_visual_fields(visual),
+    }
+
+
+def _visual_fields(visual) -> dict[str, Any]:
+    return {
+        "input_tokens": visual.input_tokens, "visual_tokens": visual.visual_tokens,
+        "image_sizes": [list(size) for size in visual.image_sizes],
+        "crop_sizes": [list(size) for size in visual.crop_sizes],
+        "visual_resolution_retried": visual.retried,
     }
 
 
@@ -533,10 +561,10 @@ def require_blackwell(torch: Any) -> dict[str, Any]:
     return {"name": gpu.name, "memory_gib": memory_gib, "capability": list(capability), "nvidia_smi": smi}
 
 
-def _load_model(model_dir: Path, torch: Any) -> tuple[Any, Any, dict[str, Any]]:
+def _load_model(model_dir: Path, torch: Any, *, quantization: str) -> tuple[Any, Any, dict[str, Any]]:
     start = time.perf_counter()
     torch.cuda.reset_peak_memory_stats()
-    processor, model, placement = _load_offline_vlm(model_dir, torch)
+    processor, model, placement = _load_offline_vlm(model_dir, torch, quantization=quantization)
     torch.cuda.synchronize()
     return processor, model, {"load_s": time.perf_counter() - start, **placement, **_peaks(torch)}
 
@@ -574,13 +602,17 @@ def summarize_results(results: list[dict]) -> dict[str, Any]:
         "repair_changed_count": sum(result["repair_changed"] for result in results),
         "repair_succeeded_count": sum(result["repair_succeeded"] for result in results),
         "generation_cuda_event_seconds": sum(result["gpu_s"] for result in results if result["gpu_s"] is not None),
+        "input_tokens": _stats([result["input_tokens"] for result in results if result["input_tokens"] is not None]),
+        "visual_tokens": _stats([result["visual_tokens"] for result in results if result["visual_tokens"] is not None]),
+        "visual_resolution_retry_count": sum(result.get("visual_resolution_retried", False) for result in results),
+        "compile_errors": dict(Counter(result["compile_error"] for result in results if result.get("compile_error"))),
         **timings,
     }
 
 
 def _stage(
     manifest: Path, rows: list[dict], processor: Any, model: Any, torch: Any, *,
-    model_family: str, three_shot: bool, p0: Future | None = None,
+    model_family: str, three_shot: bool, max_visual_tokens: int, p0: Future | None = None,
 ) -> dict[str, Any]:
     torch.cuda.reset_peak_memory_stats()
     device = model.get_input_embeddings().weight.device
@@ -591,7 +623,7 @@ def _stage(
             raise RuntimeError("P0 replay stopped during formal compilation")
         results.append(compile_one(
             manifest, row, processor, model, device=device, torch=torch,
-            model_family=model_family, three_shot=three_shot,
+            model_family=model_family, three_shot=three_shot, max_visual_tokens=max_visual_tokens,
         ))
     return {**summarize_results(results), **_peaks(torch), "results": results}
 
@@ -687,14 +719,13 @@ def summarize_p0(intervals: list[tuple[float, float, float, int]], start: float,
     overlap = [item for item in intervals if item[1] >= start and item[0] <= end]
     samples = [(finished - began) * 1000 for began, finished, _, _ in overlap]
     lateness = [max(0., (began - due) * 1000) for began, _, due, _ in overlap]
-    if not samples:
-        raise RuntimeError("No P0 decisions overlapped the formal benchmark")
     stats = _stats(samples)
     return {
         "profile": "P0 screenshot replay at 5 Hz", "step_ms": stats, "samples_ms": samples,
         "start_lateness_ms": _stats(lateness), "skipped_replay_slots": sum(skipped for _, _, _, skipped in overlap),
         "over_100_ms": sum(sample >= 100 for sample in samples), "over_125_ms": sum(sample >= 125 for sample in samples),
-        "passes_p95_under_100_ms": stats["p95"] < 100, "passes_p99_under_125_ms": stats["p99"] < 125,
+        "passes_p95_under_100_ms": bool(samples) and stats["p95"] < 100,
+        "passes_p99_under_125_ms": bool(samples) and stats["p99"] < 125,
     }
 
 
@@ -775,21 +806,86 @@ def _hash_file(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def _fingerprint_weights(model_dir: Path) -> dict[str, str]:
+def _model_files(model_dir: Path) -> list[Path]:
     paths = sorted(
         path for path in model_dir.rglob("*")
         if path.is_file() and path.suffix in {".safetensors", ".bin", ".json", ".jinja", ".model"}
     )
     if not any(path.suffix in {".safetensors", ".bin"} for path in paths):
         raise RuntimeError("No local weight shards found to fingerprint")
+    return paths
+
+
+def _fingerprint_weights(model_dir: Path, paths: list[Path]) -> dict[str, str]:
     with ThreadPoolExecutor(max_workers=min(len(paths), 4)) as pool:
         return {str(path.relative_to(model_dir)): sha for path, sha in zip(paths, pool.map(_hash_file, paths), strict=True)}
+
+
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = report_json_dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+            temporary = Path(file.name)
+            file.write(encoded)
+            file.flush()
+            os.fsync(file.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _completed_report(report_path: Path, run_fingerprint: str) -> dict[str, Any] | None:
+    try:
+        marker = json.loads(report_path.with_suffix(".complete.json").read_text(encoding="utf-8"))
+        if marker.get("run_fingerprint") != run_fingerprint:
+            return None
+        data = report_path.read_bytes()
+        if marker.get("report_sha256") != hashlib.sha256(data).hexdigest():
+            return None
+        report = json.loads(data)
+        if report.get("run_fingerprint") != run_fingerprint:
+            return None
+    except (OSError, UnicodeError, ValueError, AttributeError):
+        return None
+    return report
 
 
 def run_benchmark(
     model_dir: Path, manifest: Path, report_path: Path, *, calibration_manifest: Path | None = None,
     model_family: str = "auto", gga_root: Path | None = None,
+    quantization: str = "nf4", max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS, resume: bool = False,
 ) -> dict[str, Any]:
+    if quantization not in VLM_QUANTIZATIONS:
+        raise ValueError(f"Unsupported VLM quantization: {quantization!r}")
+    if type(max_visual_tokens) is not int or max_visual_tokens < 1:
+        raise ValueError("max_visual_tokens must be a positive integer")
+    model_dir, manifest, report_path = Path(model_dir).resolve(), resolve_corpus_source(manifest), Path(report_path)
+    if not model_dir.is_dir():
+        raise FileNotFoundError(f"Mount a local offline model directory: {model_dir}")
+    rows, calibration_manifest, calibration, dataset_version = _corpus_rows(manifest, calibration_manifest)
+    code_paths = [Path(__file__), *sorted((ROOT / "src" / "game_compiler").glob("*.py")), ROOT / "src" / "chimera_agent.py"]
+    inputs = {
+        "code_sha256": {str(path.relative_to(ROOT)): _hash_file(path) for path in code_paths},
+        "manifest_sha256": _hash_file(manifest),
+        "calibration_manifest_sha256": _hash_file(calibration_manifest),
+    }
+    paths = _model_files(model_dir)
+    model_stats = []
+    for path in paths:
+        info = path.stat()
+        model_stats.append((str(path.relative_to(model_dir)), info.st_size, info.st_mtime_ns))
+    run_fingerprint = hashlib.sha256(report_json_dumps({
+        **inputs, "model_dir": str(model_dir), "model_family": model_family, "model_files": model_stats,
+        "quantization": quantization, "max_visual_tokens": max_visual_tokens, "profiles": FORMAL_PROFILES,
+        "gga_root": str(Path(gga_root or os.environ.get("GGA_ROOT", ROOT / "data")).resolve()),
+    }, sort_keys=True).encode()).hexdigest()
+    completed = _completed_report(report_path, run_fingerprint) if resume else None
+    if completed is not None:
+        return {**completed, "resumed": True}
+
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     import torch
@@ -797,20 +893,18 @@ def run_benchmark(
 
     hardware = require_blackwell(torch)
     _load_gga(gga_root)
-    model_dir, manifest = Path(model_dir), resolve_corpus_source(manifest)
-    if not model_dir.is_dir():
-        raise FileNotFoundError(f"Mount a local offline model directory: {model_dir}")
-    rows, calibration_manifest, calibration, dataset_version = _corpus_rows(manifest, calibration_manifest)
     probes = _runtime_probes(rows)
     # Preflight read and JPEG conversion finish before model loading and timed generation.
     episodes = _replay_protocols(manifest, rows)
-    processor, model, load = _load_model(model_dir, torch)
+    processor, model, load = _load_model(model_dir, torch, quantization=quantization)
     family = resolve_model_family(model, model_family)
     if family == "auto":
         raise ValueError("The mounted checkpoint must declare qwen3_5, qwen3_vl, or gemma4")
     torch.manual_seed(FORMAL_PROFILES[0][0])
-    cold = _stage(calibration_manifest, calibration[:1], processor, model, torch, model_family=family, three_shot=True)
-    warmup = _stage(calibration_manifest, calibration[1:], processor, model, torch, model_family=family, three_shot=True)
+    cold = _stage(calibration_manifest, calibration[:1], processor, model, torch, model_family=family,
+                  three_shot=True, max_visual_tokens=max_visual_tokens)
+    warmup = _stage(calibration_manifest, calibration[1:], processor, model, torch, model_family=family,
+                    three_shot=True, max_visual_tokens=max_visual_tokens)
 
     ready, begin, stop = Event(), Event(), Event()
     formal_runs = []
@@ -829,7 +923,7 @@ def run_benchmark(
                 started = time.perf_counter()
                 measured = _stage(
                     manifest, rows, processor, model, torch,
-                    model_family=family, three_shot=template == "three_shot", p0=p0,
+                    model_family=family, three_shot=template == "three_shot", max_visual_tokens=max_visual_tokens, p0=p0,
                 )
                 ended = time.perf_counter()
                 formal_results.extend({**result, "repeat": repeat, "seed": seed} for result in measured.pop("results"))
@@ -857,27 +951,28 @@ def run_benchmark(
     }
     gates = {
         "first_pass_at_least_98pct": formal["first_pass_rates"]["total_first_pass_compliance"] >= .98,
+        "visual_token_cap_compliant": not formal["compile_errors"],
         "compile_p95_at_most_3s": formal["compile_ms"]["p95"] <= 3000,
         "peak_allocated_at_most_76_gib": formal["peak_allocated_gib"] <= 76,
         "concurrent_p0_p95_under_100_ms": p0_report["passes_p95_under_100_ms"],
         "concurrent_p0_p99_under_125_ms": p0_report["passes_p99_under_125_ms"],
     }
 
-    code_paths = [Path(__file__), *sorted((ROOT / "src" / "game_compiler").glob("*.py")), ROOT / "src" / "chimera_agent.py"]
     report = {
         "bench_schema_version": "ggc_blackwell_v2",
+        "run_fingerprint": run_fingerprint,
         "dataset_version": dataset_version,
         "hardware": hardware,
         "software": {"python": sys.version, "torch": torch.__version__, "transformers": transformers.__version__},
         "model_dir": str(model_dir),
         "model_family": family,
-        "weight_sha256": _fingerprint_weights(model_dir),
-        "code_sha256": {str(path.relative_to(ROOT)): _hash_file(path) for path in code_paths},
-        "manifest_sha256": _hash_file(manifest),
-        "calibration_manifest_sha256": _hash_file(calibration_manifest),
+        "weight_sha256": _fingerprint_weights(model_dir, paths),
+        **inputs,
         "distinct_screenshots": len({row["image_sha256"] for row in rows}),
         "compile_concurrency": 1,
         "max_output_tokens": MAX_NEW_TOKENS,
+        "max_visual_tokens": max_visual_tokens,
+        "quantization": quantization,
         "load": load,
         "cold": cold,
         "warmup": warmup,
@@ -887,10 +982,55 @@ def run_benchmark(
         "concurrent_p0": p0_report,
         "gates": gates,
     }
-    report_path = Path(report_path)
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(report_json_dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _write_json_atomic(report_path, report)
+    _write_json_atomic(report_path.with_suffix(".complete.json"), {
+        "run_fingerprint": run_fingerprint, "report_sha256": _hash_file(report_path), "model_family": family,
+    })
     return report
+
+
+def run_benchmarks(
+    model_dirs: Mapping[str, Path], manifest: Path, report_dir: Path, *,
+    calibration_manifest: Path | None = None, gga_root: Path | None = None,
+    quantization: str = "nf4", max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS, resume: bool = False,
+    single_report: Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Run one model at a time on the card and isolate per-model failures."""
+    if not model_dirs or set(model_dirs) - {"auto", "qwen3_5", "qwen3_vl", "gemma4"}:
+        raise ValueError("Specify one or more supported model families")
+    if (single_report is not None or "auto" in model_dirs) and len(model_dirs) != 1:
+        raise ValueError("A custom report path or auto family requires a single model")
+    manifest = resolve_corpus_source(manifest)
+    results = {}
+    for family, model_dir in model_dirs.items():
+        destination = Path(single_report) if single_report is not None else Path(report_dir) / f"report_{family}.json"
+        failure_path = destination.with_suffix(".failed.json")
+        try:
+            report = run_benchmark(
+                model_dir, manifest, destination, calibration_manifest=calibration_manifest,
+                model_family=family, gga_root=gga_root, quantization=quantization,
+                max_visual_tokens=max_visual_tokens, resume=resume,
+            )
+            failure_path.unlink(missing_ok=True)
+            results[family] = {
+                "status": "resumed" if report.get("resumed") else "complete",
+                "report": str(destination.resolve()), "model_family": report["model_family"],
+                "gates": report["gates"],
+            }
+        except Exception as exc:
+            failure = {"status": "failed", "model_family": family, "model_dir": str(model_dir),
+                       "quantization": quantization, "error": f"{type(exc).__name__}: {exc}"}
+            _write_json_atomic(failure_path, failure)
+            results[family] = {**failure, "report": str(failure_path.resolve())}
+        finally:
+            gc.collect()
+            cuda = getattr(sys.modules.get("torch"), "cuda", None)
+            if cuda is not None and cuda.is_initialized():
+                try:
+                    cuda.empty_cache()
+                except RuntimeError as exc:
+                    results[family]["cuda_cleanup_error"] = str(exc)
+    return results
 
 
 def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
@@ -1020,24 +1160,47 @@ if __name__ == "__main__":
     action.add_argument("--smoke", action="store_true", help="run all model-family stubs on the checked-in tiny fixture")
     action.add_argument("--check-corpus", type=Path, help="verify a corpus JSONL, directory, or tar.gz without GPU")
     action.add_argument("--model-dir", type=Path, help="benchmark a mounted offline checkpoint on the required GPU")
+    action.add_argument("--model", action="append", metavar="FAMILY=PATH", help="benchmark one mount per repeated model family")
     parser.add_argument("--corpus", type=Path, help="formal JSONL, corpus directory, or corpus tar.gz for a benchmark")
     parser.add_argument("--calibration", type=Path, help="override the sibling calibration JSONL")
     parser.add_argument("--cache-root", type=Path, help="directory for content-addressed archive extraction")
     parser.add_argument("--report", type=Path, help="destination for the machine-readable GPU benchmark report")
+    parser.add_argument("--report-dir", type=Path, help="directory for report_<family>.json and completion markers")
     parser.add_argument("--model-family", choices=("auto", "qwen3_5", "qwen3_vl", "gemma4"), default="auto")
+    parser.add_argument("--quantization", choices=VLM_QUANTIZATIONS, default="nf4")
+    parser.add_argument("--max-visual-tokens", type=int, default=DEFAULT_MAX_VISUAL_TOKENS)
+    parser.add_argument("--resume", action="store_true", help="reuse verified completion markers for unchanged model runs")
     parser.add_argument("--gga-root", type=Path, help="mounted official API 1.3 directory")
     args = parser.parse_args()
+    failed = False
     if args.smoke:
         result = smoke_test()
     elif args.check_corpus is not None:
         result = check_corpus(args.check_corpus, calibration_manifest=args.calibration, cache_root=args.cache_root)
     else:
-        if args.corpus is None or args.report is None:
-            parser.error("--model-dir requires --corpus and --report")
+        if args.corpus is None or (args.report is None) == (args.report_dir is None):
+            parser.error("A model benchmark requires --corpus and exactly one of --report or --report-dir")
+        if args.max_visual_tokens < 1:
+            parser.error("--max-visual-tokens must be positive")
+        if args.model:
+            if args.report is not None or args.model_family != "auto":
+                parser.error("--model requires --report-dir and declares its family in FAMILY=PATH")
+            model_dirs = {}
+            for value in args.model:
+                family, _, path = value.partition("=")
+                if not path or family not in {"qwen3_5", "qwen3_vl", "gemma4"} or family in model_dirs:
+                    parser.error("Each --model requires a distinct FAMILY=PATH with a supported family")
+                model_dirs[family] = Path(path)
+        else:
+            model_dirs = {args.model_family: args.model_dir}
         manifest = resolve_corpus_source(args.corpus, cache_root=args.cache_root)
-        report = run_benchmark(
-            args.model_dir, manifest, args.report, calibration_manifest=args.calibration,
-            model_family=args.model_family, gga_root=args.gga_root,
+        reports = run_benchmarks(
+            model_dirs, manifest, args.report_dir or args.report.parent, calibration_manifest=args.calibration,
+            gga_root=args.gga_root, quantization=args.quantization, max_visual_tokens=args.max_visual_tokens,
+            resume=args.resume, single_report=args.report,
         )
-        result = {"report": str(args.report.resolve()), "model_family": report["model_family"], "gates": report["gates"]}
+        failed = any(report["status"] == "failed" for report in reports.values())
+        result = {"models": reports} if args.model else reports[args.model_family]
     print(report_json_dumps(result, ensure_ascii=False, indent=2))
+    if failed:
+        raise SystemExit(1)
