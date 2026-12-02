@@ -8,7 +8,7 @@ Upgrades incorporating ChatGPT 6 Pro red-team review + live 4-game observations:
    - Path B (player-centered scrolling camera): action_dir <-> (-camera_velocity)
 3. Automatic Tri-Mode perception switcher (`TRACKING_MODE` / `SYMBOLIC_MODE` / `SCENE_MODE`):
    - Prevents noisy optical-flow arrows on turn-based / menu / particle-heavy frames.
-4. 60-frame (3s @ 20FPS) Forensic Death Slice ring buffer with automatic lethal-prototype
+4. 60-frame (3s @ 20FPS) Forensic frame ring buffer with unconfirmed hazard-candidate collection
    blame attribution on `SCENE_CUT` events.
 5. Hardware-accelerated DCT 1/4 JPEG decoding (`IMREAD_REDUCED_COLOR_4`) keeping CPU P0
    well within the 130ms next-grid deadline.
@@ -78,7 +78,7 @@ class VirtualModState:
     death_suspected: bool
     respawn_suspected: bool
     camera_confidence: float
-    lethal_prototypes_count: int
+    hazard_candidates_count: int
     process_ms: float
 
 
@@ -233,7 +233,7 @@ class NeuralVirtualMod:
         return detections[: self.max_entities], motion_ratio
 
     def _matches_hazard_candidate(self, bgr: tuple[int, int, int], area: float) -> bool:
-        for pbgr, parea in self._lethal_prototypes:
+        for pbgr, parea in self._suspected_hazard_prototypes:
             if _color_dist(bgr, pbgr) < 42.0 and 0.35 <= (area / max(parea, 1e-6)) <= 3.0:
                 return True
         return False
@@ -261,10 +261,10 @@ class NeuralVirtualMod:
                     best_dist = d
                     suspect = (ebgr, ew * eh)
         if suspect is not None:
-            if not self._matches_lethal(suspect[0], suspect[1]):
-                self._lethal_prototypes.append(suspect)
-                if len(self._lethal_prototypes) > 8:
-                    self._lethal_prototypes.pop(0)
+            if not self._matches_hazard_candidate(suspect[0], suspect[1]):
+                self._suspected_hazard_prototypes.append(suspect)
+                if len(self._suspected_hazard_prototypes) > 8:
+                    self._suspected_hazard_prototypes.pop(0)
 
     def _update_tracks(
         self,
@@ -307,7 +307,7 @@ class NeuralVirtualMod:
             tr.x, tr.y, tr.w, tr.h, tr.area, tr.bgr = nx, ny, nw, nh, narea, nbgr
             tr.age += 1
             tr.missed = 0
-            tr.is_lethal_match = self._matches_lethal(nbgr, narea)
+            tr.is_hazard_candidate = self._matches_hazard_candidate(nbgr, narea)
 
             # Correlation is only a weak candidate feature. Exact action schedule is
             # supplied per source frame; require motion in the commanded direction,
@@ -344,7 +344,7 @@ class NeuralVirtualMod:
                 h=nh,
                 area=narea,
                 bgr=nbgr,
-                is_lethal_match=self._matches_lethal(nbgr, narea),
+                is_hazard_candidate=self._matches_hazard_candidate(nbgr, narea),
             )
 
     def _classify_perception_mode(self, motion_ratio: float, stable_count: int) -> str:
@@ -496,7 +496,7 @@ class NeuralVirtualMod:
                 self._last_scene_hist = hist
                 if hist_shift > 0.62 and motion_ratio > 0.12:
                     scene_cut = True
-                    self._record_forensic_blame()
+                    self._record_scene_cut_hazard_candidates()
                     self._tracks.clear()
                     self._prev_gray = gray
                 else:
@@ -559,7 +559,7 @@ class NeuralVirtualMod:
             death_suspected=death_suspected,
             respawn_suspected=respawn_suspected,
             camera_confidence=camera_confidence,
-            lethal_prototypes_count=len(self._lethal_prototypes),
+            hazard_candidates_count=len(self._suspected_hazard_prototypes),
             process_ms=elapsed_ms,
         )
         self._last_state = state
@@ -607,14 +607,14 @@ class NeuralVirtualMod:
                     label = f"HERO#{tr.eid}"
                     rad = max(22, int(min(w, h) * 0.08))
                     cv2.circle(img, (cx, cy), rad, (0, 255, 120), 1, cv2.LINE_AA)
-                elif tr.is_lethal_match:
+                elif tr.is_hazard_candidate:
                     color = (0, 40, 255)
                     label = f"HAZARD?#{tr.eid}"
                 else:
                     color = (0, 210, 255)
                     label = f"#{tr.eid}"
 
-                cv2.rectangle(img, (x1, y1), (x2, y2), color, 2 if (tr.is_hero or tr.is_lethal_match) else 1)
+                cv2.rectangle(img, (x1, y1), (x2, y2), color, 2 if (tr.is_hero or tr.is_hazard_candidate) else 1)
                 cv2.putText(img, label, (x1, max(12, y1 - 3)), cv2.FONT_HERSHEY_SIMPLEX, 0.40, color, 1, cv2.LINE_AA)
 
                 speed = math.hypot(tr.vx, tr.vy)
