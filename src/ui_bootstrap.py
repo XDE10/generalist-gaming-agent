@@ -201,6 +201,10 @@ class UIBootstrapEngine:
             self.loading_turns += 1
             if self.loading_turns <= 40:
                 return ("wait", {"duration_ms": 200}, "loading_guard")
+            # A prolonged blank screen is an unresolved loading/error state, not
+            # permission to fire blind clicks into an unknown UI.
+            return ("wait", {"duration_ms": 500}, "loading_timeout_needs_recovery")
+        self.loading_turns = 0
 
         # 2. Check if previous bootstrap action triggered a real UI exit (not just animated menu background!)
         if self._last_attempt_frame is not None and self._last_attempt_frame.shape == bgr_small.shape:
