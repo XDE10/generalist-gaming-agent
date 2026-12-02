@@ -19,3 +19,5 @@ jobs:
           node-version: "20"
       - name: Validate de-duplication, license gates and game assets
         run: python scripts/validate_game_factory.py
+      - name: Test isolated official-registry overlay builder
+        run: python -m unittest discover -s tests -p 'test_game_factory_registry.py' -v
