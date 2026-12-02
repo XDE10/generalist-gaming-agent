@@ -2,6 +2,7 @@
 import unittest
 
 from src.dynamics_identifier import DynamicsIdentifier, DynamicsRegime, ProbeSample
+from src.game_lifecycle import GameLifecycle, LifecycleState
 from src.game_forge.seed_catalog import SEEDS, validate_catalog
 
 
@@ -39,6 +40,23 @@ class DynamicsIdentifierTests(unittest.TestCase):
             estimate = model.add(ProbeSample(0.2, displacement=(0.1, 0),
                                              pointer_delta=(0.1, 0)))
         self.assertEqual(estimate.regime, DynamicsRegime.POINTER)
+
+
+class LifecycleTests(unittest.TestCase):
+    def test_scene_cut_alone_is_not_death(self):
+        lifecycle = GameLifecycle()
+        event = lifecycle.update(scene_cut=True, hero_visible=False)
+        self.assertFalse(event.death_suspected)
+        self.assertEqual(event.state, LifecycleState.UNKNOWN)
+
+    def test_requires_repeated_death_evidence_and_respawn(self):
+        lifecycle = GameLifecycle(confirmation_frames=2)
+        lifecycle.update(health_zero=True)
+        event = lifecycle.update(health_zero=True)
+        self.assertTrue(event.death_suspected)
+        lifecycle.update(hero_visible=True, gameplay_evidence=True)
+        event = lifecycle.update(hero_visible=True, gameplay_evidence=True)
+        self.assertTrue(event.respawn_suspected)
 
 
 class GameForgeCatalogTests(unittest.TestCase):
