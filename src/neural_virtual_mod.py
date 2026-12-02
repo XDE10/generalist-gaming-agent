@@ -298,12 +298,16 @@ class NeuralVirtualMod:
             tr.missed = 0
             tr.is_lethal_match = self._matches_lethal(nbgr, narea)
 
+            # Correlation is only a weak candidate feature. Exact action schedule is
+            # supplied per source frame; require motion in the commanded direction,
+            # penalize contradictory motion, and never label this score causal proof.
             speed = math.hypot(tr.vx, tr.vy)
             if has_act and speed > 0.018:
                 cos_sim = (tr.vx * ax + tr.vy * ay) / (speed + 1e-6)
-                tr.causal_score = 0.80 * tr.causal_score + 0.20 * cos_sim
+                evidence = max(-1.0, min(1.0, cos_sim))
+                tr.causal_score = 0.92 * tr.causal_score + 0.08 * evidence
             else:
-                tr.causal_score *= 0.99
+                tr.causal_score *= 0.97
 
         for tid in list(unmatched_tracks - matched_t):
             tr = self._tracks[tid]
