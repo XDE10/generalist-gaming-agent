@@ -10,7 +10,7 @@ Base: `main @ 2cce36909bec127c1791e4943f18df7ed7833bd2`
 - `report2.txt`
 - `report3.md`
 
-It contains 189 unique named titles after normalization/alias merging. Source-group counts are not additive because a title can appear in multiple reports:
+It contains 244 unique named titles after normalization/alias merging. Source-group counts are not additive because a title can appear in multiple reports:
 - 54 js13k substitute games (not the hidden GGA leaderboard)
 - 40 AutoPILOT benign-real-time games
 - 47 unique names from the 48-row FredyGames candidate table (one duplicate merged)
@@ -18,6 +18,10 @@ It contains 189 unique named titles after normalization/alias merging. Source-gr
 - 4 public GGA practice games
 - 26 author/mechanism-neighbor candidates
 - 5 additional named external candidates
+- 3 additional browser/demo candidates from report2
+- 30 nearest-neighbor game titles from report3
+- 24 benchmark/environment references from report3 (not all are runnable games)
+- 2 source repositories with license evidence but not imported (Off Line is already a public practice game; Mazocarta still needs offline WASM packaging)
 - overlaps are retained as multiple source-group tags, not duplicate rows
 
 ## Status semantics
