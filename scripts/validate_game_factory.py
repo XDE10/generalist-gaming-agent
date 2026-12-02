@@ -37,7 +37,7 @@ def main() -> int:
     rows = list(csv.DictReader(CATALOG.open(encoding="utf-8", newline="")))
     names = [row["title"] for row in rows]
     if len(rows) != 244:
-        raise SystemExit(f"expected 244 unique catalog titles, got {len(rows)}")
+        raise SystemExit(f"expected 244 unique catalog entries, got {len(rows)}")
     if len({key(name) for name in names}) != len(names):
         raise SystemExit("catalog contains duplicate normalized titles")
 
@@ -82,7 +82,7 @@ def main() -> int:
         raise SystemExit("PULSE CSS contains a remote asset")
 
     print(json.dumps({
-        "catalog_titles": len(rows),
+        "catalog_entries": len(rows),
         "wave10_playable_entries": len(games),
         "source_imports": len(imported),
         "unknown_license_rows_metadata_only": sum(1 for row in rows if row["license_spdx"] == "unknown"),
