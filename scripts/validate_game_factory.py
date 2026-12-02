@@ -36,8 +36,8 @@ def check_js(source: str, label: str) -> None:
 def main() -> int:
     rows = list(csv.DictReader(CATALOG.open(encoding="utf-8", newline="")))
     names = [row["title"] for row in rows]
-    if len(rows) != 189:
-        raise SystemExit(f"expected 189 unique catalog titles, got {len(rows)}")
+    if len(rows) != 244:
+        raise SystemExit(f"expected 244 unique catalog titles, got {len(rows)}")
     if len({key(name) for name in names}) != len(names):
         raise SystemExit("catalog contains duplicate normalized titles")
 
