@@ -12,7 +12,7 @@ Working branch: `codex/chimera-v3.1-redteam-fixes`
 - RANSAC ego-motion now returns a conservative confidence derived from inlier ratio, reprojection residual, scale, and rotation checks. Low-confidence estimates are not used for camera compensation.
 - Removed the rule that treated every raw-stationary pixel as HUD; stationarity alone cannot distinguish HUD from static scenery.
 - Scene-cut detection now combines histogram discontinuity with changed-pixel ratio. It remains a heuristic, not a death detector.
-- Forensic records are appended per processed source-frame transition and pruned by elapsed time to a three-second window. Attribution selects records 100-400ms before the cut.
+- Forensic records are appended per processed source-frame transition and pruned by elapsed time to a three-second window. Scene-cut proximity only creates unconfirmed hazard candidates; it never marks an entity as a confirmed lethal cause.
 
 ### Hero candidate scoring
 - Per-frame scheduled actions are used for motion/action alignment.
