@@ -29,6 +29,7 @@ RUNTIME_FILES = (
     "src/game_compiler/contracts.py",
     "src/game_compiler/controller.py",
     "src/game_compiler/cpg_v3_graph.py",
+    "src/game_compiler/cpg_v3_prompt.py",
     "src/game_compiler/dsl.py",
     "src/game_compiler/evidence.py",
     "src/game_compiler/evidence_extractor.py",
@@ -38,6 +39,7 @@ RUNTIME_FILES = (
     "src/game_compiler/identify.py",
     "src/game_compiler/macro.py",
     "src/game_compiler/memory.py",
+    "src/game_compiler/meta_scheduler.py",
     "src/game_compiler/policy_engine.py",
     "src/game_compiler/progress.py",
     "src/game_compiler/router.py",
@@ -233,7 +235,8 @@ try:
     import src.game_compiler.controller
     import src.game_compiler.skill_cards
     for module_name in (
-        'attribution', 'behaviors_v3', 'cpg_v3_graph', 'flow_tracker', 'runtime_guard',
+        'attribution', 'behaviors_v3', 'cpg_v3_graph', 'cpg_v3_prompt', 'flow_tracker',
+        'meta_scheduler', 'runtime_guard',
         'som', 'topo_planner', 'ui_state', 'visual_reward', 'vlm_server',
     ):
         importlib.import_module(f'src.game_compiler.{module_name}')

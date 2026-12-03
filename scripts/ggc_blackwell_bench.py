@@ -17,10 +17,11 @@ import tempfile
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from threading import Event
-from typing import Any, Mapping
+from typing import Any, Callable, Collection, Mapping
 
 from PIL import Image
 
@@ -38,6 +39,10 @@ from src.game_compiler.compiler import (
     decode_json_output, deterministic_repair, resolve_model_family,
 )
 from src.game_compiler.contracts import CompileRequest, FrameStamp, FrameView, TriState
+from src.game_compiler.cpg_v3_prompt import (
+    PROMPT_VERSION as CPG_V3_PROMPT_VERSION, build_cpg_v3_messages, cpg_v3_few_shot_examples,
+    repair_cpg_v3_json_report,
+)
 from src.game_compiler.dsl import ALLOWED_FACTS, DSLValidationError, _parse_predicates, _parse_step, parse_validate
 from src.game_compiler.skills import SKILL_CATALOG
 from src.game_compiler.som import (
@@ -63,6 +68,8 @@ FIRST_PASS_METRICS = (
 )
 FORMAL_PROFILES = ((42, "zero_shot"), (43, "three_shot"), (44, "three_shot"))
 GIB = 1024**3
+CPG_V3_CORPUS = ROOT / "runs" / "cpg_eval_48.tar.gz"
+CPG_V3_ARMS = ("plain", "som")
 
 OBSERVE_PLAN = {
     "schema_version": "ggc_dsl_v1",
@@ -1154,6 +1161,7 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
 
     # Wave 10.1 CPG dual-arm (No-SoM vs SoM) positive + negative smoke check
     _cpg_eval_smoke_check()
+    _cpg_v3_eval_smoke_check()
     return {
         "requests": len(results), "visual_inputs_per_request": 3, "schema_valid": len(results),
         "wrong_gpu_rejected": True, "cpu_buffer_residency_checked": True,
@@ -1162,9 +1170,13 @@ def smoke_test(manifest: Path = SAMPLE_DIR / SAMPLE_NAME) -> dict[str, Any]:
 
 
 def _load_cpg_eval_rows(manifest: Path) -> list[dict[str, Any]]:
-    rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return _parse_cpg_eval_rows(manifest.read_text(encoding="utf-8"), manifest)
+
+
+def _parse_cpg_eval_rows(content: str, source: Path) -> list[dict[str, Any]]:
+    rows = [json.loads(line) for line in content.splitlines() if line.strip()]
     if not rows or len({r["sample_id"] for r in rows}) != len(rows):
-        raise ValueError(f"Invalid or duplicate sample_id in CPG eval manifest: {manifest}")
+        raise ValueError(f"Invalid or duplicate sample_id in CPG eval manifest: {source}")
     return rows
 
 
@@ -1435,6 +1447,272 @@ def _cpg_eval_smoke_check() -> dict[str, Any]:
         }
 
 
+def evaluate_cpg_v3_sample(raw: str, allowed_mark_ids: Collection[str]) -> dict[str, Any]:
+    """Score a single response before and after deterministic CPG v3 repair."""
+    before = validate_cpg_eval_response(raw, allowed_mark_ids)
+    repair = repair_cpg_v3_json_report(raw, allowed_mark_ids)
+    after = validate_cpg_eval_response(repair.text, allowed_mark_ids)
+    valid = repair.parsed and not repair.errors and after["schema_valid"]
+    return {
+        "raw_json_valid": before["raw_json_ok"],
+        "raw_schema_valid": before["schema_valid"],
+        "post_repair_valid": valid,
+        "illegal_bindings": after["illegal_bindings"],
+        "dropped_mark_ids": list(repair.dropped_mark_ids),
+        "dropped_illegal_roles": [note for note in repair.repairs if note.startswith("illegal_role_dropped:")],
+        "parsed_roles": after["parsed_roles"] if valid else {},
+        "repairs": list(repair.repairs),
+        "raw_errors": before["errors"],
+        "post_repair_errors": [*repair.errors, *after["errors"]],
+    }
+
+
+def _read_cpg_v3_corpus(source: Path) -> tuple[bytes, list[tuple[dict[str, Any], bytes]]]:
+    """Read raw PNGs and their manifest from a directory, JSONL, or tarball without extraction."""
+    def read_samples(manifest: bytes, read_image: Callable[[PurePosixPath], bytes]):
+        samples = []
+        for row in _parse_cpg_eval_rows(manifest.decode("utf-8"), source):
+            name = row["raw_image"]
+            relative = PurePosixPath(name)
+            if relative.is_absolute() or ".." in relative.parts or "\\" in name or ":" in name or relative.suffix != ".png":
+                raise ValueError(f"Invalid CPG image path: {name!r}")
+            samples.append((row, read_image(relative)))
+        return manifest, samples
+
+    if source.name.endswith((".tar.gz", ".tgz")):
+        with tarfile.open(source, "r:*") as archive:
+            files = {}
+            for member in archive:
+                name = PurePosixPath(member.name)
+                if member.isfile():
+                    if name in files:
+                        raise ValueError(f"Duplicate CPG archive member: {name}")
+                    files[name] = member
+            manifests = [name for name in files if name.suffix == ".jsonl"]
+            if len(manifests) != 1:
+                raise ValueError(f"Expected one CPG JSONL manifest in {source}")
+
+            def read_member(name: PurePosixPath) -> bytes:
+                if name not in files:
+                    raise FileNotFoundError(f"Missing CPG archive member: {name}")
+                with archive.extractfile(files[name]) as handle:
+                    return handle.read()
+
+            manifest = manifests[0]
+            return read_samples(read_member(manifest), lambda relative: read_member(manifest.parent / relative))
+
+    manifest_path = source / "cpg_eval_48.jsonl" if source.is_dir() else source
+    directory = manifest_path.parent
+
+    def read_image(relative: PurePosixPath) -> bytes:
+        path = directory.joinpath(*relative.parts).resolve()
+        if not path.is_relative_to(directory):
+            raise ValueError(f"CPG image escapes its corpus directory: {relative}")
+        return path.read_bytes()
+
+    return read_samples(manifest_path.read_bytes(), read_image)
+
+
+def _prepare_cpg_v3_sample(sample: tuple[dict[str, Any], bytes]):
+    row, data = sample
+    sha256 = hashlib.sha256(data).hexdigest()
+    if row.get("raw_sha256", sha256) != sha256:
+        raise ValueError(f"CPG image SHA-256 mismatch: {row['raw_image']}")
+    with Image.open(io.BytesIO(data)) as image:
+        raw = image.convert("RGB")
+    som, mark_map = render_som(raw, row.get("marks") or [])
+    return row, sha256, {"plain": raw, "som": som}, mark_map
+
+
+def _compile_cpg_v3_arm(row, image, mark_map, arm, generate):
+    start = time.perf_counter()
+    messages = build_cpg_v3_messages(row.get("world_summary") or {}, mark_map, use_som=arm == "som")
+    allowed = json.loads(messages[-1]["content"][-1]["text"])["marks"]
+    generation_error = None
+    try:
+        raw = generate(messages, image)
+    except _VisualTokenBudgetError as exc:
+        raw = ""
+        generation_error = exc.reason
+    score = evaluate_cpg_v3_sample(raw, allowed.keys())
+    return {
+        **score,
+        "sample_id": row["sample_id"],
+        "bucket": row.get("bucket", "unknown"),
+        "truth_roles": dict(row.get("truth_roles") or {}),
+        "compile_ms": (time.perf_counter() - start) * 1000.0,
+        "generation_error": generation_error,
+    }
+
+
+def _summarize_cpg_v3_arm(records: list[dict[str, Any]]) -> dict[str, Any]:
+    count = len(records)
+    return {
+        "count": count,
+        "raw_json_valid_rate": sum(r["raw_json_valid"] for r in records) / count,
+        "raw_schema_valid_rate": sum(r["raw_schema_valid"] for r in records) / count,
+        "post_repair_valid_rate": sum(r["post_repair_valid"] for r in records) / count,
+        "raw_illegal_mark_rate": sum(bool(r["dropped_mark_ids"] or r["dropped_illegal_roles"]) for r in records) / count,
+        "illegal_mark_rate": sum(bool(r["illegal_bindings"]) for r in records) / count,
+        "illegal_bindings_total": sum(r["illegal_bindings"] for r in records),
+        "role_metrics": evaluate_role_predictions(
+            [r["parsed_roles"] for r in records], [r["truth_roles"] for r in records],
+        ),
+        "compile_ms": _stats([r["compile_ms"] for r in records]),
+        "records": records,
+    }
+
+
+@contextmanager
+def _cpg_v3_blackwell_runner(model_dir, family, torch, quantization, max_visual_tokens):
+    processor = model = None
+    try:
+        processor, model, _ = _load_model(model_dir, torch, quantization=quantization)
+        family = resolve_model_family(model, family)
+        device = next(model.parameters()).device
+
+        def generate(messages, image):
+            prompt = apply_native_template(processor, messages, family)
+            inputs, _ = _encode_visual_prompt(processor, model, prompt, [image], max_visual_tokens)
+            inputs = inputs.to(device)
+            with torch.inference_mode():
+                output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, do_sample=False)
+            return decode_generated_output(processor, model, output[:, inputs["input_ids"].shape[1]:])
+
+        yield generate
+    finally:
+        processor = model = None
+        gc.collect()
+        torch.cuda.empty_cache()
+
+
+def run_cpg_v3_eval(
+    model_dirs: Mapping[str, Path],
+    corpus: Path,
+    report_dir: Path,
+    *,
+    quantization: str = "bf16",
+    max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
+    resume: bool = False,
+    model_runner: Callable[[str, Path, list[dict[str, Any]], Image.Image], str] | None = None,
+) -> dict[str, Any]:
+    """Benchmark paired Plain and SoM responses. A supplied runner skips all GPU/model loading."""
+    if quantization not in VLM_QUANTIZATIONS or type(max_visual_tokens) is not int or max_visual_tokens < 1:
+        raise ValueError("Expected a supported quantization and positive max_visual_tokens")
+    corpus, report_dir = Path(corpus).resolve(), Path(report_dir)
+    manifest, samples = _read_cpg_v3_corpus(corpus)
+    with ThreadPoolExecutor(max_workers=min(4, len(samples))) as pool:
+        prepared = list(pool.map(_prepare_cpg_v3_sample, samples))
+    corpus_fingerprint = hashlib.sha256(manifest)
+    for _, image_hash, _, _ in prepared:
+        corpus_fingerprint.update(bytes.fromhex(image_hash))
+    code_files = [
+        Path(__file__),
+        *(ROOT / "src" / "game_compiler" / f"{name}.py"
+          for name in ("compiler", "cpg_v3_prompt", "policy_engine", "som")),
+    ]
+    run_input = {
+        "corpus_sha256": corpus_fingerprint.hexdigest(),
+        "code_sha256": {path.name: _hash_file(path) for path in code_files},
+        "prompt_version": CPG_V3_PROMPT_VERSION,
+        "quantization": quantization,
+        "max_visual_tokens": max_visual_tokens,
+        "max_output_tokens": MAX_NEW_TOKENS,
+        "runner": "blackwell" if model_runner is None else "stub",
+    }
+    hardware = None
+    if model_runner is None:
+        import torch
+
+        hardware = require_blackwell(torch)
+    models = {}
+    for family, path in model_dirs.items():
+        if family not in {"auto", "qwen3_5", "qwen3_vl", "gemma4"}:
+            raise ValueError(f"Unsupported model family: {family}")
+        model_dir = Path(path).resolve()
+        report_path = report_dir / f"cpg_v3_eval_{family}.json"
+        try:
+            model_files = {}
+            if model_runner is None:
+                for weight in _model_files(model_dir):
+                    info = weight.stat()
+                    model_files[weight.relative_to(model_dir).as_posix()] = [info.st_size, info.st_mtime_ns]
+            model_input = {
+                **run_input, "model_dir": str(model_dir), "model_family": family,
+                "model_files": model_files, "hardware": hardware,
+            }
+            fingerprint = hashlib.sha256(report_json_dumps(model_input, sort_keys=True).encode()).hexdigest()
+            cached = _completed_report(report_path, fingerprint) if resume else None
+            if cached is not None and cached.get("status") == "completed":
+                models[family] = {**cached, "resumed": True}
+                continue
+            if model_runner is None:
+                runner = _cpg_v3_blackwell_runner(model_dir, family, torch, quantization, max_visual_tokens)
+            else:
+                def generate_stub(messages, image):
+                    return model_runner(family, model_dir, messages, image)
+
+                runner = nullcontext(generate_stub)
+            records = {arm: [] for arm in CPG_V3_ARMS}
+            with runner as generate:
+                for index, (row, _, images, mark_map) in enumerate(prepared):
+                    # Balance which arm runs first while keeping each sample's calls adjacent.
+                    order = CPG_V3_ARMS if index % 2 == 0 else CPG_V3_ARMS[::-1]
+                    for arm in order:
+                        records[arm].append(_compile_cpg_v3_arm(row, images[arm], mark_map, arm, generate))
+            arms = {arm: _summarize_cpg_v3_arm(items) for arm, items in records.items()}
+            entry = {
+                **model_input,
+                "status": "completed",
+                "run_fingerprint": fingerprint,
+                "samples": len(samples),
+                "arms": arms,
+                "som_macro_f1_delta": round(
+                    arms["som"]["role_metrics"]["macro_f1"] - arms["plain"]["role_metrics"]["macro_f1"], 4,
+                ),
+            }
+        except Exception as exc:
+            entry = {"status": "failed", "model_family": family, "error": f"{type(exc).__name__}: {exc}"}
+        _write_json_atomic(report_path, entry)
+        marker_path = report_path.with_suffix(".complete.json")
+        if entry["status"] == "completed":
+            _write_json_atomic(marker_path, {"run_fingerprint": fingerprint, "report_sha256": _hash_file(report_path)})
+        else:
+            marker_path.unlink(missing_ok=True)
+        models[family] = entry
+    return {
+        "hardware": hardware, "corpus": str(corpus), "prompt_version": CPG_V3_PROMPT_VERSION,
+        "samples": len(samples), "models": models,
+    }
+
+
+def _cpg_v3_eval_smoke_check() -> None:
+    example = cpg_v3_few_shot_examples()[0]
+    image = Image.new("RGB", (96, 64))
+    row = {"sample_id": "smoke_cpg_v3", "truth_roles": example.output["roles"]}
+    marks = [
+        {"mark_id": mark_id, "x": i / (len(example.mark_ids) + 1)}
+        for i, mark_id in enumerate(example.mark_ids, 1)
+    ]
+    overlay, mark_map = render_som(image, marks)
+
+    def generate(messages, frame):
+        prompt = json.loads(messages[-1]["content"][-1]["text"])
+        assert set(prompt["marks"]) == set(example.mark_ids)
+        if prompt["arm"] == "som":
+            assert frame is overlay
+            return "<think>check</think>\n```json\n" + example.output_text[:-1] + "\n```"
+        assert frame is image
+        return example.output_text
+
+    plain = _compile_cpg_v3_arm(row, image, mark_map, "plain", generate)
+    som = _compile_cpg_v3_arm(row, overlay, mark_map, "som", generate)
+    assert plain["raw_schema_valid"] and plain["post_repair_valid"]
+    assert not som["raw_json_valid"] and som["post_repair_valid"]
+    assert plain["parsed_roles"] == som["parsed_roles"] == row["truth_roles"]
+    assert plain["illegal_bindings"] == som["illegal_bindings"] == 0
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -1445,7 +1723,12 @@ if __name__ == "__main__":
     action.add_argument("--model-dir", type=Path, help="benchmark a mounted offline checkpoint on the required GPU")
     action.add_argument("--model", action="append", metavar="FAMILY=PATH", help="benchmark one mount per repeated model family")
     parser.add_argument("--corpus", type=Path, help="formal JSONL, corpus directory, or corpus tar.gz for a benchmark")
-    parser.add_argument("--cpg-eval", type=Path, help="Wave 10.1 dual-arm No-SoM vs SoM CPG evaluation JSONL manifest")
+    cpg_modes = parser.add_mutually_exclusive_group()
+    cpg_modes.add_argument("--cpg-eval", type=Path, help="Wave 10.1 dual-arm No-SoM vs SoM CPG evaluation JSONL manifest")
+    cpg_modes.add_argument(
+        "--cpg-v3-eval", type=Path, nargs="?", const=CPG_V3_CORPUS, metavar="CORPUS",
+        help="Wave 12 paired Plain vs SoM CPG v3 evaluation (default: runs/cpg_eval_48.tar.gz)",
+    )
     parser.add_argument("--calibration", type=Path, help="override the sibling calibration JSONL")
     parser.add_argument("--cache-root", type=Path, help="directory for content-addressed archive extraction")
     parser.add_argument("--report", type=Path, help="destination for the machine-readable GPU benchmark report")
@@ -1456,13 +1739,15 @@ if __name__ == "__main__":
     parser.add_argument("--resume", action="store_true", help="reuse verified completion markers for unchanged model runs")
     parser.add_argument("--gga-root", type=Path, help="mounted official API 1.3 directory")
     args = parser.parse_args()
+    if args.cpg_v3_eval is not None and (args.report_dir is None or not (args.model or args.model_dir)):
+        parser.error("--cpg-v3-eval requires --report-dir and --model or --model-dir")
     failed = False
     if args.smoke:
         result = smoke_test()
     elif args.check_corpus is not None:
         result = check_corpus(args.check_corpus, calibration_manifest=args.calibration, cache_root=args.cache_root)
     else:
-        if args.cpg_eval is not None:
+        if args.cpg_eval is not None or args.cpg_v3_eval is not None:
             if args.report_dir is None:
                 parser.error("--cpg-eval requires --report-dir")
             if args.model:
@@ -1474,8 +1759,9 @@ if __name__ == "__main__":
                     model_dirs[family] = Path(path)
             else:
                 model_dirs = {args.model_family: args.model_dir}
-            result = run_cpg_benchmarks(
-                model_dirs, args.cpg_eval, args.report_dir,
+            run_cpg = run_cpg_v3_eval if args.cpg_v3_eval is not None else run_cpg_benchmarks
+            result = run_cpg(
+                model_dirs, args.cpg_v3_eval or args.cpg_eval, args.report_dir,
                 quantization=args.quantization, max_visual_tokens=args.max_visual_tokens, resume=args.resume,
             )
             failed = any(r.get("status") == "failed" for r in result["models"].values())
