@@ -58,3 +58,11 @@ C0 evaluator 已支持从页内基准接口的 getMetadata() 读取参考分，�
 v3 状态为 COMPLETE。PRO 6000 上的冷启动为 727.952 秒，真实三图请求的首个可见 token 延迟为 243.107 ms。服务报告 388 个图像输入 token、51 个生成 token及 0 个推理 token，返回 JSON 形式的动作建议。启动参数为 NEXTN，实际加载 Qwen MTP drafter，服务将后端报告为 EAGLE。该次请求前后 speculative verify 调用从 16 增至 32。接受率等通用指标仍为 0，证据支持该请求执行了推测验证，无法从本次输出确定被接受的草稿 token 数或加速比。
 
 见 [v3 输出](community-v3/community-result.json) 和 [服务日志](community-v3/community-server-tail.log)。v3 的请求直接发到本机服务，使用可读动作建议提示。未经过 CHIMERA 的生产策略编译、官方局内动作执行或竞赛计分入口，也未执行 C0。
+
+## CHIMERA 官方入口候选
+
+[私有 Kaggle Notebook](https://www.kaggle.com/code/xuedinge223/gga-r16-chimera-qwen-official) v1 复用社区 Pennyroyal v3 的启动环境与缓存，在一张 RTX PRO 6000 上离线运行。Notebook SHA256 为 8e443986f188ccc43a431d94d0462e4630df8f30d2266168a012f797b04dcef6。嵌入已通过官方隔离加载验证的 PR #14 ZIP，固定其 SHA256 为 2e4cc2804e08aec5cac3ae453edce76487511fe371755e6f2d29060edf6c5695。采用该运行配置的显式 loopback HTTP 路由，并强制匹配模型响应标识。
+
+普通版本先执行一条生产三图策略请求，以官方 predict 和协议校验检查一个真实观察帧的动作，再由官方本地入口生成要求的 submission.parquet。通过后仅提交这一版本。正式重跑只构造一个官方服务器，执行官方 serve()，不插入本地验收动作。
+
+C0 并行核验了 25 个历史留出局的原始入口和计分钩子、共用三图帧和 Gemma 九文件指纹。其历史归一化基于 120 秒校准，与当前 600 秒协议不等价。已准备本地只读评测桥候选，未发布归一化分数。
