@@ -83,6 +83,53 @@ def _write_fixed_color_corpus(root: Path) -> Path:
     return manifest
 
 
+_ROLES = ("hero", "hazard", "reward", "ui_button", "neutral")
+
+
+def _write_cheat_corpus(root: Path, mode: str, samples: int = 6) -> Path:
+    """Palette-free corpus whose roles leak only through geometry or only through hints.
+
+    Every box is painted the same random-ish non-palette gray, so the color probe abstains.
+    ``geometry``: each role keeps a fixed size/position band; hints are uninformative.
+    ``metadata``: geometry is shuffled across roles; ``kind_hint``/``text`` spell the role.
+    """
+    (root / "raw").mkdir(parents=True, exist_ok=True)
+    slots = ((0.2, 0.2), (0.5, 0.2), (0.8, 0.2), (0.3, 0.7), (0.7, 0.7))
+    rows = []
+    for index in range(samples):
+        image = Image.new("RGB", (320, 240), (16, 18, 22))
+        draw = ImageDraw.Draw(image)
+        marks, truth = [], {}
+        for role_index, role in enumerate(_ROLES):
+            if mode == "geometry":
+                x, y = slots[role_index]
+                w, h = 0.05 + 0.04 * role_index, 0.15 - 0.02 * role_index
+                kind, text = "blob", ""
+            else:
+                x, y = slots[(role_index + index) % len(slots)]
+                w = h = 0.06 + 0.01 * ((role_index * 3 + index) % 5)
+                kind, text = f"{role}_like", role.upper()
+            jitter = 0.004 * (index % 3)
+            mark = {
+                "mark_id": f"M{role_index + 1}", "x": x + jitter, "y": y - jitter, "w": w, "h": h,
+                "vx": 0.0, "vy": 0.0, "kind_hint": kind, "text": text,
+            }
+            _fill_box(draw, mark, (96, 96, 96), pad=0)
+            marks.append(mark)
+            truth[mark["mark_id"]] = role
+        sample_id = f"{mode}_cheat_{index:02d}"
+        relative = f"raw/{sample_id}.png"
+        image.save(root / relative, format="PNG")
+        family_id = f"{mode}_family_{index}"
+        rows.append({
+            "sample_id": sample_id, "family_id": family_id, "raw_image": relative, "marks": marks,
+            "truth_roles": truth, "world_summary": {"family_id": family_id},
+        })
+    manifest = root / f"{mode}_shortcut.jsonl"
+    manifest.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    return manifest
+
+
 class AntiShortcutCorpusTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="wave15-antishortcut-")
@@ -196,6 +243,43 @@ class AntiShortcutCorpusTests(unittest.TestCase):
         code, text = _run(audit_main, ["--corpus", str(shortcut)])
         self.assertEqual(code, 1, text)
         self.assertFalse(json.loads(text)["shortcut_resistant"])
+
+    def test_geometry_and_metadata_probes_pass_antishortcut_corpus(self):
+        built = build_corpus(self.root / "anti", seed=15)
+        report = audit_corpus(Path(built["manifest"]))
+        self.assertTrue(report["shortcut_resistant"], report)
+        self.assertEqual(report["shortcut_failures"], [])
+        self.assertLess(report["geometry_shortcut_macro_f1"], 0.70)
+        self.assertLess(report["metadata_shortcut_macro_f1"], 0.70)
+        self.assertEqual(set(report["shortcut_probes"]), {"color", "geometry", "metadata"})
+        self.assertTrue(all(probe["passed"] for probe in report["shortcut_probes"].values()))
+        self.assertEqual(report["shortcut_probes"]["geometry"]["folds"], report["family_count"])
+        self.assertEqual(report["max_shortcut_macro_f1"],
+                         max(probe["macro_f1"] for probe in report["shortcut_probes"].values()))
+
+    def test_geometry_only_cheat_corpus_is_rejected(self):
+        manifest = _write_cheat_corpus(self.root / "geometry", "geometry")
+        report = audit_corpus(manifest)
+        self.assertFalse(report["shortcut_resistant"], report)
+        self.assertGreaterEqual(report["geometry_shortcut_macro_f1"], 0.70)
+        self.assertLess(report["color_shortcut_macro_f1"], 0.55)
+        self.assertLess(report["metadata_shortcut_macro_f1"], 0.70)
+        self.assertEqual(report["shortcut_failures"], ["geometry"])
+        code, text = _run(audit_main, ["--corpus", str(manifest)])
+        self.assertEqual(code, 1, text)
+        self.assertIn("geometry", json.loads(text)["shortcut_failures"])
+
+    def test_metadata_only_cheat_corpus_is_rejected(self):
+        manifest = _write_cheat_corpus(self.root / "metadata", "metadata")
+        report = audit_corpus(manifest)
+        self.assertFalse(report["shortcut_resistant"], report)
+        self.assertGreaterEqual(report["metadata_shortcut_macro_f1"], 0.70)
+        self.assertLess(report["color_shortcut_macro_f1"], 0.55)
+        self.assertLess(report["geometry_shortcut_macro_f1"], 0.70)
+        self.assertEqual(report["shortcut_failures"], ["metadata"])
+        code, text = _run(audit_main, ["--corpus", str(manifest)])
+        self.assertEqual(code, 1, text)
+        self.assertIn("metadata", json.loads(text)["shortcut_failures"])
 
 
 if __name__ == "__main__":

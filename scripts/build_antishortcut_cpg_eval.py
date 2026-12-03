@@ -52,6 +52,8 @@ PER_ARCHETYPE = 4
 WIDTH = 320
 HEIGHT = 240
 HERO_STEP = 0.045
+SPRITE_W_RANGE = (0.07, 0.13)
+SPRITE_H_RANGE = (0.08, 0.13)
 HAZARD_STEP = 0.07
 TRACK_DT = 0.1
 MIN_EDGE_GAP = 0.035
@@ -220,8 +222,14 @@ def _entities(archetype: str, variant: int, seed: int) -> tuple[list[dict[str, A
     rng = random.Random(f"antishortcut:{seed}:{archetype}:{variant}")
     jx, jy = rng.uniform(-0.008, 0.008), rng.uniform(-0.008, 0.008)
     key, ax, ay = _DIRECTIONS[variant]
+    # Per-sample mirroring keeps edge gaps but stops a role from owning a screen region.
+    flip_x, flip_y = rng.random() < 0.5, rng.random() < 0.5
     prev = []
     for entity_id, role, x, y, width, height, text in _LAYOUTS[archetype]:
+        x, y = (1.0 - x if flip_x else x), (1.0 - y if flip_y else y)
+        # Role-independent sprite size: every role draws from one shared distribution so
+        # box geometry alone cannot identify the role (audit geometry-only probe).
+        width, height = rng.uniform(*SPRITE_W_RANGE), rng.uniform(*SPRITE_H_RANGE)
         prev.append({
             "entity_id": entity_id,
             "role": role,
