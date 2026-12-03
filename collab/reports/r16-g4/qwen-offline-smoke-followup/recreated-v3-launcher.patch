@@ -1,0 +1,60 @@
+--- probe.py
++++ probe.py
+@@ -19,2 +19,3 @@
+ import sys
++import traceback
+ 
+@@ -22,2 +23,14 @@
+ root = Path("/kaggle/working")
++failure_path = root / "smoke-failure.json"
++
++
++def record_failure(exc_type, exc, tb):
++    failure_path.write_text(json.dumps({
++        "type": exc_type.__name__, "detail": str(exc),
++        "traceback": "".join(traceback.format_exception(exc_type, exc, tb)),
++    }, indent=2), encoding="utf-8")
++    sys.__excepthook__(exc_type, exc, tb)
++
++
++sys.excepthook = record_failure
+ checkout = Path("/tmp/ggc-r16-exact")
+@@ -54,4 +67,6 @@
+ new_hash = newline.join((
+-    "        print(f\"CHECK {name} size={path.stat().st_size}\", flush=True)",
+     "        before = _file_record(path)",
++    "        is_attested_weight = sized and path.suffix == '.safetensors' and path.is_relative_to('/kaggle/input/models/dfranzen')",
++    "        if not is_attested_weight:",
++    "            _require(sha256_file(path) == expected, f\"Asset checksum mismatch: {name}\")",
+     "        _require(before == _file_record(path), f\"Asset changed while checking: {name}\")",
+@@ -77,2 +92,3 @@
+     '    print("PHASE pip-install done", flush=True)',
++    "    verify_installed_runtime(assets, python)",
+ ))
+@@ -128,3 +144,3 @@
+ profile.write_text(profile_body, encoding="utf-8")
+-print("DIRECT: asset sha256 skipped; install on /tmp without post-install hash", flush=True)
++print("DIRECT: pinned mounted weight sizes, checksums for other assets, and installed runtime verification", flush=True)
+ replay = checkout / "common-warmup-candidate.json"
+@@ -243,3 +259,3 @@
+     "ceiling_s": {"from": 900, "to": 3600},
+-    "reason": "large-file sha256 skipped after the same-day size and checksum proof; ceiling raised so install and launch can use the remaining budget",
++    "reason": "wall budget for offline install and service warmup",
+ }
+@@ -296,3 +312,3 @@
+     "mounted_weight_bytes": total_bytes,
+-    "large_file_sha256": "skipped-above-8MiB",
++    "weight_sha256": "prior CPU attestation; immutable versioned mount checked for path and size",
+     "startup_budget_s": int(budget),
+@@ -315,2 +331,5 @@
+     child_tail.extend(chunk.splitlines(True))
++    with (root / "smoke-live.log").open("a", encoding="utf-8") as log:
++        log.write(chunk)
++        log.flush()
+ 
+@@ -393,2 +412,4 @@
+     print("".join(child_tail), flush=True)
+-    raise SystemExit(124 if run is None else run.returncode)
++    code = 124 if run is None else run.returncode
++    emit("smoke-failure.json", {"exit_code": code, "tail": "".join(child_tail)})
++    raise SystemExit(code)

@@ -21,3 +21,10 @@
 新 v1 的临时启动器还将文件哈希检查替换为元数据检查，并移除了安装后运行时验证。即使解决 `NameError`，该探针也不能作为严格离线验收。现有记录没有可用的真实模型身份、NEXTN、TTFT、三图动作或 C0 600 秒配对结果。后续实机验证需恢复这些校验，并先在 CPU 环境验证同一启动路径和持久日志输出。此次接管未新派 GPU 作业。
 
 [Kaggle notebook](https://www.kaggle.com/code/xuedinge223/gga-r16-qwen-offline-smoke) · [重建版原始日志和诊断文件](recreated-v1/)
+## 重建版 v3：修复与派发
+
+- 调整见 [启动脚本补丁](recreated-v3-launcher.patch)。安装子进程继承输出流，不再访问未导入的 `sys`。离线安装仍使用 `--no-index --no-deps`，安装后恢复 SGLang 文件完整性校验。阶段输出持续写到 `/kaggle/working/smoke-live.log`，异常和失败退出另写 `smoke-failure.json`。
+- 恢复非权重资产哈希检查。Kaggle 固定版本挂载的已核验 safetensors 权重以先前 CPU 内容指纹为依据，本轮检查路径、大小与文件状态，读取权重供推理时无需另跑全量 SHA256。权重不复制。
+- 本机 CPU 定向检查通过。对实际内嵌源码应用补丁并编译，用小型夹具走到离线安装调用及其安装后验证，检查篡改配置被拒绝及失败诊断落盘。此检查没有执行 Kaggle Linux wheel 安装或 CUDA 加载。
+- 修复脚本 SHA256 为 `ea2fe2b90107342d941e7f73ae2031b6f0d2e135fdfe74ccd9daf427ad158a1c`。已向指定私有 Notebook 提交版本 3，申请一张 RTX PRO 6000，40 分钟执行上限，离线运行。
+- C0 仍需绑定兼容计分与来源分割的冻结评测集及两臂配置，当前 v3 只执行修复后的三图和 NEXTN 验证。
