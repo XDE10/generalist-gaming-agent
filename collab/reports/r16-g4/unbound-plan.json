@@ -1,0 +1,85 @@
+{
+  "schema": "r16_c0_plan_v1",
+  "status": "PLAN_ONLY_INPUTS_UNBOUND",
+  "config": {
+    "schema": "r16_c0_config_v1",
+    "comparison": "model_and_serving_path",
+    "episode_seconds": 600,
+    "fps": 20,
+    "cadence": 4,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "evaluation_split": "val_unseen_family",
+    "warmup_requests": 1,
+    "budget": {
+      "max_consults": 32,
+      "max_inference_s": 180.0,
+      "emergency_reserve": 0.25,
+      "accounting_mode": "request_wall"
+    },
+    "input_contract": {
+      "schema": "ggc_policy_v2",
+      "three_shot": true,
+      "image_count": 3,
+      "max_output_tokens": 384,
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "enable_thinking": false
+    },
+    "feature_flags": {
+      "GGC_ORCHESTRATOR": "1",
+      "GGC_HERO_DISCOVERY": "1",
+      "GGC_V11_PERCEPTION": "1",
+      "GGC_VLM_BRIEF_CONTROLS": "1",
+      "GGC_OPTION_EXECUTOR": "0",
+      "GGC_LEARNED_EVIDENCE_SHADOW": "0"
+    },
+    "bootstrap_seed": 1701,
+    "bootstrap_draws": 2000
+  },
+  "config_sha256": "b74a21f27c262ec39bc5f806e76ba6f498d2039994751659b8e3ec610278c7c1",
+  "episode_frames": 12000,
+  "sources_sha256": null,
+  "selected": null,
+  "bundle": null,
+  "arms": null,
+  "warmup": null,
+  "tasks": [
+    {
+      "task_id": "seed-0-gemma",
+      "arm": "gemma",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-qwen",
+      "arm": "qwen",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-1-qwen",
+      "arm": "qwen",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-gemma",
+      "arm": "gemma",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-2-gemma",
+      "arm": "gemma",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-qwen",
+      "arm": "qwen",
+      "seed": 2
+    }
+  ],
+  "comparison": "model_and_serving_path",
+  "live_executed": false,
+  "plan_sha256": "b24e960f01905bccebd821bff7de2459dfa8e469c2a0341b8dbabd18e159b0fd"
+}
