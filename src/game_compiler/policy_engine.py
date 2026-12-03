@@ -7,13 +7,22 @@ import math
 import time
 from collections import deque
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
-from .contracts import TriState
+from .contracts import FrameView, TriState
 from .safety_shield import first_contact_time
+
+if TYPE_CHECKING:
+    from .memory import GameMemory
+    from .option_executor import OptionPlanV1, OptionSpec, PointerTransaction
+
+# AsyncCompilerWorker validates on its own thread. The controller sets this
+# only around compilation for the instance that opted in.
+_OPTION_PLAN_VALIDATION = ContextVar("option_plan_validation", default=False)
 
 SCHEMA_VERSION = "ggc_policy_v2"
 MAX_JSON_BYTES = 8192
@@ -99,7 +108,8 @@ class PolicySpec:
     model_class: str
     weights: Mapping[str, float]
     rules: tuple[PolicyRule, ...]
-    params: Mapping[str, float | int]
+    params: Mapping[str, float | int | OptionPlanV1]
+    option_plan_v1: OptionPlanV1 | None = None
 
 
 @dataclass
@@ -168,7 +178,9 @@ def _in_range(val: Any, lo: float, hi: float) -> bool:
     return lo <= fv <= hi
 
 
-def validate_policy_spec(raw: bytes | str | dict[str, Any]) -> tuple[PolicySpec | None, list[str]]:
+def validate_policy_spec(
+    raw: bytes | str | dict[str, Any], *, option_executor_enabled: bool | None = None,
+) -> tuple[PolicySpec | None, list[str]]:
     parsed, errors = _coerce_json_bytes(raw)
     if parsed is None:
         return None, errors or ["invalid_json"]
@@ -200,7 +212,7 @@ def validate_policy_spec(raw: bytes | str | dict[str, Any]) -> tuple[PolicySpec 
                 weights[k] = float(w)
 
     params_raw = parsed.get("params")
-    params: dict[str, float | int] = {}
+    params: dict[str, float | int | OptionPlanV1] = {}
     if not isinstance(params_raw, dict):
         errors.append("bad_params")
     else:
@@ -229,6 +241,22 @@ def validate_policy_spec(raw: bytes | str | dict[str, Any]) -> tuple[PolicySpec 
                 errors.append(f"bad_param_range:{key}")
             else:
                 params[key] = int(val) if typ is int else float(val)
+
+    option_plan = None
+    options_enabled = _OPTION_PLAN_VALIDATION.get() if option_executor_enabled is None else option_executor_enabled
+    if options_enabled:
+        # The compiler's closed envelope accepts extensions inside params.
+        nested = isinstance(params_raw, dict) and "option_plan_v1" in params_raw
+        if nested and "option_plan_v1" in parsed:
+            errors.append("duplicate_option_plan_v1")
+        elif nested or "option_plan_v1" in parsed:
+            from .option_executor import validate_option_plan_v1
+
+            source = params_raw if nested else parsed
+            option_plan, plan_errors = validate_option_plan_v1(source["option_plan_v1"])
+            errors.extend(plan_errors)
+            if nested and option_plan is not None:
+                params["option_plan_v1"] = option_plan
 
     rules_raw = parsed.get("rules")
     rules_list: list[PolicyRule] = []
@@ -283,6 +311,7 @@ def validate_policy_spec(raw: bytes | str | dict[str, Any]) -> tuple[PolicySpec 
         weights=weights,
         rules=tuple(rules_list),
         params=params,
+        option_plan_v1=option_plan,
     )
     return spec, []
 
@@ -1080,6 +1109,60 @@ class PolicyExecutor:
     turn_trials: dict[str, int] = field(default_factory=dict)
     ui_failed: set[str] = field(default_factory=set)
     last_scene_hash: int = -1
+
+    def select_option(self, view: FrameView, memory: GameMemory) -> OptionSpec | PointerTransaction | None:
+        """Select a registered option from current, scene-stamped control witnesses."""
+        from .capability_registry import check_preconditions, validate_mechanism_params
+        from .evidence import current_record
+        from .option_executor import OptionSpec, PointerTransaction, TargetSelector, resolve_selector
+
+        stamp = view.stamp
+        envelope = current_record(view.input_state.get("verified_controls"), "verified_controls", stamp)
+        controls = envelope.get("controls", {})
+        if not isinstance(controls, Mapping):
+            return None
+        allowed_buttons = view.input_state.get("allowed_click_buttons", ("left",))
+        if not isinstance(allowed_buttons, (tuple, frozenset)):
+            allowed_buttons = ()
+        # Game memory can retain controls across restarts. Live witnesses alone
+        # carry the scene and execution-frame authority required here.
+        pointer = current_record(controls.get("pointer_select"), "verified_controls", stamp)
+        button = pointer.get("button")
+        if "mouse" in view.capabilities and button in allowed_buttons:
+            source_selector, target_selector = TargetSelector("source"), TargetSelector("destination")
+            source, target = resolve_selector(source_selector, view), resolve_selector(target_selector, view)
+            ready, _ = check_preconditions("pointer_transaction", {
+                "pointer_available": True,
+                "source_visible": not isinstance(source, TriState),
+                "destination_visible": not isinstance(target, TriState),
+            }, {})
+            costs = view.input_state.get("visible_costs")
+            legal = view.input_state.get("legal_target_handles", ())
+            if (ready and source.handle_id != target.handle_id and isinstance(costs, Mapping)
+                    and source.handle_id in costs and isinstance(legal, (tuple, frozenset))
+                    and target.handle_id in legal):
+                width, height = view.viewport
+                valid, _ = validate_mechanism_params("pointer_transaction", {
+                    "tool": "sequence", "button": button,
+                    "x": min(width - 1, round(source.cx * width)), "y": min(height - 1, round(source.cy * height)),
+                    "end_x": min(width - 1, round(target.cx * width)),
+                    "end_y": min(height - 1, round(target.cy * height)),
+                })
+                if valid:
+                    return PointerTransaction(source_selector, target_selector)
+        actor_visible = any(target.kind == "hero" and target.is_current(stamp) for target in view.targets)
+        if actor_visible:
+            for role in ("charge", "charge_button"):
+                witness = current_record(controls.get(role), "verified_controls", stamp)
+                key, button = witness.get("key"), witness.get("button")
+                if (("keyboard" in view.capabilities and isinstance(key, str) and bool(key))
+                        or ("mouse" in view.capabilities and button in allowed_buttons)):
+                    valid, _ = validate_mechanism_params(
+                        "hold_release_charge", {"tool": "sequence", "hold_frames": 3},
+                    )
+                    if valid:
+                        return OptionSpec("hold_release_charge", (role,), 3, 24, "charge_released")
+        return None
 
     def reset_scene(self, scene_hash: int) -> None:
         if scene_hash != self.last_scene_hash:

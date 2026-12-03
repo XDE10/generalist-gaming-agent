@@ -7,7 +7,7 @@ import re
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -24,7 +24,9 @@ from .frame_view import FrameViewBuilder, playfield_click_candidates
 from .macro import MacroRuntime
 from .memory import GameMemory
 from .policy_engine import SCHEMA_VERSION as POLICY_SCHEMA_VERSION
-from .policy_engine import PolicyExecutor, PolicySpec, PolicyWorldState, compile_heuristic_policy
+from .policy_engine import (
+    _OPTION_PLAN_VALIDATION, PolicyExecutor, PolicySpec, PolicyWorldState, compile_heuristic_policy,
+)
 from .progress import NumericHUDTracker, ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
 from .safety_shield import (
@@ -37,6 +39,10 @@ from .skills import (
 )
 from .ui_state import UIStateSnapshot, UIStateTracker
 from .visual_reward import VisualRewardDetector
+
+if TYPE_CHECKING:
+    from .learned_evidence import LearnedEvidenceWorker
+    from .option_executor import OptionExecutor, OptionSpec, OptionStepOutput, PointerTransaction
 
 try:
     from ..ui_bootstrap import TERMINAL_UI, _dialogue_controls, _submenu_visible
@@ -77,6 +83,26 @@ _PERCEPTION_COUNTERS = (
     *_VISUAL_EVENT_COUNTERS.values(),
 )
 _LayoutFingerprint = tuple[tuple[int, int], str]
+
+
+class _OptionCompilerWorker(AsyncCompilerWorker):
+    def _compile(self, work):
+        token = _OPTION_PLAN_VALIDATION.set(True)
+        try:
+            return super()._compile(work)
+        finally:
+            _OPTION_PLAN_VALIDATION.reset(token)
+
+
+@dataclass(slots=True)
+class _OptionDispatch:
+    output: OptionStepOutput
+    source: FrameStamp
+    effect_kind: str
+    effect_handle: str | None = None
+    previous_handle: str | None = None
+    decision_id: int | None = None
+    accepted: bool = False
 
 
 @dataclass(slots=True)
@@ -608,7 +634,9 @@ class CompilerController:
                  evidence_enabled: bool = True, bandit_mode: str = "active",
                  max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0,
                  compile_cooldown_frames: int = 60, game_memory: GameMemory | None = None,
-                 v11_perception: str | bool | None = None, hero_discovery: str | bool | None = None) -> None:
+                 v11_perception: str | bool | None = None, hero_discovery: str | bool | None = None,
+                 option_executor_enabled: bool | None = None, learned_evidence_shadow: bool | None = None,
+                 learned_evidence_worker: LearnedEvidenceWorker | None = None) -> None:
         if type(compile_cooldown_frames) is not int or compile_cooldown_frames < 0:
             raise ValueError("compile_cooldown_frames must be a non-negative integer")
         backend = backend if backend is not None else HeuristicCompilerBackend()
@@ -654,7 +682,41 @@ class CompilerController:
         self._offered_card_signature: MechanismSignature | None = None
         self._pending_card: tuple[int, str, MechanismSignature] | None = None
         self._card_backoff_until = 0
-        self.worker = AsyncCompilerWorker(backend)
+        self._option_enabled = (os.environ.get("GGC_OPTION_EXECUTOR") == "1"
+                                if option_executor_enabled is None else option_executor_enabled)
+        self._learned_shadow_enabled = (os.environ.get("GGC_LEARNED_EVIDENCE_SHADOW") == "1"
+                                        if learned_evidence_shadow is None else learned_evidence_shadow)
+        self._option: OptionExecutor | PointerTransaction | None = None
+        self._option_dispatch: _OptionDispatch | None = None
+        self._option_deadline: int | None = None
+        self._option_release: str | None = None
+        self._option_source: tuple[PolicySpec, int] | None = None
+        self._option_queue: deque[OptionSpec] = deque()
+        self._option_attempted: set[tuple] = set()
+        self._option_counts: Counter[str] = Counter()
+        self._option_abort_reasons: Counter[str] = Counter()
+        self._learned_worker = None
+        self._learned_previous: tuple[FrameStamp, np.ndarray] | None = None
+        self._learned_offer: FrameStamp | None = None
+        self._learned_prediction: FrameStamp | None = None
+        self._learned_stale_stamp: FrameStamp | None = None
+        self._learned_risk: float | None = None
+        self._learned_reset_pending = False
+        self._learned_counts: Counter[str] = Counter()
+        if self._learned_shadow_enabled:
+            if learned_evidence_worker is None:
+                import torch
+
+                from .learned_evidence import LearnedEvidenceWorker, RoleControllabilityRiskNet
+
+                with torch.random.fork_rng(devices=[]):
+                    torch.random.default_generator.manual_seed(17)
+                    model = RoleControllabilityRiskNet()
+                learned_evidence_worker = LearnedEvidenceWorker(
+                    model, device="cpu", model_manifest_sha="untrained",
+                )
+            self._learned_worker = learned_evidence_worker
+        self.worker = (_OptionCompilerWorker if self._option_enabled else AsyncCompilerWorker)(backend)
         self._turn_counts: Counter[str] = Counter()
         self._completions: deque[dict[str, Any]] = deque(maxlen=64)
         self._last_stamp: FrameStamp | None = None
@@ -693,6 +755,8 @@ class CompilerController:
         self.reset_for_new_game()
 
     def reset_for_new_game(self, game_epoch: int | None = None) -> None:
+        self._reset_option("episode_reset")
+        self._reset_learned_shadow()
         self._finish_pending_card(failure_mode="interrupted")
         self.worker.reset_for_new_game()
         if self._perception is not None:
@@ -735,6 +799,8 @@ class CompilerController:
         self._reset_recovery()
 
     def on_restart(self, frame: int) -> None:
+        self._reset_option("same_game_restart")
+        self._reset_learned_shadow()
         self._game_memory.on_restart(frame)
         if self._perception is not None:
             self._perception.reset()
@@ -797,6 +863,8 @@ class CompilerController:
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
+        self._reset_option("episode_terminal")
+        self._reset_learned_shadow()
         self.worker.invalidate_epoch()
         if self._perception is not None:
             self._perception.reset()
@@ -807,7 +875,12 @@ class CompilerController:
         self._finish_pending_card(failure_mode="interrupted")
 
     def close(self) -> None:
+        self._reset_option("controller_closed")
         try:
+            learned, self._learned_worker = self._learned_worker, None
+            if learned is not None:
+                self._reset_learned_shadow()
+                learned.close(timeout=1.0)
             if self._perception is not None:
                 self._perception.flow.close()
         finally:
@@ -867,6 +940,8 @@ class CompilerController:
         self._offered_grid = None
         cancelled, self._restart_release = self._restart_release, None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
+            self._reset_option("scene_changed")
+            self._reset_learned_shadow()
             self._vlm_policy = None
             self._layout_fingerprint = None
             self._compile_layout = None
@@ -890,6 +965,8 @@ class CompilerController:
         self._last_stamp = stamp
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
+        if self._learned_worker is not None:
+            self._observe_learned_shadow(view, ledger, small_bgr)
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
         if self._ui_tracker is not None:
             view = self._observe_recovery(view, state, small_bgr, ledger, bootstrap, ocr_result, progress)
@@ -905,6 +982,18 @@ class CompilerController:
             self._turn_counts["action_effect"] += len(effects)
             view = replace(view, facts={**view.facts, "input_effect_seen": TriState.TRUE})
         may_act = can_control and view.facts["gameplay_confirmed"] == TriState.TRUE
+        if self._option_enabled:
+            harmed = (getattr(state, "death_suspected", False) or view.facts.get("harmed") == TriState.TRUE
+                      or any(event.channel in {"health_delta", "lives_delta"} and event.after < event.before
+                             for event in progress))
+            paused = (not may_act or getattr(state, "paused", False) or view.facts.get("paused") == TriState.TRUE
+                      or bool(view.input_state.get("modal_open") or view.input_state.get("awaiting_commit")))
+            if self._option is not None and os.environ.get("GGC_DISABLE_CPG") == "1":
+                self._cancel_option("policy_disabled")
+            if self._option is not None and (view.facts.get("scene_changed") == TriState.TRUE or harmed or paused):
+                self._advance_option(view, receipt, progress, harmed=harmed, paused=paused)
+            if self._option_release is not None:
+                return self._guard_proposal(view, state, self._take_option_release(), fps)
         if may_act and not state.respawn_suspected:
             self._awaiting_restart_gameplay = False
         if self._vlm_policy is not None and not self._vlm_policy.is_current(stamp):
@@ -953,7 +1042,8 @@ class CompilerController:
         has_queued_plan = self._inbox.plan is not None and may_act
         has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
         estimate, cost_kind = self.worker.estimate_cost()
-        route = self.router.route(view, progress, has_valid_macro=self.macro.active or has_queued_plan or has_vlm_policy,
+        route = self.router.route(view, progress,
+                                  has_valid_macro=self.macro.active or self._option is not None or has_queued_plan or has_vlm_policy,
                                   inflight=self.worker.inflight,
                                   measured_cost_by_kind=self.worker.costs_for(stamp.episode_epoch),
                                   cost_kind=cost_kind, estimated_next_gpu_s=estimate,
@@ -965,6 +1055,9 @@ class CompilerController:
             self._high_urgency = True
             high_cancel = self.macro.invalidate("high_urgency")
             self._finish_pending_card(failure_mode="interrupted")
+            if self._option is not None:
+                self._cancel_option("high_urgency")
+                return self._guard_proposal(view, state, self._take_option_release(), fps)
             if can_control:
                 self._turn_counts["local_reflex"] += 1
                 return self._guard_proposal(view, state, self._reflex(view), fps)
@@ -981,6 +1074,9 @@ class CompilerController:
                 and (may_act or bootstrap.bootstrap_uncertain)):
             recovery = self._recovery_proposal(view, may_act)
             if recovery is not None:
+                if self._option is not None:
+                    self._cancel_option("ui_recovery")
+                    return self._guard_proposal(view, state, self._take_option_release(), fps)
                 self.macro.invalidate("ui_recovery")
                 self._finish_pending_card(failure_mode="interrupted")
                 return self._guard_proposal(view, state, recovery, fps)
@@ -1026,6 +1122,19 @@ class CompilerController:
             cancelled = self.macro.invalidate("control_unavailable") if self.macro.active else None
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
+
+        if (self._option_enabled and not harmed and not paused and not self.macro.active
+                and (self._cpg_enabled or has_vlm_policy) and os.environ.get("GGC_DISABLE_CPG") != "1"):
+            option = self._step_cpg_policy(view, state, stamp, option_context=(receipt, progress))
+            if option is not None:
+                guarded = self._guard_proposal(view, state, option, fps)
+                if guarded is not option and self._option is not None:
+                    reason = getattr(guarded, "evidence", "")
+                    self._cancel_option(reason if reason.startswith("lease_reject:") else "safety_shield")
+                    guarded = self._guard_proposal(view, state, self._take_option_release(), fps)
+                if guarded is not None:
+                    self._turn_counts["proposals"] += 1
+                return guarded
 
         if not self.macro.active and self._inbox.plan is not None:
             inbox_exp = self._inbox.expires_at_frame
@@ -1584,8 +1693,248 @@ class CompilerController:
         candidates = playfield_click_candidates(view, picture, effect)
         return replace(view, targets=(*view.targets, *candidates)) if candidates else view
 
-    def _step_cpg_policy(self, view: FrameView, state: Any, stamp: FrameStamp) -> ActionProposal | None:
+    def _reset_option(self, reason: str) -> None:
+        self._cancel_option(reason)
+        self._option_source = None
+        self._option_attempted.clear()
+
+    def _cancel_option(self, reason: str) -> None:
+        if self._option is not None:
+            self._option_counts["option_aborts"] += 1
+            self._option_abort_reasons[reason] += 1
+            self._option_release = reason
+        self._option = self._option_dispatch = self._option_deadline = None
+        self._option_queue.clear()
+
+    def _take_option_release(self) -> ActionProposal:
+        reason, self._option_release = self._option_release, None
+        return release_inputs(f"option_abort:{reason}")
+
+    def _start_option(self, view: FrameView) -> None:
+        from .option_executor import OptionExecutor, OptionPlanV1, PointerTransaction, resolve_selector
+
+        stamp = view.stamp
+        artifact = self._vlm_policy
+        if artifact is not None and artifact.is_current(stamp):
+            spec, installed, deadline = artifact.spec, artifact.stamp.frame, artifact.expires_at_frame
+        elif (self._active_policy is not None and self._policy_generation == (stamp.episode_epoch, stamp.scene_epoch)
+              and self._policy_installed_frame <= stamp.frame < self._policy_installed_frame + self._active_policy.ttl_frames):
+            spec, installed = self._active_policy, self._policy_installed_frame
+            deadline = installed + spec.ttl_frames
+        else:
+            spec, installed, deadline = None, -1, None
+        plan = spec.option_plan_v1 if spec is not None else None
+        if isinstance(plan, OptionPlanV1):
+            source = self._option_source
+            if source is None or source[0] is not spec or source[1] != installed:
+                self._option_source = spec, installed
+                self._option_queue = deque(plan.options)
+            if self._option_queue:
+                self._option = OptionExecutor(self._option_queue.popleft())
+                self._option_deadline = deadline
+            return
+
+        selected = self._policy_executor.select_option(view, self._game_memory)
+        if selected is None:
+            return
+        if isinstance(selected, PointerTransaction):
+            source = resolve_selector(selected.source_selector, view)
+            target = resolve_selector(selected.target_selector, view)
+            if isinstance(source, TriState) or isinstance(target, TriState):
+                return
+            signature = ("pointer_transaction", source.handle_id, target.handle_id)
+            executor = selected
+        else:
+            signature = (selected,)
+            executor = OptionExecutor(selected)
+        if signature not in self._option_attempted:
+            self._option_attempted.add(signature)
+            self._option = executor
+
+    @staticmethod
+    def _option_observation(view: FrameView, receipt: Mapping[str, Any], progress: tuple, dispatch: _OptionDispatch):
+        from .option_executor import EffectObservation, ExecutionReceipt
+
+        stamp = view.stamp
+        output = dispatch.output
+        start, end = output.planned_start_frame, output.planned_end_frame
+        if stamp.frame <= dispatch.source.frame:
+            return None, None
+        bad = bool(receipt.get("dropped") or receipt.get("replaced") or receipt.get("ok") is False)
+        if not dispatch.accepted:
+            # GGA acknowledges program placement at the next grid. Its program
+            # shows the actual release edge before that edge is observed.
+            program = view.input_state.get("program")
+            active_end = max((step["end_frame"] for step in program or ()
+                              if step.get("keys") or step.get("buttons")), default=None)
+            bad |= not (
+                dispatch.decision_id is not None and stamp.frame == start
+                and receipt.get("matched") is True and receipt.get("ok") is True
+                and receipt.get("next_grid_hit") is True and receipt.get("matched_tool") == "sequence"
+                and receipt.get("source_frame") == dispatch.source.frame
+                and receipt.get("matched_decision_id") == dispatch.decision_id
+                and receipt.get("target_frame") == start and active_end == end
+            )
+            dispatch.accepted = not bad
+        else:
+            bad |= receipt.get("matched") is True and receipt.get("matched_tool") not in {"skip", None}
+        if bad:
+            return ExecutionReceipt(output.action_id, start, end, ok=False), None
+        if stamp.frame < end:
+            return None, None
+        if not all(view.input_state.get(key) == () and view.input_state.get(f"{key}_known", True) is True
+                   for key in ("keys", "buttons", "program")):
+            return ExecutionReceipt(output.action_id, start, end, ok=False), None
+
+        kind = dispatch.effect_kind
+        if dispatch.effect_handle is not None:
+            # These handles come from current visible selection/placement evidence.
+            # A receipt alone can only establish that pointer inputs ran.
+            current = view.input_state.get(f"{kind}_target_handle")
+            freshness = view.input_state.get("observation_freshness", {})
+            observed = (current == dispatch.effect_handle != dispatch.previous_handle
+                        and freshness.get("source_advanced", True))
+        else:
+            observed = any(event.decision_id == dispatch.decision_id and end <= event.frame_window[1] <= stamp.frame
+                           and (event.channel == "effect_observed"
+                                or event.channel == "score_delta" and event.after > event.before)
+                           for event in progress)
+        effect = EffectObservation(output.action_id, kind, stamp) if observed else None
+        return ExecutionReceipt(output.action_id, start, end, committed=kind == "committed" and observed), effect
+
+    def _advance_option(self, view: FrameView, receipt: Mapping[str, Any], progress: tuple, *,
+                        harmed: bool = False, paused: bool = False) -> ActionProposal | None:
+        from .option_executor import PointerTransaction, resolve_selector
+
+        # The harness can expose an idle watchdog tail after the explicit
+        # release. Keep all active and future edges for the exact guard check.
+        program = view.input_state.get("program")
+        if isinstance(program, tuple) and all(
+            step["end_frame"] <= view.stamp.frame
+            or not (step.get("keys") or step.get("buttons")) and step["start_frame"] <= view.stamp.frame
+            for step in program
+        ):
+            view = replace(view, input_state={**view.input_state, "program": ()})
+        executor = self._option
+        if self._option_deadline is not None and view.stamp.frame >= self._option_deadline and not (harmed or paused):
+            self._cancel_option("policy_expired")
+            return None
+        dispatch = self._option_dispatch
+        ack, effect = self._option_observation(view, receipt, progress, dispatch) if dispatch else (None, None)
+        output = executor.advance(view, ack, effect, harmed=harmed, paused=paused)
+        if output.termination_reason:
+            if output.termination_reason == "completed":
+                self._option_counts["option_completions"] += 1
+                self._option = self._option_dispatch = self._option_deadline = None
+                return ActionProposal("skip", {}, 1, "option_completed")
+            self._cancel_option(output.termination_reason)
+            return None
+        if (self._option_deadline is not None and output.planned_end_frame is not None
+                and output.planned_end_frame >= self._option_deadline):
+            self._cancel_option("policy_expired")
+            return None
+        if output.proposal is None:
+            return ActionProposal("skip", {}, 1, "option_await_observation")
+        if isinstance(executor, PointerTransaction):
+            selecting = output.stage == "wait_selected"
+            selector = executor.source_selector if selecting else executor.target_selector
+            target = resolve_selector(selector, view)
+            kind = "selected" if selecting else "committed"
+            self._option_dispatch = _OptionDispatch(
+                output, view.stamp, kind, target.handle_id, view.input_state.get(f"{kind}_target_handle"),
+            )
+        else:
+            self._option_dispatch = _OptionDispatch(output, view.stamp, output.active_option.required_effect)
+        return output.proposal
+
+    def _reset_learned_shadow(self) -> None:
+        if self._learned_offer is not None and self._learned_offer != self._learned_prediction:
+            self._note_stale_shadow(self._learned_offer)
+        self._learned_previous = self._learned_offer = self._learned_prediction = None
+        self._learned_risk = None
+        self._learned_reset_pending = self._learned_worker is not None
+        self._try_reset_learned_worker()
+
+    def _try_reset_learned_worker(self) -> bool:
+        if not self._learned_reset_pending:
+            return True
+        worker = self._learned_worker
+        # The worker's Condition is reentrant. If P0 cannot enter it
+        # immediately, keep polling and offering fenced until a reset succeeds.
+        if not worker._ready.acquire(blocking=False):
+            return False
+        try:
+            worker.reset()
+            self._learned_reset_pending = False
+            return True
+        finally:
+            worker._ready.release()
+
+    def _note_stale_shadow(self, stamp: FrameStamp) -> None:
+        if stamp != self._learned_stale_stamp:
+            self._learned_stale_stamp = stamp
+            self._learned_counts["learned_shadow_stale_drops"] += 1
+
+    def _observe_learned_shadow(self, view: FrameView, ledger: Any, picture: np.ndarray | None) -> None:
+        from .learned_evidence import ACTION_DIM, ACTION_KEYS
+
+        if not self._try_reset_learned_worker():
+            return
+        stamp, worker = view.stamp, self._learned_worker
+        # Let this consumer see aged results so they are counted before discard.
+        pred = worker.poll_latest(stamp, max_age_frames=max(12, stamp.frame))
+        if pred is not None and pred.stamp != self._learned_prediction:
+            if not pred.stamp.same_generation(stamp) or not 0 <= stamp.frame - pred.stamp.frame <= 12:
+                self._note_stale_shadow(pred.stamp)
+            elif self._learned_prediction is None or pred.stamp.frame > self._learned_prediction.frame:
+                self._learned_prediction = pred.stamp
+                self._learned_risk = float(pred.risk_score)
+                self._learned_counts["learned_shadow_predictions"] += 1
+        freshness = view.input_state.get("observation_freshness", {})
+        if (not isinstance(picture, np.ndarray) or picture.ndim != 3 or picture.shape[2] != 3
+                or not freshness.get("source_advanced", True)
+                or self._learned_offer is not None and stamp.frame <= self._learned_offer.frame):
+            return
+        height, width = worker._model.input_hw
+        stride = max(1, math.ceil(picture.shape[0] / height), math.ceil(picture.shape[1] / width))
+        rgb = picture[::stride, ::stride, ::-1].copy()
+        previous = self._learned_previous
+        prev_rgb = (previous[1] if previous is not None and previous[0].same_generation(stamp)
+                    and previous[1].shape == rgb.shape else None)
+        boxes = np.asarray([
+            (target.cx - target.w / 2, target.cy - target.h / 2, target.w, target.h,
+             target.vx or 0., target.vy or 0.)
+            for target in view.targets[:min(32, worker._max_candidates)] if target.is_current(stamp)
+        ], dtype=np.float32)
+        action = np.zeros(ACTION_DIM, dtype=np.float32)
+        action[-4:-2] = -1
+        exposure = ledger.pre_input(stamp.frame)
+        if exposure.keys_known and exposure.buttons_known:
+            action[:len(ACTION_KEYS)] = [key in exposure.keys for key in ACTION_KEYS]
+            action[-2:] = bool(exposure.buttons), 1
+            if exposure.pointer_known and exposure.pointer is not None:
+                action[-4:-2] = np.asarray(exposure.pointer) / view.viewport
+        if worker.offer_observation(stamp, prev_rgb, rgb, boxes, action):
+            self._learned_previous = stamp, rgb
+            self._learned_offer = stamp
+            self._learned_counts["learned_shadow_offers"] += 1
+
+    def _step_cpg_policy(
+        self, view: FrameView, state: Any, stamp: FrameStamp, *,
+        option_context: tuple[Mapping[str, Any], tuple] | None = None,
+    ) -> ActionProposal | None:
         """Offer a CPG action for the shared safety and lease checks."""
+        if option_context is not None and self._option_enabled:
+            freshness = view.input_state.get("observation_freshness", {})
+            if self._option is None and view.facts.get("scene_changed") == TriState.FALSE and (
+                view.facts.get("animation_active") == TriState.FALSE
+                and view.facts.get("hazard_imminent") == TriState.FALSE
+                and freshness.get("source_advanced", True)
+                and can_preserve_inputs(view)
+            ):
+                self._start_option(view)
+            proposal = self._advance_option(view, *option_context) if self._option is not None else None
+            return self._take_option_release() if self._option_release is not None else proposal
         w, h = view.viewport
         cadence = max(1, int(view.input_state.get("grid_frames", 4) or 4))
         fps = view.metrics.get("fps", 20.0)
@@ -1808,6 +2157,20 @@ class CompilerController:
             self._turn_counts["shadow_only_proposals"] += 1
             self._turn_counts["shadow_agreements"] += int(exact)
             return
+        dispatch = self._option_dispatch
+        if dispatch is not None and dispatch.output.proposal is proposal and dispatch.decision_id is None:
+            if exact and selected:
+                dispatch.decision_id = decision_id
+                self._option_counts["option_steps_dispatched"] += 1
+                self._turn_counts["proposals_dispatched"] += 1
+                artifact = self._vlm_policy
+                source = self._option_source
+                if (artifact is not None and source is not None and artifact.spec is source[0]
+                        and artifact.stamp.frame == source[1]):
+                    self._turn_counts["vlm_policy_v2_dispatched"] += 1
+                    self._policy_executable_stamp = dispatch.source
+            else:
+                self._cancel_option("action_rejected")
         if exact and selected and self._last_stamp is not None:
             source = self._last_stamp.frame
             if proposal.skill_id == "ui_escape":
@@ -1872,7 +2235,17 @@ class CompilerController:
             "hero_discovery_heroes_promoted": 0, "hero_discovery_controls_promoted": 0,
         }
         perception_counts = self._perception.counts if self._perception is not None else {}
-        return {**worker_stats, **self._turn_counts, **evidence_stats, **discovery_stats,
+        option_stats = ({
+            **{key: self._option_counts[key] for key in ("option_steps_dispatched", "option_completions", "option_aborts")},
+            "option_abort_reasons": dict(self._option_abort_reasons),
+        } if self._option_enabled else {})
+        learned_stats = ({
+            **{key: self._learned_counts[key] for key in (
+                "learned_shadow_offers", "learned_shadow_predictions", "learned_shadow_stale_drops",
+            )},
+            "learned_shadow_last_risk": self._learned_risk,
+        } if self._learned_shadow_enabled else {})
+        return {**worker_stats, **self._turn_counts, **evidence_stats, **discovery_stats, **option_stats, **learned_stats,
                 **{name: perception_counts.get(name, 0) for name in _PERCEPTION_COUNTERS},
                 "v11_perception_mode": self._perception_mode,
                 **{name: self._turn_counts[name] for name in _RECOVERY_COUNTERS},
