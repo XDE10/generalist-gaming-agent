@@ -1,0 +1,100 @@
+{
+  "target": {
+    "hf_revision": "4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+    "lfs_exact_match": [
+      "model-00001-of-00017.safetensors",
+      "model-00003-of-00017.safetensors",
+      "model-00004-of-00017.safetensors",
+      "model-00005-of-00017.safetensors",
+      "model-00006-of-00017.safetensors",
+      "model-00007-of-00017.safetensors",
+      "model-00008-of-00017.safetensors",
+      "model-00009-of-00017.safetensors",
+      "model-00010-of-00017.safetensors",
+      "model-00011-of-00017.safetensors",
+      "model-00012-of-00017.safetensors",
+      "model-00013-of-00017.safetensors",
+      "model-00014-of-00017.safetensors",
+      "model-00015-of-00017.safetensors",
+      "model-00017-of-00017.safetensors",
+      "model_extra_tensors.safetensors",
+      "tokenizer.json"
+    ],
+    "lfs_mismatch": [
+      "model.safetensors.index.json"
+    ],
+    "small_file_needs_git_blob_comparison": [
+      "chat_template.jinja",
+      "config.json",
+      "generation_config.json",
+      "preprocessor_config.json",
+      "processor_config.json",
+      "quantization_config.json",
+      "tokenizer_config.json"
+    ],
+    "additional_export_files": [
+      "model-ple-00001-of-00022.safetensors",
+      "model-ple-00002-of-00022.safetensors",
+      "model-ple-00003-of-00022.safetensors",
+      "model-ple-00004-of-00022.safetensors",
+      "model-ple-00005-of-00022.safetensors",
+      "model-ple-00006-of-00022.safetensors",
+      "model-ple-00007-of-00022.safetensors",
+      "model-ple-00008-of-00022.safetensors",
+      "model-ple-00009-of-00022.safetensors",
+      "model-ple-00010-of-00022.safetensors",
+      "model-ple-00011-of-00022.safetensors",
+      "model-ple-00012-of-00022.safetensors",
+      "model-ple-00013-of-00022.safetensors",
+      "model-ple-00014-of-00022.safetensors",
+      "model-ple-00015-of-00022.safetensors",
+      "model-ple-00016-of-00022.safetensors",
+      "model-ple-00017-of-00022.safetensors",
+      "model-ple-00018-of-00022.safetensors",
+      "model-ple-00019-of-00022.safetensors",
+      "model-ple-00020-of-00022.safetensors",
+      "model-ple-00021-of-00022.safetensors",
+      "model-ple-00022-of-00022.safetensors",
+      "ple_reshard_manifest.json"
+    ]
+  },
+  "draft": {
+    "hf_revision": "c6af9fee7ad2cb8ef44b534a99b8c1b81fb0f6da",
+    "lfs_exact_match": [
+      "mtp-dense.safetensors",
+      "mtp-routed-experts-int4.safetensors",
+      "tokenizer.json"
+    ],
+    "lfs_mismatch": [],
+    "small_file_needs_git_blob_comparison": [
+      "chat_template.jinja",
+      "compact_sources.json",
+      "config.json",
+      "generation_config.json",
+      "model.safetensors.index.json",
+      "preprocessor_config.json",
+      "tokenizer_config.json",
+      "video_preprocessor_config.json",
+      "vocab.json"
+    ],
+    "additional_export_files": []
+  },
+  "gemma": {
+    "hf_revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+    "lfs_exact_match": [
+      "model-00001-of-00002.safetensors",
+      "model-00002-of-00002.safetensors",
+      "tokenizer.json"
+    ],
+    "lfs_mismatch": [],
+    "small_file_needs_git_blob_comparison": [
+      "chat_template.jinja",
+      "config.json",
+      "generation_config.json",
+      "model.safetensors.index.json",
+      "processor_config.json",
+      "tokenizer_config.json"
+    ],
+    "additional_export_files": []
+  }
+}

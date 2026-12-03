@@ -27,3 +27,9 @@ Kaggle 私有任务
 ## C0 来源绑定缺口
 
 本机历史 POOL_AUDIT_MANIFEST 的 wild_holdout_primary 有 25 个真实野外源，记录都有已校准的历史 scorer，但 25 个均未提供 C0 要求的页内 benchmark 接口。当前 C0 终点评测没有接入这套旧 scorer。16 局严格校准子集也不能直接充当已绑定的 C0 集。须在评测端接入既有校准路径，或取得已有兼容的来源清单、独立划分及计分证明，才能发布分数。这个缺口独立于 GPU 和权重可用性。
+
+## 云端资产指纹
+
+Kaggle CPU 已计算完整文件清单。Intel target 未重分片的 16 个权重文件和 tokenizer 与 HF 固定 revision 一致。PLE 导出 22 个分片的 SHA256 全部匹配生产者重分片清单，覆盖与 HF 原索引一致的 128 个张量名，重写的索引也与重分片清单一致。没有另读原始 102.4 GB 单分片逐张量比对。Compact draft 的两个权重与 HF 固定 revision 完全一致。Gemma 两个 BF16 分片与冻结 HF 版本完全一致，Kaggle 导出的聊天模板及 tokenizer 配置有差异，已另取精确 HF revision 的两份小文件，等待用只读权重视图验证。
+
+Pennyroyal 上游构建 v1 在 1,650 秒预算内完成下载、五补丁和 ABI 验证，随后在安装 209 个包时超时（退出 124）。v2 使用同一上游代码并延长 CPU 构建时限，产物保留在 Kaggle 云端，不取回大文件。

@@ -1,0 +1,294 @@
+{
+  "format": 1,
+  "source_file": "model-00016-of-00017.safetensors",
+  "source_size_bytes": 102400512256,
+  "tensor_count": 128,
+  "tensors_per_shard": 6,
+  "index_sha256": "32732da58649d48911ae5f7efaf9d400d7e573d03a241aa483095f817ba7bd61",
+  "shards": [
+    {
+      "file": "model-ple-00001-of-00022.safetensors",
+      "size_bytes": 4800023992,
+      "sha256": "a5b6267f3f2e3b0c031895dd6b9679a01a3ae1eef8981cba19e03dd3169adc91",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_0.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_1.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_2.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_3.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_4.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_5.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00002-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "19106a5b9dee76d1658ee9e32bc675f4cc0f221927c43892f85c20ba5d0cbbe8",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_6.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_7.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_8.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_9.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_10.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_11.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00003-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "6e34a80e917bf0195cab0b2d696ad4e9b9994ccc62a785ab2f14a6e43c861d05",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_12.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_13.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_14.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_15.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_16.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_17.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00004-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "8ee094d52ed668f35324f5e1ab44b67c8af5363a774298816dc097fcb4c50302",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_18.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_19.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_20.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_21.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_22.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_23.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00005-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "eff7368ef236ee653ad15ddcdd741a43eb5d66daf0d743252db856b49fada0ba",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_24.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_25.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_26.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_27.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_28.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_29.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00006-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "52cd6f61e8d7e412bbeaf19a0b69b422264fa5350c87b82c93137f21fdfe46ef",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_30.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_31.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_32.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_33.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_34.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_35.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00007-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "8900f71060f3b3ad6560b4f7dfc5b0363912caa06673ff01354d2c37a5ac6ed6",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_36.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_37.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_38.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_39.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_40.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_41.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00008-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "cf966ae71fc1987b8c0d4a624f6d1d4b9aa26154a4132e064b8cc4ec5b6d652a",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_42.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_43.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_44.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_45.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_46.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_47.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00009-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "34eb91f9aff4bb3d86cf01fa686c874aa810027f61879e67975fa12f7f89274e",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_48.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_49.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_50.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_51.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_52.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_53.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00010-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "19106df6e25ab026a89bec2d7d39bdcf92c8b7722cd1bef55b142d2249ed230b",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_54.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_55.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_56.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_57.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_58.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_59.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00011-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "68a0bbb74dc113787de85c620304d38d5b9b77bd82e146106c69ad38839a0cf9",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_60.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_61.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_62.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_63.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_64.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_65.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00012-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "875c2e49e8bfebb5439cd7aa250555598f5534ea67b7a734ad1061872583841c",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_66.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_67.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_68.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_69.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_70.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_71.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00013-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "651362dfcc7b7fb072540043954b7cd783c8d77c0e0a557e27a1b7200c8fc12a",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_72.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_73.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_74.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_75.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_76.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_77.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00014-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "e5a61d8c12d94cc45ab8f0614a9a3ac6a68decb38360ad83cdcc5880ef7604f8",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_78.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_79.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_80.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_81.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_82.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_83.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00015-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "3f1ac3d2e8f5de3d4cc0a54e1b799957a4614dfc0bf8946e14eb1b9963cab7f8",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_84.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_85.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_86.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_87.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_88.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_89.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00016-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "0ddc8c4beebc2da6d9631bcaeeaa894eef86c90465b93fa4bf941793987b191b",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_90.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_91.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_92.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_93.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_94.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_95.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00017-of-00022.safetensors",
+      "size_bytes": 4800024000,
+      "sha256": "72cd88d8f7c1b0d5ac1bf7115632659dea719db5209f9563f7c8ecbf6acbde92",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_96.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_97.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_98.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_99.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_100.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_101.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00018-of-00022.safetensors",
+      "size_bytes": 4800024008,
+      "sha256": "34bf3c03e9a0fb07d43e2f9a0496ce825dcd9352b3a7408d5152cc93584dd0c6",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_102.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_103.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_104.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_105.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_106.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_107.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00019-of-00022.safetensors",
+      "size_bytes": 4800024008,
+      "sha256": "e4b5488fff125cb5f934e38580bd11536b99f80622a96e7c14b2b95a160084ed",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_108.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_109.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_110.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_111.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_112.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_113.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00020-of-00022.safetensors",
+      "size_bytes": 4800024008,
+      "sha256": "d498a8137130e468898f94d18ab370fab394e693884b590065681d6ca97ff128",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_114.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_115.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_116.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_117.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_118.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_119.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00021-of-00022.safetensors",
+      "size_bytes": 4800024008,
+      "sha256": "7db991380d05719f509cee6b671cba8e7891155273b73e8717c069f7fdccbf93",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_120.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_121.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_122.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_123.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_124.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_125.weight"
+      ]
+    },
+    {
+      "file": "model-ple-00022-of-00022.safetensors",
+      "size_bytes": 1600008000,
+      "sha256": "bef203011d59a4bd253a3921bb141200fc39b7f6ed1a1467dbfd8fcfa61de185",
+      "tensors": [
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_126.weight",
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_127.weight"
+      ]
+    }
+  ],
+  "linked_weight_files": 16,
+  "copied_weight_files": 0
+}
