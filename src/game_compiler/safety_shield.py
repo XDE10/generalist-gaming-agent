@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from .contracts import ActionProposal, FrameView, TargetHandle, TriState
-from .evidence import current_record
+from .evidence import current_record, expired_control_keys
 from .skills import MOVE_KEYS, next_grid_frame, release_inputs
 
 
@@ -286,6 +286,15 @@ class SafetyShield:
         effect = next_grid_frame(view)
         if effect is None:
             return SafetyShield.safe_fallback(view, "safety_shield:unknown_cadence")
+        # R14 #5: a control witness current at observation must still be current at the press frame.
+        expired = expired_control_keys(verified_controls, view.stamp, through_frame=effect)
+        if expired:
+            verified_controls = {role: entry for role, entry in verified_controls.items()
+                                 if not (isinstance(entry, Mapping) and entry.get("key") in expired)}
+            if proposal is not None and any(
+                key in expired for step in proposal.params.get("steps", ()) for key in step.get("keys", ())
+            ):
+                return SafetyShield.safe_fallback(view, "safety_shield:expired_witness")
         tracks = tracks if tracks is not None else collect_contact_tracks(state, view.viewport)
         picture_frame = getattr(state, "picture_frame", view.stamp.frame)
         stable = (

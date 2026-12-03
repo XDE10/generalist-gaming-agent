@@ -158,17 +158,39 @@ class _GridMove:
     accepted: bool = False
 
 
-def _verified_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
-    envelope = current_record(view.input_state.get("verified_controls"), "verified_controls", view.stamp)
+def _verified_controls(view: FrameView, *, through_frame: int | None = None) -> dict[str, Mapping[str, Any]]:
+    envelope = current_record(
+        view.input_state.get("verified_controls"), "verified_controls", view.stamp, through_frame=through_frame,
+    )
     controls = envelope.get("controls", {})
     if not isinstance(controls, Mapping):
         return {}
     verified = {}
     for role, raw in controls.items():
-        witness = current_record(raw, "verified_controls", view.stamp)
+        witness = current_record(raw, "verified_controls", view.stamp, through_frame=through_frame)
         if isinstance(role, str) and isinstance(witness.get("key"), str) and witness["key"]:
             verified[role] = witness
     return verified
+
+
+def _execution_witness_reason(
+    view: FrameView, proposal: ActionProposal, target: TargetHandle | None, through_frame: int,
+) -> str | None:
+    """R14 #5: target and control witnesses must stay current through the last executed frame."""
+    if target is not None and not target.is_current(replace(view.stamp, frame=through_frame)):
+        return "target_witness_expired"
+    raw = view.input_state.get("verified_controls")
+    raw = raw.get("controls", {}) if isinstance(raw, Mapping) else {}
+    claimed = {entry["key"] for entry in raw.values() if isinstance(entry, Mapping)
+               and isinstance(entry.get("key"), str)} if isinstance(raw, Mapping) else set()
+    if not claimed:
+        return None
+    # Expired, future-dated or cross-epoch witnesses all fail current_record at the execution frame.
+    live = {entry["key"] for entry in _verified_controls(view, through_frame=through_frame).values()}
+    stale = claimed - live
+    if any(key in stale for step in proposal.params.get("steps", ()) for key in step.get("keys", ())):
+        return "control_witness_expired"
+    return None
 
 
 def _target_frame_velocity(target: TargetHandle, width: float, height: float, fps: float) -> tuple[float, float]:
@@ -1518,6 +1540,8 @@ class CompilerController:
                 reason = "unsafe_or_invalid_program"
             elif lease > guarded.lease_frames:
                 reason = "duration_exceeded"
+            else:
+                reason = _execution_witness_reason(view, guarded, target, effect_frame + lease)
         if reason is not None:
             if cpg:
                 self._reject_cpg_lease(reason)
