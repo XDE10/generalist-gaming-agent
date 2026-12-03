@@ -27,14 +27,24 @@ def evidence_record(
     }
 
 
-def current_record(record: Any, field: str, stamp: FrameStamp) -> Mapping[str, Any]:
+def current_record(
+    record: Any, field: str, stamp: FrameStamp, *, through_frame: int | None = None,
+) -> Mapping[str, Any]:
+    """Return ``record`` when it is valid at ``stamp`` and, if given, at ``through_frame``.
+
+    ``through_frame`` is the press or execution-grid frame. A witness that is current
+    at the observation (``stamp.frame <= valid_until_frame``) is rejected when it
+    expires before that press. Frames after the press are covered only when the caller
+    passes the last frame that must still be witnessed. ``through_frame=None`` keeps
+    the observation-time check unchanged.
+    """
     if not isinstance(record, Mapping):
         return {}
     source = record.get("source_frame")
     expiry = record.get("valid_until_frame")
     episode, scene = record.get("episode_epoch"), record.get("scene_epoch")
     confidence, provenance = record.get("confidence"), record.get("provenance")
-    if (
+    if not (
         type(episode) is int and episode == stamp.episode_epoch
         and type(scene) is int and scene == stamp.scene_epoch
         and type(source) is int and type(expiry) is int
@@ -43,15 +53,33 @@ def current_record(record: Any, field: str, stamp: FrameStamp) -> Mapping[str, A
         and isinstance(provenance, (list, tuple)) and 1 <= len(provenance) <= 8
         and all(isinstance(part, str) and part for part in provenance)
     ):
-        return record
-    return {}
+        return {}
+    if through_frame is not None and not (
+        type(through_frame) is int and source <= through_frame <= expiry
+    ):
+        return {}
+    return record
 
 
-def verified_control(records: Mapping[str, Any], stamp: FrameStamp, control_id: str) -> str | None:
-    envelope = current_record(records.get("verified_controls"), "verified_controls", stamp)
+def current_record_at_frame(
+    record: Any, field: str, stamp: FrameStamp, *, through_frame: int | None = None,
+) -> Mapping[str, Any]:
+    """Observation-time record check plus an optional execution-frame check."""
+    return current_record(record, field, stamp, through_frame=through_frame)
+
+
+def verified_control(
+    records: Mapping[str, Any], stamp: FrameStamp, control_id: str, *,
+    through_frame: int | None = None,
+) -> str | None:
+    envelope = current_record(
+        records.get("verified_controls"), "verified_controls", stamp, through_frame=through_frame,
+    )
     witnesses = envelope.get("controls", {})
     if not isinstance(witnesses, Mapping):
         return None
-    witness = current_record(witnesses.get(control_id), "verified_controls", stamp)
+    witness = current_record(
+        witnesses.get(control_id), "verified_controls", stamp, through_frame=through_frame,
+    )
     key = witness.get("key")
     return key if isinstance(key, str) and key else None

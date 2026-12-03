@@ -8,6 +8,15 @@ from .contracts import FrameStamp, FrameView, TriState
 from .progress import ProgressEvent
 
 
+_REJECTION_REASONS = (
+    "budget_exhausted",
+    "consult_cap",
+    "cooldown",
+    "inflight",
+    "exploit_refresh_cap",
+)
+
+
 @dataclass(frozen=True)
 class RouteDecision:
     mode: str  # "REACTIVE" | "REUSE" | "REQUEST_COMPILE"
@@ -15,6 +24,7 @@ class RouteDecision:
     uncertainty: str  # "HIGH" | "LOW"
     branching: str  # "HIGH" | "LOW"
     reason: str
+    rejection_reason: str | None = None
 
 
 class UUBRRouter:
@@ -51,6 +61,13 @@ class UUBRRouter:
         self.consult_count: int = 0
         self.stale_discarded: int = 0
         self.gpu_seconds: float = 0.0
+        self._rejection_counts = {name: 0 for name in _REJECTION_REASONS}
+        self.last_rejection_reason: str | None = None
+        self.reserved_next_gpu_s: float | None = None
+
+    def rejection_counts(self) -> dict[str, int]:
+        """Copy of per-episode consult refusals, keyed by the blocking gate."""
+        return dict(self._rejection_counts)
 
     def mark_dispatched(self, frame: int, *, accepted: bool = True) -> bool:
         """Record the queue outcome for the most recent consultation offer."""
@@ -84,6 +101,63 @@ class UUBRRouter:
         if new_scene:
             self._last_consult_frame = None
 
+    def _note_block(self, reason: str | None) -> None:
+        if reason is None:
+            return
+        self._rejection_counts[reason] += 1
+        self.last_rejection_reason = reason
+
+    def _offer(self, stamp: FrameStamp, estimated_next_gpu_s: float | None) -> None:
+        self._offered = stamp
+        self.reserved_next_gpu_s = None if estimated_next_gpu_s is None else float(estimated_next_gpu_s)
+
+    @staticmethod
+    def _check_estimate(estimated_next_gpu_s: float | None) -> None:
+        if estimated_next_gpu_s is None:
+            return
+        if (isinstance(estimated_next_gpu_s, bool) or not isinstance(estimated_next_gpu_s, (int, float))
+                or not math.isfinite(estimated_next_gpu_s) or estimated_next_gpu_s < 0):
+            raise ValueError("estimated_next_gpu_s must be finite and non-negative")
+
+    @staticmethod
+    def _check_refresh_remaining(exploit_refresh_remaining: int | None) -> None:
+        if exploit_refresh_remaining is None:
+            return
+        if type(exploit_refresh_remaining) is not int or exploit_refresh_remaining < 0:
+            raise ValueError("exploit_refresh_remaining must be a non-negative int or None")
+
+    def _gpu_budget_allows(self, gpu_limit: float, estimated_next_gpu_s: float | None) -> bool:
+        # Spent cost must stay strictly under the limit. A provided estimate additionally
+        # reserves the next compile so a request that would cross the limit is not started.
+        if not self.gpu_seconds < gpu_limit:
+            return False
+        if estimated_next_gpu_s is None:
+            return True
+        return self.gpu_seconds + float(estimated_next_gpu_s) <= gpu_limit
+
+    def _consult_block_reason(
+        self,
+        frame: int,
+        *,
+        inflight: bool,
+        hold_consult: bool,
+        consult_limit: int,
+        gpu_limit: float,
+        estimated_next_gpu_s: float | None,
+        exploit_refresh_remaining: int | None,
+    ) -> str | None:
+        if inflight or hold_consult or self._outstanding is not None:
+            return "inflight"
+        if exploit_refresh_remaining is not None and exploit_refresh_remaining <= 0:
+            return "exploit_refresh_cap"
+        if self.consult_count >= consult_limit:
+            return "consult_cap"
+        if not self._gpu_budget_allows(gpu_limit, estimated_next_gpu_s):
+            return "budget_exhausted"
+        if self._last_consult_frame is not None and frame - self._last_consult_frame < self.cooldown_frames:
+            return "cooldown"
+        return None
+
     def route(
         self,
         view: FrameView,
@@ -94,7 +168,11 @@ class UUBRRouter:
         measured_gpu_seconds: float | None = None,
         hold_consult: bool = False,
         stalled: bool = False,
+        estimated_next_gpu_s: float | None = None,
+        exploit_refresh_remaining: int | None = None,
     ) -> RouteDecision:
+        self._check_estimate(estimated_next_gpu_s)
+        self._check_refresh_remaining(exploit_refresh_remaining)
         frame = view.stamp.frame
         if self._episode != view.stamp.episode_epoch:
             self.reset()
@@ -102,6 +180,7 @@ class UUBRRouter:
         if measured_gpu_seconds is not None:
             self.gpu_seconds = measured_gpu_seconds
         self._offered = None
+        self.reserved_next_gpu_s = None
         hazard_fact = view.facts.get("hazard_imminent", TriState.UNKNOWN)
         ttc_s = view.metrics.get("nearest_ttc_s")
         has_ttc = type(ttc_s) in (int, float) and 0 <= ttc_s < math.inf
@@ -139,45 +218,52 @@ class UUBRRouter:
         urgent_budget = emergency and urgency == "LOW"
         consult_limit = self.max_consults_per_episode if urgent_budget else self.normal_consult_limit
         gpu_limit = self.max_gpu_seconds_per_episode if urgent_budget else self.normal_gpu_limit
-        budget_ok = (
-            not inflight
-            and not hold_consult
-            and self._outstanding is None
-            and self.consult_count < consult_limit
-            and self.gpu_seconds < gpu_limit
-            and (self._last_consult_frame is None or frame - self._last_consult_frame >= self.cooldown_frames)
+        block = self._consult_block_reason(
+            frame,
+            inflight=inflight,
+            hold_consult=hold_consult,
+            consult_limit=consult_limit,
+            gpu_limit=gpu_limit,
+            estimated_next_gpu_s=estimated_next_gpu_s,
+            exploit_refresh_remaining=exploit_refresh_remaining,
         )
+        budget_ok = block is None
 
         # Clean periodic control arm: consults on schedule regardless of `has_valid_macro`!
         if self.policy == "periodic":
             if budget_ok:
-                self._offered = view.stamp
+                self._offer(view.stamp, estimated_next_gpu_s)
                 return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "periodic_consult")
-            return RouteDecision("REUSE" if has_valid_macro else "REACTIVE", urgency, uncertainty, branching, "periodic_between_ticks")
+            self._note_block(block)
+            return RouteDecision(
+                "REUSE" if has_valid_macro else "REACTIVE", urgency, uncertainty, branching,
+                "periodic_between_ticks", block,
+            )
 
         if stalled and urgency == "LOW" and budget_ok and view.facts.get("gameplay_confirmed") == TriState.TRUE:
-            self._offered = view.stamp
+            self._offer(view.stamp, estimated_next_gpu_s)
             return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "skill_stall")
 
         if urgent_budget and budget_ok:
-            self._offered = view.stamp
+            self._offer(view.stamp, estimated_next_gpu_s)
             return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "emergency_consult")
 
         if has_valid_macro and uncertainty == "LOW":
             return RouteDecision("REUSE", urgency, uncertainty, branching, "reuse_verified_macro")
 
         if not budget_ok:
-            return RouteDecision("REACTIVE", urgency, uncertainty, branching, "consult_budget_or_cooldown")
+            self._note_block(block)
+            return RouteDecision("REACTIVE", urgency, uncertainty, branching, "consult_budget_or_cooldown", block)
 
         if self.policy == "event":
             if uncertainty == "HIGH":
-                self._offered = view.stamp
+                self._offer(view.stamp, estimated_next_gpu_s)
                 return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "event_uncertainty")
             return RouteDecision("REACTIVE", urgency, uncertainty, branching, "event_idle")
 
         # Full UUBR: consult when U is LOW and (H is HIGH or B is HIGH without valid macro)
         if urgency == "LOW" and (uncertainty == "HIGH" or (branching == "HIGH" and not has_valid_macro)):
-            self._offered = view.stamp
+            self._offer(view.stamp, estimated_next_gpu_s)
             return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "uubr_low_u_high_hb")
 
         return RouteDecision("REACTIVE", urgency, uncertainty, branching, "uubr_local_fallback")

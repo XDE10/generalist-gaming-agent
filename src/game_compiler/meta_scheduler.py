@@ -11,6 +11,9 @@ Answers the statistical-confounding defects in
 * Budget and safety: :class:`BestScoreMetaScheduler` splits the virtual 600 s budget into four
   phases (Bootstrap/System-ID, Mechanism Discovery, Policy Search/Adaptation, Exploit) with explicit
   early-exit conditions, and forbids active restarts in the final 45 s.
+  An empty arm catalog is not a singleton: policy search still runs until ``search_end_s``.
+  A named singleton may leave search on the entry tick. EXPLOIT freezes broad arm search;
+  budgeted compile refreshes belong to the competition orchestrator.
 * Score-mode discrimination (``SHORT_RUN`` / ``CUMULATIVE`` / ``TERMINAL_ONLY`` / ``UNKNOWN``)
   requires repeated reopen evidence and monotonicity evidence. Only ``SHORT_RUN`` games with at
   least three completed runs may ever be actively restarted, so a ``CUMULATIVE`` game is never
@@ -616,6 +619,7 @@ class BestScoreMetaScheduler:
         *,
         controls_verified: bool | None = None,
         mechanism_stable: bool | None = None,
+        allow_single_arm_exit: bool = True,
     ) -> Phase:
         t = self._advance_clock(elapsed_s)
         if controls_verified is not None:
@@ -624,7 +628,7 @@ class BestScoreMetaScheduler:
             self.mechanism_stable = bool(mechanism_stable)
         self.classifier.tick(t)
         for _ in range(len(PHASE_ORDER)):
-            nxt, reason, at = self._transition(t)
+            nxt, reason, at = self._transition(t, allow_single_arm_exit=allow_single_arm_exit)
             if nxt is None:
                 break
             self.phase = nxt
@@ -632,7 +636,7 @@ class BestScoreMetaScheduler:
             self.phase_history.append((nxt.value, round(at, 6), reason))
         return self.phase
 
-    def _transition(self, t: float) -> tuple[Phase | None, str, float]:
+    def _transition(self, t: float, *, allow_single_arm_exit: bool) -> tuple[Phase | None, str, float]:
         cfg = self.config
         dwell = t - self.phase_entered_s
         if self.phase is Phase.BOOTSTRAP:
@@ -652,7 +656,11 @@ class BestScoreMetaScheduler:
         elif self.phase is Phase.POLICY_SEARCH:
             if t >= cfg.search_end_s:
                 return Phase.EXPLOIT, "deadline", cfg.search_end_s
-            if len(self._arm_names) < 2:
+            # A named singleton has nothing to compare, so search may end on the
+            # same tick that entered it. An empty catalog is not that decision:
+            # this tick often just crossed discovery_end_s, and hopping on into
+            # EXPLOIT would erase the protected search window.
+            if allow_single_arm_exit and len(self._arm_names) == 1:
                 return Phase.EXPLOIT, "early_exit:single_arm", t
             if dwell >= cfg.min_search_dwell_s:
                 decision = self.evaluator.decision()
@@ -784,6 +792,18 @@ class BestScoreMetaScheduler:
             raise ValueError("end_s must be greater than start_s")
         self.evaluator.record(arm, float(score_gain) / (s1 - s0), 0.5 * (s0 + s1))
 
+    @property
+    def arm_names(self) -> tuple[str, ...]:
+        return self._arm_names
+
+    def allows_broad_arm_search(self) -> bool:
+        """True only while POLICY_SEARCH is still rotating two or more named arms.
+
+        EXPLOIT freezes the arm choice. An empty catalog never rotates arms, and it
+        also does not skip the search window.
+        """
+        return self.phase is Phase.POLICY_SEARCH and len(self._arm_names) >= 2
+
     def exploit_arm(self) -> str | None:
         if not self._arm_names:
             return None
@@ -820,4 +840,6 @@ class BestScoreMetaScheduler:
             "controls_verified": self.controls_verified,
             "mechanism_stable": self.mechanism_stable,
             "last_restart": None if last is None else [last.restart, last.reason, last.gain],
+            "arm_count": len(self._arm_names),
+            "broad_arm_search": self.allows_broad_arm_search(),
         }
