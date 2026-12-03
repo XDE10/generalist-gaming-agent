@@ -121,6 +121,16 @@ class ActionHeroDiscovererTests(unittest.TestCase):
         self.assert_control("ArrowRight", "move_right", 9, 0)
         self.assertNotIn("Dummy", self.discoverer.controls)
 
+    def test_separates_nearby_blink_from_two_movement_receipts(self):
+        frames = [_sprite((x, 84)) for x in (120, 128, 136)]
+        frames[1][76:92, 160:184] = 215
+        for before, after in zip(frames, frames[1:]):
+            self.assertEqual(len(self.discoverer._candidate_bounds(before != after)), 1)
+            self.observe(before, after, "D")
+            self.assertEqual(self.discoverer.last_candidate_count, 2)
+        self.assert_hero_at(136, 84)
+        self.assert_control("D", "move_right", 8, 0)
+
     def test_discrete_tile_steps_promote_observed_directions(self):
         x, y = 98, 54
         size = (18, 18)
