@@ -602,3 +602,200 @@ class SkillExecutor:
             return None
         matches = [target for target in view.targets if target.handle_id == handle_id and target.is_current(view.stamp)]
         return matches[0] if len(matches) == 1 else None
+
+
+_MOUSE_BUTTONS = ("left", "middle", "right")
+
+
+def _animation_clear(view: FrameView) -> bool:
+    return view.facts.get("animation_active") == TriState.FALSE
+
+
+def _real(value: Any) -> float | None:
+    if type(value) not in (int, float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _pixel(view: FrameView, x: float, y: float) -> tuple[int, int] | None:
+    width, height = view.viewport
+    if type(width) is not int or type(height) is not int or width < 1 or height < 1:
+        return None
+    ax, ay = _real(x), _real(y)
+    if ax is None or ay is None:
+        return None
+    return int(min(width - 1, max(0, round(ax)))), int(min(height - 1, max(0, round(ay))))
+
+
+def _accepted_key(key: Any) -> bool:
+    if not isinstance(key, str) or not key:
+        return False
+    try:
+        from gga.protocol import valid_key
+    except ImportError:
+        return len(key) <= 32
+    return valid_key(key)
+
+
+def _button_allowed(view: FrameView, button: str) -> bool:
+    if button not in _MOUSE_BUTTONS or "mouse" not in view.capabilities:
+        return False
+    allowed = view.input_state.get("allowed_click_buttons", ("left",))
+    return isinstance(allowed, (tuple, frozenset, list, set)) and button in allowed
+
+
+def _key_allowed(view: FrameView, key: str, *, movement: bool = False) -> bool:
+    if "keyboard" not in view.capabilities or not _accepted_key(key):
+        return False
+    if not movement:
+        return True
+    allowed = view.input_state.get("allowed_move_keys")
+    if isinstance(allowed, (tuple, frozenset, list, set)) and allowed:
+        return key in allowed
+    return True
+
+
+def _hold_frames(value: Any, limit: int) -> int | None:
+    return value if type(value) is int and 1 <= value <= limit else None
+
+
+def _release_step() -> dict[str, Any]:
+    return {"keys": [], "buttons": [], "duration_frames": 0}
+
+
+def _held_step(
+    keys: list[str], buttons: list[str], frames: int, point: tuple[int, int] | None = None,
+) -> dict[str, Any]:
+    step: dict[str, Any] = {"keys": list(keys), "buttons": list(buttons), "duration_frames": frames}
+    if point is not None:
+        step["x"], step["y"] = point
+    return step
+
+
+def _commit_sequence(
+    view: FrameView,
+    steps: list[dict[str, Any]],
+    skill_id: str,
+    state: Any,
+    verified_controls: Mapping[str, Any] | None,
+) -> ActionProposal:
+    """Validate one complete sequence, then keep it only if the shield does too."""
+    if not _animation_clear(view):
+        return _abstain(skill_id, "animation_lock")
+    width, height = view.viewport
+    if type(width) is not int or type(height) is not int or width < 1 or height < 1:
+        return _abstain(skill_id, "invalid_viewport")
+    try:
+        from gga.protocol import validate
+
+        checked = validate("sequence", {"steps": steps}, width, height)
+    except (ImportError, TypeError, ValueError):
+        return _abstain(skill_id, "protocol_rejected")
+    lease = sum(int(step.get("duration_frames") or 0) for step in checked["steps"])
+    proposal = ActionProposal("sequence", checked, max(1, lease), f"skill:{skill_id}:composite", skill_id)
+    if state is None:
+        return proposal
+    from .safety_shield import SafetyShield
+
+    filtered = SafetyShield.filter(view, state, proposal, {} if verified_controls is None else verified_controls)
+    if filtered is None:
+        return _abstain(skill_id, "shield_rejected")
+    if filtered.tool != proposal.tool or filtered.action_params() != proposal.action_params():
+        return filtered
+    return proposal
+
+
+def compose_move_aim_fire(
+    view: FrameView,
+    x: float,
+    y: float,
+    *,
+    move_key: str | None = None,
+    button: str = "left",
+    hold_frames: int = 2,
+    state: Any = None,
+    verified_controls: Mapping[str, Any] | None = None,
+) -> ActionProposal:
+    """One sequence: keyboard movement, pointer aim, button hold, then a clean release."""
+    skill_id = "compose_move_aim_fire"
+    hold = _hold_frames(hold_frames, 2)
+    point = _pixel(view, x, y)
+    keys = [move_key] if move_key else []
+    if (
+        hold is None or point is None or not _button_allowed(view, button)
+        or (move_key is not None and not _key_allowed(view, move_key, movement=True))
+    ):
+        return _abstain(skill_id, "invalid_move_aim_fire")
+    steps = [_held_step(keys, [button], hold, point), _release_step()]
+    return _commit_sequence(view, steps, skill_id, state, verified_controls)
+
+
+def compose_hover_key(
+    view: FrameView,
+    x: float,
+    y: float,
+    key: str,
+    *,
+    hold_frames: int = 1,
+    state: Any = None,
+    verified_controls: Mapping[str, Any] | None = None,
+) -> ActionProposal:
+    """One sequence: pointer hover and a keyboard tap together, then release both."""
+    skill_id = "compose_hover_key"
+    hold = _hold_frames(hold_frames, 2)
+    point = _pixel(view, x, y)
+    if hold is None or point is None or "mouse" not in view.capabilities or not _key_allowed(view, key):
+        return _abstain(skill_id, "invalid_hover_key")
+    steps = [_held_step([key], [], hold, point), _release_step()]
+    return _commit_sequence(view, steps, skill_id, state, verified_controls)
+
+
+def compose_press_release_edge(
+    view: FrameView,
+    *,
+    key: str | None = None,
+    button: str | None = None,
+    hold_frames: int = 2,
+    state: Any = None,
+    verified_controls: Mapping[str, Any] | None = None,
+) -> ActionProposal:
+    """Press, hold, and release as three explicit edges in one sequence."""
+    skill_id = "compose_press_release_edge"
+    hold = _hold_frames(hold_frames, 4)
+    keys = [key] if key else []
+    buttons = [button] if button else []
+    if (
+        hold is None or not (keys or buttons)
+        or (key is not None and not _key_allowed(view, key))
+        or (button is not None and not _button_allowed(view, button))
+    ):
+        return _abstain(skill_id, "invalid_press_release")
+    steps = [_held_step(keys, buttons, 1), _held_step(keys, buttons, hold), _release_step()]
+    return _commit_sequence(view, steps, skill_id, state, verified_controls)
+
+
+def compose_drag_hold(
+    view: FrameView,
+    x: float,
+    y: float,
+    x2: float,
+    y2: float,
+    *,
+    button: str = "left",
+    hold_frames: int = 2,
+    state: Any = None,
+    verified_controls: Mapping[str, Any] | None = None,
+) -> ActionProposal:
+    """Press, move while the button stays down, and release in one sequence."""
+    skill_id = "compose_drag_hold"
+    hold = _hold_frames(hold_frames, 4)
+    start, end = _pixel(view, x, y), _pixel(view, x2, y2)
+    if hold is None or start is None or end is None or start == end or not _button_allowed(view, button):
+        return _abstain(skill_id, "invalid_drag_hold")
+    steps = [
+        _held_step([], [button], hold, start),
+        _held_step([], [button], 1, end),
+        _release_step(),
+    ]
+    return _commit_sequence(view, steps, skill_id, state, verified_controls)

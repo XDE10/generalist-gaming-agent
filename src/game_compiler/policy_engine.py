@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import deque
 from collections.abc import Mapping
@@ -474,15 +475,214 @@ def _evade_decision(
     )
 
 
-def _fire_primary_decision(world: PolicyWorldState, rule_id: str | None) -> PolicyDecision | None:
-    primary = _control_key(world.verified_controls, "primary_action", "action_btn")
-    if primary is None or world.threats.size == 0:
+_POINTER_ROLES = ("pointer", "mouse", "aim", "pointer_aim", "fire_pointer")
+_AIM_ALIGN_RAD = 0.6
+_STILL_SPEED = 1e-3
+
+
+def _viewport_size(viewport: tuple[int, int]) -> tuple[int, int] | None:
+    if not isinstance(viewport, tuple) or len(viewport) != 2:
         return None
-    hero = world.hero_xy
-    best_idx = int(np.argmin(np.linalg.norm(world.threats[:, :2] - hero, axis=1)))
-    tx, ty = world.threats[best_idx, :2]
-    angle = np.arctan2(ty - hero[1], tx - hero[0])
-    if abs(angle) < 0.6:
+    width, height = viewport
+    if isinstance(width, bool) or isinstance(height, bool):
+        return None
+    if not isinstance(width, (int, np.integer)) or not isinstance(height, (int, np.integer)):
+        return None
+    width, height = int(width), int(height)
+    if width < 1 or height < 1:
+        return None
+    return width, height
+
+
+def _finite_pair(values: Any) -> tuple[float, float] | None:
+    if isinstance(values, (tuple, list)) and len(values) >= 2:
+        raw = values[0], values[1]
+    else:
+        return None
+    numbers = []
+    for value in raw:
+        if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+            return None
+        number = float(value)
+        if not math.isfinite(number):
+            return None
+        numbers.append(number)
+    return numbers[0], numbers[1]
+
+
+def _explicit_aim_point(raw: Any) -> tuple[float, float, float, float] | None:
+    if isinstance(raw, Mapping):
+        point = _finite_pair((raw.get("x"), raw.get("y")))
+        velocity = _finite_pair((raw.get("vx", 0.0), raw.get("vy", 0.0)))
+    elif isinstance(raw, (tuple, list)) and len(raw) >= 2:
+        point = _finite_pair(raw)
+        velocity = _finite_pair((raw[2] if len(raw) > 2 else 0.0, raw[3] if len(raw) > 3 else 0.0))
+    else:
+        return None
+    if point is None or velocity is None:
+        return None
+    return point[0], point[1], velocity[0], velocity[1]
+
+
+def _pointer_aiming_enabled(world: PolicyWorldState) -> bool:
+    if fact_is_true(world.facts, "mouse_capable") or _explicit_aim_point(world.facts.get("aim_target")) is not None:
+        return True
+    capabilities = world.facts.get("capabilities")
+    if isinstance(capabilities, Mapping) and capabilities.get("mouse") is True:
+        return True
+    if isinstance(capabilities, (set, frozenset, tuple, list)) and "mouse" in capabilities:
+        return True
+    for role, entry in world.verified_controls.items():
+        if role in _POINTER_ROLES:
+            return True
+        if not isinstance(entry, Mapping):
+            continue
+        if entry.get("pointer") is True or entry.get("device") in ("mouse", "pointer"):
+            return True
+        if entry.get("button") in ("left", "middle", "right"):
+            return True
+    return False
+
+
+def _fire_target(world: PolicyWorldState) -> tuple[np.ndarray, np.ndarray] | None:
+    hero = np.asarray(world.hero_xy, dtype=float).reshape(-1)
+    if hero.shape != (2,) or not np.all(np.isfinite(hero)):
+        return None
+    threats = np.asarray(world.threats, dtype=float)
+    if threats.ndim == 2 and threats.shape[0] > 0 and threats.shape[1] >= 2 and np.all(np.isfinite(threats[:, :2])):
+        index = int(np.argmin(np.linalg.norm(threats[:, :2] - hero, axis=1)))
+        row = threats[index]
+        velocity = row[2:4] if row.shape[0] >= 4 else np.zeros(2)
+        if not np.all(np.isfinite(velocity)):
+            velocity = np.zeros(2)
+        return row[:2], np.asarray(velocity, dtype=float)
+    aim = _explicit_aim_point(world.facts.get("aim_target"))
+    if aim is None:
+        return None
+    return np.array(aim[:2], dtype=float), np.array(aim[2:], dtype=float)
+
+
+def _intercept_frames(rx: float, ry: float, vx: float, vy: float, speed: float) -> float | None:
+    closing = vx * vx + vy * vy - speed * speed
+    linear = 2.0 * (rx * vx + ry * vy)
+    gap = rx * rx + ry * ry
+    if gap <= 1e-8:
+        return 0.0
+    if abs(closing) <= 1e-8:
+        if linear >= -1e-8:
+            return None
+        hit = -gap / linear
+        return hit if hit >= 0.0 and math.isfinite(hit) else None
+    discriminant = linear * linear - 4.0 * closing * gap
+    if discriminant < 0.0:
+        return None
+    root = math.sqrt(discriminant)
+    hits = [
+        max(0.0, time_s)
+        for time_s in ((-linear - root) / (2.0 * closing), (-linear + root) / (2.0 * closing))
+        if time_s >= -1e-6 and math.isfinite(time_s)
+    ]
+    return min(hits) if hits else None
+
+
+def _lead_aim_pixel(world: PolicyWorldState, hero: np.ndarray, target: np.ndarray, velocity: np.ndarray) -> tuple[int, int] | None:
+    viewport = _viewport_size(world.viewport_wh)
+    if viewport is None:
+        return None
+    width, height = viewport
+    speed = world.facts.get("projectile_speed_px_per_frame", world.facts.get("projectile_speed"))
+    lead = None
+    if isinstance(speed, (int, float)) and not isinstance(speed, bool) and math.isfinite(float(speed)) and float(speed) > 0.0:
+        lead = _intercept_frames(
+            float(target[0] - hero[0]), float(target[1] - hero[1]),
+            float(velocity[0]), float(velocity[1]), float(speed),
+        )
+    if lead is None:
+        requested = world.facts.get("lead_frames", 2.0)
+        if isinstance(requested, bool) or not isinstance(requested, (int, float)) or not math.isfinite(float(requested)):
+            requested = 2.0
+        lead = max(0.0, float(requested))
+    lead = min(30.0, lead)
+    aim_x = float(target[0] + velocity[0] * lead)
+    aim_y = float(target[1] + velocity[1] * lead)
+    if not math.isfinite(aim_x) or not math.isfinite(aim_y):
+        return None
+    return (
+        int(min(width - 1, max(0, int(round(aim_x))))),
+        int(min(height - 1, max(0, int(round(aim_y))))),
+    )
+
+
+def _safe_aim_move_key(world: PolicyWorldState, aim_delta: np.ndarray) -> str | None:
+    """A verified cardinal that aims with the shot and does not close a threat sooner."""
+    tracked = (
+        isinstance(world.threats, np.ndarray) and world.threats.ndim == 2 and world.threats.shape[1] >= 5
+    )
+    if fact_is_true(world.facts, "hazard_imminent") or not tracked:
+        return None
+    span = float(np.linalg.norm(aim_delta))
+    if not math.isfinite(span) or span <= 1e-6:
+        return None
+    ux, uy = float(aim_delta[0] / span), float(aim_delta[1] / span)
+    horizon, margin = 8, 16.0
+    coast = _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, world.hero_vel, horizon, margin)
+    speed = max(float(np.linalg.norm(world.hero_vel)), 0.005 * _diag(world.viewport_wh))
+    best_key = None
+    best_align = 0.25
+    for name, dx, dy in (("left", -1.0, 0.0), ("right", 1.0, 0.0), ("up", 0.0, -1.0), ("down", 0.0, 1.0)):
+        align = ux * dx + uy * dy
+        if align <= best_align:
+            continue
+        key = _control_key(world.verified_controls, f"move_{name}")
+        if not isinstance(key, str) or not key or len(key) > 32 or any(ch.isspace() for ch in key):
+            continue
+        velocity = np.array([dx * speed, dy * speed])
+        ttc = _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, velocity, horizon, margin)
+        if ttc + 1e-6 < coast:
+            continue
+        best_align = align
+        best_key = key
+    return best_key
+
+
+def _pointer_fire_params(x: int, y: int, hold_frames: int, move_key: str | None) -> dict[str, Any]:
+    return {
+        "steps": [
+            {
+                "keys": [move_key] if move_key else [],
+                "buttons": ["left"],
+                "x": int(x),
+                "y": int(y),
+                "duration_frames": int(hold_frames),
+            },
+            {"keys": [], "buttons": [], "duration_frames": 0},
+        ]
+    }
+
+
+def _pointer_fire_available(world: PolicyWorldState, *, aligned: bool, primary: str | None) -> bool:
+    aiming = _pointer_aiming_enabled(world)
+    viewport_ok = _viewport_size(world.viewport_wh) is not None
+    if aiming and not aligned:
+        return viewport_ok
+    if primary is None and world.threats.size > 0 and viewport_ok:
+        return True
+    if aiming and primary is None and viewport_ok:
+        return True
+    return _explicit_aim_point(world.facts.get("aim_target")) is not None and viewport_ok
+
+
+def _fire_primary_decision(world: PolicyWorldState, rule_id: str | None) -> PolicyDecision | None:
+    target = _fire_target(world)
+    if target is None:
+        return None
+    hero = np.asarray(world.hero_xy, dtype=float)
+    point, velocity = target
+    delta = point - hero
+    angle = float(np.arctan2(delta[1], delta[0])) if float(np.linalg.norm(delta)) > 1e-6 else 0.0
+    aligned = abs(angle) < _AIM_ALIGN_RAD
+    primary = _control_key(world.verified_controls, "primary_action", "action_btn")
+    if primary is not None and world.threats.size > 0 and aligned:
         return PolicyDecision(
             tool="sequence",
             params=_sequence_steps([primary], 1),
@@ -491,7 +691,21 @@ def _fire_primary_decision(world: PolicyWorldState, rule_id: str | None) -> Poli
             reason="fire_primary",
             utility=1.0,
         )
-    return None
+    if not _pointer_fire_available(world, aligned=aligned, primary=primary):
+        return None
+    aim = _lead_aim_pixel(world, hero, point, velocity)
+    if aim is None:
+        return None
+    requested = world.facts.get("fire_frames", 2)
+    hold = requested if type(requested) is int and requested in (1, 2) else 2
+    return PolicyDecision(
+        tool="sequence",
+        params=_pointer_fire_params(*aim, hold, _safe_aim_move_key(world, delta)),
+        rule_id=rule_id,
+        executor_kind="constant_velocity",
+        reason="fire_primary",
+        utility=1.0,
+    )
 
 
 def exec_constant_velocity(
@@ -529,7 +743,15 @@ def exec_constant_velocity(
         sim_pos = world.hero_xy + vel * min(8, H)
         rd = _dist_nearest_reward(sim_pos, world.rewards) if world.rewards.size else reward_dist
         coll = 1.0 if ttc < H * 0.25 else 0.0
-        explore_bonus = (0.01 * w_e) if (not world.rewards.size and klist and ttc >= H * 0.5 and idx - 1 == explore_idx) else 0.0
+        # A tie keeps the current velocity. Break it only while stopped, and only
+        # when exploration was requested (live probe, or an explore weight of 0.5+).
+        still = float(np.linalg.norm(np.asarray(world.hero_vel, dtype=float))) <= _STILL_SPEED
+        explicit_explore = bool(world.allow_live_exploration) or w_e >= 0.5
+        explore_bonus = (
+            0.01 * w_e
+            if explicit_explore and still and not world.rewards.size and klist and ttc >= H * 0.5 and idx - 1 == explore_idx
+            else 0.0
+        )
         u = w_s * (ttc / H) + w_r * (1.0 - min(rd, diag) / diag) + w_p * world.hud_slope - w_s * coll + explore_bonus
         if u > best_util:
             best_util = u
@@ -814,6 +1036,20 @@ def _dispatch_rule_action(
     return exec_constant_velocity(world, spec, rule_id)
 
 
+def _grid_model_may_fall_through(world: PolicyWorldState, spec: PolicySpec) -> bool:
+    """Keep a pure empty grid on skip.
+
+    A grid that still has neighbors may coast after its frontier search fails.
+    An empty neighbor map leaves the grid executor only for a live VLM probe
+    or a spec that already named a non-grid action.
+    """
+    if world.grid_valid_dirs:
+        return True
+    if world.allow_live_exploration:
+        return True
+    return any(rule.action_kind != "grid_advance" for rule in spec.rules)
+
+
 @dataclass
 class PolicyExecutor:
     visited_hashes: set[int] = field(default_factory=set)
@@ -849,7 +1085,7 @@ class PolicyExecutor:
             fallback_decision = exec_incremental(world_state, spec)
         elif mc == "grid":
             fallback_decision = exec_grid(world_state, spec, self.visited_hashes)
-            if fallback_decision.tool == "skip":
+            if fallback_decision.tool == "skip" and _grid_model_may_fall_through(world_state, spec):
                 fallback_decision = exec_constant_velocity(world_state, spec)
         elif mc == "kinematic":
             fallback_decision = exec_kinematic(world_state, spec)
