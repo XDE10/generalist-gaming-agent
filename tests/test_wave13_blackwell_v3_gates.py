@@ -252,6 +252,22 @@ class WaveThirteenBlackwellGatesTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             _freeze(np.zeros((2, 2)))
 
+    def test_policy_v2_three_shot_examples_all_validate_cleanly(self):
+        from src.game_compiler.compiler import (
+            POLICY_V2_THREE_SHOT_EXAMPLES,
+            _declares_policy,
+            _validate_compiled_policy,
+        )
+        from src.game_compiler.contracts import FrameStamp
+
+        self.assertEqual(len(POLICY_V2_THREE_SHOT_EXAMPLES), 3)
+        stamp = FrameStamp(0, 1, 20)
+        for _inp, raw in POLICY_V2_THREE_SHOT_EXAMPLES:
+            self.assertTrue(_declares_policy(raw))
+            artifact = _validate_compiled_policy(raw, stamp)
+            self.assertEqual(artifact.spec.ttl_frames, 600)
+            self.assertGreaterEqual(len(artifact.spec.rules), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

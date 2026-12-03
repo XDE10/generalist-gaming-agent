@@ -307,7 +307,8 @@ class CompilerWorkerTests(unittest.TestCase):
         result = worker.poll_result(request.stamp)
         self.assertTrue(result.schema_valid, result.error)
         self.assertNotEqual(observed["thread"], threading.get_ident())
-        system, user = observed["messages"]
+        system, *few_shot, user = observed["messages"]
+        self.assertEqual(len(few_shot), 6)
         self.assertEqual(system["role"], "system")
         self.assertIn("JSON object only", system["content"])
         self.assertEqual(user["role"], "user")

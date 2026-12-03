@@ -23,8 +23,16 @@ from .dsl import (
     DSLValidationError, _no_duplicate_keys_hook, _reject_constant, parse_validate,
 )
 from .frame_view import FrameViewBuilder, select_controlled_crops
-from .policy_engine import MAX_JSON_BYTES as MAX_POLICY_BYTES, SCHEMA_VERSION as POLICY_SCHEMA_VERSION
-from .policy_engine import PolicySpec, validate_policy_spec
+from .policy_engine import (
+    ALLOWED_ACTION_KINDS as POLICY_ACTION_KINDS,
+    ALLOWED_FACTS as POLICY_ALLOWED_FACTS,
+    ALLOWED_RULE_OPS as POLICY_RULE_OPS,
+    MAX_JSON_BYTES as MAX_POLICY_BYTES,
+    MODEL_CLASSES as POLICY_MODEL_CLASSES,
+    SCHEMA_VERSION as POLICY_SCHEMA_VERSION,
+    PolicySpec,
+    validate_policy_spec,
+)
 if __package__ == "game_compiler":
     from telemetry_json import dumps as compact_json_dumps
 else:
@@ -76,6 +84,40 @@ THREE_SHOT_EXAMPLES: tuple[tuple[str, str], ...] = (
     (
         '{"category":"continuous_action","facts":{"gameplay_confirmed":"TRUE","hazard_imminent":"TRUE","target_visible":"TRUE"},"skills":["reactive_move","observe"],"targets":[]}',
         '{"schema_version":"ggc_dsl_v1","ttl_frames":12,"primary":{"option_id":"evade_hazard","goal":"Evade imminent hazard","steps":[{"op":"call_skill","skill_id":"reactive_move","max_frames":2}],"postconditions":[{"fact":"hazard_imminent","expected":"FALSE"}],"abort_conditions":[{"fact":"scene_changed","expected":"TRUE"}]}}',
+    ),
+)
+
+SYSTEM_PROMPT_POLICY_V2 = (
+    "You are GGC, a real-time visual game policy compiler for an unknown HTML5 game. "
+    "Inspect the live game frame(s) and state, then compile one verifiable ggc_policy_v2 JSON object only.\n"
+    "HARD RULES:\n"
+    "1. Output exactly one JSON object starting with '{'. No Markdown, no prose, no code fences, no <think>.\n"
+    "2. Include ONLY these 6 top-level keys: schema_version, ttl_frames, model_class, weights, params, rules.\n"
+    "3. schema_version MUST be \"ggc_policy_v2\"; ttl_frames MUST be an integer in [60, 2400] (use 600).\n"
+    f"4. model_class MUST be one of: {', '.join(sorted(POLICY_MODEL_CLASSES))}.\n"
+    "5. weights MUST have exact keys survive, reward, progress, explore (floats in [0.0, 2.0]).\n"
+    "6. params MUST have exact keys ttc_horizon_frames (int 2..16), dodge_margin_px (float 2.0..120.0), "
+    "bfs_horizon (int 2..16), bfs_budget_us (int 100..2500), roi_min_samples (int 1..5), stall_frames (int 20..400).\n"
+    "7. rules is a list of 1..8 objects, each with exact keys id, when, action_kind; "
+    "when has exact keys fact, op, value.\n"
+    f"Allowed facts: {', '.join(sorted(POLICY_ALLOWED_FACTS))}.\n"
+    f"Allowed op: {', '.join(sorted(POLICY_RULE_OPS))}.\n"
+    f"Allowed action_kind: {', '.join(sorted(POLICY_ACTION_KINDS))}.\n"
+    "8. Never emit raw coordinates, key names, or extra keys; rely solely on visual and state evidence."
+)
+
+POLICY_V2_THREE_SHOT_EXAMPLES: tuple[tuple[str, str], ...] = (
+    (
+        '{"category":"continuous_action","description":"Dodge enemies and shoot targets","controls":"Arrow keys move, Space shoots","facts":{"gameplay_confirmed":"TRUE","hazard_imminent":"FALSE","target_visible":"TRUE"}}',
+        '{"schema_version":"ggc_policy_v2","ttl_frames":600,"model_class":"constant_velocity","weights":{"survive":1.2,"reward":0.9,"progress":0.6,"explore":0.3},"params":{"ttc_horizon_frames":10,"dodge_margin_px":24.0,"bfs_horizon":8,"bfs_budget_us":1500,"roi_min_samples":2,"stall_frames":120},"rules":[{"id":"r_evade","when":{"fact":"hazard_imminent","op":"eq","value":"TRUE"},"action_kind":"evade_max_ttc"},{"id":"r_fire","when":{"fact":"target_visible","op":"eq","value":"TRUE"},"action_kind":"fire_primary"},{"id":"r_reward","when":{"fact":"gameplay_confirmed","op":"eq","value":"TRUE"},"action_kind":"chase_reward"}]}',
+    ),
+    (
+        '{"category":"grid_puzzle","description":"Navigate maze and collect coins","controls":"WASD movement","facts":{"gameplay_confirmed":"TRUE","hazard_imminent":"FALSE","target_visible":"TRUE"}}',
+        '{"schema_version":"ggc_policy_v2","ttl_frames":600,"model_class":"grid","weights":{"survive":1.0,"reward":1.0,"progress":0.8,"explore":0.5},"params":{"ttc_horizon_frames":8,"dodge_margin_px":16.0,"bfs_horizon":12,"bfs_budget_us":2000,"roi_min_samples":2,"stall_frames":100},"rules":[{"id":"r_evade","when":{"fact":"hazard_imminent","op":"eq","value":"TRUE"},"action_kind":"evade_max_ttc"},{"id":"r_grid","when":{"fact":"gameplay_confirmed","op":"eq","value":"TRUE"},"action_kind":"grid_advance"}]}',
+    ),
+    (
+        '{"category":"menu_ambiguity","description":"Click upgrades and manage resources","controls":"Mouse click","facts":{"gameplay_confirmed":"TRUE","hazard_imminent":"FALSE","target_visible":"TRUE"}}',
+        '{"schema_version":"ggc_policy_v2","ttl_frames":600,"model_class":"incremental","weights":{"survive":0.6,"reward":1.2,"progress":1.0,"explore":0.7},"params":{"ttc_horizon_frames":6,"dodge_margin_px":12.0,"bfs_horizon":6,"bfs_budget_us":1200,"roi_min_samples":2,"stall_frames":90},"rules":[{"id":"r_ui","when":{"fact":"target_visible","op":"eq","value":"TRUE"},"action_kind":"explore_roi"},{"id":"r_commit","when":{"fact":"done","op":"eq","value":"FALSE"},"action_kind":"commit_turn"}]}',
     ),
 )
 _FALLBACK_CROPS = (
@@ -188,8 +230,8 @@ def _current_target_expiries(request: CompileRequest) -> dict[str, int]:
 
 def _declares_policy(raw: str) -> bool:
     try:
-        document = json.loads(raw)
-    except (ValueError, RecursionError):
+        document = decode_json_output(raw)
+    except (ValueError, RecursionError, DSLValidationError):
         return False
     return isinstance(document, dict) and POLICY_SCHEMA_VERSION in (document.get("schema"), document.get("schema_version"))
 
@@ -1049,10 +1091,14 @@ def resolve_model_family(model: Any, requested: str = "auto") -> str:
     return detected if requested == "auto" else requested
 
 
-def compiler_messages(request: CompileRequest, image_count: int, *, three_shot: bool) -> list[dict[str, Any]]:
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT_V1}]
+def compiler_messages(
+    request: CompileRequest, image_count: int, *, three_shot: bool, policy_v2: bool = False,
+) -> list[dict[str, Any]]:
+    system_prompt = SYSTEM_PROMPT_POLICY_V2 if policy_v2 else SYSTEM_PROMPT_V1
+    examples = POLICY_V2_THREE_SHOT_EXAMPLES if policy_v2 else THREE_SHOT_EXAMPLES
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     if three_shot:
-        for example_input, example_output in THREE_SHOT_EXAMPLES:
+        for example_input, example_output in examples:
             messages.append({"role": "user", "content": [{"type": "text", "text": example_input}]})
             messages.append({"role": "assistant", "content": example_output})
     messages.append({
@@ -1418,8 +1464,9 @@ class VLMCompilerBackend:
     def __init__(
         self, model_dir: str | Path | None = None, *,
         processor: Any = None, model: Any = None, torch_module: Any = None, device: Any = None,
-        model_family: str = "auto", use_three_shot: bool = False, enable_repair: bool = True,
+        model_family: str = "auto", use_three_shot: bool = True, enable_repair: bool = True,
         quantization: str = "nf4", max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
+        prefer_policy_v2: bool | None = None,
     ) -> None:
         if model_family not in ("auto", "qwen3_5", "qwen3_vl", "gemma4"):
             raise ValueError(f"Unsupported VLM model_family: {model_family!r}")
@@ -1450,6 +1497,12 @@ class VLMCompilerBackend:
         self._use_three_shot = bool(use_three_shot)
         self._enable_repair = bool(enable_repair)
         self._max_visual_tokens = max_visual_tokens
+        if prefer_policy_v2 is None:
+            self._prefer_policy_v2 = os.environ.get("GGC_VLM_POLICY_V2", "1") != "0"
+        else:
+            self._prefer_policy_v2 = bool(prefer_policy_v2)
+        if self._local_options is not None:
+            self._local_options["prefer_policy_v2"] = self._prefer_policy_v2
         if model is not None:
             self._set_model(processor, model, torch_module)
         elif os.environ.get("GGC_VLM_SUBPROCESS") != "1":
@@ -1482,7 +1535,9 @@ class VLMCompilerBackend:
             self._load_local_model()
         started = time.perf_counter()
         images, fallback_count = _visual_inputs(request)
-        messages = compiler_messages(request, len(images), three_shot=self._use_three_shot)
+        messages = compiler_messages(
+            request, len(images), three_shot=self._use_three_shot, policy_v2=self._prefer_policy_v2,
+        )
         prompt = self._apply_template(messages)
         inputs, visual = _encode_visual_prompt(self._processor, self._model, prompt, images, self._max_visual_tokens)
         inputs = inputs.to(self._device)

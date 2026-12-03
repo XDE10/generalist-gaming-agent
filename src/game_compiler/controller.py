@@ -781,7 +781,7 @@ class CompilerController:
                 "input_tokens": completed.input_tokens, "visual_tokens": completed.visual_tokens,
                 "crop_sizes": getattr(completed, "crop_sizes", ()),
                 "visual_resolution_retried": getattr(completed, "visual_resolution_retried", False),
-                "error_code": getattr(completed, "error_code", None),
+                "error_code": getattr(completed, "error_code", None) or completed.error,
             })
             accepted = self.router.mark_finished(completed.stamp, stamp, completed.gpu_s)
             if not accepted:
@@ -902,7 +902,8 @@ class CompilerController:
         if self.macro.abstained_skill is not None:
             self._turn_counts["skill_abstentions"] += 1
             self._skill_backoff[self.macro.abstained_skill] = stamp.frame + 8
-        if (proposal is None and not self.macro.active and self._online_heuristic
+        if (proposal is None and not self.macro.active
+                and (self._online_heuristic or (self._is_vlm and self._cpg_enabled))
                 and view.facts.get("hazard_imminent") != TriState.TRUE):
             key = view.input_state.get("probe_key")
             if key:
