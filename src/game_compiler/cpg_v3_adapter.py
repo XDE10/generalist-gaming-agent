@@ -1,0 +1,295 @@
+"""Frame-leased bridge from CPG v3 model responses to the CPU graph runtime."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from threading import Lock
+from types import MappingProxyType
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+from . import cpg_v3_prompt, som
+from .compiler import decode_json_output
+from .contracts import ActionProposal, FrameStamp, FrameView
+from .cpg_v3_graph import (
+    SCHEMA_VERSION, CPGv3GraphSpec, CPGv3Observation, CPGv3Runtime, validate_cpg_v3_graph,
+)
+from .dsl import DSLValidationError
+from .policy_engine import PolicySpec, validate_policy_spec
+from .safety_shield import ContactTracks, SafetyShield
+
+
+_ACTION_NODES = {
+    "evade_max_ttc": "evade",
+    "chase_reward": "pursue_8way",
+    "fire_primary": "pointer_aim",
+    "explore_roi": "probe",
+    "grid_advance": "navigate_topo",
+    "platform_jump": "timed_window",
+    "commit_turn": "modal_interact",
+    "ui_affordance": "modal_interact",
+    "heuristic_default": "pursue_8way",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class CPGv3CompiledArtifact:
+    stamp: FrameStamp
+    ttl_frames: int
+    raw_valid: bool
+    repaired: bool
+    dropped_fabricated_marks: int
+    graph_spec: CPGv3GraphSpec
+    role_assignments: Mapping[str, str]
+    _control_keys: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _session: object | None = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "role_assignments", MappingProxyType(dict(self.role_assignments)))
+        object.__setattr__(self, "_control_keys", MappingProxyType(dict(self._control_keys)))
+
+    def is_current(self, stamp: FrameStamp) -> bool:
+        return self.stamp.same_generation(stamp) and 0 <= stamp.frame - self.stamp.frame < self.ttl_frames
+
+
+@dataclass(frozen=True, slots=True)
+class CPGv3AdapterStats:
+    prompts_built: int = 0
+    parses_raw_valid: int = 0
+    parses_repaired: int = 0
+    parses_rejected: int = 0
+    fabricated_marks_dropped: int = 0
+    graphs_mounted: int = 0
+    stale_artifacts_rejected: int = 0
+    steps_executed: int = 0  # Calls into the runtime, including runtime abstentions.
+    steps_abstained: int = 0  # Step calls yielding no action or a skip.
+    shield_vetoes: int = 0
+
+
+def _verified_entries(verified_controls: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    controls = verified_controls.get("controls", verified_controls)
+    entries = {}
+    if isinstance(controls, Mapping):
+        for role, value in controls.items():
+            entry = value if isinstance(value, Mapping) else {"key": value}
+            key = entry.get("key")
+            if (isinstance(role, str) and isinstance(key, str) and key.strip()
+                    and entry.get("verified", True) is True and not entry.get("contradicted")):
+                entries[role] = entry
+    return entries
+
+
+def _plain_mark_map(marks: Sequence[som.MarkItem | Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    mark_map = {}
+    for idx, item in enumerate(marks[:som.MAX_SOM_MARKS], 1):
+        if isinstance(item, som.MarkItem):
+            mark_id = item.mark_id or f"M{idx}"
+            info = {"bbox_norm": [item.x, item.y, item.w, item.h], "vel_norm": [item.vx, item.vy],
+                    "kind_hint": item.kind_hint, "text": item.text}
+        else:
+            mark_id = str(item.get("mark_id") or f"M{idx}")
+            info = {
+                "bbox_norm": [max(lo, min(1.0, float(item.get(key, default))))
+                              for key, lo, default in (("x", 0.0, 0.5), ("y", 0.0, 0.5),
+                                                       ("w", 0.01, 0.05), ("h", 0.01, 0.05))],
+                "vel_norm": [float(item.get("vx", 0.0)), float(item.get("vy", 0.0))],
+                "kind_hint": item.get("kind_hint", "entity"),
+                "text": item.get("text", ""),
+            }
+        mark_map.setdefault(mark_id, info)
+    return mark_map
+
+
+def _compile_graph(policy: PolicySpec) -> CPGv3GraphSpec | None:
+    edges = []
+    action_nodes: dict[str, None] = {}
+    for priority, rule in enumerate(policy.rules):
+        node = _ACTION_NODES[rule.action_kind]
+        action_nodes[node] = None
+        edges.append({"src": "observe", "dst": node, "when_fact": rule.when_fact,
+                      "when_op": rule.when_op, "when_value": rule.when_value, "priority": -priority})
+    # The runtime follows one extra edge via observe, so every action rechecks rule order each frame.
+    edges.extend({"src": node, "dst": "observe", "when_fact": "observation_ready",
+                  "when_op": "eq", "when_value": True, "priority": 0} for node in action_nodes)
+    scale = max(1.0, *policy.weights.values())
+    spec, _ = validate_cpg_v3_graph({
+        "schema_version": SCHEMA_VERSION, "nodes": ["observe", *action_nodes], "initial_node": "observe",
+        "edges": edges, "goal_weights": {name: weight / scale for name, weight in policy.weights.items()},
+        "ttl_frames": policy.ttl_frames,
+    })
+    return spec
+
+
+def _contact_tracks(observation: CPGv3Observation, fps: float) -> ContactTracks:
+    hero = np.asarray(observation.hero_xy, dtype=float) if observation.hero_xy is not None else None
+    velocity = np.asarray(observation.hero_vel, dtype=float) * fps
+    if hero is not None and (hero.shape != (2,) or not np.isfinite(hero).all() or not np.isfinite(velocity).all()):
+        hero = None
+    threats = np.asarray([
+        (*entity.xy, entity.velocity[0] * fps, entity.velocity[1] * fps, entity.radius)
+        for entity in observation.threats
+    ], dtype=float).reshape(-1, 5)
+    valid = np.isfinite(threats).all(axis=1) & (threats[:, 4] >= 0)
+    return ContactTracks(hero, velocity, threats[valid], frozenset(), np.inf, not valid.all())
+
+
+class CPGv3VLMAdapter:
+    """Compile model policy hints while keeping live action evidence in the runtime."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._runtime = CPGv3Runtime()
+        self._counts: Counter[str] = Counter()
+        self._mounted: CPGv3CompiledArtifact | None = None
+        self._latest_stamp: tuple[int, int, int] | None = None
+        self._session = object()
+
+    def stats(self) -> CPGv3AdapterStats:
+        with self._lock:
+            return CPGv3AdapterStats(**self._counts)
+
+    def build_prompt_bundle(
+        self, *, stamp: FrameStamp, image_bgr: np.ndarray, marks: Sequence[Any],
+        facts: Mapping[str, Any], verified_controls: Mapping[str, Any], brief: str = "",
+        use_som: bool = True, few_shot_k: int = 3,
+    ) -> dict[str, Any]:
+        """Return processor messages, BGR pixels, and IDs present in the final user turn."""
+        with self._lock:
+            session = self._session
+        if use_som:
+            overlay, mark_map = som.render_som(Image.fromarray(image_bgr[..., ::-1]), marks)
+            rendered = np.asarray(overlay)[..., ::-1].copy()
+        else:
+            mark_map = _plain_mark_map(marks)
+            rendered = image_bgr.copy()
+        world = dict(facts)
+        if brief:
+            world["brief"] = brief
+        world["verified_controls"] = {role: entry["key"] for role, entry in _verified_entries(verified_controls).items()}
+        messages = cpg_v3_prompt.build_cpg_v3_messages(world, mark_map, use_som=use_som, few_shot=False)
+        examples = []
+        for example in cpg_v3_prompt.select_few_shot(world, few_shot_k):
+            examples.extend((
+                {"role": "user", "content": [{"type": "text", "text": example.input_text}]},
+                {"role": "assistant", "content": [{"type": "text", "text": example.output_text}]},
+            ))
+        messages[1:1] = examples
+        valid_mark_ids = frozenset(json.loads(messages[-1]["content"][-1]["text"])["marks"])
+        with self._lock:
+            if session is self._session:
+                self._counts["prompts_built"] += 1
+        return {"stamp": stamp, "messages": messages, "image_bgr": rendered, "valid_mark_ids": valid_mark_ids}
+
+    def compile_vlm_response(
+        self, raw_text: str, *, stamp: FrameStamp, valid_mark_ids: Collection[str],
+        verified_controls: Mapping[str, Any],
+    ) -> CPGv3CompiledArtifact | None:
+        """Repair the prompt schema and compile its allowlisted rules as graph transitions."""
+        with self._lock:
+            session = self._session
+        artifact = None
+        dropped = 0
+        try:
+            report = cpg_v3_prompt.repair_cpg_v3_json_report(raw_text, valid_mark_ids)
+            dropped = len(report.dropped_mark_ids)
+            if report.parsed and not report.errors:
+                doc = json.loads(report.text)
+                policy, _ = validate_policy_spec(doc["policy"])
+                graph = _compile_graph(policy) if policy is not None else None
+                if graph is not None:
+                    raw_valid = False
+                    if not report.repairs:
+                        try:
+                            raw_valid = decode_json_output(raw_text) == doc
+                        except DSLValidationError:
+                            pass
+                    keys = {role: entry["key"] for role, entry in _verified_entries(verified_controls).items()}
+                    artifact = CPGv3CompiledArtifact(
+                        stamp, graph.ttl_frames, raw_valid, not raw_valid, dropped, graph, doc["roles"],
+                        _control_keys=keys, _session=session,
+                    )
+        except (ValueError, RecursionError):
+            pass
+        with self._lock:
+            if session is not self._session:
+                return None
+            self._counts["fabricated_marks_dropped"] += dropped
+            if artifact is None:
+                self._counts["parses_rejected"] += 1
+            else:
+                self._counts["parses_raw_valid" if artifact.raw_valid else "parses_repaired"] += 1
+        return artifact
+
+    def _accept_stamp(self, stamp: FrameStamp) -> bool:
+        key = stamp.episode_epoch, stamp.scene_epoch, stamp.frame
+        if self._latest_stamp is not None and key < self._latest_stamp:
+            return False
+        self._latest_stamp = key
+        return True
+
+    def mount(self, artifact: CPGv3CompiledArtifact, current_stamp: FrameStamp) -> bool:
+        with self._lock:
+            if (not self._accept_stamp(current_stamp) or artifact._session is not self._session
+                    or not artifact.is_current(current_stamp)):
+                self._counts["stale_artifacts_rejected"] += 1
+                return False
+            self._runtime.install_graph(artifact.graph_spec, frame=artifact.stamp.frame)
+            self._mounted = artifact
+            self._counts["graphs_mounted"] += 1
+            return True
+
+    def step(
+        self, *, stamp: FrameStamp, observation: CPGv3Observation, shield: SafetyShield | None = None,
+        view: FrameView | None = None, shield_state: Any = None, fps: float = 20.0,
+        tracks: ContactTracks | None = None,
+    ) -> ActionProposal | None:
+        """Run an observation with matching provenance and optionally apply the live shield."""
+        with self._lock:
+            artifact = self._mounted
+            if (not isinstance(observation, CPGv3Observation)
+                    or stamp != FrameStamp(observation.episode_epoch, observation.scene_epoch, observation.frame)
+                    or (view is not None and view.stamp != stamp)):
+                self._counts["steps_abstained"] += 1
+                return None
+            if not self._accept_stamp(stamp) or artifact is None:
+                self._counts["steps_abstained"] += 1
+                return None
+            if not artifact.is_current(stamp):
+                self._mounted = None
+                self._counts["stale_artifacts_rejected"] += 1
+                self._counts["steps_abstained"] += 1
+                return None
+            controls = {role: entry for role, entry in _verified_entries(observation.verified_controls).items()
+                        if artifact._control_keys.get(role) == entry["key"]}
+            proposal: ActionProposal | None = self._runtime.step(replace(observation, verified_controls=controls))
+            self._counts["steps_executed"] += 1
+            if shield is not None and view is not None:
+                if shield_state is None and tracks is None:
+                    tracks = _contact_tracks(observation, fps)
+                guarded = shield.filter(view, shield_state, proposal, controls, fps=fps, tracks=tracks)
+                if guarded is not proposal:
+                    self._counts["shield_vetoes"] += 1
+                proposal = guarded
+            if proposal is None or proposal.abstained or proposal.tool == "skip":
+                self._counts["steps_abstained"] += 1
+            return None if proposal is not None and proposal.abstained else proposal
+
+    def on_restart(self) -> None:
+        with self._lock:
+            self._runtime.on_restart(0)
+            self._mounted = None
+            self._latest_stamp = None
+            self._session = object()
+
+    def reset_for_new_game(self) -> None:
+        with self._lock:
+            self._runtime.reset_game()
+            self._mounted = None
+            self._latest_stamp = None
+            self._session = object()
+            self._counts.clear()
