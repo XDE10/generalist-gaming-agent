@@ -44,3 +44,9 @@ v3 的离线安装与安装后校验均完成，但 PyTorch CUDA 初始化失败
 - [私有对照作业](https://www.kaggle.com/code/xuedinge223/gga-r16-community-pennyroyal)
 
 CPU 定位作业从 v4 所用的 SGLang wheel 读取了准确源码行。实机 SIGSEGV 所在的第 381 行开始创建 CUDA 上的张量，在创建 NCCL/Gloo 子组之前。CPU 作业的离线安装在 400 秒超时，未完成 Gloo 对照。见 [诊断 Output](distributed-cpu-v1.json)。
+
+### 公开参考 v2／v3
+
+v2 恢复作者的云端权重并行预读。38 个目标分片全部加载，目标权重阶段 261.85 秒，SGLang 报告目标权重显存 69.85 GB。模型服务在作业开始后 373.417 秒就绪。启动命令声明 NEXTN，服务配置报告 EAGLE 并启用 compact drafter。三图探针把归一化 xyxy 直接传给 PIL，产生空图并在请求发出前失败。v2 没有生成质量、TTFT 或 NEXTN 实际 token 证据。见 [v2 原始 Output](community-v2/)。
+
+v3 复用同一启动配置。使用仓库生产裁剪逻辑预先生成 JPEG 并逐张重新解码，三图分别为 640×360、372×209、372×210。同一请求另保存生成前后的推测解码指标，供核验实际计数。v3 私有 Notebook SHA256 为 b0943a696ce6ca7b1c15df05e35988e4e6ed692af4aa9c177e03de24b16a4ce4。
