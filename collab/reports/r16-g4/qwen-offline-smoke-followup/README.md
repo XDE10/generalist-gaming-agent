@@ -42,3 +42,5 @@ v3 的离线安装与安装后校验均完成，但 PyTorch CUDA 初始化失败
 - [Qwen 参考 Notebook](https://www.kaggle.com/code/nihilisticneuralnet/gga-qwen3-8-flash-next-agent)
 - [Relay 参考 Notebook](https://www.kaggle.com/code/avazaku/relay-arcade-qwen-and-visual-specialists)
 - [私有对照作业](https://www.kaggle.com/code/xuedinge223/gga-r16-community-pennyroyal)
+
+CPU 定位作业从 v4 所用的 SGLang wheel 读取了准确源码行。实机 SIGSEGV 所在的第 381 行开始创建 CUDA 上的张量，在创建 NCCL/Gloo 子组之前。CPU 作业的离线安装在 400 秒超时，未完成 Gloo 对照。见 [诊断 Output](distributed-cpu-v1.json)。

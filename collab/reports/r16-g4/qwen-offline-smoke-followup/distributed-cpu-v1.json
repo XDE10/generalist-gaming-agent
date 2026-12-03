@@ -1,0 +1,33 @@
+{
+  "parallel_state_lines": {
+    "375": "                    backend=\"mooncake-cpu\",",
+    "376": "                    pg_options=cpu_opts,",
+    "377": "                    timeout=subgroup_timeout,",
+    "378": "                    group_desc=f\"{group_name}:cpu\",",
+    "379": "                )",
+    "380": "            else:",
+    "381": "                active_ranks = torch.ones(",
+    "382": "                    len(ranks), dtype=torch.int32, device=self.device",
+    "383": "                )",
+    "384": "                active_ranks_cpu = torch.ones(len(ranks), dtype=torch.int32)",
+    "385": "                pg_options = get_torch_distributed_pg_options(group_name)",
+    "386": "                device_group = torch.distributed.new_group(",
+    "387": "                    ranks,"
+  },
+  "bootstrap_lines": {
+    "259": "    rank_offset = server_args.ep_join_rank_offset if is_scale_joiner else 0",
+    "260": "    world_size = (",
+    "261": "        rank_offset + tp_size * pp_size if is_scale_joiner else tp_size * pp_size",
+    "262": "    )",
+    "263": "    rank = rank_offset + tp_size * pp_rank + tp_rank",
+    "264": "",
+    "265": "    init_distributed_environment(",
+    "266": "        backend=backend,",
+    "267": "        world_size=world_size,",
+    "268": "        rank=rank,",
+    "269": "        local_rank=gpu_id,",
+    "270": "        distributed_init_method=dist_init_method,",
+    "271": "        timeout=server_args.dist_timeout,"
+  },
+  "error": "Traceback (most recent call last):\n  File \"/kaggle/src/script.py\", line 34, in <module>\n    subprocess.run([str(uv), \"pip\", \"install\", \"--python\", str(python), \"--no-index\", \"--no-deps\",\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                    \"--find-links\", str(bundle/\"wheels\"), \"-r\", str(bundle/\"requirements.lock\")],\n                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                   env=env, check=True, timeout=400)\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/subprocess.py\", line 556, in run\n    stdout, stderr = process.communicate(input, timeout=timeout)\n                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/subprocess.py\", line 1222, in communicate\n    stdout, stderr = self._communicate(input, endtime, timeout)\n                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/subprocess.py\", line 2180, in _communicate\n    self.wait(timeout=self._remaining_time(endtime))\n    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/subprocess.py\", line 1280, in wait\n    return self._wait(timeout=timeout)\n           ~~~~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/subprocess.py\", line 2077, in _wait\n    raise TimeoutExpired(self.args, timeout)\nsubprocess.TimeoutExpired: Command '['/tmp/gga-dist/uv', 'pip', 'install', '--python', '/tmp/gga-dist/venv/bin/python', '--no-index', '--no-deps', '--find-links', '/kaggle/input/notebooks/xuedinge223/gga-r16-pennyroyal-rebuild/bundle-pennyroyal/wheels', '-r', '/kaggle/input/notebooks/xuedinge223/gga-r16-pennyroyal-rebuild/bundle-pennyroyal/requirements.lock']' timed out after 400 seconds\n"
+}
