@@ -114,6 +114,11 @@ def click_target(view: FrameView, proposal: ActionProposal) -> TargetHandle | No
         return None
     w, h = view.viewport
     targets = clickable_targets(view, effect_frame=next_grid_frame(view))
+    if proposal.skill_id == "ui_escape":
+        handle = f"ui_state:{proposal.evidence.rsplit(':', 1)[-1]}"
+        targets = tuple(target for target in targets if target.handle_id == handle)
+    elif proposal.skill_id == "launch_probe":
+        targets = tuple(target for target in targets if target.handle_id == view.input_state.get("launch_probe_target"))
     matched = min(
         (t for t in targets if abs(x - t.cx * w) <= t.w * w / 2 + 1
          and abs(y - t.cy * h) <= t.h * h / 2 + 1),
@@ -166,7 +171,8 @@ def _schedule(view: FrameView, proposal: ActionProposal | None, effect: int, hor
     return tuple((keys, end - start) for (start, keys), (end, _) in zip(timeline, (*timeline[1:], (horizon, ()))))
 
 
-def _short_pulse(proposal: ActionProposal, view: FrameView, controls: Mapping, fps: float) -> bool:
+def _short_pulse(proposal: ActionProposal, view: FrameView, controls: Mapping, fps: float, *,
+                 only_keys: tuple[str, ...] | None = None) -> bool:
     if proposal.tool != "sequence" or proposal.lease_frames > _SHORT_PULSE_FRAMES:
         return False
     steps = proposal.params.get("steps", ())
@@ -174,7 +180,8 @@ def _short_pulse(proposal: ActionProposal, view: FrameView, controls: Mapping, f
             or sum(_duration_frames(step, fps) for step in steps) > _SHORT_PULSE_FRAMES):
         return False
     if any(step.get("buttons") or "x" in step or "y" in step or "wheel" in step for step in steps):
-        if proposal.skill_id not in {"aim_and_fire", "drag_throw"} or "mouse" not in view.capabilities:
+        if (only_keys is not None or proposal.skill_id not in {"aim_and_fire", "drag_throw"}
+                or "mouse" not in view.capabilities):
             return False
         effect = next_grid_frame(view)
         stamp = replace(view.stamp, frame=effect)
@@ -184,8 +191,13 @@ def _short_pulse(proposal: ActionProposal, view: FrameView, controls: Mapping, f
             and target.kind in kinds and target.conf >= .65 and target.is_current(stamp)
             for target in view.targets
         )
-    allowed = set(view.input_state.get("allowed_move_keys", ()))
-    allowed.update(entry["key"] for entry in controls.values() if entry.get("key"))
+    if only_keys is None:
+        allowed = set(view.input_state.get("allowed_move_keys", ()))
+        allowed.update(entry["key"] for entry in controls.values() if entry.get("key"))
+    else:
+        allowed = set(only_keys)
+        if len(steps) != 2 or len(steps[0].get("keys", ())) != 1 or _duration_frames(steps[0], fps) <= 0:
+            return False
     return (
         all(set(step) <= {"keys", "buttons", "duration_frames", "duration_ms"} and len(step.get("keys", ())) <= 1
                 and all(key in allowed for key in step.get("keys", ())) for step in steps)
@@ -267,12 +279,17 @@ class SafetyShield:
         known_inputs = all(view.input_state.get(f"{field}_known", True) is True
                            and view.input_state.get(field) is not None for field in ("keys", "buttons", "program"))
         click = proposal is not None and proposal.tool == "click"
+        recovery = proposal.skill_id if proposal is not None else ""
+        is_recovery = recovery in {"ui_escape", "launch_probe"}
         target = click_target(view, proposal) if click else None
         verified_directions = {entry["key"]: delta for role, delta in _DIRECTIONS.items()
                                if (entry := verified_controls.get(role)) and entry.get("key")}
         allowed = view.input_state.get("allowed_move_keys", ())
         directions = {key: (dx, dy) for primary, alternate, dx, dy in MOVE_KEYS
                       for key in (primary, alternate) if key in allowed}
+        for role, keys in view.input_state.get("move_key_directions", {}).items():
+            if (delta := _DIRECTIONS.get(f"move_{role}")) is not None:
+                directions.update((key, delta) for key in keys if key in allowed)
         directions.update(verified_directions)
         held = tuple(view.input_state.get("keys") or ())
         horizon = _HORIZON_S * fps
@@ -307,7 +324,7 @@ class SafetyShield:
                 if best_candidate is not None and best_ttc >= max(ttc, passive_ttc) + 1 / fps:
                     return best_candidate
                 if (
-                    proposal is not None and not click and can_preserve_inputs(view)
+                    proposal is not None and not click and not is_recovery and can_preserve_inputs(view)
                     and _short_pulse(proposal, view, verified_controls, fps)
                     and ttc >= passive_ttc + 1 / fps
                 ):
@@ -315,6 +332,25 @@ class SafetyShield:
             return fallback
         if click and (target is None or not stable):
             return SafetyShield.safe_fallback(view, "safety_shield:unverified_click")
+        if is_recovery:
+            if view.facts.get("hazard_imminent") == TriState.TRUE or tracks.unknown_tracks:
+                return SafetyShield.safe_fallback(view, "safety_shield:collision")
+            if not stable or not known_inputs or _has_inputs(view):
+                return SafetyShield.safe_fallback(view, "safety_shield:unknown")
+            inputs = view.input_state
+            if recovery == "ui_escape":
+                grounded = inputs.get("modal_open") is True
+                keys = inputs.get("ui_escape_keys", ())
+                if click:
+                    grounded &= target.kind == "ui_region" and target.source_frame == view.stamp.frame
+            else:
+                grounded = inputs.get("awaiting_commit") is True and not inputs.get("modal_open")
+                keys = inputs.get("launch_probe_keys", ())
+            if not click:
+                grounded &= _short_pulse(proposal, view, verified_controls, fps, only_keys=keys)
+            if grounded and proposal.lease_frames <= _SHORT_PULSE_FRAMES:
+                return proposal
+            return SafetyShield.safe_fallback(view, "safety_shield:unverified_recovery")
         unknown = not stable or not known_inputs or tracks.hero_xy is None or tracks.unknown_tracks
         unknown |= view.facts.get("hazard_imminent") == TriState.TRUE and not tracks.threats.size
         if unknown:

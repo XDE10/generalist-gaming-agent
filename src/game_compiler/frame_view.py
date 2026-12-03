@@ -13,19 +13,16 @@ import cv2
 import numpy as np
 
 from .contracts import CompileRequest, FrameStamp, FrameView, TargetHandle, TriState
-from .evidence_extractor import OnlineEvidenceExtractor
+from .evidence_extractor import (
+    OnlineEvidenceExtractor, _candidate_keys, arrow_directions, control_clauses, has_negated_keyboard, launch_keys,
+    movement_keys,
+)
 from .facts import FACT_REGISTRY
 from .progress import ProgressEvent
 from .skills import SKILL_CATALOG
 
 _MOUSE = re.compile(r"\b(?:mouse|cursor|pointer|click|drag)\b", re.I)
 _KEYBOARD = re.compile(r"\b(?:key(?:s|board)?|press|wasd|arrows?|space|enter)\b", re.I)
-_ARROWS = re.compile(r"\b(?:arrow\s*keys?|arrows)\b", re.I)
-_DIRECTIONS = r"up|down|left|right"
-_RESTRICTED_ARROWS = re.compile(
-    rf"\b((?:{_DIRECTIONS})(?:\s*(?:[/,]|and|or)\s*(?:{_DIRECTIONS}))*)\s+"
-    r"(?:arrows?|keys?|move|steer|slide|turn)\b", re.I,
-)
 _MENU_ONLY = re.compile(r"\b(?:to (?:start|begin|restart|retry)|play\s+button|start\s+menu)\b", re.I)
 _MENU_LABEL = re.compile(
     r"\b(?:play|start|begin|enter|continue|retry|restart|launch|deploy|cast off|muster|stoke|go)\b", re.I,
@@ -49,20 +46,19 @@ _THUMB_SIZE = (64, 48)
 _BIN_OFFSETS = np.arange(_GRID_SIDE**2, dtype=np.uint16)[:, None] * 16
 
 
-def _controls(brief: str, *, gameplay: bool = False) -> tuple[frozenset[str], tuple[str, ...]]:
-    if gameplay:
-        brief = " ".join(clause for clause in re.split(r"[.!?;]", brief) if not _MENU_ONLY.search(clause))
-    keys = []
-    restricted = _RESTRICTED_ARROWS.findall(brief)
-    arrows = {key.capitalize() for group in restricted for key in re.findall(_DIRECTIONS, group, re.I)}
-    arrows.update(key.capitalize() for key in re.findall(r"\bArrow(Up|Down|Left|Right)\b", brief, re.I))
-    if not arrows and _ARROWS.search(brief):
-        arrows.update(("Up", "Down", "Left", "Right"))
-    keys.extend(f"Arrow{direction}" for direction in ("Up", "Down", "Left", "Right") if direction in arrows)
-    if re.search(r"\bwasd\b", brief, re.I):
-        keys.extend(("w", "s", "a", "d"))
+def _controls(brief: str, *, gameplay: bool = False, legacy: bool = False) -> tuple[frozenset[str], tuple[str, ...]]:
+    if legacy:
+        if gameplay:
+            brief = " ".join(clause for clause in re.split(r"[.!?;]", brief) if not _MENU_ONLY.search(clause))
+        arrows = arrow_directions(brief)
+        keys = [f"Arrow{direction.title()}" for direction in ("up", "down", "left", "right") if direction in arrows]
+        if re.search(r"\bwasd\b", brief, re.I):
+            keys.extend(("w", "s", "a", "d"))
+    else:
+        keys = [key for _, group in movement_keys(brief, gameplay=gameplay) for key in group]
+        brief = ". ".join(control_clauses(brief, gameplay=gameplay))
     capabilities = set()
-    if keys or _KEYBOARD.search(brief):
+    if keys or _KEYBOARD.search(brief) or (not legacy and _candidate_keys(brief, ())):
         capabilities.add("keyboard")
     if _MOUSE.search(brief):
         capabilities.add("mouse")
@@ -117,14 +113,16 @@ def _receipt_summary(receipt: Mapping[str, Any], frame: int, keys, buttons, prog
 class FrameViewBuilder:
     """Track scene generations, exact input knowledge and bounded visual evidence."""
 
-    def __init__(self, *, evidence_enabled: bool = True) -> None:
+    def __init__(self, *, evidence_enabled: bool = True, legacy_controls: bool = False) -> None:
         self._brief: str | None = None
-        self.evidence = OnlineEvidenceExtractor() if evidence_enabled else None
+        self._legacy_controls = legacy_controls
+        self.evidence = OnlineEvidenceExtractor(legacy_controls=legacy_controls) if evidence_enabled else None
         self.reset()
 
     def reset(self) -> None:
         if self.evidence is not None:
             self.evidence.reset()
+            self.evidence.reset_reject_counts()
         self.observed_effect = None
         self._generation = None
         self._scene_epoch = 0
@@ -175,8 +173,11 @@ class FrameViewBuilder:
         brief = str(info.get("controls", ""))[:1024]
         if brief != self._brief:
             self._brief = brief
-            self._capabilities, self._move_keys = _controls(brief)
-            self._play_capabilities, self._play_move_keys = _controls(brief, gameplay=True)
+            self._capabilities, self._move_keys = _controls(brief, legacy=self._legacy_controls)
+            self._play_capabilities, self._play_move_keys = _controls(brief, gameplay=True, legacy=self._legacy_controls)
+            if not self._legacy_controls:
+                self._launch_keys = launch_keys(brief)
+                self._no_keyboard = has_negated_keyboard(brief)
         post = ledger.post_input(frame)
         program = self._program(getattr(obs, "program", None), frame)
         receipt = ledger.last_receipt
@@ -265,6 +266,12 @@ class FrameViewBuilder:
             "ledger": _receipt_summary(receipt, frame, keys, buttons, program),
             **online_inputs,
         }
+        if not self._legacy_controls:
+            input_state.update({
+                "move_key_directions": dict(movement_keys(brief, gameplay=confirmed)),
+                "brief_launch_keys": self._launch_keys,
+                "brief_no_keyboard": self._no_keyboard,
+            })
         return FrameView(stamp, viewport, capabilities, targets, facts, metrics, input_state)
 
     @staticmethod

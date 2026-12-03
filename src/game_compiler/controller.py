@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections import Counter, OrderedDict, deque
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -13,9 +14,9 @@ from .compiler import (
     AsyncCompilerWorker, CompiledPolicyArtifact, CompileResult, CompilerBackend, HeuristicCompilerBackend,
     VLMCompilerBackend,
 )
-from .contracts import ActionProposal, FrameStamp, FrameView, TriState
+from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .evidence import current_record, evidence_record
-from .evidence_extractor import OnlineEvidenceExtractor, _Calibration
+from .evidence_extractor import OnlineEvidenceExtractor, _Calibration, launch_keys
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
 from .memory import GameMemory
@@ -26,11 +27,19 @@ from .router import UUBRRouter
 from .safety_shield import SafetyShield, click_target, clickable_targets, collect_contact_tracks
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
 from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
+from .ui_state import UIStateTracker
 
 _LAYOUT_CACHE_SIZE = 32
 _MAX_VERIFIED_CONTROLS = 32
 _MAX_GRID_EDGES = 512
 _VLM_POLICY_EVIDENCE = "cpg:vlm_policy_v2:"
+_MODALS = {"modal_dialog", "upgrade_choice", "game_over_overlay"}
+_COMMIT_CONTROLS = {"primary_button", "upgrade_card", "dialog_confirm"}
+_UI_CONTROLS = _COMMIT_CONTROLS | {"close_icon"}
+_UI_KEYS = ("Space", "Enter", "Escape")
+_UI_NO_EXECUTION = "unexecuted"
+_LAUNCH_LABEL = re.compile(r"(?:launch|serve)(?: ball| again)?", re.I)
+_RECOVERY_COUNTERS = ("ui_escape_proposed", "ui_escape_dispatched", "ui_modal_frames", "launch_probe_dispatched")
 _LayoutFingerprint = tuple[tuple[int, int], str]
 
 
@@ -261,6 +270,9 @@ class CompilerController:
         self._offered_grid: tuple[ActionProposal, _GridPosition, str] | None = None
         self._pending_grid: _GridMove | None = None
         self._first_verified_control_frame: int | None = None
+        self._first_verified_control_emitted_frame: int | None = None
+        self._ui_tracker = None if shadow else UIStateTracker(downsample_hw=(100, 180))
+        self._reset_recovery()
 
     def reset_episode(self) -> None:
         self.reset_for_new_game()
@@ -298,9 +310,16 @@ class CompilerController:
         self._awaiting_restart_gameplay = False
         self._restart_release = None
         self._first_verified_control_frame = None
+        self._first_verified_control_emitted_frame = None
+        if self._ui_tracker is not None:
+            self._ui_tracker.on_new_game()
+        self._reset_recovery()
 
     def on_restart(self, frame: int) -> None:
         self._game_memory.on_restart(frame)
+        if self._ui_tracker is not None:
+            self._ui_tracker.on_restart()
+        self._reset_recovery()
         if self._restart_evidence is not None:
             self._turn_counts["cross_restart_controls_inherited"] += self._restart_evidence.on_restart()
         self._grid_edges = self._grid_edges or self._restart_grid_edges
@@ -332,6 +351,15 @@ class CompilerController:
         self._offered_click = None
         self._offered_grid = None
         self._pending_grid = None
+
+    def _reset_recovery(self) -> None:
+        self._ui_snapshot = None
+        self._ui_receipt: tuple[int, int, str, str] | None = None
+        self._ui_effect: tuple[int, str] | None = None
+        self._recovery_available_frame = 0
+        self._launch_available_frame = 0
+        self._quiet_launch_grids = 0
+        self._previous_ui_hero: TargetHandle | None = None
 
     def _reset_vlm_game(self) -> None:
         self._vlm_policy = None
@@ -375,13 +403,16 @@ class CompilerController:
     def tick(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
-        fallback: ActionProposal | None = None,
+        fallback: ActionProposal | None = None, allow_recovery: bool = True,
     ) -> ActionProposal | None:
         if self._last_stamp is not None and self._last_stamp.episode_epoch != ledger.episode_epoch:
             self.reset_for_new_game()
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
+        envelope = view.input_state.get("verified_controls", {})
+        if self._first_verified_control_emitted_frame is None and isinstance(envelope, Mapping) and envelope.get("controls"):
+            self._first_verified_control_emitted_frame = stamp.frame
         fps = max(1.0, float((obs.info or {}).get("fps", 20) or 20))
         if fps != 20.0:
             view = replace(view, metrics={**view.metrics, "fps": fps})
@@ -415,6 +446,8 @@ class CompilerController:
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        if self._ui_tracker is not None:
+            view = self._observe_recovery(view, state, small_bgr, receipt, progress)
         self._observe_clicks(stamp, progress)
         self._observe_grid(view, progress)
         self.bandit.observe(progress, stamp.frame)
@@ -480,6 +513,8 @@ class CompilerController:
             if can_control:
                 self._turn_counts["local_reflex"] += 1
                 return self._guard_proposal(view, state, self._reflex(view), fps)
+            if allow_recovery and view.input_state.get("modal_open") and bootstrap.bootstrap_uncertain:
+                return self._guard_proposal(view, state, None, fps)
             if not can_preserve_inputs(view):
                 return cancelled or high_cancel
             return None
@@ -487,6 +522,13 @@ class CompilerController:
 
         if cancelled is not None and not can_preserve_inputs(view):
             return cancelled
+        if (allow_recovery and self._ui_snapshot is not None and not bootstrap.active
+                and (may_act or bootstrap.bootstrap_uncertain)):
+            recovery = self._recovery_proposal(view, may_act)
+            if recovery is not None:
+                self.macro.invalidate("ui_recovery")
+                self._finish_pending_card(failure_mode="interrupted")
+                return self._guard_proposal(view, state, recovery, fps)
         wants_compile = (self._local_backend is None and route.mode == "REQUEST_COMPILE"
                          and state.picture_frame == stamp.frame and not has_vlm_policy)
         if (wants_compile and self._is_vlm and self._last_compile_frame is not None
@@ -592,6 +634,138 @@ class CompilerController:
         if self.macro.last_reason.startswith("invalidated:") and proposal is not None:
             self._plan_failed = True
         return proposal
+
+    def _observe_recovery(self, view: FrameView, state: Any, picture: np.ndarray | None,
+                          receipt: Mapping, progress: tuple) -> FrameView:
+        pending, self._ui_receipt = self._ui_receipt, None
+        target_frame = receipt.get("target_frame")
+        if (receipt.get("dropped") or receipt.get("ok") is False or (
+                receipt.get("matched") is True and receipt.get("matched_tool") not in (None, "skip")
+                and type(target_frame) is int and target_frame < view.stamp.frame)):
+            self._ui_effect = None
+        if pending is not None:
+            decision, source, tool, evidence = pending
+            if (receipt.get("matched") is True and receipt.get("ok") is True and not receipt.get("dropped")
+                    and receipt.get("next_grid_hit") is True and receipt.get("source_frame") == source
+                    and receipt.get("matched_decision_id") == decision and receipt.get("matched_tool") == tool
+                    and type(target_frame) is int):
+                self._ui_effect = target_frame + (2 if tool == "click" else 1), evidence
+
+        stamp = view.stamp
+        previous, self._ui_snapshot = self._ui_snapshot, None
+        if state.picture_frame != stamp.frame or picture is None or not picture.size:
+            self._quiet_launch_grids = 0
+            self._previous_ui_hero = None
+            return view
+        score_changed = any(event.channel in {"score_delta", "best_score_delta"} for event in progress)
+        hero = next((target for target in view.targets if target.kind == "hero" and target.conf >= .75), None)
+        old_hero, self._previous_ui_hero = self._previous_ui_hero, hero
+        hero_moved = bool(hero and old_hero and old_hero.is_current(stamp) and hero.handle_id == old_hero.handle_id
+                          and max(abs(hero.cx - old_hero.cx), abs(hero.cy - old_hero.cy)) >= .008)
+        cadence = view.input_state["grid_frames"]
+        ready_frame, action_taken = self._ui_effect or (stamp.frame, _UI_NO_EXECUTION)
+        defer_feedback = stamp.frame < ready_frame
+        tracker = self._ui_tracker
+        # A grid picture is drawn before its input takes effect. Retain the offer until a post-input picture.
+        # The tracker treats None as implicit execution and otherwise settles its pending offer on observe().
+        reserved = tracker._pending if defer_feedback else None
+        if defer_feedback:
+            tracker._pending = None
+        else:
+            self._ui_effect = None
+        try:
+            snapshot = tracker.observe(
+                stamp.frame, picture, action_taken=action_taken if ready_frame <= stamp.frame <= ready_frame + 2 * cadence
+                else _UI_NO_EXECUTION, score_changed=score_changed, hero_moved=hero_moved,
+            )
+        finally:
+            if defer_feedback:
+                tracker._pending = reserved
+        self._ui_snapshot = snapshot
+
+        effect_frame = next_grid_frame(view)
+        targets = ()
+        if (effect_frame is not None and snapshot.is_blocking_ui and snapshot.confidence >= .8
+                and snapshot.state in _MODALS | {"title_or_menu"}):
+            height, width = picture.shape[:2]
+            targets = tuple(
+                TargetHandle(f"ui_state:{c.candidate_id}", "ui_region", c.kind,
+                             *c.norm_xy, c.bbox[2] / width, c.bbox[3] / height, c.score, effect_frame,
+                             stamp.scene_epoch, stamp.episode_epoch, source_frame=stamp.frame)
+                for c in snapshot.candidates if c.kind in _UI_CONTROLS and c.score >= .75
+            )
+        if targets:
+            self._turn_counts["ui_modal_frames"] += 1
+
+        quiet = (not targets and not score_changed and not hero_moved and previous is not None
+                 and not snapshot.is_blocking_ui and snapshot.static_streak >= 1
+                 and state.motion_ratio <= .012 and 0 < stamp.frame - previous.frame <= 2 * cadence
+                 and view.facts["gameplay_confirmed"] == TriState.TRUE and view.facts["scene_changed"] == TriState.FALSE
+                 and view.facts["hazard_imminent"] != TriState.TRUE)
+        self._quiet_launch_grids = min(3, self._quiet_launch_grids + 1) if quiet else 0
+        ready_keys, launch_target = (), None
+        no_keyboard = view.input_state.get("brief_no_keyboard", False)
+        if self._quiet_launch_grids == 3 and effect_frame is not None:
+            keys = list(view.input_state.get("brief_launch_keys", ()))
+            for target in view.targets:
+                if (target.kind in {"ocr_text", "ocr_button"} and target.conf >= .8
+                        and target.source_frame == stamp.frame):
+                    keys.extend(launch_keys(target.label))
+            ready_keys = () if no_keyboard else tuple(dict.fromkeys(keys))
+            launch_target = next((target for target in clickable_targets(view, effect_frame=effect_frame)
+                                  if target.kind == "ocr_button" and target.conf >= .8
+                                  and _LAUNCH_LABEL.fullmatch(target.label)), None)
+        if not (targets or ready_keys or launch_target):
+            return view
+        return replace(view, targets=(*view.targets, *targets), input_state={
+            **view.input_state, "modal_open": bool(targets),
+            "awaiting_commit": bool(ready_keys or launch_target or any(t.label in _COMMIT_CONTROLS for t in targets)),
+            "ui_escape_keys": () if no_keyboard else _UI_KEYS,
+            "launch_probe_keys": ready_keys,
+            "launch_probe_target": launch_target.handle_id if launch_target else None,
+        })
+
+    @staticmethod
+    def _recovery_click(view: FrameView, target: TargetHandle, evidence: str, skill: str) -> ActionProposal:
+        width, height = view.viewport
+        return ActionProposal("click", {"x": min(width - 1, round(target.cx * width)),
+                                        "y": min(height - 1, round(target.cy * height)), "button": "left"},
+                              2, evidence, skill)
+
+    @staticmethod
+    def _recovery_pulse(key: str, evidence: str, skill: str) -> ActionProposal:
+        return ActionProposal("sequence", {"steps": [{"keys": [key], "duration_frames": 1},
+                                                     {"keys": [], "duration_frames": 0}]}, 1, evidence, skill)
+
+    def _recovery_proposal(self, view: FrameView, gameplay: bool) -> ActionProposal | None:
+        frame, inputs = view.stamp.frame, view.input_state
+        if (self._ui_tracker is None or self._ui_snapshot is None or frame < self._recovery_available_frame
+                or view.facts["hazard_imminent"] == TriState.TRUE or view.facts["scene_changed"] != TriState.FALSE):
+            return None
+        if inputs.get("modal_open"):
+            snapshot = self._ui_snapshot
+            if snapshot.static_streak < 1 or (gameplay and snapshot.state not in _MODALS):
+                return None
+            offer = self._ui_tracker.propose_escape(snapshot, allowed_keys=inputs["ui_escape_keys"])
+            if offer is None:
+                return None
+            if offer.tool == "mouse_click":
+                handle = f"ui_state:{offer.evidence.rsplit(':', 1)[-1]}"
+                target = next((t for t in view.targets if t.handle_id == handle), None)
+                if target is None:
+                    return None
+                proposal = self._recovery_click(view, target, offer.evidence, "ui_escape")
+            else:
+                proposal = self._recovery_pulse(offer.params["key"], offer.evidence, "ui_escape")
+            self._turn_counts["ui_escape_proposed"] += 1
+            return proposal
+        if gameplay and frame >= self._launch_available_frame:
+            if keys := inputs.get("launch_probe_keys"):
+                return self._recovery_pulse(keys[0], f"launch_probe:{keys[0]}", "launch_probe")
+            target = next((t for t in view.targets if t.handle_id == inputs.get("launch_probe_target")), None)
+            if target is not None:
+                return self._recovery_click(view, target, f"launch_probe:{target.handle_id}", "launch_probe")
+        return None
 
     def _identify_layout(self, obs: Any, view: FrameView, state: Any, small_bgr: Any) -> None:
         # Freeze the perception fingerprint at layout entry so animated frames do not
@@ -742,6 +916,11 @@ class CompilerController:
 
         cpg = guarded.evidence.startswith("cpg:")
         target = click_target(view, guarded)
+        if ((view.input_state.get("modal_open") and guarded.tool in {"click", "drag"}
+             and guarded.skill_id != "ui_escape")
+                or (target is not None and target.handle_id == view.input_state.get("launch_probe_target")
+                    and guarded.skill_id != "launch_probe")):
+            return SafetyShield.safe_fallback(view, "ui_recovery_cooldown")
         trial = self._click_trials.get(target.handle_id) if target is not None else None
         if trial is not None and view.stamp.frame < trial.cooldown_until:
             if self.macro.active:
@@ -794,10 +973,13 @@ class CompilerController:
             and target.handle_id not in threat_handles
         ], dtype=float).reshape(-1, 3)
         mouse_allowed = "mouse" in view.capabilities
+        modal_open = view.input_state.get("modal_open", False)
         static_targets = []
         effect_frame = next_grid_frame(view)
-        if mouse_allowed and effect_frame is not None:
+        if (mouse_allowed or modal_open) and effect_frame is not None:
             for tgt in clickable_targets(view, effect_frame=effect_frame):
+                if modal_open and not tgt.handle_id.startswith("ui_state:"):
+                    continue
                 trial = self._click_trials.get(tgt.handle_id)
                 static_targets.append({
                     "id": tgt.handle_id,
@@ -812,6 +994,7 @@ class CompilerController:
                     "samples": trial.samples if trial else 0,
                     "cooldown_until": trial.cooldown_until if trial else 0,
                     "track_trials": True,
+                    "commit": tgt.label in _COMMIT_CONTROLS or tgt.handle_id == view.input_state.get("launch_probe_target"),
                 })
         verified_controls = _verified_controls(view)
         if verified_controls and self._first_verified_control_frame is None:
@@ -854,8 +1037,8 @@ class CompilerController:
             static_targets=tuple(static_targets[:16]),
             hud_slope=hud_slope,
             min_ttc_frames=min_ttc_frames,
-            modal_open=False,
-            awaiting_commit=False,
+            modal_open=modal_open,
+            awaiting_commit=view.input_state.get("awaiting_commit", False),
             grid_hash=grid_hash,
             grid_valid_dirs=grid_dirs,
             grid_adjacency=grid_adjacency if isinstance(grid_adjacency, Mapping) else self._grid_edges,
@@ -870,8 +1053,9 @@ class CompilerController:
             generation = stamp.episode_epoch, stamp.scene_epoch
             if (self._active_policy is None or self._policy_generation != generation
                     or stamp.frame - self._policy_installed_frame >= self._active_policy.ttl_frames
-                    or (bool(grid_dirs) and self._active_policy.model_class != "grid")
-                    or (bool(verified_controls) and self._active_policy.model_class in {"turn_based", "ui_stack"}
+                    or modal_open != (self._active_policy.model_class == "ui_stack")
+                    or (not modal_open and bool(grid_dirs) and self._active_policy.model_class != "grid")
+                    or (not modal_open and bool(verified_controls) and self._active_policy.model_class == "turn_based"
                         and not mouse_allowed)):
                 self._active_policy = compile_heuristic_policy(ws)
                 self._policy_installed_frame = stamp.frame
@@ -884,7 +1068,7 @@ class CompilerController:
             return ActionProposal("skip", {}, 1, "grid:await_observation")
         if decision is None or decision.tool == "skip":
             return None
-        if decision.tool in {"click", "drag"} and not mouse_allowed:
+        if decision.tool in {"click", "drag"} and not (mouse_allowed or modal_open):
             return None
         lease = min(max(4, cadence), max(1, sum(
             step.get("duration_frames", 0) for step in decision.params.get("steps", ())
@@ -915,6 +1099,15 @@ class CompilerController:
             self._turn_counts["shadow_only_proposals"] += 1
             self._turn_counts["shadow_agreements"] += int(exact)
             return
+        if exact and selected and self._last_stamp is not None:
+            source = self._last_stamp.frame
+            if proposal.skill_id == "ui_escape":
+                self._turn_counts["ui_escape_dispatched"] += 1
+                self._ui_receipt = decision_id, source, proposal.tool, proposal.evidence
+                self._recovery_available_frame = source + 8
+            elif proposal.skill_id == "launch_probe":
+                self._turn_counts["launch_probe_dispatched"] += 1
+                self._launch_available_frame = source + 120
         if cpg and selected:
             if exact:
                 self._turn_counts["cpg_dispatched"] += 1
@@ -951,7 +1144,9 @@ class CompilerController:
 
     def stats(self) -> dict[str, Any]:
         worker_stats = self.worker.stats()
-        return {**worker_stats, **self._turn_counts,
+        evidence_stats = self.builder.evidence.reject_stats() if self.builder.evidence is not None else {}
+        return {**worker_stats, **self._turn_counts, **evidence_stats,
+                **{name: self._turn_counts[name] for name in _RECOVERY_COUNTERS},
                 "vlm_subprocess_enabled": worker_stats.get("vlm_subprocess_enabled", False),
                 "vlm_subprocess_restarts": worker_stats.get("vlm_subprocess_restarts", 0),
                 "vlm_subprocess_drops": worker_stats.get("vlm_subprocess_drops", 0),
@@ -965,6 +1160,7 @@ class CompilerController:
                 "consults": self.router.consult_count, "macro_aborts": self.macro.abort_count,
                 "macro_completions": self.macro.complete_count, "bandit_shadow_stalled": self.bandit.shadow_stalled,
                 "first_verified_control_frame": self._first_verified_control_frame,
+                "first_verified_control_emitted_frame": self._first_verified_control_emitted_frame,
                 "recent_completions": list(self._completions)}
 
 
@@ -972,7 +1168,7 @@ class RuleEvidenceController:
     """Direct evidence-guided rule arm with the same input safety checks and no compiler."""
 
     def __init__(self) -> None:
-        self.builder = FrameViewBuilder()
+        self.builder = FrameViewBuilder(legacy_controls=True)
         self.skills = SkillExecutor(require_online_evidence=True)
         self.progress = ProgressLedger()
         self._counts: Counter[str] = Counter()

@@ -48,7 +48,19 @@ _RETRY_LABEL = re.compile(r"(?:play again|try again|retry|restart|press \w+ to (
 _GAME_OVER = re.compile(r"game\s*over")
 
 
-def _infer_move_keys(controls: str) -> tuple[str, ...]:
+def _compiler_move_slots(controls: str) -> tuple[str | None, ...]:
+    if __package__:
+        from .game_compiler.evidence_extractor import movement_keys
+    else:
+        from game_compiler.evidence_extractor import movement_keys
+
+    directions = dict(movement_keys((controls or "")[:1024], gameplay=True))
+    return tuple(directions.get(direction, (None,))[0] for direction in ("right", "down", "left", "up"))
+
+
+def _infer_move_keys(controls: str, *, legacy: bool = False) -> tuple[str, ...]:
+    if not legacy:
+        return tuple(key for key in _compiler_move_slots(controls) if key is not None)
     c = (controls or "").lower()
     if "wasd" in c:
         return ("d", "s", "a", "w")
@@ -239,7 +251,7 @@ class ChimeraAgent:
             from game_compiler.frame_view import _controls
             from game_compiler.skill_cards import SkillOutcome, mechanism_signature
 
-        capabilities, _ = _controls(controls)
+        capabilities, _ = _controls(controls, legacy=self.mode != "compiler")
         facts = {"target_visible": "TRUE"} if candidate.source.startswith("ocr_") else {}
         signature = mechanism_signature(capabilities | {"mouse"}, controls, facts,
                                         multi_step_menu=bool(self.bootstrap._dialogue_steps))
@@ -256,8 +268,8 @@ class ChimeraAgent:
 
     def _gameplay_fallback_action(self, obs: Any, st: VirtualModState, controls: str, w: int, h: int) -> tuple[str, dict[str, Any], str]:
         """Lightweight P0 coded-probe + TTC dodge fallback policy (zero VLM)."""
-        move_keys = _infer_move_keys(controls)
-        if not move_keys:
+        move_keys = _compiler_move_slots(controls) if self.mode == "compiler" else _infer_move_keys(controls, legacy=True)
+        if not any(move_keys):
             return ("skip", {}, "movement_controls_unknown")
         # 1. Immediate TTC perpendicular dodge if Hero & TTC alert are present
         if st.hero_id is not None and st.ttc_alerts:
@@ -270,28 +282,19 @@ class ChimeraAgent:
                 # Escape away from approaching threat / projected impact
                 escape_key = move_keys[2] if dx > 0 else move_keys[0]
                 if abs(dx) < abs(dy) * 0.5:
-                    escape_key = move_keys[3] if dy > 0 else move_keys[1]
-                return (
-                    "sequence",
-                    {"steps": [{"keys": [escape_key], "duration_frames": 3}, {"keys": [], "duration_frames": 0}]},
-                    f"p0_ttc_dodge:{escape_key}",
-                )
+                    escape_key = (move_keys[3] if dy > 0 else move_keys[1]) or escape_key
+                if escape_key is not None:
+                    return (
+                        "sequence",
+                        {"steps": [{"keys": [escape_key], "duration_frames": 3}, {"keys": [], "duration_frames": 0}]},
+                        f"p0_ttc_dodge:{escape_key}",
+                    )
 
         # 2. Balanced coded control probing (+X, empty, -X, empty, +Y, empty, -Y, empty)
         #    for clean lagged hero/camera/dynamics identification without pinning keys!
         phase = self._turn % 8
         hold = 3 if self.mode == "compiler" else 4
-        if phase == 0:
-            k = move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
-        if phase == 2:
-            k = move_keys[2] if len(move_keys) > 2 else move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
-        if phase == 4:
-            k = move_keys[1] if len(move_keys) > 1 else move_keys[0]
-            return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
-        if phase == 6:
-            k = move_keys[3] if len(move_keys) > 3 else move_keys[0]
+        if phase % 2 == 0 and (k := move_keys[(0, 2, 1, 3)[phase // 2]]) is not None:
             return ("sequence", {"steps": [{"keys": [k], "duration_frames": hold}, {"keys": [], "duration_frames": 0}]}, f"coded_probe:{k}")
         return ("skip", {}, "coded_probe_quiet")
 
@@ -508,7 +511,7 @@ class ChimeraAgent:
         elif self.bootstrap.active:
             tool_name, params, reason = ("skip", {}, "bootstrap_wait_fresh_picture")
         elif self.bootstrap.bootstrap_uncertain:
-            # UNCERTAIN handoff NEVER gains continuous directional probing authority!
+            # The compiler may still authorize a bounded, visually grounded UI escape.
             tool_name, params, reason = ("skip", {}, "uncertain_observe_only")
         elif st.picture_frame != curr_frame:
             tool_name, params, reason = ("skip", {}, "gameplay_wait_fresh_picture")
@@ -522,6 +525,8 @@ class ChimeraAgent:
                 and st.picture_frame == curr_frame
             )
             controller_options = {}
+            if self.mode == "compiler":
+                controller_options["allow_recovery"] = boot_cmd is None
             if self.mode == "compiler" and can_control and tool_name != "skip":
                 lease = sum(step.get("duration_frames", 0) for step in params.get("steps", ()))
                 controller_options["fallback"] = ActionProposal(tool_name, params, max(1, lease), reason)

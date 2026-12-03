@@ -5,6 +5,7 @@ import math
 import re
 from collections import Counter, deque
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 import cv2
@@ -41,11 +42,43 @@ _SCROLL = re.compile(r"\b(?:scroll|wheel)\b", re.I)
 _NORMAL_KEYS = {"spacebar": "Space", "space": "Space", "return": "Enter", "enter": "Enter",
                 "shift": "Shift", "ctrl": "Control", "control": "Control",
                 **{key.lower(): key for key, _ in GRID_KEYS.values()}}
+_CLAUSE_BREAK = re.compile(
+    r"[.!?;\n]+|(?<!\b\w),|,(?!\s*\w\b)|\b(?:but|however|instead|whereas)\b"
+    r"|\b(?:and|or)\s+(?=(?:use|press|tap|hold|move|click|drag|without|no)\b)", re.I,
+)
+_NEGATED = re.compile(
+    r"\b(?:no|without|never)\b|\b(?:does|do|is|are|was|were)\s+not\b"
+    r"|\b(?:doesn|don|isn|aren|can)['’]t\b|\b(?:does|do)\s+nothing\b|\b(?:not used|disabled)\b", re.I,
+)
+_GROUP_SEPARATOR = r"(?:\s*[/,]\s*|\s+(?:(?:and|or)\s+)?)"
+_MOVE_GROUP = re.compile(rf"\b(?:wasd|ijkl)\b|\b([a-z](?:{_GROUP_SEPARATOR}[a-z]){{1,3}})\b", re.I)
+_MOVE_PURPOSE = re.compile(r"\b(?:mov(?:e|es|ement)|steer|slide|turn|navigate|walk)\b", re.I)
+_MOVE_LAYOUTS = {
+    "wasd": ("up", "left", "down", "right"),
+    "ijkl": ("up", "left", "down", "right"),
+    **{pair: ("left", "right") for pair in ("ad", "jl", "zx")},
+}
+_ARROWS = re.compile(r"\b(?:arrow\s*keys?|arrows)\b", re.I)
+_DIRECTION_NAMES = r"up|down|left|right"
+_RESTRICTED_ARROWS = re.compile(
+    rf"\b((?:{_DIRECTION_NAMES})(?:\s*(?:[/,]|and|or)\s*(?:{_DIRECTION_NAMES}))*)\s+"
+    r"(?:arrows?|keys?|move|steer|slide|turn)\b", re.I,
+)
+_GROUP_KEY = _KEY[1:-1]
+_KEY_GROUP = rf"(?:{_GROUP_KEY})(?:{_GROUP_SEPARATOR}(?:{_GROUP_KEY}))*"
+_LAUNCH = r"launch|serve"
 _SIZE = (96, 72)
 _EDGE_KERNEL = np.ones((3, 3), np.uint8)
 _MAX_TARGETS = 12
 _MIN_MOVE = .009
 _SCROLL_NOISE = .006
+_REJECT_LIMIT = 65535
+_REJECT_REASONS = (
+    "gameplay_unconfirmed", "stale_picture", "unstable_scene", "duplicate_sample",
+    "no_hero", "low_hero_conf", "camera_moving_uncomp", "no_pending_action", "action_expired",
+    "invalid_receipt", "unknown_exposure", "concurrent_buttons", "concurrent_keys", "no_key_exposure",
+    "pointer_unverified", "pointer_no_effect", "unmapped_key", "below_baseline", "single_sample_only",
+)
 _CONTROL_PROVENANCE = ("matched_input", "repeated_visual_response")
 _SCROLL_PROVENANCE = (*_CONTROL_PROVENANCE, "camera_compensated", "neutral_baseline")
 _VISUAL_PROVENANCE = {
@@ -155,18 +188,86 @@ def _covers(target: TargetHandle, x: float, y: float, padding: float = 0.) -> bo
     return left <= x <= right and top <= y <= bottom
 
 
-def _candidate_keys(brief: str, move_keys: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
-    clauses = [clause for clause in re.split(r"[.!?;\n]", brief.lower()) if not _MENU.search(clause)]
+def control_clauses(brief: str, *, gameplay: bool = False) -> tuple[str, ...]:
+    return tuple(clause.strip() for clause in _CLAUSE_BREAK.split(brief)
+                 if clause.strip() and not _NEGATED.search(clause) and not (gameplay and _MENU.search(clause)))
+
+
+def movement_groups(brief: str) -> dict[str, tuple[str, ...]]:
+    directions: dict[str, list[str]] = {}
+    for clause in control_clauses(brief):
+        for match in _MOVE_GROUP.finditer(clause):
+            letters = "".join(re.findall(r"\b[a-z]\b", match[0], re.I)).lower() if match[1] else match[0].lower()
+            standalone = re.fullmatch(r"(?:use\s+|controls?\s*:\s*)?" + re.escape(match[0]), clause, re.I)
+            if letters in _MOVE_LAYOUTS and (not match[1] or standalone or _MOVE_PURPOSE.search(clause)):
+                for direction, key in zip(_MOVE_LAYOUTS[letters], letters):
+                    directions.setdefault(direction, []).append(key)
+    return {direction: tuple(dict.fromkeys(keys)) for direction, keys in directions.items()}
+
+
+def arrow_directions(brief: str) -> set[str]:
+    restricted = _RESTRICTED_ARROWS.findall(brief)
+    arrows = {key.lower() for group in restricted for key in re.findall(_DIRECTION_NAMES, group, re.I)}
+    arrows.update(key.lower() for key in re.findall(r"\bArrow(Up|Down|Left|Right)\b", brief, re.I))
+    return set(_DIRECTIONS) if not arrows and _ARROWS.search(brief) else arrows
+
+
+@lru_cache(maxsize=32)
+def movement_keys(brief: str, *, gameplay: bool = False) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    text = ". ".join(control_clauses(brief, gameplay=gameplay))
+    groups, arrows = movement_groups(text), arrow_directions(text)
+    return tuple((direction, groups.get(direction, ()) + ((f"Arrow{direction.title()}",) if direction in arrows else ()))
+                 for direction in GRID_KEYS if direction in groups or direction in arrows)
+
+
+@lru_cache(maxsize=8)
+def _purpose_patterns(verb: str) -> tuple[re.Pattern, ...]:
+    return tuple(re.compile(pattern, re.I) for pattern in (
+        rf"\b({_KEY_GROUP})\b\s+to\s+(?:{verb})\b",
+        rf"\b(?:press|tap|hold|use)\s+({_KEY_GROUP})\b\s+(?:for\s+)?(?:{verb})\b",
+        rf"\b(?:{verb})\b\s*(?:with|using|[:=—–-])\s*({_KEY_GROUP})\b",
+        rf"\b({_KEY_GROUP})\b\s+(?:{verb})\b",
+    ))
+
+
+def _purpose_keys(clause: str, verb: str) -> tuple[str, ...]:
+    keys = []
+    for index, pattern in enumerate(_purpose_patterns(verb)):
+        for group in pattern.findall(clause):
+            if index == 3 and len(group) == 1 and group.islower():
+                continue
+            keys.extend(_NORMAL_KEYS.get(key.lower(), key.lower()) for key in re.findall(_KEY, group, re.I))
+    return tuple(dict.fromkeys(keys))
+
+
+def launch_keys(brief: str) -> tuple[str, ...]:
+    clauses = control_clauses(brief, gameplay=True)
+    return tuple(dict.fromkeys(key for clause in clauses for key in _purpose_keys(clause, _LAUNCH)))
+
+
+def has_negated_keyboard(brief: str) -> bool:
+    return any(_NEGATED.search(clause) and re.search(r"\bkeyboard\b", clause, re.I)
+               for clause in _CLAUSE_BREAK.split(brief))
+
+
+def _candidate_keys(brief: str, move_keys: tuple[str, ...], *, legacy: bool = False) -> dict[str, tuple[str, ...]]:
+    clauses = ([clause for clause in re.split(r"[.!?;\n]", brief.lower()) if not _MENU.search(clause)]
+               if legacy else control_clauses(brief, gameplay=True))
     directions = " ".join(clauses)
     steering = bool(_STEER.search(directions))
+    layouts = GRID_KEYS if legacy else dict(movement_keys(brief, gameplay=True))
     found = {f"move_{direction}": tuple(key for key in keys if key in move_keys)
-             for direction, keys in GRID_KEYS.items() if not steering or direction in ("up", "down")}
+             for direction, keys in layouts.items() if not steering or direction in ("up", "down")}
     if steering:
         for direction in ("left", "right"):
-            found[f"steer_{direction}"] = tuple(key for key in GRID_KEYS[direction] if key in move_keys)
+            found[f"steer_{direction}"] = tuple(key for key in layouts.get(direction, ()) if key in move_keys)
     for control, patterns in _KEY_HINTS.items():
-        mentions = [match.group(1).lower() for clause in clauses for index, reg in enumerate(patterns)
-                    for match in reg.finditer(clause) if index < 2 or len(match.group(1)) > 1]
+        if legacy:
+            mentions = [match.group(1).lower() for clause in clauses for index, reg in enumerate(patterns)
+                        for match in reg.finditer(clause) if index < 2 or len(match.group(1)) > 1]
+        else:
+            verb = _PURPOSES[control] if control != "action_btn" else _PURPOSES[control] + "|bombs?"
+            mentions = [key for clause in clauses for key in _purpose_keys(clause, verb)]
         if mentions:
             found[control] = tuple(dict.fromkeys(_NORMAL_KEYS.get(key, key) for key in mentions))
     # A key with conflicting semantics is ambiguous even if one effect looks plausible.
@@ -240,10 +341,23 @@ def _keydown(params: dict[str, Any], tool: str) -> tuple[str | None, int | None]
 class OnlineEvidenceExtractor:
     """Calibrate controls on isolated, receipt-backed exposures inside one scene."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, legacy_controls: bool = False) -> None:
+        self._legacy_controls = legacy_controls
+        self._reject_counts: Counter[str] = Counter()
         self._brief: tuple[str, tuple[str, ...]] | None = None
         self._candidates: dict[str, tuple[str, ...]] = {}
         self.reset()
+
+    def reset_reject_counts(self) -> None:
+        self._reject_counts.clear()
+
+    def reject_stats(self) -> dict[str, int]:
+        return {f"evidence_reject:{reason}": self._reject_counts[reason] for reason in _REJECT_REASONS}
+
+    def _reject(self, reason: str) -> None:
+        if not self._legacy_controls and self._reject_counts[reason] < _REJECT_LIMIT:
+            self._reject_counts[reason] += 1
+        return None
 
     def reset(self) -> None:
         self._stamp: FrameStamp | None = None
@@ -280,12 +394,21 @@ class OnlineEvidenceExtractor:
         if self._stamp is None or not stamp.same_generation(self._stamp) or stamp.frame < self._stamp.frame:
             self.reset()
         self._stamp = stamp
-        if (not gameplay or not picture_current or state.scene_cut or state.death_suspected
-                or state.respawn_suspected or stamp.frame <= self._sample_frame):
+        if not picture_current:
+            self._reject("stale_picture")
+            return out
+        if any(getattr(state, field, False) for field in ("scene_cut", "death_suspected", "respawn_suspected")):
+            self._reject("unstable_scene")
+            return out
+        if not gameplay:
+            self._reject("gameplay_unconfirmed")
+            return out
+        if stamp.frame <= self._sample_frame:
+            self._reject("duplicate_sample")
             return out
         if self._brief != (brief, move_keys):
             self._brief = brief, move_keys
-            self._candidates = _candidate_keys(brief, move_keys)
+            self._candidates = _candidate_keys(brief, move_keys, legacy=self._legacy_controls)
             self._calibration.clear()
             self._pending = None
             self._proofs.clear()
@@ -300,6 +423,8 @@ class OnlineEvidenceExtractor:
         self._sample_frame = frame
         gray = _thumbnail(small_bgr)
         hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
+        if hero is None and not self._legacy_controls:
+            self._reject("low_hero_conf" if any(target.kind == "hero" for target in targets) else "no_hero")
         camera_speed = math.hypot(state.bg_vx, state.bg_vy)
         still = (camera_speed < .045 and (state.camera_confidence >= .25 or state.motion_ratio <= .04))
         background = ((state.bg_vx, state.bg_vy)
@@ -509,36 +634,42 @@ class OnlineEvidenceExtractor:
 
     def _observe_action(self, stamp, ledger, current, targets, hover, cadence):
         action, frame = self._pending, stamp.frame
-        if action is None or not 0 < frame - action.frame <= min(8, cadence * 2):
+        if action is None:
+            return self._reject("no_pending_action")
+        if not 0 < frame - action.frame <= min(8, cadence * 2):
             self._pending = None
-            return None
+            return self._reject("action_expired")
         self._pending = None
         receipt = ledger.last_receipt
         if (receipt.get("dropped") or receipt.get("ok") is False
                 or receipt.get("invalid_reason") not in (None, "duplicate_frame")
                 or receipt.get("matched") is True and receipt.get("matched_tool") != "skip"
                 and receipt.get("target_frame") != frame):
-            return None
+            return self._reject("invalid_receipt")
         exposure = tuple(ledger.pre_input(f) for f in range(action.frame + 1, frame + 1))
         if not all(row.keys_known and row.buttons_known for row in exposure):
-            return None
+            return self._reject("unknown_exposure")
         if action.key:
             keys = (action.key,)
-            if not any(row.keys == keys for row in exposure) or any(
-                row.buttons or row.keys not in ((), keys) for row in exposure
-            ):
-                return None
+            if any(row.buttons for row in exposure):
+                return self._reject("concurrent_buttons")
+            if any(row.keys not in ((), keys) for row in exposure):
+                return self._reject("concurrent_keys")
+            if not any(row.keys == keys for row in exposure):
+                return self._reject("no_key_exposure")
             effect = self._key_effect(action, current, frame)
         else:
             if any(row.keys for row in exposure) or action.point is None or not _inside(*action.point):
-                return None
+                return self._reject("pointer_unverified")
             x, y = action.point
             width, height = action.viewport
             if not any(row.pointer_known and row.pointer is not None
                        and abs(row.pointer[0] / width - x) <= .005
                        and abs(row.pointer[1] / height - y) <= .005 for row in exposure):
-                return None
+                return self._reject("pointer_unverified")
             effect = self._pointer_effect(action, current, targets, hover, exposure)
+            if effect is None:
+                return self._reject("pointer_no_effect")
         if effect is None:
             return None
         return ObservedEffect(stamp, action.owner, 0., effect, (action.frame, frame), .90)
@@ -546,7 +677,7 @@ class OnlineEvidenceExtractor:
     def _key_effect(self, action: _Action, current: _Sample, frame: int) -> float | None:
         control = next((name for name, keys in self._candidates.items() if action.key in keys), None)
         if control is None:
-            return None
+            return self._reject("unmapped_key")
         before = action.before
         delta = current.offset(before)
         drift = action.drift
@@ -599,6 +730,12 @@ class OnlineEvidenceExtractor:
             cal.frame, cal.latency = frame, action.latency
             cal.camera_compensated = compensated
             cal.samples.append(effect)
+            if cal.count == 1:
+                self._reject("single_sample_only")
+        elif not (current.camera_still and before.camera_still) and not compensated:
+            self._reject("camera_moving_uncomp")
+        else:
+            self._reject("below_baseline")
         return effect
 
     def _advance_jump(self, current: _Sample) -> None:
