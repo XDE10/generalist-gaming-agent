@@ -32,3 +32,13 @@
 ## 重建版 v4：CUDA 驱动选择
 
 v3 的离线安装与安装后校验均完成，但 PyTorch CUDA 初始化失败。v4 在任何权重处理和安装前调用 CUDA Driver API，记录 NVML 识别信息、驱动版本和初始化返回码，从能够打开一张 GPU 的驱动中选出实际加载的库。使用本次作业的动态库路径给启动器传递同一驱动。PyTorch 仍实际初始化 CUDA，并检查 SM120、显存等级和固定 Torch/CUDA 版本。该变更限于 Kaggle 启动包装，详见 [v4 启动脚本补丁](recreated-v4-launcher.patch)。脚本 SHA256 为 `f63cd98874cb048597d066b3a76c42c99021d34d69a263b25668fad6ee8833c2`。
+
+## 公开 Pennyroyal 参考路径
+
+已用 Kaggle CLI 取得并对照两个公开 Notebook 的启动源码和元数据。两个均在 PRO 6000 上设为离线，挂载 dfranzen/pennyroyal-v253 和 ozertuu/gga-sglang-cache-builder。Qwen Flash Next 参考使用与 v4 相同的 Kaggle 基础镜像，从缓存提取预编译 SM120 环境，保留宿主机 LD_LIBRARY_PATH。Relay 参考使用不同的镜像，另挂便携 CPython 3.12。
+
+本轮取同镜像的 Qwen 参考启动单元，在私有 Notebook 强制实际启动，保留原作者的包、预编译缓存、权重数据源、CUDA 库链接和 NEXTN 参数。移除独立权重全量预读，保留加载器本身的预取。使用真实采样画面的三图请求保存首个内容 token 延迟、响应和推测解码指标。对照只运行启动和推理，未纳入公开 Notebook 的特定游戏策略，未绑定 C0 评分。提交设置为 RTX PRO 6000、离线、900 秒时限。Notebook SHA256 为 8b0dadcbe79f37e85f479959bfc5b1ade33a41bd61e3a47e3f355f4139695b43。
+
+- [Qwen 参考 Notebook](https://www.kaggle.com/code/nihilisticneuralnet/gga-qwen3-8-flash-next-agent)
+- [Relay 参考 Notebook](https://www.kaggle.com/code/avazaku/relay-arcade-qwen-and-visual-specialists)
+- [私有对照作业](https://www.kaggle.com/code/xuedinge223/gga-r16-community-pennyroyal)
