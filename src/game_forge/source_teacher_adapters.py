@@ -22,7 +22,7 @@ from . import source_teacher as teacher
 from .provenance import SourceGraph, SplitAssignment, validate_no_leakage
 
 
-FAMILIES = ("pulse", "kinematic_charge_jump", "pointer_transaction")
+FAMILIES = ("timing_window", "kinematic_charge_jump", "pointer_transaction")
 HORIZONS = (1, 4, 12, 40, 80, 160)
 SCORE_HORIZON = 40
 VIEWPORT = (96, 72)
@@ -495,7 +495,7 @@ def _capture_fixture(engine, controls, episode_id):
 
 
 def _fixture_trial(family, seed):
-    if family == "pulse":
+    if family == "timing_window":
         from scripts.collect_source_teacher_data import CONTROLS, SyntheticPulse, synthetic_session
 
         adapter = teacher.PulseTeacherAdapter(synthetic_session)
@@ -511,7 +511,7 @@ def _fixture_trial(family, seed):
     window, states, receipts = _capture_fixture(engine, controls, episode)
     checkpoint = teacher.Checkpoint(seed, states[-1], receipts, episode_uuid=episode.hex)
     legal = adapter.legal_candidate_programs(checkpoint.state)
-    chosen = legal[-1] if family == "pulse" else legal[1]
+    chosen = legal[-1] if family == "timing_window" else legal[1]
     return UpperBoundTrial(adapter, checkpoint, window, states, lambda public, truth: chosen,
                            (NOOP, chosen), lambda raw: raw / max_score)
 
@@ -565,7 +565,7 @@ def _paired_trial(trial: UpperBoundTrial, student: PublicPolicy):
 def _metadata(family, graph, assignment, trial):
     if graph is None:
         source = Path(__file__).read_bytes()
-        if family == "pulse":
+        if family == "timing_window":
             from scripts import collect_source_teacher_data
 
             source += Path(collect_source_teacher_data.__file__).read_bytes()

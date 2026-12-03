@@ -266,7 +266,7 @@ class ThreeMechanismSuiteTests(unittest.TestCase):
 
         # Sharing a family_component_id across train and val_unseen_family must fail leakage audit.
         leaked_components = dict(graph.family_components)
-        leaked_components["entry:pulse:1"] = leaked_components["entry:pulse:0"]
+        leaked_components["entry:timing_window:1"] = leaked_components["entry:timing_window:0"]
         leaked_graph = replace(graph, family_components=leaked_components)
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "leakage"):
             run_three_mechanism_upper_bound_suite(
