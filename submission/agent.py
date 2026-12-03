@@ -58,9 +58,20 @@ class Agent(ChimeraAgent):
             return Action("wait", {"duration_ms": 50, "release_inputs": True}, {"reason": reason})
         return Action("skip", {}, {"reason": reason})
 
+    def _eval_fail_fast(self) -> bool:
+        """Local/Colab opt-in. Unset or \"0\" keeps Kaggle's safe-stop path."""
+        forced = getattr(self, "_eval_fail_fast_forced", None)
+        if forced is True or forced is False:
+            return forced
+        return os.environ.get("GGC_EVAL_FAIL_FAST", "0").strip() == "1"
+
     def step(self, obs: Any, tools: list[Any]):
         if self._closed:
             return self._safe_stop(obs, "agent_closed")
+        if self._eval_fail_fast() and self._step_faults > 0:
+            raise RuntimeError(
+                f"GGC_EVAL_FAIL_FAST: step_faults={self._step_faults} ({self._last_step_fault})"
+            )
         try:
             if self._step_fault is not None:
                 clock = self._frame_clock(obs)
@@ -78,6 +89,8 @@ class Agent(ChimeraAgent):
             self._step_fault = self._frame_clock(obs) or (0, 0.0)
             self._step_faults += 1
             self._last_step_fault = type(exc).__name__[:64]
+            if self._eval_fail_fast():
+                raise
             return self._safe_stop(obs, "step_exception")
 
     def close(self) -> None:
