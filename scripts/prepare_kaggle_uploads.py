@@ -10,15 +10,25 @@ import re
 import shutil
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+if __package__:
+    from . import build_submission_bundle as bundle_builder
+else:
+    import build_submission_bundle as bundle_builder
+
+ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_NAME = "submission_manifest.json"
+UPLOAD_MANIFEST_NAME = "upload_manifest.json"
 ZIP_MANIFEST_KEY = "submission_zip_sha256"
 CORPUS_MANIFEST_NAME = "corpus_manifest.json"
 STAGED_ZIP_NAME = "submission.zip"
 STAGED_CORPUS_NAME = "vlm_corpus.tar.gz"
+CPG_ARCHIVE_NAME = "cpg_eval_48.tar.gz"
+BLACKWELL_NOTEBOOK_NAME = "ggc_blackwell_bench.ipynb"
 LARGE_LOG_BYTES = 1_048_576
 LOG_SUFFIXES = (".log", ".log.gz", ".log.txt")
 
@@ -237,6 +247,64 @@ def stage_bundle(
     return report
 
 
+def stage_upload(
+    *, out_dir: Path, owner: str, slug: str, title: str, public: bool,
+) -> dict[str, Any]:
+    """Build and verify the complete upload in scratch space beside its destination."""
+    out_dir = out_dir.resolve()
+    if out_dir.is_relative_to((ROOT / "data").resolve()):
+        raise ValueError("Kaggle upload output cannot be placed inside the official data directory")
+    if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
+        raise FileExistsError(f"Choose an empty output directory: {out_dir}")
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="ggc-upload-", dir=out_dir.parent) as scratch:
+        scratch = Path(scratch)
+        stage = scratch / "upload"
+        bundle_zip = scratch / STAGED_ZIP_NAME
+        manifest_path = scratch / MANIFEST_NAME
+        # Use the builder's deterministic ZIP format without its separate artifact directory.
+        payload = bundle_builder._source_payload()
+        manifest = bundle_builder._bundle_manifest(payload)
+        bundle_zip.write_bytes(bundle_builder._zip_payload(payload, manifest))
+        manifest_path.write_bytes(bundle_builder._json_bytes(manifest))
+        report = stage_bundle(
+            bundle_zip=bundle_zip, manifest_path=manifest_path, out_dir=stage,
+            owner=owner, slug=slug, title=title, public=public,
+        )
+
+        notebook = ROOT / "notebooks" / BLACKWELL_NOTEBOOK_NAME
+        corpus = ROOT / "runs" / CPG_ARCHIVE_NAME
+        sources = [notebook]
+        if corpus.is_file():
+            sources.append(corpus)
+        expected_hashes = {STAGED_ZIP_NAME: report[ZIP_MANIFEST_KEY]}
+        for source in sources:
+            expected_hashes[source.name] = _sha256_file(source)
+            shutil.copy2(source, stage / source.name)
+
+        files = {}
+        for path in sorted(stage.iterdir()):
+            digest = _sha256_file(path)
+            if path.name in expected_hashes and digest != expected_hashes[path.name]:
+                raise ValueError(f"Staged file SHA-256 mismatch: {path.name}")
+            files[path.name] = {"sha256": digest, "size_bytes": path.stat().st_size}
+        upload_manifest = {"format": "ggc_kaggle_upload_v1", "files": files}
+        (stage / UPLOAD_MANIFEST_NAME).write_bytes(bundle_builder._json_bytes(upload_manifest))
+
+        if out_dir.exists():
+            out_dir.rmdir()  # Fails if the destination became non-empty during staging.
+        stage.rename(out_dir)
+
+    report.update(
+        command="stage-upload", out_dir=str(out_dir), bundle_zip=str(out_dir / STAGED_ZIP_NAME),
+        manifest_path=str(out_dir / MANIFEST_NAME), staged_files=[*files, UPLOAD_MANIFEST_NAME],
+        upload_manifest_path=str(out_dir / UPLOAD_MANIFEST_NAME),
+        kaggle=_kaggle_commands(out_dir, version_message=f"Update {slug}"),
+    )
+    return report
+
+
 def _count_tar_members(archive: tarfile.TarFile) -> dict[str, Any]:
     requests = 0
     calibration = 0
@@ -381,6 +449,14 @@ def _build_parser() -> argparse.ArgumentParser:
     corpus.add_argument("--public", action="store_true")
     corpus.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
 
+    upload = sub.add_parser("stage-upload", help="Build and verify the complete offline Kaggle upload")
+    upload.add_argument("--out-dir", type=Path, required=True, help="New or empty staging directory")
+    upload.add_argument("--owner", default="xde10")
+    upload.add_argument("--slug", default="ggc-blackwell-upload")
+    upload.add_argument("--title", default="GGC Blackwell Offline Upload")
+    upload.add_argument("--public", action="store_true", help="Create a public dataset (default: private)")
+    upload.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
+
     return parser
 
 
@@ -407,9 +483,14 @@ def main(argv: list[str] | None = None) -> int:
                 title=args.title,
                 public=args.public,
             )
+        elif args.command == "stage-upload":
+            report = stage_upload(
+                out_dir=args.out_dir, owner=args.owner, slug=args.slug,
+                title=args.title, public=args.public,
+            )
         else:
             raise ValueError(f"Unknown command: {args.command}")
-    except (FileNotFoundError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         if as_json:
             print(json.dumps({"status": "error", "error": str(exc), "command": args.command}))
         else:
