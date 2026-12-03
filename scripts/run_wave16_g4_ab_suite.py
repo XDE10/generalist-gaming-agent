@@ -194,7 +194,17 @@ def _drive(agent, game, frames: int, row: dict, stats: dict) -> None:
         stats["observed_grids"] += 1
         if mount is not None and mount.observed.frame == frame and mount.available and mount.executable:
             stats["covered_grids"] += 1
-        game.handle_tool(action.tool, action.params)
+        receipt = game.handle_tool(action.tool, action.params)
+        actions = row["official_action_receipts"]
+        if not receipt["ok"]:
+            actions["refused"] += 1
+        elif action.tool == "skip":
+            actions["accepted_skip"] += 1
+        else:
+            actions["accepted_non_skip"] += 1
+            if actions["first_accepted_non_skip_frame"] is None:
+                actions["first_accepted_non_skip_frame"] = receipt["frame"]
+        actions["reported_drops"] += len(receipt.get("dropped", ()))
         last_frame = frame
     game._driver.result(timeout=15)
     if game.driver_error or game._browser.episode_frame != frames:
@@ -210,6 +220,8 @@ def _runtime_telemetry(agent) -> dict:
     return {
         "vlm_policy_v2_mounted": compiler.get("vlm_policy_v2_mounted"),
         "vlm_policy_v2_dispatched": compiler.get("vlm_policy_v2_dispatched"),
+        "vlm_policy_v2_rejected": compiler.get("vlm_policy_v2_rejected"),
+        "router_rejections": compiler.get("router_rejections"),
         "first_verified_control_frame": compiler.get("first_verified_control_frame"),
         "first_verified_control_emitted_frame": compiler.get("first_verified_control_emitted_frame"),
         "refresh_funnel": {
@@ -232,7 +244,13 @@ def _evaluate_game(agent, row: dict, create_game, *, seed: int, query: str, fram
         raise RuntimeError("Live evaluation requires a compiler-mode submission")
     before = controller.worker.stats()
     stats = {"binding_errors": 0, "observed_grids": 0, "covered_grids": 0}
-    row.update(step_ms=[], agent_errors=0, ok=False, error=None, raw_score=None, normalized_score=None)
+    row.update(
+        step_ms=[], agent_errors=0, ok=False, error=None, raw_score=None, normalized_score=None,
+        official_action_receipts=dict(
+            accepted_skip=0, accepted_non_skip=0, refused=0, reported_drops=0,
+            first_accepted_non_skip_frame=None,
+        ),
+    )
     try:
         with _episode_environment(seed, query), ExitStack() as stack:
             game = create_game(stack)
