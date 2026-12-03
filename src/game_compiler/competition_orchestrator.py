@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from .meta_scheduler import BestScoreMetaScheduler, MetaSchedulerConfig, Phase, ScoreMode
+from .meta_scheduler import BestScoreMetaScheduler, MetaSchedulerConfig, Phase, ScoreMode, fit_config_to_budget
 from .runtime_guard import DegradeTier, GameBoundaryReport, RuntimeGuard, RuntimeGuardConfig, StepDirective
 
 
@@ -97,13 +97,14 @@ class CompetitionOrchestrator:
         )
         self._reset_game(())
 
-    def _reset_game(self, candidate_arms: Sequence[str]) -> None:
+    def _reset_game(self, candidate_arms: Sequence[str], episode_budget_s: float | None = None) -> None:
         arms = tuple(candidate_arms)
         if not self.config.enable_abba_search:
             arms = arms[:1]
         # The scheduler constructor calls reset_game. Its arm names are fixed
         # at construction, so a new game gets its own scheduler and evidence.
-        self._scheduler = BestScoreMetaScheduler(self.config.meta_scheduler, arms)
+        schedule = fit_config_to_budget(self.config.meta_scheduler, episode_budget_s)
+        self._scheduler = BestScoreMetaScheduler(schedule, arms)
         self._trial: _ArmTrial | None = None
         self._trial_interrupted = False
         self._new_arm_evidence = False
@@ -125,9 +126,11 @@ class CompetitionOrchestrator:
 
     def on_new_game(
         self, game_id: str | None = None, *, candidate_arms: Sequence[str] = (),
+        episode_budget_s: float | None = None,
     ) -> GameBoundaryReport | None:
+        """Start a game. A known shorter episode budget compresses the phase schedule."""
         report = self._guard.on_new_game(game_id)
-        self._reset_game(candidate_arms)
+        self._reset_game(candidate_arms, episode_budget_s)
         return report
 
     def _game_time(self, frame: int, elapsed_s: float | None) -> float:

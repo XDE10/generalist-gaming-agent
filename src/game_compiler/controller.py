@@ -17,7 +17,7 @@ from .compiler import (
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .evidence import current_record, evidence_record
-from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys
+from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys, launch_keys
 from .flow_tracker import AsyncFlowWorker, SparseFlowTracker
 from .frame_view import FrameViewBuilder, playfield_click_candidates
 from .macro import MacroRuntime
