@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import time
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -18,6 +19,8 @@ from .compiler import (
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .control_metrics import ControlMetrics
 from .event_evidence import EventEvidenceBuffer
+from .tracking import CameraCompensatedTracker
+from .queue_context import CommittedQueueContext
 from .coach_context import CoachContext
 from .program_runtime import ProgramRuntime, is_release_proposal
 from .competition_orchestrator import CompileGrant, PolicyAvailability
@@ -698,12 +701,27 @@ class CompilerController:
         self._temporal_enabled = os.environ.get("GGC_TEMPORAL_EVIDENCE") == "1"
         self._memory_enabled = os.environ.get("GGC_EPISODE_MEMORY") == "1"
         self._program_enabled = os.environ.get("GGC_PROGRAM_RUNTIME") == "1" and not shadow
-        self._events = EventEvidenceBuffer() if self._temporal_enabled else None
-        self._coach = CoachContext() if self._memory_enabled else None
+        self._effect_audit = os.environ.get("GGC_CONSULT_EFFECT_AUDIT") == "1"
+        self._queue_enabled = os.environ.get("GGC_QUEUE_CONTEXT") == "1"
+        self._temporal_motion = os.environ.get("GGC_TEMPORAL_MOTION") == "1"
+        self._typed_facts = os.environ.get("GGC_TYPED_FACT_MEMORY") == "1"
+        self._causal_tracking = os.environ.get("GGC_CAUSAL_TRACKING") == "1"
+        if self._temporal_motion and not self._temporal_enabled:
+            raise ValueError("GGC_TEMPORAL_MOTION requires GGC_TEMPORAL_EVIDENCE")
+        if self._typed_facts and not self._memory_enabled:
+            raise ValueError("GGC_TYPED_FACT_MEMORY requires GGC_EPISODE_MEMORY")
+        self._events = EventEvidenceBuffer(causal_timing=self._temporal_motion) if self._temporal_enabled else None
+        self._coach = CoachContext(typed_facts=self._typed_facts) if self._memory_enabled else None
+        self._tracking = (CameraCompensatedTracker(enabled=True)
+                          if self._temporal_motion or self._causal_tracking else None)
+        self._queue_context = CommittedQueueContext() if self._queue_enabled else None
+        self._queue_snapshot: dict = {}
+        self._deferred_policy: CompileResult | None = None
+        self._policy_request_id: str | None = None
         self._program = ProgramRuntime() if self._program_enabled else None
         self._program_release: ActionProposal | None = None
         self._document_epoch = 0
-        self._control_metrics = ControlMetrics()
+        self._control_metrics = ControlMetrics(audit_enabled=self._effect_audit)
         self._option: OptionExecutor | PointerTransaction | None = None
         self._option_dispatch: _OptionDispatch | None = None
         self._option_deadline: int | None = None
@@ -786,6 +804,13 @@ class CompilerController:
             self._events.reset()
         if self._coach is not None:
             self._coach.reset()
+        if self._tracking is not None:
+            self._tracking.reset()
+        if self._queue_context is not None:
+            self._queue_context.reset()
+        self._queue_snapshot = {}
+        self._deferred_policy = None
+        self._policy_request_id = None
         self._program_release = None
         self._control_metrics.reset()
         self._reset_option("episode_reset")
@@ -956,6 +981,7 @@ class CompilerController:
         """A stopped program cannot keep its enclosing policy available for reuse."""
         if self._vlm_policy is not None and "program_v1" in self._vlm_policy.spec.params:
             self._vlm_policy = None
+            self._policy_request_id = None
         self._policy_executable_stamp = None
         self._plan_failed = True
 
@@ -984,6 +1010,7 @@ class CompilerController:
         self._control_metrics.observe(ledger, frame)
         if terminal:
             self._revoke_program("episode_terminal")
+            self._discard_deferred("EPISODE_TERMINAL", frame)
         view = getattr(self, "_policy_availability_view", None)
         if view is not None and (self._program is not None or self._events is not None or self._coach is not None):
             maintenance = replace(
@@ -1035,7 +1062,37 @@ class CompilerController:
             self._program.revoke("ownership_changed_after_dispatch")
             self._retire_program_policy()
         self._control_metrics.dispatched(action, decision_id, frame, cadence, model_owned=owned,
-                                         lease_frames=proposal.lease_frames if owned else 0)
+                                         lease_frames=proposal.lease_frames if owned else 0,
+                                         request_id=self._policy_request_id if owned else None)
+
+    def note_compile_lifecycle(self, event: Mapping[str, Any]) -> None:
+        self._control_metrics.worker_event(event)
+
+    def _discard_deferred(self, reason: str, frame: int) -> None:
+        pending, self._deferred_policy = self._deferred_policy, None
+        if pending is not None:
+            self._control_metrics.policy(pending.request_id, reason, frame, reason=reason)
+            self._turn_counts["queue_policy_rejected:" + reason] += 1
+
+    def _advance_deferred(self, stamp: FrameStamp) -> None:
+        pending = self._deferred_policy
+        if pending is None:
+            return
+        artifact = pending.compiled_policy
+        if artifact is None or not artifact.is_current(stamp):
+            self._discard_deferred("STALE_SCENE" if not pending.stamp.same_generation(stamp) else "STALE_OBS", stamp.frame)
+            return
+        status, reason = self._queue_context.evaluate(
+            (pending.telemetry or {}).get("queue_context", {}), self._queue_snapshot,
+        )
+        if status == "wait":
+            return
+        self._deferred_policy = None
+        if status == "reject":
+            self._control_metrics.policy(pending.request_id, "QUEUE_REJECTED", stamp.frame, reason=reason)
+            self._turn_counts["queue_policy_rejected:" + reason] += 1
+            return
+        self._accept_policy_result(pending, stamp, queue_ready=True)
 
     def control_recovery_signals(self, stamp: FrameStamp, cadence: int) -> tuple[bool, bool]:
         view = getattr(self, "_policy_availability_view", None)
@@ -1055,6 +1112,9 @@ class CompilerController:
     ) -> ActionProposal | None:
         if self._last_stamp is not None and self._last_stamp.episode_epoch != ledger.episode_epoch:
             self.reset_for_new_game()
+        if self._effect_audit and isinstance(self.worker, AsyncCompilerWorker):
+            for event in self.worker.poll_events(only_ungranted=True):
+                self._control_metrics.worker_event(event)
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
@@ -1076,6 +1136,8 @@ class CompilerController:
         self._offered_grid = None
         cancelled, self._restart_release = self._restart_release, None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
+            self._discard_deferred("STALE_SCENE", stamp.frame)
+            self._policy_request_id = None
             self._revoke_program("scene_changed")
             self._reset_option("scene_changed")
             self._reset_learned_shadow()
@@ -1102,12 +1164,33 @@ class CompilerController:
         self._last_stamp = stamp
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
+        if self._queue_context is not None:
+            self._queue_snapshot = self._queue_context.observe(view, document_epoch=ledger.epoch, receipt=receipt)
+        motion_context = {}
+        if self._tracking is not None:
+            if self._causal_tracking:
+                # The generic motion detector's hero guess is not a causal
+                # anchor. Only the discovery path's fresh, verified actor is.
+                controls = _verified_controls(view)
+                causal_anchor = any("action_hero_discovery" in row.get("provenance", ())
+                                    for row in controls.values())
+                anchor = next((target for target in view.targets if causal_anchor
+                               and target.handle_id == "pixel_actor" and target.source_frame == stamp.frame
+                               and target.is_current(stamp)), None)
+                tracking = self._tracking.observe(view, small_bgr, document_epoch=ledger.epoch, hero_anchor=anchor)
+            else:
+                tracking = self._tracking.measure_camera(view, small_bgr, document_epoch=ledger.epoch)
+            if tracking is not None:
+                motion_context = tracking.to_wire()
+                view = replace(view, input_state={**view.input_state, "advisory_tracking": motion_context})
+                self._policy_availability_view = view
         if _verified_controls(view) and self._first_verified_control_frame is None:
             self._first_verified_control_frame = stamp.frame
         event_bundle = None
         if self._events is not None:
             self._events.observe(view, getattr(obs, "image", None), ledger,
-                                 document_epoch=ledger.epoch, elapsed_s=getattr(obs, "elapsed_s", None))
+                                 document_epoch=ledger.epoch, elapsed_s=getattr(obs, "elapsed_s", None),
+                                 motion_context=motion_context)
             event_bundle = self._events.build(stamp, document_epoch=ledger.epoch)
         if self._coach is not None:
             self._coach.observe(view, document_epoch=ledger.epoch, receipt=receipt, event_bundle=event_bundle)
@@ -1116,6 +1199,7 @@ class CompilerController:
         if self._learned_worker is not None:
             self._observe_learned_shadow(view, ledger, small_bgr)
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        self._control_metrics.observe_view(view, ledger, progress, controls_verified=bool(_verified_controls(view)))
         if self._coach is not None:
             self._coach.observe_progress(view, progress, document_epoch=ledger.epoch)
         if self._ui_tracker is not None:
@@ -1158,6 +1242,8 @@ class CompilerController:
                 and state.picture_frame == stamp.frame and fresh_source):
             self._identify_layout(obs, view, state, small_bgr)
         completed = self.worker.poll_result(stamp)
+        if self._queue_context is not None:
+            self._advance_deferred(stamp)
         plan = None
         acquisition_deadline = None
         if completed is not None:
@@ -1193,7 +1279,7 @@ class CompilerController:
                     scene_epoch=stamp.scene_epoch,
                     received_frame=stamp.frame,
                 )
-        has_queued_plan = self._inbox.plan is not None and may_act
+        has_queued_plan = (self._inbox.plan is not None or self._deferred_policy is not None) and may_act
         has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
         estimate, cost_kind = self.worker.estimate_cost()
         route = self.router.route(view, progress,
@@ -1235,6 +1321,7 @@ class CompilerController:
                 self._finish_pending_card(failure_mode="interrupted")
                 return self._guard_proposal(view, state, recovery, fps)
         wants_compile = (self._local_backend is None and route.mode == "REQUEST_COMPILE"
+                         and self._deferred_policy is None
                          and state.picture_frame == stamp.frame
                          and (not isinstance(freshness, Mapping) or fresh_source)
                          and (not has_vlm_policy or compile_grant is not None))
@@ -1254,6 +1341,7 @@ class CompilerController:
             ordered = tuple(sorted(SKILL_CATALOG, key=lambda skill: -(
                 priors.get(skill, 0.) + preferences.get(skill, 0.)
             )))
+            request_created_at = time.perf_counter()
             request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered,
                                            option_preferences=preferences, include_crops=not self._heuristic)
             if request is not None:
@@ -1266,10 +1354,17 @@ class CompilerController:
                     memory_enabled=self._memory_enabled,
                     coach_context=self._coach.snapshot(stamp, document_epoch=ledger.epoch) if self._coach else {},
                     program_enabled=self._program_enabled,
+                    consult_effect_audit=self._effect_audit,
+                    queue_context_enabled=self._queue_enabled, queue_context=self._queue_snapshot,
+                    temporal_motion_enabled=self._temporal_motion,
+                    typed_fact_memory_enabled=self._typed_facts,
+                    causal_tracking_enabled=self._causal_tracking, motion_context=motion_context,
                 )
             if request is not None and compile_grant is not None and compile_event_sink is not None:
                 compile_event_sink(compile_grant.grant_id, request.request_id, "offered")
             accepted_offer = (request is not None and self.worker.offer(request, compile_grant=compile_grant))
+            if request is not None:
+                self._control_metrics.request(request, accepted_offer, created_at=request_created_at)
             if request is not None and compile_grant is not None and compile_event_sink is not None:
                 compile_event_sink(compile_grant.grant_id, request.request_id,
                                    "accepted" if accepted_offer else "rejected", reason=None if accepted_offer else "worker_busy_or_stale")
@@ -1284,6 +1379,7 @@ class CompilerController:
                     if cancelled is not None and not can_preserve_inputs(view):
                         return cancelled
         if not may_act:
+            self._discard_deferred("CONTROL_UNAVAILABLE", stamp.frame)
             self._revoke_program("control_unavailable")
             if self._program_release is not None:
                 return self._guard_proposal(view, state, self._take_program_release(), fps)
@@ -1291,6 +1387,13 @@ class CompilerController:
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
 
+        if self._deferred_policy is not None:
+            self._turn_counts["queue_deferred_turns"] += 1
+            hold = ActionProposal("skip", {}, 1, "queue_context:await_committed_tail", "queue_context")
+            guarded = self._guard_proposal(view, state, hold, fps)
+            if guarded is not hold:
+                self._discard_deferred("QUEUE_GUARD_ABORT", stamp.frame)
+            return guarded
         if self._program is not None and self._program.active:
             if os.environ.get("GGC_DISABLE_CPG") == "1" or state.respawn_suspected:
                 self._revoke_program("policy_disabled_or_respawn")
@@ -1684,17 +1787,36 @@ class CompilerController:
             self._mount_vlm_policy(CompiledPolicyArtifact(spec, view.stamp, bindings))
             self._turn_counts["vlm_policy_cache_hits"] += 1
 
-    def _mount_vlm_policy(self, artifact: CompiledPolicyArtifact) -> None:
+    def _mount_vlm_policy(self, artifact: CompiledPolicyArtifact, *, request_id: str | None = None) -> None:
         self._vlm_policy = artifact
+        self._policy_request_id = request_id
         self._turn_counts["vlm_policy_v2_mounted"] += 1
 
-    def _accept_policy_result(self, result: CompileResult, stamp: FrameStamp) -> None:
+    def _accept_policy_result(self, result: CompileResult, stamp: FrameStamp, *, queue_ready: bool = False) -> None:
         artifact = result.compiled_policy
         if result.status != "ready" or not result.schema_valid or artifact is None or not artifact.is_current(stamp):
             self._turn_counts["vlm_policy_v2_rejected"] += 1
+            rejection = ("STALE_SCENE" if not result.stamp.same_generation(stamp)
+                         else "STALE_OBS" if result.status == "expired" or artifact is not None and not artifact.is_current(stamp)
+                         else "POLICY_REJECTED")
+            self._control_metrics.policy(result.request_id, rejection, stamp.frame, reason=result.status)
             return
         if not self._allow_vlm_policy:
+            self._control_metrics.policy(result.request_id, "POLICY_DISABLED", stamp.frame, reason="policy_disabled")
             return
+        if self._queue_context is not None and not queue_ready:
+            status, reason = self._queue_context.evaluate(
+                (result.telemetry or {}).get("queue_context", {}), self._queue_snapshot,
+            )
+            if status == "reject":
+                self._control_metrics.policy(result.request_id, "QUEUE_REJECTED", stamp.frame, reason=reason)
+                self._turn_counts["queue_policy_rejected:" + reason] += 1
+                return
+            if status == "wait":
+                self._discard_deferred("SUPERSEDED_DEFERRED", stamp.frame)
+                self._deferred_policy = result
+                self._control_metrics.policy(result.request_id, "QUEUE_DEFERRED", stamp.frame, reason=reason)
+                return
         program = artifact.spec.params.get("program_v1")
         if program is not None:
             source_doc = (result.telemetry or {}).get("document_epoch")
@@ -1702,6 +1824,7 @@ class CompilerController:
                     or not self._program.install(program, artifact.stamp, stamp, self._document_epoch,
                                                  result.request_id, source_document_epoch=source_doc)):
                 self._turn_counts["program_install_rejected"] += 1
+                self._control_metrics.policy(result.request_id, "PROGRAM_REJECTED", stamp.frame, reason="stale_or_invalid_program")
                 return
             self._turn_counts["program_mounted"] += 1
             self.macro.invalidate("program_installed")
@@ -1713,7 +1836,8 @@ class CompilerController:
         elif self._program is not None and self._program.active:
             self._revoke_program("policy_replaced")
         self._is_vlm = self._cpg_enabled = True
-        self._mount_vlm_policy(artifact)
+        self._mount_vlm_policy(artifact, request_id=result.request_id)
+        self._control_metrics.policy(result.request_id, "POLICY_ACCEPTED", stamp.frame)
         if self._compile_layout is not None and self._compile_layout[0] == artifact.stamp:
             fingerprint = self._compile_layout[1]
             if fingerprint is not None and program is None:
@@ -2530,6 +2654,13 @@ class CompilerController:
                                  "temporal_evidence": self._temporal_enabled,
                                  "episode_memory": self._memory_enabled,
                                  "program_runtime": self._program_enabled},
+                "r19_features": {"consult_effect_audit": self._effect_audit, "queue_context": self._queue_enabled,
+                                 "temporal_motion": self._temporal_motion, "typed_fact_memory": self._typed_facts,
+                                 "causal_tracking": self._causal_tracking},
+                "tracking_stats": self._tracking.stats() if self._tracking is not None else {},
+                "queue_deferred_turns": self._turn_counts["queue_deferred_turns"],
+                "queue_policy_reject_reasons": {key.split(":", 1)[1]: value for key, value in self._turn_counts.items()
+                                                if key.startswith("queue_policy_rejected:")},
                 "control_metrics": self._control_metrics.stats(),
                 "event_evidence_stats": self._events.stats() if self._events is not None else {},
                 "coach_context_stats": self._coach.stats() if self._coach is not None else {},

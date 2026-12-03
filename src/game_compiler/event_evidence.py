@@ -9,6 +9,7 @@ An exposure proves inputs were present; it does not prove task success.
 from __future__ import annotations
 
 from collections import Counter, OrderedDict, deque
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from typing import Any, Mapping
 
@@ -76,6 +77,7 @@ class EventEvidenceBuffer:
     def __init__(
         self, *, max_frames: int = 12, max_bytes: int = 4 * 1024 * 1024,
         max_events: int = 4, max_segments: int = 16, ttl_frames: int = 80,
+        causal_timing: bool = False,
     ) -> None:
         for name, value, ceiling in (
             ("max_frames", max_frames, 64), ("max_bytes", max_bytes, 16 * 1024 * 1024),
@@ -86,6 +88,7 @@ class EventEvidenceBuffer:
                 raise ValueError(f"{name} must be an integer in 1..{ceiling}")
         self.max_frames, self.max_bytes = max_frames, max_bytes
         self.max_events, self.max_segments, self.ttl_frames = max_events, max_segments, ttl_frames
+        self.causal_timing = bool(causal_timing)
         self.reset()
 
     def reset(self) -> None:
@@ -100,6 +103,7 @@ class EventEvidenceBuffer:
         self._rejections: Counter[str] = Counter()
         self._generation_rejections: Counter[str] = Counter()
         self._accepted_frames = 0
+        self._motion: OrderedDict[int, dict] = OrderedDict()
 
     def _clear_generation(self, generation: tuple[int, int, int]) -> None:
         self._generation = generation
@@ -111,6 +115,7 @@ class EventEvidenceBuffer:
         self._latest_source = -1
         self._last_elapsed = None
         self._generation_rejections.clear()
+        self._motion.clear()
 
     def _reject(self, reason: str) -> None:
         self._rejections[reason] += 1
@@ -134,6 +139,9 @@ class EventEvidenceBuffer:
         ):
             _, removed = self._frames.popitem(last=False)
             self._bytes -= len(removed.image_jpeg)
+        for old in tuple(self._motion):
+            if old not in self._frames:
+                del self._motion[old]
         self._events = deque((event for event in self._events
                               if event["before_frame"] in self._frames and event["after_frame"] in self._frames
                               and frame <= event["expires_at_frame"]), maxlen=self.max_events)
@@ -173,6 +181,70 @@ class EventEvidenceBuffer:
             self._pending.popitem(last=False)
             self._reject("pending_capacity")
 
+    def _action_interval(self, receipt: dict, view: FrameView) -> None:
+        """Use the reported schedule, never duration guessed from requested params."""
+        if "scheduled_end_frame" in receipt or view.stamp.frame != receipt["effective_frame"]:
+            return
+        program = view.input_state.get("program")
+        if not isinstance(program, (tuple, list)) or len(program) > 16:
+            return
+        active_ends = []
+        for step in program:
+            if not isinstance(step, Mapping):
+                return
+            start, end = step.get("start_frame"), step.get("end_frame")
+            if type(start) is not int or type(end) is not int or start < receipt["effective_frame"] or end < start:
+                return
+            if step.get("keys") or step.get("buttons"):
+                active_ends.append(end)
+            elif step.get("x") is not None or step.get("y") is not None:
+                active_ends.append(start)
+        receipt["scheduled_end_frame"] = max(active_ends, default=receipt["effective_frame"])
+
+    def _interrupt_intervals(self, receipt: Any, stamp: FrameStamp) -> None:
+        """A reported future tail is not proof that it survived replacement."""
+        if not isinstance(receipt, Mapping):
+            return
+        lost = bool(receipt.get("dropped") or receipt.get("notice"))
+        target = receipt.get("target_frame")
+        non_skip = receipt.get("has_receipt") is True and receipt.get("tool") != "skip"
+        for key, previous in tuple(self._pending.items()):
+            newer = (non_skip and type(target) is int
+                     and previous["effective_frame"] < target <= stamp.frame)
+            end = previous.get("scheduled_end_frame")
+            interrupted = (newer and (type(end) is not int or target <= end or target < stamp.frame))
+            if lost or interrupted:
+                del self._pending[key]
+                self._events = deque((event for event in self._events
+                                      if event["receipt_id"] != previous["receipt_id"]), maxlen=self.max_events)
+                self._reject("input_lost_before_interval_complete" if lost else "replaced_before_interval_complete")
+
+    def _temporal_details(self, receipt: dict, before: EvidenceFrame, after: EvidenceFrame) -> dict:
+        start, end = receipt["effective_frame"], receipt.get("scheduled_end_frame")
+        start_frame, end_frame = self._frames.get(start), self._frames.get(end)
+        start_s = start_frame.source_timestamp_s if start_frame else None
+        end_s = end_frame.source_timestamp_s if end_frame else None
+        completed = type(end) is int and after.stamp.frame > end
+        valid = bool(completed and start_s is not None and end_s is not None
+                     and before.source_timestamp_s < start_s <= end_s < after.source_timestamp_s)
+        motion = []
+        for frame, sample in self._motion.items():
+            camera = sample.get("camera", {})
+            previous = camera.get("previous_stamp") or {}
+            if before.stamp.frame <= previous.get("frame", -1) < frame <= after.stamp.frame:
+                motion.append(sample)
+        return {
+            "interval_phase": "after_completed_action" if completed else "during_or_unknown_action_interval",
+            "action_start_frame": start, "action_end_frame": end,
+            "action_start_timestamp_s": start_s, "action_end_timestamp_s": end_s,
+            "action_timestamp_clock": "observed_elapsed_s_at_reported_input_grid_boundaries",
+            "actuator_start_monotonic_ns": None, "actuator_end_monotonic_ns": None,
+            "timing_verified": valid,
+            "timing_unknown_reason": None if valid else "missing_exact_boundary_sample_or_action_not_finished",
+            "motion_samples": deepcopy(motion[-3:]),
+            "motion_interpretation": "each_sample_covers_only_its_explicit_pair_predictions_are_not_control_proof",
+        }
+
     def _segments(self, ledger: Any, before: int, after: int, document_epoch: int) -> list[dict] | None:
         rows: list[dict] = []
         for frame in range(before + 1, after + 1):
@@ -203,7 +275,7 @@ class EventEvidenceBuffer:
 
     def observe(
         self, view: FrameView, image_jpeg: bytes | None, ledger: Any, *,
-        document_epoch: int, elapsed_s: float | None,
+        document_epoch: int, elapsed_s: float | None, motion_context: Mapping | None = None,
     ) -> None:
         stamp = view.stamp
         if (getattr(ledger, "episode_epoch", None) != stamp.episode_epoch
@@ -213,6 +285,8 @@ class EventEvidenceBuffer:
             return
         self._trim(stamp.frame)
         # Receipts are separate from image freshness, including on repeated packets.
+        if self.causal_timing:
+            self._interrupt_intervals(getattr(ledger, "last_receipt", None), stamp)
         self._note_receipt(getattr(ledger, "last_receipt", None), stamp)
         freshness = view.input_state.get("observation_freshness", {})
         elapsed = finite_number(elapsed_s)
@@ -234,17 +308,30 @@ class EventEvidenceBuffer:
         self._bytes += len(image_jpeg)
         self._latest_source, self._last_elapsed = stamp.frame, elapsed
         self._accepted_frames += 1
+        if self.causal_timing and isinstance(motion_context, Mapping):
+            wire = _to_wire(motion_context)
+            if (wire.get("stamp") == asdict(stamp) and wire.get("document_epoch") == document_epoch
+                    and wire.get("advisory_only") is True):
+                # Current advisory tracks already have a separate request field.
+                # Historical motion keeps only the camera pair, bounding prompt
+                # growth without pretending it spans the entire action interval.
+                self._motion[stamp.frame] = {key: value for key, value in wire.items() if key != "tracks"}
         self._trim(stamp.frame)
         # A receipt delivered at its source frame is invalid; valid receipts usually
         # arrive at the effective boundary, whose image is still pre-input.
         for key, receipt in tuple(self._pending.items()):
+            if self.causal_timing:
+                self._action_interval(receipt, view)
             if stamp.frame <= receipt["effective_frame"]:
                 continue
             before = self._frames.get(receipt["source_frame"])
             if before is None:
                 continue
             segments = self._segments(ledger, before.stamp.frame, stamp.frame, document_epoch)
-            del self._pending[key]
+            interval = self._temporal_details(receipt, before, frame) if self.causal_timing else {}
+            finished = interval.get("interval_phase") == "after_completed_action"
+            if not self.causal_timing or finished:
+                del self._pending[key]
             if segments is None:
                 continue
             self._events.append({
@@ -256,6 +343,7 @@ class EventEvidenceBuffer:
                 "input_interval_semantics": "pre_input_on_(start_frame_exclusive,end_frame_inclusive]",
                 "expires_at_frame": before.stamp.frame + self.ttl_frames,
                 "exposure_verified": True, "effect_verified": False,
+                **interval,
             })
 
     def build(self, stamp: FrameStamp, *, document_epoch: int) -> EventEvidenceBundle:
@@ -270,6 +358,9 @@ class EventEvidenceBuffer:
         event = next((row for row in reversed(self._events) if row["after_frame"] <= stamp.frame), None)
         if event is not None:
             for role, key in (("before_action", "before_frame"), ("after_action", "after_frame")):
+                if (self.causal_timing and role == "after_action"
+                        and event.get("interval_phase") != "after_completed_action"):
+                    role = "during_action"
                 stored = self._frames[event[key]]
                 if any(item.stamp == stored.stamp for item in frames):
                     continue

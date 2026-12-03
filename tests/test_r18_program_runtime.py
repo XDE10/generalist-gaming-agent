@@ -169,7 +169,12 @@ class ProgramRuntimeTests(unittest.TestCase):
         runtime.mark_dispatched(output.proposal, 1, True)
         foreign = accepted_receipt(output.proposal, decision=2, tool="sequence")
         result = runtime.tick(view(104, fresh=False), 0, foreign)
-        self.assertTrue(result.release_requested)
+        # The matching successor already owns input. Retire this program but
+        # do not erase the successor with a delayed neutral replacement.
+        self.assertFalse(result.release_requested)
+        self.assertIsNone(result.proposal)
+        self.assertFalse(runtime.active)
+        self.assertEqual(result.reason, "ownership_changed_after_dispatch")
         self.assertEqual(runtime.registers["accepted"], 0)
 
     def test_input_failure_on_duplicate_packet_still_releases(self):

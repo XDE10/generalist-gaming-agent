@@ -1,0 +1,71 @@
+{
+  "base_flags": {
+    "GGC_CAUSAL_TRACKING": "0",
+    "GGC_CONSULT_EFFECT_AUDIT": "1",
+    "GGC_CONTROL_RECOVERY": "0",
+    "GGC_EPISODE_MEMORY": "0",
+    "GGC_HERO_FINE_GRID": "0",
+    "GGC_PROGRAM_RUNTIME": "0",
+    "GGC_QUEUE_CONTEXT": "0",
+    "GGC_TEMPORAL_EVIDENCE": "0",
+    "GGC_TEMPORAL_MOTION": "0",
+    "GGC_TYPED_FACT_MEMORY": "0"
+  },
+  "bootstrap_draws": 4000,
+  "bootstrap_seed": 1901,
+  "bootstrap_unit": "game",
+  "budget": {
+    "games": 10,
+    "seconds": 600
+  },
+  "cadence": 4,
+  "confirm": {
+    "design": "factorial",
+    "games": 8,
+    "max_arms": 4,
+    "seconds": 600
+  },
+  "expanded_budget": {
+    "accounting_mode": "backend_reported",
+    "emergency_reserve": 0.25,
+    "max_consults": 32,
+    "max_inference_s": 180.0
+  },
+  "fault_delays_s": [
+    0.5,
+    1.5,
+    3.0,
+    6.0
+  ],
+  "fault_scenarios": [
+    "scene_switch",
+    "receipt_loss",
+    "camera_only",
+    "held_input"
+  ],
+  "fps": 20,
+  "official_target": 0.4,
+  "original_budget": {
+    "accounting_mode": "backend_reported",
+    "emergency_reserve": 0.25,
+    "max_consults": 16,
+    "max_inference_s": 6.0
+  },
+  "schema": "r19_evidence_config_v1",
+  "screen": {
+    "effective_action_relative_gain": 0.1,
+    "factors": [
+      "hero_only",
+      "temporal_only"
+    ],
+    "games": 8,
+    "idle_relative_reduction": 0.2,
+    "seconds": 120
+  },
+  "seeds": [
+    0,
+    1
+  ],
+  "tie_tolerance": 1e-12,
+  "training": "DISABLED_PILOT_CONTRACT_ONLY"
+}

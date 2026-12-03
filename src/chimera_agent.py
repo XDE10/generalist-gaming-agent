@@ -529,7 +529,9 @@ class ChimeraAgent:
         orchestrator = self._orchestrator
         worker = getattr(self._compiler, "worker", None)
         if worker is not None:
-            orchestrator.bind_compile_worker(worker)
+            orchestrator.bind_compile_worker(
+                worker, audit_sink=getattr(self._compiler, "note_compile_lifecycle", None),
+            )
         estimate, cost_kind = worker.estimate_cost() if worker is not None and hasattr(worker, "estimate_cost") else (0.25, "request_wall")
         last_stamp = getattr(self._compiler, "_last_stamp", None)
         scene = last_stamp.scene_epoch if last_stamp is not None and last_stamp.episode_epoch == ledger_meta["episode_epoch"] else 0

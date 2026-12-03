@@ -467,7 +467,7 @@ def run_task(plan: dict, task_id: str, source_manifest: Path, *, timeout_s: floa
 def _audit_completion(event: dict, arm: dict, *, contract: dict | None = None) -> bool:
     """Shared output identity audit; the C0 defaults stay frozen.
 
-    R18 supplies its separately validated, explicit treatment contract. It
+    R18/R19 supply their separately validated, explicit treatment contracts. They
     cannot relax the serving identity, reasoning, fatal-error or token checks.
     """
     contract = {} if contract is None else contract
@@ -496,10 +496,13 @@ def _audit_completion(event: dict, arm: dict, *, contract: dict | None = None) -
                  "Observed temporal image/schema/sampling mismatch")
         _require(telemetry.get("event_image_count") == observed_input["image_count"], "Missing actual event image count")
         roles = telemetry.get("event_frame_roles")
+        allowed_roles = {"before_action", "after_action"}
+        if contract.get("causal_temporal_images") is True:
+            allowed_roles.add("during_action")
         _require(isinstance(roles, list) and len(roles) == observed_input["image_count"]
                  and all(isinstance(role, str) for role in roles)
                  and roles[0] == "current" and len(set(roles)) == len(roles)
-                 and set(roles[1:]) <= {"before", "after"},
+                 and set(roles[1:]) <= allowed_roles,
                  "Temporal images must start with the current real frame and have distinct evidence roles")
         _require(type(telemetry.get("document_epoch")) is int and telemetry["document_epoch"] >= 0,
                  "Missing temporal document epoch")

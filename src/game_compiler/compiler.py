@@ -643,7 +643,7 @@ class AsyncCompilerWorker:
             "expired_results", "consumed", "lock_contention", "gpu_seconds", "latency_ms_total",
             "discarded_policy_v2_results", "unsupported_request_kind", "duplicate_requests",
             "request_identity_backpressure", "result_identity_mismatch", "fatal_contract_errors",
-            "program_outputs", "active_result_backpressure",
+            "program_outputs", "active_result_backpressure", "audit_event_evictions",
         ), 0))
         self._thread = Thread(target=self._run, name="ggc-compiler", daemon=True)
         self._thread.start()
@@ -676,22 +676,42 @@ class AsyncCompilerWorker:
     def costs_for(self, episode_epoch: int) -> dict[str, float]:
         return dict(self._cost_by_episode.get(episode_epoch, {}))
 
-    def poll_events(self) -> tuple[dict[str, Any], ...]:
+    def poll_events(self, *, only_ungranted: bool = False) -> tuple[dict[str, Any], ...]:
         if not self._lock.acquire(blocking=False):
             return ()
         try:
-            events = tuple(self._events)
-            self._events.clear()
+            if only_ungranted:
+                events = tuple(event for event in self._events if event.get("grant_id") is None)
+                self._events = deque(event for event in self._events if event.get("grant_id") is not None)
+            else:
+                events = tuple(self._events)
+                self._events.clear()
             return events
         finally:
             self._lock.release()
 
     def _event(self, work: _Work, event: str, **values: Any) -> None:
-        if work.grant_id is not None:
-            # offer() reserves enough event slots before accepting work; at most
-            # two accepted requests exist. Refuse new work rather than drop debt.
-            self._events.append({"grant_id": work.grant_id, "request_id": work.request.request_id,
-                                 "request_kind": work.request.request_kind, "event": event, **values})
+        if work.grant_id is not None or work.request.consult_effect_audit:
+            # Grant events carry budget debt and must never be dropped. Optional
+            # ungranted audit rows share this queue but cannot change admission:
+            # evict the oldest such row when necessary, exposing the loss count.
+            # offer() reserves space for the at most two accepted grant owners.
+            if len(self._events) >= self._event_capacity:
+                expendable = next((i for i, row in enumerate(self._events)
+                                   if row.get("grant_id") is None), None)
+                if expendable is not None:
+                    del self._events[expendable]
+                    self._counts["audit_event_evictions"] += 1
+                elif work.grant_id is None:
+                    self._counts["audit_event_evictions"] += 1
+                    return
+            audit = values.pop("audit", None)
+            row = {"grant_id": work.grant_id, "request_id": work.request.request_id,
+                   "request_kind": work.request.request_kind, "event": event, **values}
+            if work.request.consult_effect_audit:
+                row["audit"] = {**(audit or {}), "event_mono_s": time.perf_counter(),
+                                "worker_offer_mono_s": work.offered_at}
+            self._events.append(row)
 
     def offer(self, request: CompileRequest, *, compile_grant: Any = None) -> bool:
         """Queue a request or overwrite the waiting slot without waiting for the worker."""
@@ -700,7 +720,7 @@ class AsyncCompilerWorker:
             self._counts["lock_contention"] += 1
             return False
         try:
-            if len(self._events) > self._event_capacity - 8:
+            if sum(event.get("grant_id") is not None for event in self._events) > self._event_capacity - 8:
                 self._counts["event_backpressure"] += 1
                 return False
             if self._closed or not isinstance(request, CompileRequest):
@@ -916,7 +936,8 @@ class AsyncCompilerWorker:
                     terminal = "expired"
                 elif work.sequence != self._sequence:
                     terminal = "superseded"
-                self._event(work, terminal, charged_inference_s=cost, measurement_kind=kind, reason=result.error)
+                self._event(work, terminal, charged_inference_s=cost, measurement_kind=kind, reason=result.error,
+                            audit={"lifecycle": details.get("lifecycle", {})})
                 self._counts["gpu_seconds"] += result.gpu_s
                 episode, seconds = self._episode_gpu
                 if work.request.stamp.episode_epoch == episode:
@@ -953,6 +974,7 @@ class AsyncCompilerWorker:
         error_code = None
         status = "ready"
         validation_started = None
+        backend_return_at = None
         try:
             if request.schema_version != SCHEMA_VERSION:
                 raise DSLValidationError(f"Unexpected request schema {request.schema_version!r}")
@@ -960,6 +982,7 @@ class AsyncCompilerWorker:
                 candidate = self._backend.compile(request, generation=work.epoch)
             else:
                 candidate = self._backend.compile(request)
+            backend_return_at = time.perf_counter()
             if isinstance(candidate, str):
                 candidate = BackendOutput(candidate)
             if (
@@ -1048,6 +1071,24 @@ class AsyncCompilerWorker:
             ).encode("utf-8")),
             program_output=bool(compiled_policy is not None and "program_v1" in compiled_policy.spec.params),
         )
+        r19_features = {
+            "consult_effect_audit": request.consult_effect_audit,
+            "queue_context": request.queue_context_enabled,
+            "temporal_motion": request.temporal_motion_enabled,
+            "typed_fact_memory": request.typed_fact_memory_enabled,
+            "causal_tracking": request.causal_tracking_enabled,
+        }
+        if any(r19_features.values()):
+            telemetry["r19_features"] = r19_features
+        if request.queue_context_enabled:
+            telemetry["queue_context"] = _to_wire(request.queue_context)
+        if request.consult_effect_audit:
+            telemetry["lifecycle"] = {
+                **telemetry.get("lifecycle", {}),
+                "worker_offer_mono_s": work.offered_at, "backend_start_mono_s": started_at,
+                "reply_complete_mono_s": backend_return_at, "validation_end_mono_s": finished_at,
+                "clock": "client_monotonic_seconds", "server_admit_mono_s": None,
+            }
         telemetry.pop("fatal_contract_error", None)
         if error_code is not None:
             telemetry["fatal_contract_error"] = error_code
@@ -1324,6 +1365,16 @@ class ReplayCompilerBackend:
             "brief_description": request.brief_description, "brief_controls": request.brief_controls,
             "image_sha256": hashlib.sha256(request.image_jpeg).hexdigest() if request.image_jpeg is not None else None,
         }
+        if (request.queue_context_enabled or request.temporal_motion_enabled
+                or request.typed_fact_memory_enabled or request.causal_tracking_enabled):
+            view["bounded_context"] = {
+                "event_frames": [{**{key: _to_wire(value) for key, value in frame.items() if key != "image_jpeg"},
+                                  "image_sha256": hashlib.sha256(frame["image_jpeg"]).hexdigest()}
+                                 for frame in request.event_frames],
+                "event_evidence": request.event_evidence, "coach_context": request.coach_context,
+                "queue_context": request.queue_context, "motion_context": request.motion_context,
+                "program_enabled": request.program_enabled,
+            }
         return {
             "identity": {
                 "version": REPLAY_IDENTITY_VERSION,
@@ -1370,6 +1421,9 @@ def _visual_inputs(request: CompileRequest) -> tuple[list[Any], int]:
         if not frames:
             raise ValueError("Temporal request lacks fresh, source-stamped evidence frames")
         images, seen, roles, timeline = [], set(), set(), []
+        allowed_roles = {"current", "before_action", "after_action"}
+        if request.temporal_motion_enabled:
+            allowed_roles.add("during_action")
         for index, frame in enumerate(frames):
             stamp = frame.get("stamp", {})
             source = stamp.get("frame")
@@ -1381,7 +1435,7 @@ def _visual_inputs(request: CompileRequest) -> tuple[list[Any], int]:
                     or source in seen
                     or type(frame.get("source_frame")) is not int or frame.get("source_frame") != source
                     or type(frame.get("observed_frame")) is not int or frame.get("observed_frame") != source
-                    or role not in {"current", "before_action", "after_action"} or role in roles
+                    or role not in allowed_roles or role in roles
                     or (role == "current") != (index == 0)
                     or index == 0 and source != request.stamp.frame
                     or tuple(frame.get("viewport", ())) != request.viewport):
@@ -1407,8 +1461,8 @@ def _visual_inputs(request: CompileRequest) -> tuple[list[Any], int]:
         if any(later[1] <= earlier[1] for earlier, later in zip(timeline, timeline[1:])):
             raise ValueError("Temporal source time must advance with source frame")
         by_role = {role: source for source, _, role in timeline}
-        if ("before_action" in by_role and "after_action" in by_role
-                and by_role["before_action"] >= by_role["after_action"]):
+        if ("before_action" in by_role and any(by_role["before_action"] >= by_role[role]
+                for role in ("after_action", "during_action") if role in by_role)):
             raise ValueError("Temporal before/after roles disagree with source order")
         return images, 0
 
@@ -1566,6 +1620,10 @@ def serialize_compact_state(request: CompileRequest) -> str:
         data["event_evidence"] = _to_wire(request.event_evidence)
     if request.program_enabled:
         data["program_extension"] = "params.program_v1:ggc_program_v1"
+    if request.queue_context_enabled:
+        data["committed_queue"] = _to_wire(request.queue_context)
+    if request.temporal_motion_enabled or request.causal_tracking_enabled:
+        data["advisory_motion"] = _to_wire(request.motion_context)
     return compact_json_dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -1597,10 +1655,27 @@ def compiler_messages(
             "Use event_evidence times and actual input segments, never equate a planned action "
             "or an accepted receipt with a verified outcome. Missing history remains unknown."
         )
+    if request.temporal_motion_enabled:
+        system_prompt += (
+            "\nDuring-action frames are not after completion. Only timing_verified proves sampled boundary "
+            "ordering; actuator wall timestamps may be unknown. Motion samples cover only their labeled pairs."
+        )
     if request.coach_context:
         system_prompt += (
             "\nEpisode memory is host evidence, with inactive rules and model hypotheses explicitly labeled. "
             "A historical rule requires current control witnesses; counterexamples do not prove a cause."
+        )
+    if request.queue_context_enabled:
+        system_prompt += (
+            "\ncommitted_queue is the host's remaining schedule, clipped to the current frame. "
+            "Plan a successor after its active tail. Never copy/replay consumed or committed steps. "
+            "The host waits for that tail, rechecks scene, owner and TTL, and rejects changed queues. "
+            "Unknown queue or tracking evidence grants no action permission."
+        )
+    if request.temporal_motion_enabled or request.causal_tracking_enabled:
+        system_prompt += (
+            "\nMotion and tracks are advisory measurements with exact frame/time pairs. "
+            "Compensation is unavailable when background consensus fails; predictions are not verified controls."
         )
     if policy_v2 and request.program_enabled:
         from .program_ir import PROGRAM_PROMPT

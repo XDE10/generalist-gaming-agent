@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+import json
 from math import isfinite
 from numbers import Integral, Real
 from types import MappingProxyType
@@ -173,6 +174,13 @@ class CompileRequest:
     coach_context: Mapping[str, Any] = field(default_factory=dict)
     memory_enabled: bool = False
     program_enabled: bool = False
+    consult_effect_audit: bool = False
+    queue_context_enabled: bool = False
+    queue_context: Mapping[str, Any] = field(default_factory=dict)
+    temporal_motion_enabled: bool = False
+    typed_fact_memory_enabled: bool = False
+    causal_tracking_enabled: bool = False
+    motion_context: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if type(self.request_id) is not str or not 1 <= len(self.request_id) <= MAX_REQUEST_ID_CHARS:
@@ -183,6 +191,8 @@ class CompileRequest:
             raise ValueError("document_epoch must be a non-negative integer")
         if any(type(flag) is not bool for flag in (
             self.temporal_evidence_enabled, self.program_enabled, self.memory_enabled,
+            self.consult_effect_audit, self.queue_context_enabled, self.temporal_motion_enabled,
+            self.typed_fact_memory_enabled, self.causal_tracking_enabled,
         )):
             raise TypeError("request feature switches must be booleans")
         if len(self.event_frames) > 3:
@@ -191,6 +201,17 @@ class CompileRequest:
             raise ValueError("temporal evidence requires its explicit request feature switch")
         if not self.memory_enabled and self.coach_context:
             raise ValueError("episode memory requires its explicit request feature switch")
+        if not self.queue_context_enabled and self.queue_context:
+            raise ValueError("queue context requires its explicit request feature switch")
+        if not (self.temporal_motion_enabled or self.causal_tracking_enabled) and self.motion_context:
+            raise ValueError("motion context requires its explicit request feature switch")
+        if self.temporal_motion_enabled and not self.temporal_evidence_enabled:
+            raise ValueError("temporal motion requires real temporal evidence")
+        if self.typed_fact_memory_enabled and not self.memory_enabled:
+            raise ValueError("typed facts require episode memory")
+        for value in (self.queue_context, self.motion_context):
+            if not isinstance(value, Mapping) or len(json.dumps(_to_wire(value), allow_nan=False).encode()) > 16384:
+                raise ValueError("bounded model context exceeds 16 KiB")
         if any(not isinstance(frame, Mapping) or not isinstance(frame.get("image_jpeg"), bytes)
                for frame in self.event_frames):
             raise TypeError("event frames require immutable JPEG bytes")
@@ -210,6 +231,8 @@ class CompileRequest:
         object.__setattr__(self, "event_frames", _freeze(self.event_frames))
         object.__setattr__(self, "event_evidence", _freeze(self.event_evidence))
         object.__setattr__(self, "coach_context", _freeze(self.coach_context))
+        object.__setattr__(self, "queue_context", _freeze(self.queue_context))
+        object.__setattr__(self, "motion_context", _freeze(self.motion_context))
         if self.image_jpeg is not None and not isinstance(self.image_jpeg, bytes):
             raise TypeError("CompileRequest.image_jpeg must be immutable bytes")
 

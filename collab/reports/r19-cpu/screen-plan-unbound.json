@@ -1,0 +1,220 @@
+{
+  "arms": null,
+  "base_commit": "5afb5bcc7d40df1faaf3c35ca4262f3465ea93b9",
+  "bindings": null,
+  "bindings_sha256": null,
+  "budget_treatment": "Only stage D changes call/time limits; both arms retain backend_reported accounting",
+  "bundle": null,
+  "config": {
+    "base_flags": {
+      "GGC_CAUSAL_TRACKING": "0",
+      "GGC_CONSULT_EFFECT_AUDIT": "1",
+      "GGC_CONTROL_RECOVERY": "0",
+      "GGC_EPISODE_MEMORY": "0",
+      "GGC_HERO_FINE_GRID": "0",
+      "GGC_PROGRAM_RUNTIME": "0",
+      "GGC_QUEUE_CONTEXT": "0",
+      "GGC_TEMPORAL_EVIDENCE": "0",
+      "GGC_TEMPORAL_MOTION": "0",
+      "GGC_TYPED_FACT_MEMORY": "0"
+    },
+    "bootstrap_draws": 4000,
+    "bootstrap_seed": 1901,
+    "bootstrap_unit": "game",
+    "budget": {
+      "games": 10,
+      "seconds": 600
+    },
+    "cadence": 4,
+    "confirm": {
+      "design": "factorial",
+      "games": 8,
+      "max_arms": 4,
+      "seconds": 600
+    },
+    "expanded_budget": {
+      "accounting_mode": "backend_reported",
+      "emergency_reserve": 0.25,
+      "max_consults": 32,
+      "max_inference_s": 180.0
+    },
+    "fault_delays_s": [
+      0.5,
+      1.5,
+      3.0,
+      6.0
+    ],
+    "fault_scenarios": [
+      "scene_switch",
+      "receipt_loss",
+      "camera_only",
+      "held_input"
+    ],
+    "fps": 20,
+    "official_target": 0.4,
+    "original_budget": {
+      "accounting_mode": "backend_reported",
+      "emergency_reserve": 0.25,
+      "max_consults": 16,
+      "max_inference_s": 6.0
+    },
+    "schema": "r19_evidence_config_v1",
+    "screen": {
+      "effective_action_relative_gain": 0.1,
+      "factors": [
+        "hero_only",
+        "temporal_only"
+      ],
+      "games": 8,
+      "idle_relative_reduction": 0.2,
+      "seconds": 120
+    },
+    "seeds": [
+      0,
+      1
+    ],
+    "tie_tolerance": 1e-12,
+    "training": "DISABLED_PILOT_CONTRACT_ONLY"
+  },
+  "config_sha256": "a674e2858e7411a7b9b83fa21162de6295f6cf400a6d46f4f166a01ff998d360",
+  "episode_frames": 2400,
+  "fault_matrix": {
+    "delays_s": [
+      0.5,
+      1.5,
+      3.0,
+      6.0
+    ],
+    "scenarios": [
+      "scene_switch",
+      "receipt_loss",
+      "camera_only",
+      "held_input"
+    ],
+    "scope": "CPU fault injection; no gameplay score"
+  },
+  "kaggle_public_score": null,
+  "live_executed": false,
+  "parent_report": null,
+  "pilot": {
+    "scope": "typed evidence/data readiness only",
+    "status": "DATA_UNBOUND",
+    "training": "DISABLED"
+  },
+  "plan_sha256": "3b5b1f2d47a1db8ca624198356fc5499205c1569d01e69a98c5d68a90932878e",
+  "schema": "r19_stage_plan_v1",
+  "score_scope": "diagnostic_only_no_score_selection",
+  "selected": null,
+  "selected_factors": [],
+  "sources_sha256": null,
+  "stage": "screen",
+  "status": "PLAN_ONLY_INPUTS_UNBOUND",
+  "tasks": [
+    {
+      "arm": "baseline",
+      "seed": 0,
+      "task_id": "screen-seed-0-baseline"
+    },
+    {
+      "arm": "hero_only",
+      "seed": 0,
+      "task_id": "screen-seed-0-hero_only"
+    },
+    {
+      "arm": "temporal_only",
+      "seed": 0,
+      "task_id": "screen-seed-0-temporal_only"
+    },
+    {
+      "arm": "temporal_only",
+      "seed": 1,
+      "task_id": "screen-seed-1-temporal_only"
+    },
+    {
+      "arm": "hero_only",
+      "seed": 1,
+      "task_id": "screen-seed-1-hero_only"
+    },
+    {
+      "arm": "baseline",
+      "seed": 1,
+      "task_id": "screen-seed-1-baseline"
+    }
+  ],
+  "variants": {
+    "baseline": {
+      "attribution": "baseline",
+      "budget": {
+        "accounting_mode": "backend_reported",
+        "emergency_reserve": 0.25,
+        "max_consults": 16,
+        "max_inference_s": 6.0
+      },
+      "factors": [],
+      "flags": {
+        "GGC_CAUSAL_TRACKING": "0",
+        "GGC_CONSULT_EFFECT_AUDIT": "1",
+        "GGC_CONTROL_RECOVERY": "0",
+        "GGC_EPISODE_MEMORY": "0",
+        "GGC_HERO_FINE_GRID": "0",
+        "GGC_PROGRAM_RUNTIME": "0",
+        "GGC_QUEUE_CONTEXT": "0",
+        "GGC_TEMPORAL_EVIDENCE": "0",
+        "GGC_TEMPORAL_MOTION": "0",
+        "GGC_TYPED_FACT_MEMORY": "0"
+      },
+      "name": "baseline"
+    },
+    "hero_only": {
+      "attribution": "single_factor",
+      "budget": {
+        "accounting_mode": "backend_reported",
+        "emergency_reserve": 0.25,
+        "max_consults": 16,
+        "max_inference_s": 6.0
+      },
+      "factors": [
+        "hero_only"
+      ],
+      "flags": {
+        "GGC_CAUSAL_TRACKING": "0",
+        "GGC_CONSULT_EFFECT_AUDIT": "1",
+        "GGC_CONTROL_RECOVERY": "0",
+        "GGC_EPISODE_MEMORY": "0",
+        "GGC_HERO_FINE_GRID": "1",
+        "GGC_PROGRAM_RUNTIME": "0",
+        "GGC_QUEUE_CONTEXT": "0",
+        "GGC_TEMPORAL_EVIDENCE": "0",
+        "GGC_TEMPORAL_MOTION": "0",
+        "GGC_TYPED_FACT_MEMORY": "0"
+      },
+      "name": "hero_only"
+    },
+    "temporal_only": {
+      "attribution": "single_factor",
+      "budget": {
+        "accounting_mode": "backend_reported",
+        "emergency_reserve": 0.25,
+        "max_consults": 16,
+        "max_inference_s": 6.0
+      },
+      "factors": [
+        "temporal_only"
+      ],
+      "flags": {
+        "GGC_CAUSAL_TRACKING": "0",
+        "GGC_CONSULT_EFFECT_AUDIT": "1",
+        "GGC_CONTROL_RECOVERY": "0",
+        "GGC_EPISODE_MEMORY": "0",
+        "GGC_HERO_FINE_GRID": "0",
+        "GGC_PROGRAM_RUNTIME": "0",
+        "GGC_QUEUE_CONTEXT": "0",
+        "GGC_TEMPORAL_EVIDENCE": "1",
+        "GGC_TEMPORAL_MOTION": "1",
+        "GGC_TYPED_FACT_MEMORY": "0"
+      },
+      "name": "temporal_only"
+    }
+  },
+  "warmup": null
+}

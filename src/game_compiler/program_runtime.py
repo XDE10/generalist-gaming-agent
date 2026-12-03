@@ -48,6 +48,8 @@ class _Pending:
     next_state: str | None
     decision_id: int | None = None
     dispatched_params: dict[str, Any] | None = None
+    source_pointer: tuple[int, int] | None = None
+    source_pointer_known: bool = False
 
 
 class _EvaluationError(ValueError):
@@ -183,6 +185,9 @@ class ProgramRuntime:
         self._owns_input = False
         self._owned_keys: tuple[str, ...] = ()
         self._owned_buttons: tuple[str, ...] = ()
+        self._owned_pointer: tuple[int, int] | None = None
+        self._owned_pointer_known = False
+        self._owned_receipt: tuple[int, int, int] | None = None
         self._lease_until = -1
         self._release_pending: str | None = None
         self._release_retains_program = False
@@ -236,6 +241,8 @@ class ProgramRuntime:
         self._pending = None
         self._owns_input = False
         self._owned_keys = self._owned_buttons = ()
+        self._owned_pointer, self._owned_pointer_known = None, False
+        self._owned_receipt = None
         self._lease_until = -1
         self._release_pending = reason
         self._release_retains_program = True
@@ -247,6 +254,8 @@ class ProgramRuntime:
         self._pending = None
         self._owns_input = False
         self._owned_keys = self._owned_buttons = ()
+        self._owned_pointer, self._owned_pointer_known = None, False
+        self._owned_receipt = None
         self._lease_until = -1
         self._release_pending = None
         self._release_retains_program = False
@@ -278,18 +287,40 @@ class ProgramRuntime:
         first = steps[0] if steps else {}
         self._owned_keys = tuple(sorted(first.get("keys", ())))
         self._owned_buttons = tuple(sorted(first.get("buttons", ())))
+        if type(first.get("x")) is int and type(first.get("y")) is int:
+            self._owned_pointer, self._owned_pointer_known = (first["x"], first["y"]), True
+        else:
+            self._owned_pointer, self._owned_pointer_known = pending.source_pointer, pending.source_pointer_known
         self._owns_input = bool(self._owned_keys or self._owned_buttons or first.get("x") is not None)
+        self._owned_receipt = None
         self._lease_until = pending.end_frame
         self.counts["dispatched"] += 1
         return True
 
     def _receipt(self, view: FrameView, receipt: Mapping[str, Any] | None) -> str | None:
         pending = self._pending
-        if pending is None or pending.decision_id is None or not isinstance(receipt, Mapping):
+        if not isinstance(receipt, Mapping):
+            return None
+        if pending is None:
+            if not self._owns_input:
+                return None
+            if receipt.get("dropped") or receipt.get("notice"):
+                return "owned_input_lost"
+            # Acceptance does not grant ownership forever. A fresh matched
+            # non-skip receipt transfers ownership even if the held keys match.
+            # Replayed verdicts for earlier grid boundaries cannot revoke it.
+            owner = self._owned_receipt
+            if owner is not None and self._foreign_owner(receipt, owner, view.stamp.frame):
+                return "ownership_changed_after_dispatch"
+            return None
+        if pending.decision_id is None:
             return None
         if type(receipt.get("matched_decision_id")) is not int or receipt.get("matched_decision_id") != pending.decision_id:
             if receipt.get("dropped") or receipt.get("notice"):
                 return "receipt_failed"
+            if self._foreign_owner(receipt, (pending.decision_id, pending.source.frame, pending.press_frame),
+                                   view.stamp.frame):
+                return "ownership_changed_after_dispatch"
             # A repeated picture/packet can repeat the *previous* action's
             # replaced/refused receipt while this action is still awaiting its
             # first grid. Do not assign that historical verdict to this dispatch.
@@ -316,8 +347,23 @@ class ProgramRuntime:
         if pending.next_state is not None:
             self.state = pending.next_state
         self._pending = None
+        if self._owns_input:
+            self._owned_receipt = pending.decision_id, pending.source.frame, pending.press_frame
         self.counts["receipts_accepted"] += 1
         return None
+
+    @staticmethod
+    def _foreign_owner(receipt: Mapping[str, Any], owner: tuple[int, int, int], frame: int) -> bool:
+        decision, source, target, received = (receipt.get(field) for field in (
+            "matched_decision_id", "source_frame", "target_frame", "received_frame"))
+        return bool(receipt.get("matched") is True and receipt.get("ok") is True
+                    and receipt.get("tool") == receipt.get("matched_tool")
+                    and receipt.get("tool") not in (None, "skip")
+                    and isinstance(receipt.get("matched_params"), Mapping)
+                    and not receipt.get("invalid_reason")
+                    and all(type(value) is int for value in (decision, source, target, received))
+                    and decision != owner[0] and source >= owner[1]
+                    and owner[2] <= target <= frame and source <= received < target)
 
     def _updates(self, expressions: Mapping[str, Expression], evaluator: _Evaluator) -> dict[str, float | bool]:
         updated = {}
@@ -334,6 +380,68 @@ class ProgramRuntime:
             updated[name] = value
         return updated
 
+    def _keep_schedule_current(self, view: FrameView) -> bool:
+        """A skip preserves every future step, not just the currently held keys.
+
+        Typed programs dispatch one authorized active input followed by neutral
+        release. A reported tail may shorten that input, but cannot introduce a
+        different key/button/pointer, extend its lease, or restart after release.
+        Pointer coordinates that merely retain the same location in a neutral
+        watchdog do not extend a button/key hold or add a new pointer movement.
+        """
+        inputs, frame = view.input_state, view.stamp.frame
+        if (inputs.get("program_known") is not True or inputs.get("pointer_known") is not True
+                or not self._owned_pointer_known):
+            return False
+        pointer = inputs.get("pointer")
+        if pointer is not None:
+            if (not isinstance(pointer, (tuple, list)) or len(pointer) != 2
+                    or any(type(value) is not int for value in pointer)):
+                return False
+            pointer = tuple(pointer)
+        if pointer != self._owned_pointer:
+            return False
+        program = inputs.get("program")
+        if not isinstance(program, (tuple, list)) or len(program) > 16:
+            return False
+        previous_end, cursor, neutral, covers_current = -1, frame, False, False
+        for step in program:
+            if not isinstance(step, Mapping):
+                return False
+            start, end = step.get("start_frame"), step.get("end_frame")
+            if (type(start) is not int or type(end) is not int
+                    or not 0 <= start <= end or start < previous_end):
+                return False
+            previous_end = end
+            keys, buttons = step.get("keys"), step.get("buttons")
+            if any(not isinstance(values, (tuple, list)) or len(values) > limit
+                   or any(type(value) is not str for value in values)
+                   or len(values) != len(set(values))
+                   for values, limit in ((keys, 16), (buttons, 8))):
+                return False
+            keys, buttons = tuple(sorted(keys)), tuple(sorted(buttons))
+            if end <= frame:
+                # A visible release cannot be followed by another active block,
+                # including when the released prefix was consumed since dispatch.
+                neutral |= not (keys or buttons)
+                continue
+            x, y = step.get("x"), step.get("y")
+            if ((x is not None or y is not None)
+                    and (type(x) is not int or type(y) is not int or (x, y) != self._owned_pointer)):
+                return False
+            if start > cursor:
+                return False
+            covers_current |= start <= frame < end
+            cursor = end
+            if keys or buttons:
+                if (neutral or keys != self._owned_keys or buttons != self._owned_buttons
+                        or end > self._lease_until
+                        or self._owned_receipt is None or start < self._owned_receipt[2]):
+                    return False
+            else:
+                neutral = True
+        return covers_current or not (self._owned_keys or self._owned_buttons)
+
     def _proposal(self, intent: IntentSpec, view: FrameView) -> tuple[ActionIntent, ActionProposal]:
         digest = self.spec.program_hash
         if intent.kind == "release":
@@ -344,6 +452,8 @@ class ProgramRuntime:
                      and tuple(sorted(view.input_state.get("buttons", ()))) == self._owned_buttons)
             if not self._owns_input or not known or not exact or view.stamp.frame >= self._lease_until:
                 raise _EvaluationError("keep_without_owned_lease")
+            if not self._keep_schedule_current(view):
+                raise _EvaluationError("keep_without_owned_schedule")
             return ActionIntent("keep"), ActionProposal("skip", {}, 1, f"program:{digest}:keep", "program")
         cadence = view.input_state.get("grid_frames")
         if type(cadence) is not int or not 1 <= cadence <= 120:
@@ -450,7 +560,13 @@ class ProgramRuntime:
             return ProgramTick(ActionIntent("release"), release_proposal(reason, self.spec.program_hash), True, reason)
         failure = self._receipt(view, receipt)
         if failure is not None:
-            return self.revoke(failure)
+            stopped = self.revoke(failure)
+            if failure == "ownership_changed_after_dispatch":
+                # The successor is already applied. A delayed release here
+                # would erase that owner's action; controller callback handoffs
+                # similarly retire the outgoing program without a new dispatch.
+                return ProgramTick(reason=failure)
+            return stopped
         pending = self._pending
         if pending is not None:
             if view.stamp.frame > pending.end_frame + max(1, pending.press_frame - pending.source.frame):
@@ -481,6 +597,12 @@ class ProgramRuntime:
                     press = (view.stamp.frame // cadence + 1) * cadence
                     pending = _Pending(proposal, view.stamp, press,
                                        press + intent.frames, accepted, rule.next_state)
+                    pointer = view.input_state.get("pointer")
+                    if (view.input_state.get("pointer_known") is True
+                            and (pointer is None or isinstance(pointer, (tuple, list)) and len(pointer) == 2
+                                 and all(type(value) is int for value in pointer))):
+                        pending.source_pointer = tuple(pointer) if pointer is not None else None
+                        pending.source_pointer_known = True
                 self._registers.update(observation)
                 self._last_observed_frame = view.stamp.frame
                 self._pending = pending

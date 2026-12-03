@@ -326,8 +326,9 @@ class CompetitionOrchestrator:
         # Expiry is anchored to the source, not to asynchronous mount time.
         self._policy_valid_until_s = at_s + (availability.expiry - availability.observed.frame) / self.config.meta_scheduler.fps
 
-    def bind_compile_worker(self, worker: Any) -> None:
+    def bind_compile_worker(self, worker: Any, *, audit_sink: Any = None) -> None:
         self._compile_worker = worker
+        self._compile_audit_sink = audit_sink
         if self._control_recovery_accepted_start is None and hasattr(worker, "stats"):
             accepted = worker.stats().get("accepted")
             if type(accepted) is int and accepted >= 0:
@@ -348,9 +349,15 @@ class CompetitionOrchestrator:
         worker = getattr(self, "_compile_worker", None)
         if worker is not None and hasattr(worker, "poll_events"):
             for event in worker.poll_events():
+                audit_event = dict(event)
+                event.pop("audit", None)
                 grant_id = event.pop("grant_id", None)
+                accepted = True
                 if grant_id is not None:
-                    self.note_compile_event(grant_id, **event)
+                    accepted = self.note_compile_event(grant_id, **event)
+                sink = getattr(self, "_compile_audit_sink", None)
+                if accepted and sink is not None:
+                    sink(audit_event)
 
     def reserve_refresh(self, signals: dict[str, bool], stamp: FrameStamp, *,
                         estimated_cost_s: float = 0.25, cost_kind: str = "request_wall") -> CompileGrant | None:

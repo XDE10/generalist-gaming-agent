@@ -199,10 +199,12 @@ class _BlockedModule(unittest.TestCase):
         self.skipTest(self.reason)
 
 
-def _tests_worker(output: Path, full_suite: bool) -> int:
+def _tests_worker(output: Path, full_suite: bool, *, extra_patterns: tuple[str, ...] = (),
+                  result_class=None) -> int:
     sys.path[:0] = [str(TESTS), str(ROOT)]
     preflight = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
     focused = sorted({path.name for path in TESTS.glob("test_r18_*.py")} | set(BASELINE_TESTS))
+    focused = sorted(set(focused) | {path.name for pattern in extra_patterns for path in TESTS.glob(pattern)})
     selected = sorted(path.name for path in TESTS.glob("test_*.py")) if full_suite else focused
     suite, blocked = unittest.TestSuite(), []
     for name in selected:
@@ -220,7 +222,8 @@ def _tests_worker(output: Path, full_suite: bool) -> int:
         else:
             suite.addTests(loader.loadTestsFromName(name.removesuffix(".py")))
     began = time.perf_counter()
-    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2, resultclass=_RecordedResult).run(suite)
+    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2,
+                                    resultclass=result_class or _RecordedResult).run(suite)
     counts = {"testsRun": result.testsRun, "pass": result.passed_count, "fail": len(result.failures),
               "error": len(result.errors), "skip": len(result.skipped),
               "expectedFailure": len(result.expectedFailures), "unexpectedSuccess": len(result.unexpectedSuccesses)}
@@ -234,7 +237,8 @@ def _tests_worker(output: Path, full_suite: bool) -> int:
     return 0 if result.wasSuccessful() else 1
 
 
-def run(output: Path, *, full_suite: bool = False) -> dict:
+def run(output: Path, *, full_suite: bool = False, worker_script: Path | None = None,
+        soak_features: dict | None = None) -> dict:
     output = output.resolve()
     if any(output.is_relative_to(ROOT / name) for name in (*SOURCE_DIRS, "data")):
         raise ValueError("Output must be outside source directories and data/")
@@ -260,7 +264,8 @@ def run(output: Path, *, full_suite: bool = False) -> dict:
     inventory = _environment_inventory()
     _json(output / "environment.json", inventory)
     print("Running offline CPU unittest suite...", flush=True)
-    argv = [sys.executable, "-B", str(Path(__file__).resolve()), "--output-dir", str(output), "--tests-worker"]
+    argv = [sys.executable, "-B", str(worker_script or Path(__file__).resolve()),
+            "--output-dir", str(output), "--tests-worker"]
     if full_suite:
         argv.append("--full-suite")
     test_run = _command(argv, output / "unit-tests.log", env, timeout_s=1800 if full_suite else 600)
@@ -282,7 +287,7 @@ def run(output: Path, *, full_suite: bool = False) -> dict:
         print("Preflight passed; verifying official entry and running 32-game short soak...", flush=True)
         official = _command(official_command, output / "official-entry.log", env, timeout_s=120)
         official.update(status="PASS" if official["returncode"] == 0 else "FAIL", executed=True)
-        soak = _command(soak_command, output / "soak.log", {**env, **FEATURES}, timeout_s=900)
+        soak = _command(soak_command, output / "soak.log", {**env, **(soak_features or FEATURES)}, timeout_s=900)
         try:
             details = json.loads((output / "soak-details.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -291,7 +296,7 @@ def run(output: Path, *, full_suite: bool = False) -> dict:
                   and details.get("games") == 32 and details.get("steps_per_game") == 120
                   and details.get("steps_completed") == 3840 and details.get("terminal_actions") == 32)
         soak.update(status="PASS" if soaked else "FAIL", executed=True, report=details)
-    soak.update(features=FEATURES, games=32, steps_per_game=120, virtual_seconds_per_game=24,
+    soak.update(features=soak_features or FEATURES, games=32, steps_per_game=120, virtual_seconds_per_game=24,
                 scope="synthetic CPU lifecycle/latency/isolation check; no learned-model or contribution score")
     _json(output / "official-entry.json", official)
     _json(output / "soak.json", soak)

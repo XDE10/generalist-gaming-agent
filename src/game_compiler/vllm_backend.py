@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -517,6 +518,73 @@ def _token_count(value: Any) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
+def _reported_counter(roots: Mapping[str, Any], aliases: tuple[tuple[str, ...], ...], *, integer=False):
+    """Read only enumerated, unit-explicit aliases; never infer absent metrics."""
+    for path in aliases:
+        value: Any = roots
+        for name in path:
+            value = value.get(name) if isinstance(value, Mapping) else None
+        checked = _token_count(value) if integer else _nonnegative_number(value)
+        if checked is not None:
+            return checked, ".".join(path)
+    return None, None
+
+
+def _serving_counters(usage: Mapping[str, Any], metrics: Mapping[str, Any], sglang_spec: Mapping[str, Any], *,
+                      runtime_profile: Mapping[str, Any], streaming: bool, ttft_ms: float, decode_ms: float,
+                      transport_ms: float) -> dict[str, Any]:
+    roots = {"usage": usage, "metrics": metrics, "sglext": {"spec_tokens_details": sglang_spec}}
+    aliases = {
+        "prompt_cached_tokens": (("usage", "prompt_tokens_details", "cached_tokens"), ("usage", "cached_tokens")),
+        "prefill_ms": (("metrics", "prefill_time_ms"), ("metrics", "prefill_ms")),
+        "cpu_memory_bytes": (("metrics", "cpu_memory_bytes"), ("metrics", "cpu_memory_usage_bytes")),
+        "gpu_memory_bytes": (("metrics", "gpu_memory_bytes"), ("metrics", "gpu_memory_usage_bytes")),
+        "offload_stall_ms": (("metrics", "offload_stall_ms"), ("metrics", "cpu_offload_stall_ms")),
+        "spec_proposed_tokens": (("metrics", "speculative_decoding", "num_draft_tokens"),
+                                 ("sglext", "spec_tokens_details", "spec_num_proposed_drafts")),
+        "spec_accepted_tokens": (("metrics", "speculative_decoding", "num_accepted_draft_tokens"),
+                                 ("sglext", "spec_tokens_details", "spec_num_correct_drafts")),
+    }
+    result: dict[str, Any] = {}
+    sources = {}
+    for name, paths in aliases.items():
+        result[name], sources[name] = _reported_counter(
+            roots, paths, integer=name.endswith(("_tokens", "_bytes")),
+        )
+    prompt = _token_count(usage.get("prompt_tokens"))
+    cached = result["prompt_cached_tokens"]
+    invalid = []
+    if prompt is not None and cached is not None and cached > prompt:
+        result["prompt_cached_tokens"], sources["prompt_cached_tokens"] = None, None
+        invalid.append("cached_tokens_exceed_prompt")
+        cached = None
+    result["prompt_cached_fraction"] = cached / prompt if cached is not None and prompt else None
+    sources["prompt_cached_fraction"] = "cached_tokens/prompt_tokens" if result["prompt_cached_fraction"] is not None else None
+    proposed, accepted = result["spec_proposed_tokens"], result["spec_accepted_tokens"]
+    if proposed is not None and accepted is not None and accepted > proposed:
+        result["spec_accepted_tokens"], sources["spec_accepted_tokens"] = None, None
+        invalid.append("accepted_tokens_exceed_proposed")
+    effective = runtime_profile.get("effective", {})
+    algorithm = effective.get("speculative_algorithm") if isinstance(effective, Mapping) else None
+    # A generic speculative-decoding count is not automatically a NEXTN count.
+    result["nextn_proposed_tokens"] = result["spec_proposed_tokens"] if algorithm == "NEXTN" else None
+    result["nextn_accepted_tokens"] = result["spec_accepted_tokens"] if algorithm == "NEXTN" else None
+    sources["nextn_proposed_tokens"] = sources["spec_proposed_tokens"] if algorithm == "NEXTN" else None
+    sources["nextn_accepted_tokens"] = sources["spec_accepted_tokens"] if algorithm == "NEXTN" else None
+    server_ttft = _nonnegative_number(metrics.get("time_to_first_token_ms"))
+    server_decode = _nonnegative_number(metrics.get("generation_time_ms"))
+    result.update(ttft_ms=ttft_ms if streaming else server_ttft,
+                  decode_ms=decode_ms if streaming else server_decode,
+                  request_transport_ms=transport_ms)
+    sources.update(ttft_ms="client_sse_content_or_reasoning" if streaming else
+                   "metrics.time_to_first_token_ms" if server_ttft is not None else None,
+                   decode_ms="client_sse_first_to_last_token" if streaming else
+                   "metrics.generation_time_ms" if server_decode is not None else None,
+                   request_transport_ms="client_http_start_to_transport_close")
+    return {**result, "sources": sources, "invalid_reported_counters": invalid,
+            "scope": "this_request; missing_values_are_unknown_not_zero"}
+
+
 class LocalServerVLMCompilerBackend:
     """Use a separately started vLLM or SGLang server via direct loopback HTTP."""
 
@@ -545,6 +613,7 @@ class LocalServerVLMCompilerBackend:
         if type(strict_model_identity) is not bool:
             raise ValueError("strict_model_identity must be boolean")
         self._strict_model_identity = strict_model_identity
+        self._early_block_audit = os.environ.get("GGC_EARLY_BLOCK_AUDIT", "0") == "1"
         self.runtime_profile: dict[str, Any] = {}
 
     @contextmanager
@@ -604,7 +673,8 @@ class LocalServerVLMCompilerBackend:
         images, fallback_count = _visual_inputs(request)
         extract_ms = (time.perf_counter() - started) * 1000
         messages = compiler_messages(request, len(images), three_shot=self._three_shot, policy_v2=self._policy_v2)
-        output = self.generate(messages, images)
+        output = (self.generate(messages, images, audit_request=request) if self._early_block_audit
+                  else self.generate(messages, images))
         telemetry = dict(output.telemetry or {})
         telemetry["image_encode_ms"] += extract_ms
         telemetry.update(
@@ -616,7 +686,8 @@ class LocalServerVLMCompilerBackend:
         )
         return replace(output, fallback_crops=fallback_count, telemetry=telemetry)
 
-    def generate(self, messages: list[dict[str, Any]], images: list[Any]) -> BackendOutput:
+    def generate(self, messages: list[dict[str, Any]], images: list[Any], *,
+                 audit_request: CompileRequest | None = None) -> BackendOutput:
         """Generate a candidate. The caller owns task-specific schema validation."""
         started = time.perf_counter()
         wire = _image_messages(messages, images)
@@ -629,19 +700,30 @@ class LocalServerVLMCompilerBackend:
             payload["chat_template_kwargs"] = self._chat_template_kwargs
         if self._engine_metadata.get("engine") == "sglang":
             payload["return_spec_tokens_details"] = True
+        audit_options = {"audit_request": audit_request} if self._early_block_audit and audit_request is not None else {}
         try:
-            return self._complete(payload, self._stream, image_encode_ms, images)
+            return self._complete(payload, self._stream, image_encode_ms, images, **audit_options)
         except LocalServerHTTPError as exc:
             if not self._stream or not exc.stream_unsupported:
                 raise
-            return self._complete(payload, False, image_encode_ms, images)
+            return self._complete(payload, False, image_encode_ms, images, **audit_options)
 
-    def _complete(self, payload: dict[str, Any], stream: bool, image_encode_ms: float, images: list[Any]) -> BackendOutput:
+    def _complete(self, payload: dict[str, Any], stream: bool, image_encode_ms: float, images: list[Any], *,
+                  audit_request: CompileRequest | None = None) -> BackendOutput:
         body = {**payload, "stream": stream}
         if stream:
             body["stream_options"] = {"include_usage": True}
         encoded = json.dumps(body, allow_nan=False).encode("utf-8")
         started = time.perf_counter()
+        audit = audit_failure = None
+        if self._early_block_audit and audit_request is not None:
+            try:
+                from .streaming_audit import EarlyBlockAudit
+
+                audit = EarlyBlockAudit(audit_request, started)
+            except Exception as exc:
+                audit_failure = {"status": "audit_error", "reason": type(exc).__name__[:96],
+                                 "audit_only": True, "actuator_dispatch_count": 0, "parser_errors": 1}
         first = last = None
         pieces: list[str] = []
         usage: dict[str, Any] = {}
@@ -679,11 +761,19 @@ class LocalServerVLMCompilerBackend:
                 reasoning = message.get("reasoning") or message.get("reasoning_content")
                 if isinstance(reasoning, str):
                     reasoning_chars += len(reasoning)
-                if content or reasoning:
+                if (isinstance(content, str) and content) or (isinstance(reasoning, str) and reasoning):
                     first = received if first is None else first
                     last = received
                 if isinstance(content, str):
                     pieces.append(content)
+                    if audit is not None:
+                        try:
+                            audit.feed(content, received)
+                        except Exception as exc:
+                            audit_failure = {"status": "audit_error", "reason": type(exc).__name__[:96],
+                                             "audit_only": True, "actuator_dispatch_count": 0, "parser_errors": 1}
+                            audit = None
+        transport_complete = time.perf_counter()
         raw = "".join(pieces)
         if self._strict_model_identity and served_model != payload["model"]:
             raise LocalServerContractError("missing_completion_model")
@@ -735,7 +825,28 @@ class LocalServerVLMCompilerBackend:
                 **self._engine_metadata, "endpoint": self._endpoint, "model": served_model or payload["model"],
                 "transport": "sse" if streaming else "json",
             },
+            "lifecycle": {"http_request_mono_s": started,
+                          "first_token_mono_s": first if streaming else None,
+                          "last_token_mono_s": last if streaming else None,
+                          "transport_complete_mono_s": transport_complete},
+            "serving_counters": _serving_counters(
+                usage, metrics, sglang_spec, runtime_profile=self.runtime_profile, streaming=streaming,
+                ttft_ms=ttft_ms, decode_ms=decode_ms, transport_ms=(transport_complete - started) * 1000,
+            ),
         }
+        if self._early_block_audit:
+            if audit is not None:
+                try:
+                    telemetry["early_block_audit"] = audit.finish()
+                except Exception as exc:
+                    audit_failure = {"status": "audit_error", "reason": type(exc).__name__[:96],
+                                     "audit_only": True, "actuator_dispatch_count": 0, "parser_errors": 1}
+            if audit_failure is not None:
+                telemetry["early_block_audit"] = audit_failure
+            elif audit is None:
+                telemetry["early_block_audit"] = {"status": "not_applicable", "reason": "no_trusted_request_identity",
+                                                  "audit_only": True, "actuator_dispatch_count": 0}
+            telemetry["early_block_audit"]["transport"] = "sse" if streaming else "json"
         throughput = None
         if output_tokens and output_tokens > 1 and decode_ms > 0 and decode_source != "response_wall_time":
             throughput = (output_tokens - 1) * 1000 / decode_ms
