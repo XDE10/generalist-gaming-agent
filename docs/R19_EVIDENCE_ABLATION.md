@@ -124,7 +124,7 @@ python scripts/run_r19_evidence_ablation.py --plan --stage screen \
   --output /abs/r19/screen-plan.json
 ```
 
-A's report schema is `r19_cpu_fault_report_v1`, with `scope=cpu_fault_injection`, `passed=true`, `gpu_used=false`, `offline_network_verified=true`, the tested `code_commit`, hashes of the source set and actual test log, and exactly 16 `{delay_s, scenario, passed}` cases. A genuinely isolated CPU network namespace can leave only loopback available for local transport tests. A mock declaration of offline status is not evidence.
+A's report schema is `r19_cpu_fault_report_v1`, with `scope=cpu_fault_injection`, `passed=true`, `gpu_used=false`, `offline_network_verified=true`, `source_dirty=false`, `source_unchanged_during_run=true`, `unit_regressions_passed=true`, the tested `code_commit`, hashes of the source set and actual test log, and exactly 16 `{delay_s, scenario, passed}` cases. A passing delay matrix cannot excuse other failed CPU regressions, and an uncommitted source tree cannot claim the ZIP's code identity. The enclosing CPU summary may still be `BLOCKED_PREFLIGHT` when the development host lacks official assets; real-host execution independently requires all five preflight gates. A genuinely isolated CPU network namespace can leave only loopback available for local transport tests. A mock declaration of offline status is not evidence.
 
 Run every task listed in the frozen B plan, on the separately provisioned real host. The first task is shown; remaining task IDs come from the plan:
 

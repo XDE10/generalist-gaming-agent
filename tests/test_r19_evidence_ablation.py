@@ -42,6 +42,7 @@ def fault_report(config=None):
     config = r19.default_config() if config is None else config
     return {"schema": "r19_cpu_fault_report_v1", "scope": "cpu_fault_injection", "gpu_used": False,
             "passed": True, "offline_network_verified": True, "code_commit": "ab" * 20,
+            "source_dirty": False, "source_unchanged_during_run": True, "unit_regressions_passed": True,
             "source_files_sha256": digest("test-source"), "test_log_sha256": digest("test-output"),
             "cases": [{"delay_s": delay, "scenario": scenario, "passed": True}
                       for delay in config["fault_delays_s"] for scenario in config["fault_scenarios"]]}
@@ -147,7 +148,9 @@ class R19ExperimentTests(unittest.TestCase):
         config = r19.default_config()
         r19.audit_fault_report(fault_report(), config)
         for mutate in (lambda x: x["cases"].pop(), lambda x: x["cases"][0].update(passed=False),
-                       lambda x: x.update(gpu_used=True), lambda x: x.update(offline_network_verified=False)):
+                       lambda x: x.update(gpu_used=True), lambda x: x.update(offline_network_verified=False),
+                       lambda x: x.update(source_dirty=True), lambda x: x.update(source_unchanged_during_run=False),
+                       lambda x: x.update(unit_regressions_passed=False)):
             report = fault_report()
             mutate(report)
             with self.subTest(mutate=mutate), self.assertRaises(c0.C0Error):

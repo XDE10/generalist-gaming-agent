@@ -86,9 +86,11 @@ def _fault_report(output: Path, summary: dict, network: dict) -> dict:
         "test_log_sha256": hashlib.sha256((output / "unit-tests.log").read_bytes()).hexdigest(),
         "code_files_sha256": summary["code_files_sha256"],
         "source_unchanged_during_run": summary["source_unchanged_during_run"],
+        "unit_regressions_passed": test_report.get("passed") is True,
         "offline_network_verified": network["offline_network_verified"],
         "passed": bool(complete and all(row["passed"] for row in cases)
-                       and summary["source_unchanged_during_run"]),
+                       and summary["source_unchanged_during_run"]
+                       and summary["source_dirty"] is False and test_report.get("passed") is True),
         "cases": cases,
         "scope_note": "Artificial CPU backend delay through real AsyncCompilerWorker and host ledgers; canonical release proposal only, not official input actuation or model performance",
         "official_preflight_passed": summary["preflight"]["passed"],

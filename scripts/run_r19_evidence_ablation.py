@@ -294,7 +294,11 @@ def _contract(plan: dict, name: str) -> dict:
 def audit_fault_report(report: dict, config: dict) -> None:
     c0._require(report.get("schema") == "r19_cpu_fault_report_v1" and report.get("scope") == "cpu_fault_injection"
                 and report.get("passed") is True and report.get("gpu_used") is False
-                and report.get("offline_network_verified") is True, "Missing real offline CPU fault-injection gate")
+                and report.get("offline_network_verified") is True
+                and report.get("source_dirty") is False
+                and report.get("source_unchanged_during_run") is True
+                and report.get("unit_regressions_passed") is True,
+                "Missing clean committed, passing offline CPU regression/fault-injection gate")
     required = {(delay, scenario) for delay in config["fault_delays_s"] for scenario in config["fault_scenarios"]}
     rows = report.get("cases", [])
     c0._require(isinstance(rows, list) and len(rows) == len(required)
