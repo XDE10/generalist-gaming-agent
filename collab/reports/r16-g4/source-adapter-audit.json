@@ -1,0 +1,46 @@
+[
+  {
+    "group": "tracked_generated_dev",
+    "entry": "s31_tidegrid",
+    "adapter": {
+      "phase": "menu",
+      "c0_has_reference": false,
+      "metadata_has_reference": true,
+      "has_score": true,
+      "has_state": false
+    }
+  },
+  {
+    "group": "tracked_generated_dev",
+    "entry": "s32_foundry_loop",
+    "adapter": {
+      "phase": "menu",
+      "c0_has_reference": false,
+      "metadata_has_reference": true,
+      "has_score": true,
+      "has_state": false
+    }
+  },
+  {
+    "group": "tracked_generated_dev",
+    "entry": "s33_slipstream_mile",
+    "adapter": {
+      "phase": "menu",
+      "c0_has_reference": false,
+      "metadata_has_reference": true,
+      "has_score": true,
+      "has_state": false
+    }
+  },
+  {
+    "group": "tracked_generated_dev",
+    "entry": "s34_circuit_loom",
+    "adapter": {
+      "phase": "menu",
+      "c0_has_reference": false,
+      "metadata_has_reference": true,
+      "has_score": true,
+      "has_state": false
+    }
+  }
+]
