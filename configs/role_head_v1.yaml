@@ -1,0 +1,62 @@
+model: role_controllability_risk_v1
+architecture:
+  input_hw: [160, 224]
+  channels: [16, 24, 32]
+  hidden_dim: 64
+  roi_size: 2
+  risk_horizons: [4, 12, 40, 80, 160]
+window_frames: 8
+frame_offsets: [-28, -24, -20, -16, -12, -8, -4, 0]
+max_candidates: 32
+reporting_horizon: 40
+allow_privileged_input: false
+
+loss:
+  role: 1.0
+  role_focal_gamma: 2.0  # Set to zero for cross-entropy.
+  controllability: 2.0
+  effects: 2.0
+  risk: 1.0
+  risk_brier: 0.1
+  score_sign: 0.25
+optimizer: adamw
+batch_size: 32
+epochs: 10
+lr: 0.0003
+weight_decay: 0.0001
+warmup_fraction: 0.05
+gradient_clip: 1.0
+precision: bf16
+seed: 17
+cpu_threads: 2
+loader_workers: 2
+patience: 3
+val_unit: family_component
+
+pilot:
+  max_windows: 50000
+  max_optimization_hours: 2
+  single_seed: true
+max_train_vram_gib: 6
+max_total_runtime_vram_gib: 85
+go_no_go:
+  source_cross_split_max: 0
+  private_field_influence_max: 0
+  checkpoint_replay_min: 1.0
+  detector_recall_iou50_min: 0.85
+  role_macro_f1_min: 0.80
+  hazard_recall_min: 0.90
+  role_ece_max: 0.05
+  control_coverage_min: 0.70
+  control_coverage_gain_min: 0.20
+  verification_precision_min: 0.99
+  risk_recall_min: 0.75
+  risk_precision_min: 0.80
+  max_false_stops_per_episode: 1
+  max_extra_compiles_per_minute: 2
+  paired_score_delta_min: 0.03
+  paired_score_ci_lower_exclusive: 0.0
+  worst_decile_delta_min: -0.02
+  p0_ms_target: 130
+  head_p95_ms_exclusive: 3.0
+  risk_increment_p95_ms_exclusive: 0.3
