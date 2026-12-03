@@ -36,6 +36,7 @@ def main():
     parser.add_argument("--baseline-hero-sha256", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cases", type=int, default=3)
+    parser.add_argument("--case-offset", type=int, default=0, help="Start at this index in the sorted case catalog")
     parser.add_argument("--episode-frames", type=int, default=12000)
     args = parser.parse_args()
 
@@ -49,6 +50,8 @@ def main():
 
     if args.cases < len(ARMS) or args.episode_frames <= 0 or args.episode_frames % CADENCE:
         parser.error("Use at least three matched cases and a positive whole-grid frame count")
+    if args.case_offset < 0:
+        parser.error("Use a nonnegative case offset")
     baseline_hash = hashlib.sha256(args.baseline_hero.read_bytes()).hexdigest()
     if baseline_hash != args.baseline_hero_sha256:
         raise ValueError("Baseline hero source hash mismatch")
@@ -74,7 +77,7 @@ def main():
     os.environ.update(GGC_HERO_DISCOVERY="1", GGC_V11_PERCEPTION="1", GGC_ORCHESTRATOR="1",
                       GGC_VLM_BRIEF_CONTROLS="1", GGC_OPTION_EXECUTOR="0", GGC_LEARNED_EVIDENCE_SHADOW="0")
     catalog = load_forge_catalog("blindspot")
-    selected = sorted(catalog)[:args.cases]
+    selected = sorted(catalog)[args.case_offset:args.case_offset + args.cases]
     if len(selected) != args.cases:
         raise ValueError("Too few matched Forge cases")
     report = {
@@ -83,6 +86,7 @@ def main():
         "checkout": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip(),
         "server_identity": server_identity,
         "candidate_hero_sha256": hashlib.sha256(Path(hero_discovery.__file__).read_bytes()).hexdigest(),
+        "case_offset": args.case_offset, "selected_cases": selected,
         "episode_seconds": args.episode_frames / FPS, "rows": [],
         "budgets": {name: asdict(budget if name == "budget_only" else legacy) for name in ARMS},
     }
