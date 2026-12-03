@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
@@ -341,8 +342,12 @@ def _keydown(params: dict[str, Any], tool: str) -> tuple[str | None, int | None]
 class OnlineEvidenceExtractor:
     """Calibrate controls on isolated, receipt-backed exposures inside one scene."""
 
-    def __init__(self, *, legacy_controls: bool = False) -> None:
+    def __init__(
+        self, *, legacy_controls: bool = False,
+        background_velocity: Callable[[FrameStamp, tuple[int, int]], tuple[float, float] | None] | None = None,
+    ) -> None:
         self._legacy_controls = legacy_controls
+        self._background_velocity = background_velocity
         self._reject_counts: Counter[str] = Counter()
         self._brief: tuple[str, tuple[str, ...]] | None = None
         self._candidates: dict[str, tuple[str, ...]] = {}
@@ -425,10 +430,15 @@ class OnlineEvidenceExtractor:
         hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
         if hero is None and not self._legacy_controls:
             self._reject("low_hero_conf" if any(target.kind == "hero" for target in targets) else "no_hero")
-        camera_speed = math.hypot(state.bg_vx, state.bg_vy)
-        still = (camera_speed < .045 and (state.camera_confidence >= .25 or state.motion_ratio <= .04))
-        background = ((state.bg_vx, state.bg_vy)
-                      if not still and state.camera_confidence >= .7 and math.isfinite(camera_speed) else None)
+        velocity = state.bg_vx, state.bg_vy
+        confidence = state.camera_confidence
+        if self._background_velocity is not None and confidence < .7 and not state.reused_picture:
+            estimated = self._background_velocity(stamp, viewport)
+            if estimated is not None:
+                velocity, confidence = estimated, .7
+        camera_speed = math.hypot(*velocity)
+        still = camera_speed < .045 and (confidence >= .25 or state.motion_ratio <= .04)
+        background = velocity if not still and confidence >= .7 and math.isfinite(camera_speed) else None
         current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None,
                           state.motion_ratio, bool(state.reused_picture), state.elapsed_s, background)
         previous = self._prev

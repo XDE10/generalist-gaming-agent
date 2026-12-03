@@ -89,6 +89,7 @@ class ChimeraAgent:
         max_consults_per_episode: int = 16,
         max_gpu_seconds_per_episode: float = 6.0,
         vlm_subprocess: bool | None = None,
+        v11_perception: str | bool | None = None,
     ) -> None:
         if mode not in {"rule", "shadow", "compiler"}:
             raise ValueError(f"unknown ChimeraAgent mode {mode!r}")
@@ -166,6 +167,7 @@ class ChimeraAgent:
                 max_consults_per_episode=max_consults_per_episode,
                 max_gpu_seconds_per_episode=max_gpu_seconds_per_episode,
                 game_memory=self.game_memory,
+                v11_perception=v11_perception,
             )
         elif evidence_enabled:
             if __package__:
