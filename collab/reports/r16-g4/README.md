@@ -43,3 +43,5 @@ C0 评测端的最小兼容修订是读取当前 getState() 或 getPhase()/getSc
 PLE 复核使用 HF 源 shard 的原始 safetensors 头，按原始偏移顺序读取 22 个 Kaggle 分片中的 128 个张量，重建 102,400,512,256 字节的原始数据流。SHA256 与 HF LFS 固定源完全一致，为 59d1ce2df8a9e4441e0d6328b5fd620f427734274bf559ba4f15a8f98bf35abf。云端 CPU 执行 486.73 秒。由独立核验的资产指纹生成部署清单，SHA256 为 5ecbcc7665c72a2690a4ea4049dd3e5b2832c2584dcf3dc8cee0a1286572f3e8。
 
 私有 Kaggle RTX PRO 6000 三图离线 smoke：v1 在复制权重时被杀掉，见 [qwen-offline-smoke-v1.md](qwen-offline-smoke-v1.md)。v2 已分到卡，但 `mount --bind` 权限被拒绝，约 1 秒后退出，见 [qwen-offline-smoke-v2.md](qwen-offline-smoke-v2.md)。https://www.kaggle.com/code/xuedinge223/gga-r16-qwen-offline-smoke
+
+后续 Kaggle 多轮上卡、取消、失败堆栈及持久化 Output 见 [离线启动追踪](qwen-offline-smoke-followup/README.md)。

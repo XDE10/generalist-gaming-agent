@@ -1,0 +1,28 @@
+{
+  "source_commit": "21b22b1abdb7dbef0847f31a7b346bc41fa2f24f",
+  "reviewed_manifest_sha256": "5ecbcc7665c72a2690a4ea4049dd3e5b2832c2584dcf3dc8cee0a1286572f3e8",
+  "asset_manifest_sha256": "8b3ba4b2f438298b38e86c916d78af2305b657abdb4246f6249d72d195c0cd85",
+  "staging": "kaggle-mount-path",
+  "repo_archive_sha256": "e7522a7d77a46b687c5f3b0084b34663fb328bb63d422c3e3313bee0f08ed70e",
+  "copied_weight_bytes": 0,
+  "mounted_weight_bytes": 185400291177,
+  "large_file_sha256": "skipped-above-8MiB",
+  "startup_budget_s": 3600,
+  "budget_patch": {
+    "file": "scripts/prepare_qwen_profile.py",
+    "archive_sha256": "e7522a7d77a46b687c5f3b0084b34663fb328bb63d422c3e3313bee0f08ed70e",
+    "patched_file_sha256": "7310aa344104f379cc942535252ffd48c298ec8e82bf1fa6023eb63c8ef27547",
+    "ceiling_s": {
+      "from": 900,
+      "to": 3600
+    },
+    "reason": "large-file sha256 skipped after the same-day size and checksum proof; ceiling raised so install and launch can use the remaining budget"
+  },
+  "work_disk_free": 20938645504,
+  "meminfo_head": [
+    "MemTotal:       185472744 kB",
+    "MemFree:        178902580 kB",
+    "MemAvailable:   182493040 kB"
+  ],
+  "staging_wall_s": 0.308
+}

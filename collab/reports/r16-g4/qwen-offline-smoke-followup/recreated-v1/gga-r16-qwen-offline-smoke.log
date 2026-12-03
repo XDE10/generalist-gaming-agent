@@ -1,0 +1,647 @@
+[{"stream_name":"stdout","time":0.7316633,"data":"Wrote smoke-heartbeat.json\n"}
+,{"stream_name":"stdout","time":0.754128548,"data":"DIRECT: asset sha256 skipped; install on /tmp without post-install hash\n"}
+,{"stream_name":"stdout","time":1.019123036,"data":"Layout model 48 0.3\n"}
+,{"stream_name":"stdout","time":1.03023629,"data":"Layout draft 12 0.3\n"}
+,{"stream_name":"stdout","time":1.03067467,"data":"Wrote smoke-staging.json\n"}
+,{"stream_name":"stdout","time":1.030960371,"data":"starting model launch\n"}
+,{"stream_name":"stdout","time":2.028892709,"data":"PHASE prepare-enter budget=3600.0\n"}
+,{"stream_name":"stdout","time":2.029112339,"data":"CHECK chat_template.jinja size=8952\n"}
+,{"stream_name":"stdout","time":2.029115809,"data":"CHECK config.json size=266426\n"}
+,{"stream_name":"stdout","time":2.029165789,"data":"CHECK generation_config.json size=214\n"}
+,{"stream_name":"stdout","time":2.029224579,"data":"CHECK model-00001-of-00017.safetensors size=2899311784\n"}
+,{"stream_name":"stdout","time":2.02928922,"data":"CHECK model-00003-of-00017.safetensors size=5370548192\n"}
+,{"stream_name":"stdout","time":2.02934128,"data":"CHECK model-00004-of-00017.safetensors size=5370910416\n"}
+,{"stream_name":"stdout","time":2.02939719,"data":"CHECK model-00005-of-00017.safetensors size=5370140704\n"}
+,{"stream_name":"stdout","time":2.0294202,"data":"CHECK model-00006-of-00017.safetensors size=5370205184\n"}
+,{"stream_name":"stdout","time":2.02946709,"data":"CHECK model-00007-of-00017.safetensors size=5370927288\n"}
+,{"stream_name":"stdout","time":2.02951699,"data":"CHECK model-00008-of-00017.safetensors size=5344445352\n"}
+,{"stream_name":"stdout","time":2.02956525,"data":"CHECK model-00009-of-00017.safetensors size=5370355648\n"}
+,{"stream_name":"stdout","time":2.02961336,"data":"CHECK model-00010-of-00017.safetensors size=5370927288\n"}
+,{"stream_name":"stdout","time":2.02966381,"data":"CHECK model-00011-of-00017.safetensors size=5324173744\n"}
+,{"stream_name":"stdout","time":2.02970887,"data":"CHECK model-00012-of-00017.safetensors size=5370438520\n"}
+,{"stream_name":"stdout","time":2.02975755,"data":"CHECK model-00013-of-00017.safetensors size=5370927288\n"}
+,{"stream_name":"stdout","time":2.02980388,"data":"CHECK model-00014-of-00017.safetensors size=5342689856\n"}
+,{"stream_name":"stdout","time":2.02984893,"data":"CHECK model-00015-of-00017.safetensors size=5050474736\n"}
+,{"stream_name":"stdout","time":2.02989423,"data":"CHECK model-00017-of-00017.safetensors size=1284526608\n"}
+,{"stream_name":"stdout","time":2.02994148,"data":"CHECK model-ple-00001-of-00022.safetensors size=4800023992\n"}
+,{"stream_name":"stdout","time":2.02998884,"data":"CHECK model-ple-00002-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03003078,"data":"CHECK model-ple-00003-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03007694,"data":"CHECK model-ple-00004-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03011899,"data":"CHECK model-ple-00005-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03016382,"data":"CHECK model-ple-00006-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03020634,"data":"CHECK model-ple-00007-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03025339,"data":"CHECK model-ple-00008-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03032509,"data":"CHECK model-ple-00009-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03035547,"data":"CHECK model-ple-00010-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03039844,"data":"CHECK model-ple-00011-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03044654,"data":"CHECK model-ple-00012-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03048732,"data":"CHECK model-ple-00013-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03053507,"data":"CHECK model-ple-00014-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03057481,"data":"CHECK model-ple-00015-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03062279,"data":"CHECK model-ple-00016-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03066321,"data":"CHECK model-ple-00017-of-00022.safetensors size=4800024000\n"}
+,{"stream_name":"stdout","time":2.03071045,"data":"CHECK model-ple-00018-of-00022.safetensors size=4800024008\n"}
+,{"stream_name":"stdout","time":2.03074972,"data":"CHECK model-ple-00019-of-00022.safetensors size=4800024008\n"}
+,{"stream_name":"stdout","time":2.03079954,"data":"CHECK model-ple-00020-of-00022.safetensors size=4800024008\n"}
+,{"stream_name":"stdout","time":2.03083645,"data":"CHECK model-ple-00021-of-00022.safetensors size=4800024008\n"}
+,{"stream_name":"stdout","time":2.03088362,"data":"CHECK model-ple-00022-of-00022.safetensors size=1600008000\n"}
+,{"stream_name":"stdout","time":2.03092676,"data":"CHECK model.safetensors.index.json size=23794973\n"}
+,{"stream_name":"stdout","time":2.03097665,"data":"CHECK model_extra_tensors.safetensors size=5214492152\n"}
+,{"stream_name":"stdout","time":2.03102157,"data":"CHECK ple_reshard_manifest.json size=16582\n"}
+,{"stream_name":"stdout","time":2.0310683,"data":"CHECK preprocessor_config.json size=443\n"}
+,{"stream_name":"stdout","time":2.03111067,"data":"CHECK processor_config.json size=1220\n"}
+,{"stream_name":"stdout","time":2.03115905,"data":"CHECK quantization_config.json size=94026\n"}
+,{"stream_name":"stdout","time":2.03120072,"data":"CHECK tokenizer.json size=19989325\n"}
+,{"stream_name":"stdout","time":2.03125044,"data":"CHECK tokenizer_config.json size=1165\n"}
+,{"stream_name":"stdout","time":4.209878755,"data":"CHECK chat_template.jinja size=8952\n"}
+,{"stream_name":"stdout","time":4.210186425,"data":"CHECK compact_sources.json size=563\n"}
+,{"stream_name":"stdout","time":4.210539076,"data":"CHECK config.json size=4915\n"}
+,{"stream_name":"stdout","time":4.210954456,"data":"CHECK generation_config.json size=202\n"}
+,{"stream_name":"stdout","time":4.211454336,"data":"CHECK model.safetensors.index.json size=451501\n"}
+,{"stream_name":"stdout","time":4.211827746,"data":"CHECK mtp-dense.safetensors size=2723937440\n"}
+,{"stream_name":"stdout","time":4.212217896,"data":"CHECK mtp-routed-experts-int4.safetensors size=1416156712\n"}
+,{"stream_name":"stdout","time":4.212604626,"data":"CHECK preprocessor_config.json size=390\n"}
+,{"stream_name":"stdout","time":4.213071117,"data":"CHECK tokenizer.json size=12809320\n"}
+,{"stream_name":"stdout","time":4.213568197,"data":"CHECK tokenizer_config.json size=17928\n"}
+,{"stream_name":"stdout","time":4.213921037,"data":"CHECK video_preprocessor_config.json size=385\n"}
+,{"stream_name":"stdout","time":4.214351507,"data":"CHECK vocab.json size=6722759\n"}
+,{"stream_name":"stdout","time":4.293953076,"data":"CHECK README.txt size=9754\n"}
+,{"stream_name":"stdout","time":4.326257558,"data":"CHECK configs/upstream-build-env.sh size=1205\n"}
+,{"stream_name":"stdout","time":4.326590198,"data":"CHECK constraints.txt size=432\n"}
+,{"stream_name":"stdout","time":4.326849459,"data":"CHECK dependencies.lock size=4178\n"}
+,{"stream_name":"stdout","time":4.327132609,"data":"CHECK hot_tokens_64k.pt size=201873\n"}
+,{"stream_name":"stdout","time":4.327436899,"data":"CHECK install_offline.sh size=2218\n"}
+,{"stream_name":"stdout","time":4.327725159,"data":"CHECK make_cuda_overlay.py size=2157\n"}
+,{"stream_name":"stdout","time":4.328005099,"data":"CHECK packages.json size=5673\n"}
+,{"stream_name":"stdout","time":4.365993793,"data":"CHECK patches/01-lowm.patch size=10607\n"}
+,{"stream_name":"stdout","time":4.366512303,"data":"CHECK patches/01-lowm.py size=14691\n"}
+,{"stream_name":"stdout","time":4.366937133,"data":"CHECK patches/02-kv-budget.patch size=2504\n"}
+,{"stream_name":"stdout","time":4.367416134,"data":"CHECK patches/02-kv-budget.py size=5931\n"}
+,{"stream_name":"stdout","time":4.367867524,"data":"CHECK patches/03-marlin-dtype.py size=1867\n"}
+,{"stream_name":"stdout","time":4.368312894,"data":"CHECK patches/04-prefill-v22.patch size=7983\n"}
+,{"stream_name":"stdout","time":4.368769014,"data":"CHECK patches/04-prefill-v22.py size=14604\n"}
+,{"stream_name":"stdout","time":4.369197374,"data":"CHECK patches/05-prefetch-lookahead.patch size=12847\n"}
+,{"stream_name":"stdout","time":4.369653594,"data":"CHECK patches/05-prefetch-lookahead.py size=17475\n"}
+,{"stream_name":"stdout","time":4.369983255,"data":"CHECK requirements.lock size=4207\n"}
+,{"stream_name":"stdout","time":4.370292765,"data":"CHECK runtime_env.sh size=2282\n"}
+,{"stream_name":"stdout","time":4.370601465,"data":"CHECK tracked-source.patch size=29969\n"}
+,{"stream_name":"stdout","time":4.370887585,"data":"CHECK verify_bundle.py size=5900\n"}
+,{"stream_name":"stdout","time":4.404674707,"data":"CHECK wheels/aiohappyeyeballs-2.7.1-py3-none-any.whl size=15038\n"}
+,{"stream_name":"stdout","time":4.43959246,"data":"CHECK wheels/aiohttp-3.14.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=1919630\n"}
+,{"stream_name":"stdout","time":4.44008646,"data":"CHECK wheels/aiosignal-1.4.0-py3-none-any.whl size=7490\n"}
+,{"stream_name":"stdout","time":4.440531311,"data":"CHECK wheels/airportsdata-20261126-py3-none-any.whl size=937930\n"}
+,{"stream_name":"stdout","time":4.440981071,"data":"CHECK wheels/annotated_doc-0.0.7-py3-none-any.whl size=5286\n"}
+,{"stream_name":"stdout","time":4.441439081,"data":"CHECK wheels/annotated_types-0.8.0-py3-none-any.whl size=13427\n"}
+,{"stream_name":"stdout","time":4.441884801,"data":"CHECK wheels/anthropic-2.16.0-py3-none-any.whl size=2873549\n"}
+,{"stream_name":"stdout","time":4.4423314210000004,"data":"CHECK wheels/anyio-4.16.0-py3-none-any.whl size=134521\n"}
+,{"stream_name":"stdout","time":4.442774631,"data":"CHECK wheels/apache_tvm_ffi-0.1.11-cp312-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=2697683\n"}
+,{"stream_name":"stdout","time":4.443206732,"data":"CHECK wheels/asttokens-3.0.2-py3-none-any.whl size=28702\n"}
+,{"stream_name":"stdout","time":4.443645972,"data":"CHECK wheels/attrs-26.1.0-py3-none-any.whl size=67548\n"}
+,{"stream_name":"stdout","time":4.444066002,"data":"CHECK wheels/blobfile-3.0.0-py3-none-any.whl size=75413\n"}
+,{"stream_name":"stdout","time":4.444509872,"data":"CHECK wheels/build-1.6.1-py3-none-any.whl size=31179\n"}
+,{"stream_name":"stdout","time":4.444926242,"data":"CHECK wheels/certifi-2026.11.20-py3-none-any.whl size=127913\n"}
+,{"stream_name":"stdout","time":4.445350162,"data":"CHECK wheels/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=221822\n"}
+,{"stream_name":"stdout","time":4.445771353,"data":"CHECK wheels/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl size=257134\n"}
+,{"stream_name":"stdout","time":4.446174343,"data":"CHECK wheels/click-8.5.1-py3-none-any.whl size=126163\n"}
+,{"stream_name":"stdout","time":4.446587963,"data":"CHECK wheels/cloudpickle-3.1.3-py3-none-any.whl size=22399\n"}
+,{"stream_name":"stdout","time":4.446991163,"data":"CHECK wheels/compressed_tensors-0.20.2a20261130-py3-none-any.whl size=270851\n"}
+,{"stream_name":"stdout","time":4.447397963,"data":"CHECK wheels/cryptography-51.0.0-cp311-abi3-manylinux_2_34_x86_64.whl size=4923465\n"}
+,{"stream_name":"stdout","time":4.447800903,"data":"CHECK wheels/cuda_bindings-13.5.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=8378158\n"}
+,{"stream_name":"stdout","time":4.448212423,"data":"CHECK wheels/cuda_core-1.2.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=6610599\n"}
+,{"stream_name":"stdout","time":4.448634974,"data":"CHECK wheels/cuda_pathfinder-1.9.1-py3-none-any.whl size=63462\n"}
+,{"stream_name":"stdout","time":4.449020824,"data":"CHECK wheels/cuda_python-13.5.0-py3-none-any.whl size=7595\n"}
+,{"stream_name":"stdout","time":4.4494141240000005,"data":"CHECK wheels/cuda_tile-1.6.0rc5-cp312-cp312-manylinux2014_x86_64.whl size=353300\n"}
+,{"stream_name":"stdout","time":4.449804974,"data":"CHECK wheels/cuda_toolkit-13.0.3.0-py2.py3-none-any.whl size=2512\n"}
+,{"stream_name":"stdout","time":4.450197254,"data":"CHECK wheels/datasets-5.2.0-py3-none-any.whl size=608276\n"}
+,{"stream_name":"stdout","time":4.450595764,"data":"CHECK wheels/dill-0.4.1-py3-none-any.whl size=120019\n"}
+,{"stream_name":"stdout","time":4.450975784,"data":"CHECK wheels/diskcache-5.6.3-py3-none-any.whl size=45550\n"}
+,{"stream_name":"stdout","time":4.451383445,"data":"CHECK wheels/distro-1.9.0-py3-none-any.whl size=20277\n"}
+,{"stream_name":"stdout","time":4.451757855,"data":"CHECK wheels/docstring_parser-0.18.0-py3-none-any.whl size=22484\n"}
+,{"stream_name":"stdout","time":4.452138475,"data":"CHECK wheels/easydict-1.15-py3-none-any.whl size=7040\n"}
+,{"stream_name":"stdout","time":4.452533955,"data":"CHECK wheels/einops-0.9.0.dev0-py3-none-any.whl size=67308\n"}
+,{"stream_name":"stdout","time":4.452911835,"data":"CHECK wheels/executing-2.3.0-py3-none-any.whl size=29393\n"}
+,{"stream_name":"stdout","time":4.453301855,"data":"CHECK wheels/fastapi-0.165.0-py3-none-any.whl size=159475\n"}
+,{"stream_name":"stdout","time":4.453685695,"data":"CHECK wheels/filelock-4.3.2-py3-none-any.whl size=244905\n"}
+,{"stream_name":"stdout","time":4.454063196,"data":"CHECK wheels/flash_attn_4-4.0.0b42-py3-none-any.whl size=577205\n"}
+,{"stream_name":"stdout","time":4.454454316,"data":"CHECK wheels/flashinfer_cubin-0.6.17-py3-none-any.whl size=1062693193\n"}
+,{"stream_name":"stdout","time":4.454840136,"data":"CHECK wheels/flashinfer_jit_cache-0.6.17+cu130-cp39-abi3-manylinux_2_28_x86_64.whl size=1510844687\n"}
+,{"stream_name":"stdout","time":4.455226906,"data":"CHECK wheels/flashinfer_python-0.6.17-py3-none-any.whl size=16025081\n"}
+,{"stream_name":"stdout","time":4.455625546,"data":"CHECK wheels/frozenlist-1.8.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl size=242411\n"}
+,{"stream_name":"stdout","time":4.456011596,"data":"CHECK wheels/fsspec-2026.9.0-py3-none-any.whl size=221738\n"}
+,{"stream_name":"stdout","time":4.456397766,"data":"CHECK wheels/gguf-0.19.0-py3-none-any.whl size=118475\n"}
+,{"stream_name":"stdout","time":4.456781657,"data":"CHECK wheels/grpcio-1.86.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=7390409\n"}
+,{"stream_name":"stdout","time":4.457160567,"data":"CHECK wheels/grpcio_health_checking-1.82.0rc2-py3-none-any.whl size=19155\n"}
+,{"stream_name":"stdout","time":4.457556847,"data":"CHECK wheels/grpcio_reflection-1.82.0rc2-py3-none-any.whl size=22944\n"}
+,{"stream_name":"stdout","time":4.457938247,"data":"CHECK wheels/h11-0.16.0-py3-none-any.whl size=37515\n"}
+,{"stream_name":"stdout","time":4.458323407,"data":"CHECK wheels/hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=4292483\n"}
+,{"stream_name":"stdout","time":4.458712697,"data":"CHECK wheels/httpcore-1.0.9-py3-none-any.whl size=78784\n"}
+,{"stream_name":"stdout","time":4.459091487,"data":"CHECK wheels/httpcore2-2.17.0-py3-none-any.whl size=86100\n"}
+,{"stream_name":"stdout","time":4.459485008,"data":"CHECK wheels/httpx-0.29.0-py3-none-any.whl size=73532\n"}
+,{"stream_name":"stdout","time":4.459864188,"data":"CHECK wheels/httpx2-2.17.0-py3-none-any.whl size=100259\n"}
+,{"stream_name":"stdout","time":4.460242238,"data":"CHECK wheels/huggingface_hub-1.33.0-py3-none-any.whl size=846435\n"}
+,{"stream_name":"stdout","time":4.460631618,"data":"CHECK wheels/humming_kernels-0.1.12-py3-none-manylinux_2_28_x86_64.whl size=322656\n"}
+,{"stream_name":"stdout","time":4.461010508,"data":"CHECK wheels/idna-3.20-py3-none-any.whl size=69583\n"}
+,{"stream_name":"stdout","time":4.461392788,"data":"CHECK wheels/interegular-0.3.3-py37-none-any.whl size=23635\n"}
+,{"stream_name":"stdout","time":4.461770398,"data":"CHECK wheels/ipython-9.19.1-py3-none-any.whl size=649865\n"}
+,{"stream_name":"stdout","time":4.462146889,"data":"CHECK wheels/ipython_pygments_lexers-1.1.1-py3-none-any.whl size=8074\n"}
+,{"stream_name":"stdout","time":4.462532899,"data":"CHECK wheels/jedi-0.20.1-py2.py3-none-any.whl size=4885980\n"}
+,{"stream_name":"stdout","time":4.462922309,"data":"CHECK wheels/jinja2-3.1.6-py3-none-any.whl size=134899\n"}
+,{"stream_name":"stdout","time":4.463321619,"data":"CHECK wheels/jiter-0.19.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=338071\n"}
+,{"stream_name":"stdout","time":4.463706419,"data":"CHECK wheels/jsonschema-4.26.0-py3-none-any.whl size=90630\n"}
+,{"stream_name":"stdout","time":4.464096259,"data":"CHECK wheels/jsonschema_specifications-2025.9.1-py3-none-any.whl size=18437\n"}
+,{"stream_name":"stdout","time":4.464485539,"data":"CHECK wheels/kernels-0.14.1-py3-none-any.whl size=57977\n"}
+,{"stream_name":"stdout","time":4.46487293,"data":"CHECK wheels/kernels_data-0.16.2-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=1284019\n"}
+,{"stream_name":"stdout","time":4.4652526,"data":"CHECK wheels/lark-1.3.1-py3-none-any.whl size=113151\n"}
+,{"stream_name":"stdout","time":4.465639,"data":"CHECK wheels/llguidance-1.9.1-cp39-abi3-manylinux_2_31_x86_64.whl size=3071973\n"}
+,{"stream_name":"stdout","time":4.46602686,"data":"CHECK wheels/llvmlite-0.47.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=56275178\n"}
+,{"stream_name":"stdout","time":4.46641359,"data":"CHECK wheels/loguru-0.8.0-py3-none-any.whl size=69409\n"}
+,{"stream_name":"stdout","time":4.46679368,"data":"CHECK wheels/lxml-7.0.0b1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl size=5298306\n"}
+,{"stream_name":"stdout","time":4.4671731900000005,"data":"CHECK wheels/markdown_it_py-4.3.0-py3-none-any.whl size=96951\n"}
+,{"stream_name":"stdout","time":4.467579531,"data":"CHECK wheels/markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=22985\n"}
+,{"stream_name":"stdout","time":4.467958391,"data":"CHECK wheels/matplotlib_inline-0.2.2-py3-none-any.whl size=9534\n"}
+,{"stream_name":"stdout","time":4.468359811,"data":"CHECK wheels/mdurl-0.1.2-py3-none-any.whl size=9979\n"}
+,{"stream_name":"stdout","time":4.468741001,"data":"CHECK wheels/mistral_common-1.13.1-py3-none-any.whl size=6589302\n"}
+,{"stream_name":"stdout","time":4.469124591,"data":"CHECK wheels/ml_dtypes-0.7.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=463670\n"}
+,{"stream_name":"stdout","time":4.469526971,"data":"CHECK wheels/modelscope-1.40.3-py3-none-any.whl size=6062711\n"}
+,{"stream_name":"stdout","time":4.469903381,"data":"CHECK wheels/modelscope_hub-0.7.2-py3-none-any.whl size=311693\n"}
+,{"stream_name":"stdout","time":4.470284412,"data":"CHECK wheels/mpmath-1.4.1-py3-none-any.whl size=567787\n"}
+,{"stream_name":"stdout","time":4.470676712,"data":"CHECK wheels/msgspec-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=236624\n"}
+,{"stream_name":"stdout","time":4.471053902,"data":"CHECK wheels/multidict-7.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=516796\n"}
+,{"stream_name":"stdout","time":4.471459522,"data":"CHECK wheels/multiprocess-0.70.19-py312-none-any.whl size=150281\n"}
+,{"stream_name":"stdout","time":4.471830752,"data":"CHECK wheels/nccl4py-0.7.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=3696367\n"}
+,{"stream_name":"stdout","time":4.472210982,"data":"CHECK wheels/nest_asyncio-1.6.0-py3-none-any.whl size=5195\n"}
+,{"stream_name":"stdout","time":4.472610852,"data":"CHECK wheels/networkx-3.7-py3-none-any.whl size=2142205\n"}
+,{"stream_name":"stdout","time":4.472995513,"data":"CHECK wheels/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=183365\n"}
+,{"stream_name":"stdout","time":4.473391273,"data":"CHECK wheels/numba-0.65.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=3802467\n"}
+,{"stream_name":"stdout","time":4.473769243,"data":"CHECK wheels/numpy-2.3.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=16606086\n"}
+,{"stream_name":"stdout","time":4.474151283,"data":"CHECK wheels/nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_x86_64.whl size=423138758\n"}
+,{"stream_name":"stdout","time":4.474544253,"data":"CHECK wheels/nvidia_cuda_cccl-13.0.85-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=3120526\n"}
+,{"stream_name":"stdout","time":4.474928613,"data":"CHECK wheels/nvidia_cuda_crt-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=134086\n"}
+,{"stream_name":"stdout","time":4.475316183,"data":"CHECK wheels/nvidia_cuda_cupti-13.0.85-py3-none-manylinux_2_25_x86_64.whl size=10715597\n"}
+,{"stream_name":"stdout","time":4.475699744,"data":"CHECK wheels/nvidia_cuda_nvcc-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=37384532\n"}
+,{"stream_name":"stdout","time":4.476082644,"data":"CHECK wheels/nvidia_cuda_nvdisasm-13.5.37-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=5170654\n"}
+,{"stream_name":"stdout","time":4.476490754,"data":"CHECK wheels/nvidia_cuda_nvrtc-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl size=90215200\n"}
+,{"stream_name":"stdout","time":4.476866244,"data":"CHECK wheels/nvidia_cuda_runtime-13.0.96-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=2243632\n"}
+,{"stream_name":"stdout","time":4.477250344,"data":"CHECK wheels/nvidia_cudnn_cu13-9.20.0.48-py3-none-manylinux_2_27_x86_64.whl size=366173588\n"}
+,{"stream_name":"stdout","time":4.477644494,"data":"CHECK wheels/nvidia_cudnn_frontend-1.31.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=10159344\n"}
+,{"stream_name":"stdout","time":4.478020444,"data":"CHECK wheels/nvidia_cufft-12.0.0.61-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=214085489\n"}
+,{"stream_name":"stdout","time":4.478407565,"data":"CHECK wheels/nvidia_cufile-1.15.1.6-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=1223672\n"}
+,{"stream_name":"stdout","time":4.478794195,"data":"CHECK wheels/nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl size=59544258\n"}
+,{"stream_name":"stdout","time":4.479179725,"data":"CHECK wheels/nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_x86_64.whl size=200941980\n"}
+,{"stream_name":"stdout","time":4.479579805,"data":"CHECK wheels/nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=145942937\n"}
+,{"stream_name":"stdout","time":4.479955535,"data":"CHECK wheels/nvidia_cusparselt_cu13-0.8.1-py3-none-manylinux2014_x86_64.whl size=170148586\n"}
+,{"stream_name":"stdout","time":4.480361415,"data":"CHECK wheels/nvidia_cutlass_dsl-4.6.2-py3-none-any.whl size=10460\n"}
+,{"stream_name":"stdout","time":4.480732965,"data":"CHECK wheels/nvidia_cutlass_dsl_libs_base-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl size=2824987\n"}
+,{"stream_name":"stdout","time":4.481118236,"data":"CHECK wheels/nvidia_cutlass_dsl_libs_core-4.6.2-py3-none-any.whl size=772393\n"}
+,{"stream_name":"stdout","time":4.481517416,"data":"CHECK wheels/nvidia_cutlass_dsl_libs_cu12-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl size=88454261\n"}
+,{"stream_name":"stdout","time":4.481897046,"data":"CHECK wheels/nvidia_cutlass_dsl_libs_cu13-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl size=88036030\n"}
+,{"stream_name":"stdout","time":4.482286616,"data":"CHECK wheels/nvidia_mathdx-25.6.0-py3-none-any.whl size=23013087\n"}
+,{"stream_name":"stdout","time":4.482660856,"data":"CHECK wheels/nvidia_ml_py-13.615.71-py3-none-any.whl size=58132\n"}
+,{"stream_name":"stdout","time":4.483045286,"data":"CHECK wheels/nvidia_nccl_cu13-2.29.7-py3-none-manylinux_2_18_x86_64.whl size=205976000\n"}
+,{"stream_name":"stdout","time":4.483450096,"data":"CHECK wheels/nvidia_nvjitlink-13.5.37-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl size=46642491\n"}
+,{"stream_name":"stdout","time":4.483839047,"data":"CHECK wheels/nvidia_nvshmem_cu13-3.4.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=60412546\n"}
+,{"stream_name":"stdout","time":4.484220157,"data":"CHECK wheels/nvidia_nvtx-13.0.85-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl size=148047\n"}
+,{"stream_name":"stdout","time":4.484646727,"data":"CHECK wheels/nvidia_nvvm-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl size=61601415\n"}
+,{"stream_name":"stdout","time":4.485045137,"data":"CHECK wheels/openai-2.6.1-py3-none-any.whl size=1005551\n"}
+,{"stream_name":"stdout","time":4.485443267,"data":"CHECK wheels/openai_harmony-0.0.4-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=3049306\n"}
+,{"stream_name":"stdout","time":4.485834077,"data":"CHECK wheels/opentelemetry_api-1.45.3-py3-none-any.whl size=60336\n"}
+,{"stream_name":"stdout","time":4.486214547,"data":"CHECK wheels/orjson-3.13.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=130612\n"}
+,{"stream_name":"stdout","time":4.486609908,"data":"CHECK wheels/outlines-0.1.11-py3-none-any.whl size=87623\n"}
+,{"stream_name":"stdout","time":4.486996898,"data":"CHECK wheels/outlines_core-0.1.26-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=343201\n"}
+,{"stream_name":"stdout","time":4.487375778,"data":"CHECK wheels/packaging-26.4-py3-none-any.whl size=140049\n"}
+,{"stream_name":"stdout","time":4.487759508,"data":"CHECK wheels/pandas-3.1.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=12029019\n"}
+,{"stream_name":"stdout","time":4.488144158,"data":"CHECK wheels/parso-0.8.7-py2.py3-none-any.whl size=107025\n"}
+,{"stream_name":"stdout","time":4.488540228,"data":"CHECK wheels/partial_json_parser-0.2.1.1.post7-py3-none-any.whl size=10877\n"}
+,{"stream_name":"stdout","time":4.488923088,"data":"CHECK wheels/pexpect-4.9.0-py2.py3-none-any.whl size=63772\n"}
+,{"stream_name":"stdout","time":4.489316369,"data":"CHECK wheels/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=7144542\n"}
+,{"stream_name":"stdout","time":4.489703499,"data":"CHECK wheels/pip-26.3-py3-none-any.whl size=1950951\n"}
+,{"stream_name":"stdout","time":4.490087319,"data":"CHECK wheels/prometheus_client-0.26.0-py3-none-any.whl size=64494\n"}
+,{"stream_name":"stdout","time":4.490490509,"data":"CHECK wheels/prompt_toolkit-3.0.53-py3-none-any.whl size=392288\n"}
+,{"stream_name":"stdout","time":4.490866479,"data":"CHECK wheels/propcache-0.5.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=250424\n"}
+,{"stream_name":"stdout","time":4.491265249,"data":"CHECK wheels/protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl size=323436\n"}
+,{"stream_name":"stdout","time":4.491669079,"data":"CHECK wheels/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl size=155560\n"}
+,{"stream_name":"stdout","time":4.49204558,"data":"CHECK wheels/ptyprocess-0.7.0-py2.py3-none-any.whl size=13993\n"}
+,{"stream_name":"stdout","time":4.49243472,"data":"CHECK wheels/pure_eval-0.2.4-py3-none-any.whl size=11893\n"}
+,{"stream_name":"stdout","time":4.4928187600000005,"data":"CHECK wheels/py_spy-0.4.4-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl size=2985738\n"}
+,{"stream_name":"stdout","time":4.49320552,"data":"CHECK wheels/pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl size=55043763\n"}
+,{"stream_name":"stdout","time":4.4936144,"data":"CHECK wheels/pybase64-1.5.2-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl size=95149\n"}
+,{"stream_name":"stdout","time":4.49399825,"data":"CHECK wheels/pycountry-26.2.16-py3-none-any.whl size=8044600\n"}
+,{"stream_name":"stdout","time":4.49438814,"data":"CHECK wheels/pycparser-3.12-py3-none-any.whl size=62600\n"}
+,{"stream_name":"stdout","time":4.494771611,"data":"CHECK wheels/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=2280278\n"}
+,{"stream_name":"stdout","time":4.495154941,"data":"CHECK wheels/pydantic-2.14.4-py3-none-any.whl size=494865\n"}
+,{"stream_name":"stdout","time":4.495568281,"data":"CHECK wheels/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=2264846\n"}
+,{"stream_name":"stdout","time":4.495959331,"data":"CHECK wheels/pydantic_extra_types-2.11.1-py3-none-any.whl size=79526\n"}
+,{"stream_name":"stdout","time":4.496355801,"data":"CHECK wheels/pygments-2.21.0-py3-none-any.whl size=1250147\n"}
+,{"stream_name":"stdout","time":4.496742041,"data":"CHECK wheels/pyproject_hooks-1.3.3-py3-none-any.whl size=10724\n"}
+,{"stream_name":"stdout","time":4.497125222,"data":"CHECK wheels/python_dateutil-4.0.0-py3-none-any.whl size=92853\n"}
+,{"stream_name":"stdout","time":4.497517172,"data":"CHECK wheels/python_multipart-0.0.34-py3-none-any.whl size=32585\n"}
+,{"stream_name":"stdout","time":4.497907532,"data":"CHECK wheels/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=849249\n"}
+,{"stream_name":"stdout","time":4.498296692,"data":"CHECK wheels/pyzmq-27.3.0-cp312-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl size=855178\n"}
+,{"stream_name":"stdout","time":4.498702222,"data":"CHECK wheels/quack_kernels-0.6.4-py3-none-any.whl size=728458\n"}
+,{"stream_name":"stdout","time":4.499077552,"data":"CHECK wheels/referencing-0.37.0-py3-none-any.whl size=26766\n"}
+,{"stream_name":"stdout","time":4.499488992,"data":"CHECK wheels/regex-2026.12.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=821896\n"}
+,{"stream_name":"stdout","time":4.499868763,"data":"CHECK wheels/requests-2.34.2-py3-none-any.whl size=73075\n"}
+,{"stream_name":"stdout","time":4.500262003,"data":"CHECK wheels/rich-15.0.0-py3-none-any.whl size=310654\n"}
+,{"stream_name":"stdout","time":4.500662863,"data":"CHECK wheels/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=371261\n"}
+,{"stream_name":"stdout","time":4.501039413,"data":"CHECK wheels/safetensors-0.9.0rc1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=594109\n"}
+,{"stream_name":"stdout","time":4.501438573,"data":"CHECK wheels/scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=35344199\n"}
+,{"stream_name":"stdout","time":4.501828333,"data":"CHECK wheels/sentencepiece-0.2.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=1716727\n"}
+,{"stream_name":"stdout","time":4.502214973,"data":"CHECK wheels/setproctitle-1.3.8-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl size=32929\n"}
+,{"stream_name":"stdout","time":4.502624444,"data":"CHECK wheels/setuptools-84.2.1-py3-none-any.whl size=876263\n"}
+,{"stream_name":"stdout","time":4.503013684,"data":"CHECK wheels/sgl_deep_ep-0.1.2+cu130-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=15332339\n"}
+,{"stream_name":"stdout","time":4.503410844,"data":"CHECK wheels/sgl_deep_gemm-0.1.5.post3+cu130-py3-none-manylinux2014_x86_64.whl size=4819641\n"}
+,{"stream_name":"stdout","time":4.503809724,"data":"CHECK wheels/sglang-0.5.19+gd00d88efc8d6-cp312-cp312-linux_x86_64.whl size=24854805\n"}
+,{"stream_name":"stdout","time":4.504197424,"data":"CHECK wheels/sglang_kernel-0.4.6.post1+cu130-cp310-abi3-manylinux2014_x86_64.whl size=377094796\n"}
+,{"stream_name":"stdout","time":4.504605204,"data":"CHECK wheels/shellingham-1.5.4-py2.py3-none-any.whl size=9755\n"}
+,{"stream_name":"stdout","time":4.504985364,"data":"CHECK wheels/smg_grpc_proto-0.5.0-py3-none-any.whl size=114925\n"}
+,{"stream_name":"stdout","time":4.505382225,"data":"CHECK wheels/smg_grpc_servicer-0.16.0-py3-none-any.whl size=445834\n"}
+,{"stream_name":"stdout","time":4.505764115,"data":"CHECK wheels/sniffio-1.3.1-py3-none-any.whl size=10235\n"}
+,{"stream_name":"stdout","time":4.506156455,"data":"CHECK wheels/soundfile-0.13.1-py2.py3-none-manylinux_2_28_x86_64.whl size=1313646\n"}
+,{"stream_name":"stdout","time":4.506549445,"data":"CHECK wheels/stack_data-0.6.3-py3-none-any.whl size=24521\n"}
+,{"stream_name":"stdout","time":4.506942605,"data":"CHECK wheels/starlette-1.10.0-py3-none-any.whl size=80571\n"}
+,{"stream_name":"stdout","time":4.507333065,"data":"CHECK wheels/sympy-1.15.0rc3-py3-none-any.whl size=6740199\n"}
+,{"stream_name":"stdout","time":4.507708125,"data":"CHECK wheels/tabulate-0.10.0-py3-none-any.whl size=39814\n"}
+,{"stream_name":"stdout","time":4.508098886,"data":"CHECK wheels/tiktoken-0.14.0-cp312-cp312-manylinux_2_28_x86_64.whl size=1204197\n"}
+,{"stream_name":"stdout","time":4.508479376,"data":"CHECK wheels/tilelang-0.1.12-cp38-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=50501074\n"}
+,{"stream_name":"stdout","time":4.508867076,"data":"CHECK wheels/timm-1.0.16-py3-none-any.whl size=2485733\n"}
+,{"stream_name":"stdout","time":4.509244786,"data":"CHECK wheels/tokenizers-0.22.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=3274982\n"}
+,{"stream_name":"stdout","time":4.509639436,"data":"CHECK wheels/tokenspeed_mla-0.1.8-py3-none-manylinux_2_28_x86_64.whl size=755827\n"}
+,{"stream_name":"stdout","time":4.510028796,"data":"CHECK wheels/tokenspeed_triton-3.9.10.post20261028-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=94857970\n"}
+,{"stream_name":"stdout","time":4.510427466,"data":"CHECK wheels/tomlkit-0.15.3-py3-none-any.whl size=55467\n"}
+,{"stream_name":"stdout","time":4.510808327,"data":"CHECK wheels/torch-2.13.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=526482318\n"}
+,{"stream_name":"stdout","time":4.511191017,"data":"CHECK wheels/torch_c_dlpack_ext-0.1.5-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=897846\n"}
+,{"stream_name":"stdout","time":4.511596077,"data":"CHECK wheels/torch_memory_saver-0.0.10-cp39-abi3-manylinux2014_x86_64.whl size=2600103\n"}
+,{"stream_name":"stdout","time":4.511980057,"data":"CHECK wheels/torchaudio-2.11.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=1728401\n"}
+,{"stream_name":"stdout","time":4.512372787,"data":"CHECK wheels/torchcodec-0.15.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=2962510\n"}
+,{"stream_name":"stdout","time":4.512752617,"data":"CHECK wheels/torchvision-0.28.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=7675105\n"}
+,{"stream_name":"stdout","time":4.513186237,"data":"CHECK wheels/tqdm-4.70.1-py3-none-any.whl size=80199\n"}
+,{"stream_name":"stdout","time":4.513583948,"data":"CHECK wheels/traitlets-5.16.1-py3-none-any.whl size=86211\n"}
+,{"stream_name":"stdout","time":4.514006568,"data":"CHECK wheels/transformers-5.12.1-py3-none-any.whl size=11150587\n"}
+,{"stream_name":"stdout","time":4.514425668,"data":"CHECK wheels/triton-3.7.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=197149381\n"}
+,{"stream_name":"stdout","time":4.514811848,"data":"CHECK wheels/truststore-0.10.5-py3-none-any.whl size=19017\n"}
+,{"stream_name":"stdout","time":4.515202198,"data":"CHECK wheels/typer-0.29.3-py3-none-any.whl size=121082\n"}
+,{"stream_name":"stdout","time":4.515595848,"data":"CHECK wheels/typing_extensions-4.16.0-py3-none-any.whl size=45571\n"}
+,{"stream_name":"stdout","time":4.515977668,"data":"CHECK wheels/typing_inspection-0.4.5-py3-none-any.whl size=14874\n"}
+,{"stream_name":"stdout","time":4.516379789,"data":"CHECK wheels/tzdata-2026.6-py2.py3-none-any.whl size=348210\n"}
+,{"stream_name":"stdout","time":4.516765489,"data":"CHECK wheels/urllib3-2.8.0-py3-none-any.whl size=135717\n"}
+,{"stream_name":"stdout","time":4.517170109,"data":"CHECK wheels/uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=17871043\n"}
+,{"stream_name":"stdout","time":4.517566139,"data":"CHECK wheels/uvicorn-0.55.0-py3-none-any.whl size=87457\n"}
+,{"stream_name":"stdout","time":4.5179553089999995,"data":"CHECK wheels/uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=4532597\n"}
+,{"stream_name":"stdout","time":4.518355419,"data":"CHECK wheels/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=458353\n"}
+,{"stream_name":"stdout","time":4.518767609,"data":"CHECK wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=822732\n"}
+,{"stream_name":"stdout","time":4.51990299,"data":"CHECK wheels/wheel-0.48.0-py3-none-any.whl size=33320\n"}
+,{"stream_name":"stdout","time":4.52044097,"data":"CHECK wheels/xgrammar-0.2.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=44678489\n"}
+,{"stream_name":"stdout","time":4.52083357,"data":"CHECK wheels/xxhash-4.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=472238\n"}
+,{"stream_name":"stdout","time":4.52121953,"data":"CHECK wheels/yarl-1.25.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=117050\n"}
+,{"stream_name":"stdout","time":4.521626091,"data":"CHECK wheels/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=29268352\n"}
+,{"stream_name":"stdout","time":4.522014851,"data":"CHECK wheels/zstandard-0.25.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=5546993\n"}
+,{"stream_name":"stdout","time":4.613864645,"data":"WHEEL wheels/aiohappyeyeballs-2.7.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.644165766,"data":"WHEEL wheels/aiohttp-3.14.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":4.694458234,"data":"WHEEL wheels/aiosignal-1.4.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.727625407,"data":"WHEEL wheels/airportsdata-20261126-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.76481844,"data":"WHEEL wheels/annotated_doc-0.0.7-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.800075263,"data":"WHEEL wheels/annotated_types-0.8.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.842136909,"data":"WHEEL wheels/anthropic-2.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.890232117,"data":"WHEEL wheels/anyio-4.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":4.915787086,"data":"WHEEL wheels/apache_tvm_ffi-0.1.11-cp312-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":4.964023504,"data":"WHEEL wheels/asttokens-3.0.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.017628464,"data":"WHEEL wheels/attrs-26.1.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.049137015,"data":"WHEEL wheels/blobfile-3.0.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.085198019,"data":"WHEEL wheels/build-1.6.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.113022069,"data":"WHEEL wheels/certifi-2026.11.20-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.1428573,"data":"WHEEL wheels/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":5.179548304,"data":"WHEEL wheels/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":5.210875325,"data":"WHEEL wheels/click-8.5.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.240542186,"data":"WHEEL wheels/cloudpickle-3.1.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.276359039,"data":"WHEEL wheels/compressed_tensors-0.20.2a20261130-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.312608563,"data":"WHEEL wheels/cryptography-51.0.0-cp311-abi3-manylinux_2_34_x86_64.whl\n"}
+,{"stream_name":"stdout","time":5.360935001,"data":"WHEEL wheels/cuda_bindings-13.5.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":5.421065423,"data":"WHEEL wheels/cuda_core-1.2.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":5.469999111,"data":"WHEEL wheels/cuda_pathfinder-1.9.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.500736252,"data":"WHEEL wheels/cuda_python-13.5.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.531924764,"data":"WHEEL wheels/cuda_tile-1.6.0rc5-cp312-cp312-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":5.568812748,"data":"WHEEL wheels/cuda_toolkit-13.0.3.0-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.598770269,"data":"WHEEL wheels/datasets-5.2.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.62932879,"data":"WHEEL wheels/dill-0.4.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.661726262,"data":"WHEEL wheels/diskcache-5.6.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.696086895,"data":"WHEEL wheels/distro-1.9.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.723973645,"data":"WHEEL wheels/docstring_parser-0.18.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.754529936,"data":"WHEEL wheels/easydict-1.15-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.788427739,"data":"WHEEL wheels/einops-0.9.0.dev0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.810462307,"data":"WHEEL wheels/executing-2.3.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.844363239,"data":"WHEEL wheels/fastapi-0.165.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.878569712,"data":"WHEEL wheels/filelock-4.3.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.917517616,"data":"WHEEL wheels/flash_attn_4-4.0.0b42-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":5.952705399,"data":"WHEEL wheels/flashinfer_cubin-0.6.17-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.436562118,"data":"WHEEL wheels/flashinfer_jit_cache-0.6.17+cu130-cp39-abi3-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":6.510069945,"data":"WHEEL wheels/flashinfer_python-0.6.17-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.63100016,"data":"WHEEL wheels/frozenlist-1.8.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":6.661177141,"data":"WHEEL wheels/fsspec-2026.9.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.693650533,"data":"WHEEL wheels/gguf-0.19.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.722075824,"data":"WHEEL wheels/grpcio-1.86.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":6.771631322,"data":"WHEEL wheels/grpcio_health_checking-1.82.0rc2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.805187974,"data":"WHEEL wheels/grpcio_reflection-1.82.0rc2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.831416814,"data":"WHEEL wheels/h11-0.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.865548027,"data":"WHEEL wheels/hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":6.909603993,"data":"WHEEL wheels/httpcore-1.0.9-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.948496777,"data":"WHEEL wheels/httpcore2-2.17.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":6.978526848,"data":"WHEEL wheels/httpx-0.29.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.012918671,"data":"WHEEL wheels/httpx2-2.17.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.043574553,"data":"WHEEL wheels/huggingface_hub-1.33.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.073975784,"data":"WHEEL wheels/humming_kernels-0.1.12-py3-none-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.108839797,"data":"WHEEL wheels/idna-3.20-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.14448307,"data":"WHEEL wheels/interegular-0.3.3-py37-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.175334241,"data":"WHEEL wheels/ipython-9.19.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.210990474,"data":"WHEEL wheels/ipython_pygments_lexers-1.1.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.247259378,"data":"WHEEL wheels/jedi-0.20.1-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.30670772,"data":"WHEEL wheels/jinja2-3.1.6-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.339293702,"data":"WHEEL wheels/jiter-0.19.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.379978607,"data":"WHEEL wheels/jsonschema-4.26.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.408068347,"data":"WHEEL wheels/jsonschema_specifications-2025.9.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.434015877,"data":"WHEEL wheels/kernels-0.14.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.461529097,"data":"WHEEL wheels/kernels_data-0.16.2-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.494755409,"data":"WHEEL wheels/lark-1.3.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.52311613,"data":"WHEEL wheels/llguidance-1.9.1-cp39-abi3-manylinux_2_31_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.569731077,"data":"WHEEL wheels/llvmlite-0.47.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.621356036,"data":"WHEEL wheels/loguru-0.8.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.656691129,"data":"WHEEL wheels/lxml-7.0.0b1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.7052904269999996,"data":"WHEEL wheels/markdown_it_py-4.3.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.738538169,"data":"WHEEL wheels/markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.76601167,"data":"WHEEL wheels/matplotlib_inline-0.2.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.796418791,"data":"WHEEL wheels/mdurl-0.1.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.8238366710000005,"data":"WHEEL wheels/mistral_common-1.13.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.870586418,"data":"WHEEL wheels/ml_dtypes-0.7.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":7.901263609,"data":"WHEEL wheels/modelscope-1.40.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":7.969961855,"data":"WHEEL wheels/modelscope_hub-0.7.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":8.002848467,"data":"WHEEL wheels/mpmath-1.4.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":8.03819031,"data":"WHEEL wheels/msgspec-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.072547883,"data":"WHEEL wheels/multidict-7.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.105642365,"data":"WHEEL wheels/multiprocess-0.70.19-py312-none-any.whl\n"}
+,{"stream_name":"stdout","time":8.138350387,"data":"WHEEL wheels/nccl4py-0.7.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.196203778,"data":"WHEEL wheels/nest_asyncio-1.6.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":8.230941161,"data":"WHEEL wheels/networkx-3.7-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":8.275584778,"data":"WHEEL wheels/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.30964053,"data":"WHEEL wheels/numba-0.65.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.354696807,"data":"WHEEL wheels/numpy-2.3.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.445779831,"data":"WHEEL wheels/nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.494283689,"data":"WHEEL wheels/nvidia_cuda_cccl-13.0.85-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.546669938,"data":"WHEEL wheels/nvidia_cuda_crt-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.581081631,"data":"WHEEL wheels/nvidia_cuda_cupti-13.0.85-py3-none-manylinux_2_25_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.694890253,"data":"WHEEL wheels/nvidia_cuda_nvcc-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.739836479000001,"data":"WHEEL wheels/nvidia_cuda_nvdisasm-13.5.37-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.79528531,"data":"WHEEL wheels/nvidia_cuda_nvrtc-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.855928962,"data":"WHEEL wheels/nvidia_cuda_runtime-13.0.96-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.891695986,"data":"WHEEL wheels/nvidia_cudnn_cu13-9.20.0.48-py3-none-manylinux_2_27_x86_64.whl\n"}
+,{"stream_name":"stdout","time":8.95798385,"data":"WHEEL wheels/nvidia_cudnn_frontend-1.31.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.028391266,"data":"WHEEL wheels/nvidia_cufft-12.0.0.61-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.105695375,"data":"WHEEL wheels/nvidia_cufile-1.15.1.6-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.110016056,"data":"Wrote smoke-resources.json\n"}
+,{"stream_name":"stdout","time":9.110021876,"data":"gpu_mib 0 util 0 t 8.4\n"}
+,{"stream_name":"stdout","time":9.148884861,"data":"WHEEL wheels/nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.208174322,"data":"WHEEL wheels/nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.300139506,"data":"WHEEL wheels/nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.374404854,"data":"WHEEL wheels/nvidia_cusparselt_cu13-0.8.1-py3-none-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.411268048,"data":"WHEEL wheels/nvidia_cutlass_dsl-4.6.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":9.441400539,"data":"WHEEL wheels/nvidia_cutlass_dsl_libs_base-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.483386324,"data":"WHEEL wheels/nvidia_cutlass_dsl_libs_core-4.6.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":9.518958707,"data":"WHEEL wheels/nvidia_cutlass_dsl_libs_cu12-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.569672846,"data":"WHEEL wheels/nvidia_cutlass_dsl_libs_cu13-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.778550403,"data":"WHEEL wheels/nvidia_mathdx-25.6.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":9.838618465,"data":"WHEEL wheels/nvidia_ml_py-13.615.71-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":9.869032177,"data":"WHEEL wheels/nvidia_nccl_cu13-2.29.7-py3-none-manylinux_2_18_x86_64.whl\n"}
+,{"stream_name":"stdout","time":9.912751693,"data":"WHEEL wheels/nvidia_nvjitlink-13.5.37-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.009513779,"data":"WHEEL wheels/nvidia_nvshmem_cu13-3.4.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.075641303,"data":"WHEEL wheels/nvidia_nvtx-13.0.85-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.104225034,"data":"WHEEL wheels/nvidia_nvvm-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.171419878,"data":"WHEEL wheels/openai-2.6.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.205744961,"data":"WHEEL wheels/openai_harmony-0.0.4-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.247895957,"data":"WHEEL wheels/opentelemetry_api-1.45.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.279205128,"data":"WHEEL wheels/orjson-3.13.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.313430121,"data":"WHEEL wheels/outlines-0.1.11-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.358066047,"data":"WHEEL wheels/outlines_core-0.1.26-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.395077671,"data":"WHEEL wheels/packaging-26.4-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.47311634,"data":"WHEEL wheels/pandas-3.1.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.55467019,"data":"WHEEL wheels/parso-0.8.7-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.58198929,"data":"WHEEL wheels/partial_json_parser-0.2.1.1.post7-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.607224289,"data":"WHEEL wheels/pexpect-4.9.0-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.63575829,"data":"WHEEL wheels/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.697837273,"data":"WHEEL wheels/pip-26.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.739313508,"data":"WHEEL wheels/prometheus_client-0.26.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.77168552,"data":"WHEEL wheels/prompt_toolkit-3.0.53-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.803153452,"data":"WHEEL wheels/propcache-0.5.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.837474575,"data":"WHEEL wheels/protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.875159808,"data":"WHEEL wheels/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":10.90694305,"data":"WHEEL wheels/ptyprocess-0.7.0-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.941663853,"data":"WHEEL wheels/pure_eval-0.2.4-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":10.969596033,"data":"WHEEL wheels/py_spy-0.4.4-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.01373025,"data":"WHEEL wheels/pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.064991009,"data":"WHEEL wheels/pybase64-1.5.2-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.100705892,"data":"WHEEL wheels/pycountry-26.2.16-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.171333748,"data":"WHEEL wheels/pycparser-3.12-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.213177003,"data":"WHEEL wheels/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.256458289,"data":"WHEEL wheels/pydantic-2.14.4-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.291805062,"data":"WHEEL wheels/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.335947946,"data":"WHEEL wheels/pydantic_extra_types-2.11.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.365550063,"data":"WHEEL wheels/pygments-2.21.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.419034254,"data":"WHEEL wheels/pyproject_hooks-1.3.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.452201051,"data":"WHEEL wheels/python_dateutil-4.0.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.488767398,"data":"WHEEL wheels/python_multipart-0.0.34-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.514824484,"data":"WHEEL wheels/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.578971287,"data":"WHEEL wheels/pyzmq-27.3.0-cp312-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.617487754999999,"data":"WHEEL wheels/quack_kernels-0.6.4-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.655857383,"data":"WHEEL wheels/referencing-0.37.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.701288363,"data":"WHEEL wheels/regex-2026.12.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.742154541,"data":"WHEEL wheels/requests-2.34.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.826964479,"data":"WHEEL wheels/rich-15.0.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":11.864714927,"data":"WHEEL wheels/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.892634353,"data":"WHEEL wheels/safetensors-0.9.0rc1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":11.969483959,"data":"WHEEL wheels/scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.154211357,"data":"WHEEL wheels/sentencepiece-0.2.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.195264626,"data":"WHEEL wheels/setproctitle-1.3.8-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.225793012,"data":"WHEEL wheels/setuptools-84.2.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.270175891,"data":"WHEEL wheels/sgl_deep_ep-0.1.2+cu130-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.344481627,"data":"WHEEL wheels/sgl_deep_gemm-0.1.5.post3+cu130-py3-none-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.392480507,"data":"WHEEL wheels/sglang-0.5.19+gd00d88efc8d6-cp312-cp312-linux_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.548583159,"data":"WHEEL wheels/sglang_kernel-0.4.6.post1+cu130-cp310-abi3-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.636717248,"data":"WHEEL wheels/shellingham-1.5.4-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.674397806,"data":"WHEEL wheels/smg_grpc_proto-0.5.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.737283529,"data":"WHEEL wheels/smg_grpc_servicer-0.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.768850225,"data":"WHEEL wheels/sniffio-1.3.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.799728762,"data":"WHEEL wheels/soundfile-0.13.1-py2.py3-none-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":12.889906901,"data":"WHEEL wheels/stack_data-0.6.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.948432443,"data":"WHEEL wheels/starlette-1.10.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":12.98504247,"data":"WHEEL wheels/sympy-1.15.0rc3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":13.052833935,"data":"WHEEL wheels/tabulate-0.10.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":13.081487901,"data":"WHEEL wheels/tiktoken-0.14.0-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":13.120595589,"data":"WHEEL wheels/tilelang-0.1.12-cp38-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":13.36638139,"data":"WHEEL wheels/timm-1.0.16-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":13.410031009,"data":"WHEEL wheels/tokenizers-0.22.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":13.454384818,"data":"WHEEL wheels/tokenspeed_mla-0.1.8-py3-none-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":13.533119425,"data":"WHEEL wheels/tokenspeed_triton-3.9.10.post20261028-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":13.821801465,"data":"WHEEL wheels/tomlkit-0.15.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":13.867339864,"data":"WHEEL wheels/torch-2.13.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":13.955648983,"data":"WHEEL wheels/torch_c_dlpack_ext-0.1.5-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.007881764,"data":"WHEEL wheels/torch_memory_saver-0.0.10-cp39-abi3-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.056294514,"data":"WHEEL wheels/torchaudio-2.11.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.124291198,"data":"WHEEL wheels/torchcodec-0.15.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.356889927,"data":"WHEEL wheels/torchvision-0.28.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.413207408,"data":"WHEEL wheels/tqdm-4.70.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.456179967,"data":"WHEEL wheels/traitlets-5.16.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.483883593,"data":"WHEEL wheels/transformers-5.12.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.568334091,"data":"WHEEL wheels/triton-3.7.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.66138777,"data":"WHEEL wheels/truststore-0.10.5-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.688340686,"data":"WHEEL wheels/typer-0.29.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.718040242,"data":"WHEEL wheels/typing_extensions-4.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.765495822,"data":"WHEEL wheels/typing_inspection-0.4.5-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.824085644,"data":"WHEEL wheels/tzdata-2026.6-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.856815961,"data":"WHEEL wheels/urllib3-2.8.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.894930379,"data":"WHEEL wheels/uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":14.943848239,"data":"WHEEL wheels/uvicorn-0.55.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":14.970354545,"data":"WHEEL wheels/uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.049669381,"data":"WHEEL wheels/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.097356381,"data":"WHEEL wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.173489207,"data":"WHEEL wheels/wheel-0.48.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":15.211335255,"data":"WHEEL wheels/xgrammar-0.2.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.393868643,"data":"WHEEL wheels/xxhash-4.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.456093266,"data":"WHEEL wheels/yarl-1.25.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.535328522,"data":"WHEEL wheels/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":15.950101829,"data":"WHEEL wheels/zstandard-0.25.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.056302491,"data":"PHASE assets-verified\n"}
+,{"stream_name":"stdout","time":16.124075485,"data":"PHASE draft-view ready /tmp/smoke-run/runtime/draft-view-8b3ba4b2f438298b\n"}
+,{"stream_name":"stdout","time":16.14461963,"data":"PHASE runtime-install start\n"}
+,{"stream_name":"stdout","time":16.14903224,"data":"RUN /usr/bin/python3.12 -I -c import json,sys,sysconfig,platform,pathlib;print(json.dumps({'implementation':platform.python_implementation(),'version':platform.python_version(),'soabi':sysconfig.get_config_var('SOABI'),'machine':platform.machine(),'libc':platform.libc_ver(),'prefix':sys.prefix,'header':str(pathlib.Path(sysconfig.get_paths()['include'])/'Python.h')}))\n"}
+,{"stream_name":"stdout","time":16.207877323,"data":"{\"implementation\": \"CPython\", \"version\": \"3.12.3\", \"soabi\": \"cpython-312-x86_64-linux-gnu\", \"machine\": \"x86_64\", \"libc\": [\"glibc\", \"2.39\"], \"prefix\": \"/usr\", \"header\": \"/usr/include/python3.12/Python.h\"}\n"}
+,{"stream_name":"stdout","time":16.477862859,"data":"RUN /tmp/smoke-run/runtime/uv-8b3ba4b2f438298b venv --python /usr/bin/python3.12 /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b\n"}
+,{"stream_name":"stdout","time":16.527184779,"data":"Using CPython 3.12.3 interpreter at: /usr/bin/python3.12\n"}
+,{"stream_name":"stdout","time":16.527192859,"data":"Creating virtual environment at: /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b\n"}
+,{"stream_name":"stdout","time":16.527194459,"data":"Activate with: source /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b/bin/activate\n"}
+,{"stream_name":"stdout","time":16.527195519,"data":"PHASE pip-install start\n"}
+,{"stream_name":"stdout","time":16.52780683,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stdout","time":16.52818243,"data":"  File \"/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py\", line 212, in \u003cmodule\u003e\n"}
+,{"stream_name":"stdout","time":16.5281851,"data":"    raise SystemExit(main())\n"}
+,{"stream_name":"stdout","time":16.52818605,"data":"                     ~~~~^^\n"}
+,{"stream_name":"stdout","time":16.52818711,"data":"  File \"/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py\", line 197, in main\n"}
+,{"stream_name":"stdout","time":16.528188,"data":"    python = install_qwen_runtime(assets, work, timeout_s=remaining)\n"}
+,{"stream_name":"stdout","time":16.52818889,"data":"  File \"/tmp/ggc-r16-exact/src/game_compiler/qwen_profile.py\", line 618, in install_qwen_runtime\n"}
+,{"stream_name":"stdout","time":16.5281897,"data":"    env=offline_environment(), timeout=remaining, check=False, stdout=sys.stderr, stderr=sys.stderr)\n"}
+,{"stream_name":"stdout","time":16.5281905,"data":"                                                                      ^^^\n"}
+,{"stream_name":"stdout","time":16.52819125,"data":"NameError: name 'sys' is not defined. Did you forget to import 'sys'?\n"}
+,{"stream_name":"stdout","time":16.540769722,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stdout","time":16.541041462,"data":"  File \"/tmp/ggc-r16-exact/qwen_offline_smoke.py\", line 54, in \u003cmodule\u003e\n"}
+,{"stream_name":"stdout","time":16.541050652,"data":"    result.check_returncode()\n"}
+,{"stream_name":"stdout","time":16.541057182,"data":"    ~~~~~~~~~~~~~~~~~~~~~~~^^\n"}
+,{"stream_name":"stdout","time":16.541058532,"data":"  File \"/usr/lib/python3.13/subprocess.py\", line 508, in check_returncode\n"}
+,{"stream_name":"stdout","time":16.541059472,"data":"    raise CalledProcessError(self.returncode, self.args, self.stdout,\n"}
+,{"stream_name":"stdout","time":16.541060342,"data":"                             self.stderr)\n"}
+,{"stream_name":"stdout","time":16.541061132,"data":"subprocess.CalledProcessError: Command '['/usr/bin/python3', '-B', '/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py', 'launch', '--manifest', '/tmp/ggc-r16-exact/qwen-assets.json', '--expected-manifest-sha256', '8b3ba4b2f438298b38e86c916d78af2305b657abdb4246f6249d72d195c0cd85', '--work-dir', '/tmp/smoke-run/runtime', '--startup-budget-s', '3600']' returned non-zero exit status 1.\n"}
+,{"stream_name":"stdout","time":16.618355888,"data":"Wrote smoke-resources.json\n"}
+,{"stream_name":"stdout","time":16.618581228,"data":"Strict offline smoke status 1\n"}
+,{"stream_name":"stdout","time":16.618590228,"data":"--- last 100 lines ---\n"}
+,{"stream_name":"stdout","time":16.618591538,"data":"WHEEL wheels/pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618592508,"data":"WHEEL wheels/pybase64-1.5.2-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618593428,"data":"WHEEL wheels/pycountry-26.2.16-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618594148,"data":"WHEEL wheels/pycparser-3.12-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618594968,"data":"WHEEL wheels/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618595728,"data":"WHEEL wheels/pydantic-2.14.4-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618596468,"data":"WHEEL wheels/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618597298,"data":"WHEEL wheels/pydantic_extra_types-2.11.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618598538,"data":"WHEEL wheels/pygments-2.21.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618599238,"data":"WHEEL wheels/pyproject_hooks-1.3.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618599938,"data":"WHEEL wheels/python_dateutil-4.0.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618600628,"data":"WHEEL wheels/python_multipart-0.0.34-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618601358,"data":"WHEEL wheels/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618602128,"data":"WHEEL wheels/pyzmq-27.3.0-cp312-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618602848,"data":"WHEEL wheels/quack_kernels-0.6.4-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618603578,"data":"WHEEL wheels/referencing-0.37.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618604288,"data":"WHEEL wheels/regex-2026.12.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618605038,"data":"WHEEL wheels/requests-2.34.2-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618605728,"data":"WHEEL wheels/rich-15.0.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618606458,"data":"WHEEL wheels/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618607198,"data":"WHEEL wheels/safetensors-0.9.0rc1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618611488,"data":"WHEEL wheels/scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618612368,"data":"WHEEL wheels/sentencepiece-0.2.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618613118,"data":"WHEEL wheels/setproctitle-1.3.8-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618613868,"data":"WHEEL wheels/setuptools-84.2.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618614608,"data":"WHEEL wheels/sgl_deep_ep-0.1.2+cu130-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618615338,"data":"WHEEL wheels/sgl_deep_gemm-0.1.5.post3+cu130-py3-none-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618616428,"data":"WHEEL wheels/sglang-0.5.19+gd00d88efc8d6-cp312-cp312-linux_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618617168,"data":"WHEEL wheels/sglang_kernel-0.4.6.post1+cu130-cp310-abi3-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618617908,"data":"WHEEL wheels/shellingham-1.5.4-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618618608,"data":"WHEEL wheels/smg_grpc_proto-0.5.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618619318,"data":"WHEEL wheels/smg_grpc_servicer-0.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618620048,"data":"WHEEL wheels/sniffio-1.3.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618620758,"data":"WHEEL wheels/soundfile-0.13.1-py2.py3-none-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618621478,"data":"WHEEL wheels/stack_data-0.6.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618622168,"data":"WHEEL wheels/starlette-1.10.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618622978,"data":"WHEEL wheels/sympy-1.15.0rc3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618623658,"data":"WHEEL wheels/tabulate-0.10.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618624358,"data":"WHEEL wheels/tiktoken-0.14.0-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618625098,"data":"WHEEL wheels/tilelang-0.1.12-cp38-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618625838,"data":"WHEEL wheels/timm-1.0.16-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618626608,"data":"WHEEL wheels/tokenizers-0.22.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618627368,"data":"WHEEL wheels/tokenspeed_mla-0.1.8-py3-none-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618628098,"data":"WHEEL wheels/tokenspeed_triton-3.9.10.post20261028-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618628848,"data":"WHEEL wheels/tomlkit-0.15.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618629548,"data":"WHEEL wheels/torch-2.13.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618630258,"data":"WHEEL wheels/torch_c_dlpack_ext-0.1.5-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618630988,"data":"WHEEL wheels/torch_memory_saver-0.0.10-cp39-abi3-manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618631698,"data":"WHEEL wheels/torchaudio-2.11.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618632428,"data":"WHEEL wheels/torchcodec-0.15.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618634188,"data":"WHEEL wheels/torchvision-0.28.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618634958,"data":"WHEEL wheels/tqdm-4.70.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618635648,"data":"WHEEL wheels/traitlets-5.16.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618636338,"data":"WHEEL wheels/transformers-5.12.1-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618637108,"data":"WHEEL wheels/triton-3.7.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618637858,"data":"WHEEL wheels/truststore-0.10.5-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618638568,"data":"WHEEL wheels/typer-0.29.3-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618639238,"data":"WHEEL wheels/typing_extensions-4.16.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618639928,"data":"WHEEL wheels/typing_inspection-0.4.5-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618640638,"data":"WHEEL wheels/tzdata-2026.6-py2.py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618641458,"data":"WHEEL wheels/urllib3-2.8.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618642178,"data":"WHEEL wheels/uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618642907999998,"data":"WHEEL wheels/uvicorn-0.55.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618643658,"data":"WHEEL wheels/uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618644398,"data":"WHEEL wheels/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618645118,"data":"WHEEL wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618645848,"data":"WHEEL wheels/wheel-0.48.0-py3-none-any.whl\n"}
+,{"stream_name":"stdout","time":16.618646548,"data":"WHEEL wheels/xgrammar-0.2.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618647278,"data":"WHEEL wheels/xxhash-4.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618648038,"data":"WHEEL wheels/yarl-1.25.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618648758,"data":"WHEEL wheels/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618649478000002,"data":"WHEEL wheels/zstandard-0.25.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\n"}
+,{"stream_name":"stdout","time":16.618650208,"data":"PHASE assets-verified\n"}
+,{"stream_name":"stdout","time":16.618650878,"data":"PHASE draft-view ready /tmp/smoke-run/runtime/draft-view-8b3ba4b2f438298b\n"}
+,{"stream_name":"stdout","time":16.618651638,"data":"PHASE runtime-install start\n"}
+,{"stream_name":"stdout","time":16.618652538,"data":"RUN /usr/bin/python3.12 -I -c import json,sys,sysconfig,platform,pathlib;print(json.dumps({'implementation':platform.python_implementation(),'version':platform.python_version(),'soabi':sysconfig.get_config_var('SOABI'),'machine':platform.machine(),'libc':platform.libc_ver(),'prefix':sys.prefix,'header':str(pathlib.Path(sysconfig.get_paths()['include'])/'Python.h')}))\n"}
+,{"stream_name":"stdout","time":16.618654518,"data":"{\"implementation\": \"CPython\", \"version\": \"3.12.3\", \"soabi\": \"cpython-312-x86_64-linux-gnu\", \"machine\": \"x86_64\", \"libc\": [\"glibc\", \"2.39\"], \"prefix\": \"/usr\", \"header\": \"/usr/include/python3.12/Python.h\"}\n"}
+,{"stream_name":"stdout","time":16.618656958,"data":"RUN /tmp/smoke-run/runtime/uv-8b3ba4b2f438298b venv --python /usr/bin/python3.12 /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b\n"}
+,{"stream_name":"stdout","time":16.618657828,"data":"Using CPython 3.12.3 interpreter at: /usr/bin/python3.12\n"}
+,{"stream_name":"stdout","time":16.618658648,"data":"Creating virtual environment at: /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b\n"}
+,{"stream_name":"stdout","time":16.618659458,"data":"Activate with: source /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b/bin/activate\n"}
+,{"stream_name":"stdout","time":16.618660188,"data":"PHASE pip-install start\n"}
+,{"stream_name":"stdout","time":16.618660908,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stdout","time":16.618661878,"data":"  File \"/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py\", line 212, in \u003cmodule\u003e\n"}
+,{"stream_name":"stdout","time":16.618663038,"data":"    raise SystemExit(main())\n"}
+,{"stream_name":"stdout","time":16.618663848,"data":"                     ~~~~^^\n"}
+,{"stream_name":"stdout","time":16.618664598,"data":"  File \"/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py\", line 197, in main\n"}
+,{"stream_name":"stdout","time":16.618665418,"data":"    python = install_qwen_runtime(assets, work, timeout_s=remaining)\n"}
+,{"stream_name":"stdout","time":16.618666198,"data":"  File \"/tmp/ggc-r16-exact/src/game_compiler/qwen_profile.py\", line 618, in install_qwen_runtime\n"}
+,{"stream_name":"stdout","time":16.618666978,"data":"    env=offline_environment(), timeout=remaining, check=False, stdout=sys.stderr, stderr=sys.stderr)\n"}
+,{"stream_name":"stdout","time":16.618668348,"data":"                                                                      ^^^\n"}
+,{"stream_name":"stdout","time":16.618669698,"data":"NameError: name 'sys' is not defined. Did you forget to import 'sys'?\n"}
+,{"stream_name":"stdout","time":16.618670658,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stdout","time":16.618671358,"data":"  File \"/tmp/ggc-r16-exact/qwen_offline_smoke.py\", line 54, in \u003cmodule\u003e\n"}
+,{"stream_name":"stdout","time":16.618672218,"data":"    result.check_returncode()\n"}
+,{"stream_name":"stdout","time":16.618673278,"data":"    ~~~~~~~~~~~~~~~~~~~~~~~^^\n"}
+,{"stream_name":"stdout","time":16.618674318,"data":"  File \"/usr/lib/python3.13/subprocess.py\", line 508, in check_returncode\n"}
+,{"stream_name":"stdout","time":16.618675098,"data":"    raise CalledProcessError(self.returncode, self.args, self.stdout,\n"}
+,{"stream_name":"stdout","time":16.618675848,"data":"                             self.stderr)\n"}
+,{"stream_name":"stdout","time":16.618676648,"data":"subprocess.CalledProcessError: Command '['/usr/bin/python3', '-B', '/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py', 'launch', '--manifest', '/tmp/ggc-r16-exact/qwen-assets.json', '--expected-manifest-sha256', '8b3ba4b2f438298b38e86c916d78af2305b657abdb4246f6249d72d195c0cd85', '--work-dir', '/tmp/smoke-run/runtime', '--startup-budget-s', '3600']' returned non-zero exit status 1.\n"}
+,{"stream_name":"stdout","time":16.618677688,"data":"\n"}
+,{"stream_name":"stderr","time":17.869866079,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":17.869884929,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":18.107289039,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":18.107298679,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":19.271626862,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":19.958816415,"data":"[NbConvertApp] Writing 1256945 bytes to __results__.html\n"}
+]
