@@ -139,6 +139,7 @@ class BackendOutput:
     allow_repair: bool = False
     crop_sizes: tuple[tuple[int, int], ...] = ()
     visual_resolution_retried: bool = False
+    telemetry: dict[str, Any] | None = None
 
 
 class CompilerBackend(Protocol):
@@ -182,6 +183,7 @@ class CompileResult:
     visual_resolution_retried: bool = False
     compiled_policy: CompiledPolicyArtifact | None = None
     output_schema: str = SCHEMA_VERSION
+    telemetry: dict[str, Any] | None = None
 
     @property
     def total_ms(self) -> float:
@@ -577,6 +579,7 @@ class AsyncCompilerWorker:
         expires = None
         error = None
         status = "ready"
+        validation_started = None
         try:
             if request.schema_version != SCHEMA_VERSION:
                 raise DSLValidationError(f"Unexpected request schema {request.schema_version!r}")
@@ -592,6 +595,8 @@ class AsyncCompilerWorker:
             ):
                 raise TypeError("Compiler backend returned invalid output or GPU accounting")
             output = candidate
+            if output.telemetry is not None:
+                validation_started = time.perf_counter()
             if not isinstance(output.raw, str):
                 raise DSLValidationError("Compiler output must be a JSON string")
             raw = reject_thinking_prefix(output.raw)
@@ -630,17 +635,26 @@ class AsyncCompilerWorker:
             status, error = "error", f"{type(exc).__name__}: {exc}"[:240]
         if status != "ready":
             plan, compiled_policy, expires = None, None, None
+        finished_at = time.perf_counter()
+        queue_ms = (started_at - work.offered_at) * 1000
+        telemetry = None
+        if output.telemetry is not None and validation_started is not None:
+            telemetry = {
+                **output.telemetry,
+                "queue_ms": queue_ms,
+                "validate_ms": (finished_at - validation_started) * 1000,
+            }
         return CompileResult(
             request.request_id, request.stamp, status, plan,
-            latency_ms=(time.perf_counter() - started_at) * 1000,
-            queue_ms=(started_at - work.offered_at) * 1000,
+            latency_ms=(finished_at - started_at) * 1000,
+            queue_ms=queue_ms,
             schema_valid=status == "ready", error=error, gpu_seconds=output.gpu_seconds,
             ttft_ms=output.ttft_ms, tokens_per_second=output.tokens_per_second,
             output_tokens=output.output_tokens, fallback_crops=output.fallback_crops,
             expires_at_frame=expires,
             input_tokens=output.input_tokens, visual_tokens=output.visual_tokens,
             crop_sizes=output.crop_sizes, visual_resolution_retried=output.visual_resolution_retried,
-            compiled_policy=compiled_policy, output_schema=output_schema,
+            compiled_policy=compiled_policy, output_schema=output_schema, telemetry=telemetry,
         )
 
 

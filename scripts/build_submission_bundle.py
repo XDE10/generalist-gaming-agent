@@ -56,6 +56,7 @@ RUNTIME_FILES = (
     "src/game_compiler/topo_planner.py",
     "src/game_compiler/ui_state.py",
     "src/game_compiler/visual_reward.py",
+    "src/game_compiler/vllm_backend.py",
     "src/game_compiler/vlm_server.py",
     "src/game_lifecycle.py",
     "src/neural_virtual_mod.py",
@@ -243,7 +244,7 @@ try:
         'attribution', 'behaviors_v3', 'competition_orchestrator', 'cpg_v3_adapter', 'cpg_v3_graph', 'cpg_v3_prompt',
         'flow_tracker', 'gesture_prober', 'grid_puzzle_solver', 'hero_discovery',
         'meta_scheduler', 'runtime_guard',
-        'som', 'topo_planner', 'ui_state', 'visual_reward', 'vlm_server',
+        'som', 'topo_planner', 'ui_state', 'visual_reward', 'vllm_backend', 'vlm_server',
     ):
         importlib.import_module(f'src.game_compiler.{module_name}')
 

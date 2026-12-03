@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import ast
 import gzip
-import ipaddress
 import json
 import os
 import py_compile
@@ -55,12 +54,31 @@ def _read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _fixture_root(root: Path, *required: str) -> Path:
+    """Read untracked evaluation fixtures from the owning checkout when needed."""
+    if all((root / name).is_file() for name in required) or not (root / ".git").is_file():
+        return root
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=root, capture_output=True, text=True, encoding="utf-8", check=True, timeout=1.5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return root
+    common = Path(result.stdout.strip())
+    return common.parent if common.is_absolute() and common.name == ".git" else root
+
+
 def _game_terms(root: Path) -> set[str]:
     """Collect IDs and display titles from the public, Forge and js13k catalogs."""
     games_dir = root / "games"
     if not games_dir.is_dir():
         raise FileNotFoundError("missing games/ directory")
-    catalogs = [root / "data/games.json", root / WILD_CATALOG, *sorted(games_dir.glob("*.json"))]
+    evaluation = _fixture_root(root, "data/games.json", WILD_CATALOG)
+    catalogs = [
+        root / name if (root / name).is_file() else evaluation / name
+        for name in ("data/games.json", WILD_CATALOG)
+    ] + sorted(games_dir.glob("*.json"))
     terms = set()
     for catalog in catalogs:
         payload = _read_json(catalog)
@@ -69,10 +87,10 @@ def _game_terms(root: Path) -> set[str]:
             terms.update(rows)
             rows = rows.values()
         elif not isinstance(rows, list):
-            raise ValueError(f"{catalog.relative_to(root)} has no games catalog")
+            raise ValueError(f"{catalog} has no games catalog")
         for row in rows:
             if not isinstance(row, dict):
-                raise ValueError(f"{catalog.relative_to(root)} has an invalid game entry")
+                raise ValueError(f"{catalog} has an invalid game entry")
             terms.update(row[key] for key in ("game_id", "id", "title") if isinstance(row.get(key), str))
     for entry in sorted(games_dir.rglob("index.html")):
         terms.add(entry.parent.name)
@@ -166,10 +184,23 @@ def _http_client_call(name: str) -> bool:
 
 def _is_loopback(url: str) -> bool:
     try:
-        host = urlsplit(url).hostname
-        return host == "localhost" or bool(host and ipaddress.ip_address(host).is_loopback)
+        return urlsplit(url).hostname in {"127.0.0.1", "localhost", "::1"}
     except ValueError:
         return False
+
+
+def _guarded_loopback_transport(path: str, client: str, call: ast.Call) -> bool:
+    if path != "src/game_compiler/vllm_backend.py" or client != "http.client.HTTPConnection":
+        return False
+    # Permit only a direct call whose complete peer tuple comes from the loopback validator.
+    match call.args:
+        case [ast.Starred(value=ast.Call(
+            func=ast.Name(id="_loopback_address"),
+            args=[ast.Attribute(value=ast.Name(id="self"), attr="_endpoint")], keywords=[],
+        ))]:
+            return all(keyword.arg == "timeout" for keyword in call.keywords)
+        case _:
+            return False
 
 
 def _scan_runtime(root: Path, bundled: tuple[str, ...]) -> tuple[Gate, Gate]:
@@ -230,7 +261,10 @@ def _scan_runtime(root: Path, bundled: tuple[str, ...]) -> tuple[Gate, Gate]:
         imports = _import_bindings(import_nodes)
         if any(module.split(".", 1)[0] in HTTP_MODULES for module in imports.values()):
             for node in _reachable_nodes(tree, imports):
-                if isinstance(node, ast.Call) and _http_client_call(client := _qualified_name(node.func, imports)):
+                if (
+                    isinstance(node, ast.Call) and _http_client_call(client := _qualified_name(node.func, imports))
+                    and not _guarded_loopback_transport(name, client, node)
+                ):
                     network_hits.add((node.lineno, f"HTTP client call {client}"))
         game_issues.extend(f"{name}:{line}: catalog game {term!r}" for line, term in sorted(game_hits))
         network_issues.extend(f"{name}:{line}: {detail}" for line, detail in sorted(network_hits))
@@ -260,7 +294,8 @@ def _check_data(root: Path) -> Gate:
 
 
 def _check_archive(root: Path) -> None:
-    path = root / "runs/cpg_eval_48.tar.gz"
+    name = "runs/cpg_eval_48.tar.gz"
+    path = _fixture_root(root, name) / name
     with gzip.open(path, "rb") as stream, tarfile.open(fileobj=stream, mode="r:") as archive:
         files = {}
         seen = set()

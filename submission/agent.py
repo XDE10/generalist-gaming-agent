@@ -92,6 +92,20 @@ class Agent(ChimeraAgent):
             return "rule", None, None
         if requested not in {"shadow", "compiler"}:
             return "rule", None, "invalid_mode"
+        if os.environ.get("GGC_VLM_ENGINE", "").strip().casefold() == "vllm":
+            endpoint = os.environ.get("GGC_VLM_ENDPOINT", "").strip()
+            if not endpoint:
+                return ("shadow" if requested == "shadow" else "rule"), None, "vlm_endpoint_missing"
+            from src.game_compiler.vllm_backend import LocalServerVLMCompilerBackend
+
+            try:
+                backend = LocalServerVLMCompilerBackend(
+                    endpoint, model=os.environ.get("GGC_VLM_MODEL", "").strip() or None,
+                    three_shot=True, policy_v2=os.environ.get("GGC_VLM_POLICY_V2", "1") != "0",
+                )
+            except ValueError:
+                return ("shadow" if requested == "shadow" else "rule"), None, "vlm_endpoint_invalid"
+            return requested, backend, None
         if requested == "shadow" and not mounted:
             return "shadow", None, None
         if not mounted:
