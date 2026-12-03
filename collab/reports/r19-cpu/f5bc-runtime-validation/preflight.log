@@ -1,0 +1,8 @@
+Gate                     Status  Result
+Game hardcoding          FAIL    71 Python files, 0 catalog IDs and titles
+  Cannot load game catalogs: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json'
+Offline runtime          PASS    73 Python files scanned
+Tracked data integrity   PASS    No tracked data/ changes
+Blackwell artifacts      FAIL    Archive or notebook check failed
+  runs/cpg_eval_48.tar.gz: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/runs/cpg_eval_48.tar.gz'
+Submission runtime       PASS    59 Python files compiled

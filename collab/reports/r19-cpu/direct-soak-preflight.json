@@ -1,0 +1,69 @@
+{
+  "schema_version": "wave18_single_agent_soak_v1",
+  "games": 32,
+  "steps_per_game": 120,
+  "virtual_seconds_per_game": 24.0,
+  "api_version": null,
+  "agent_instances": 0,
+  "steps_completed": 0,
+  "terminal_actions": 0,
+  "valid_actions": 0,
+  "clean_game_boundaries": 0,
+  "cross_game_state_leaks": 0,
+  "agent_errors": 0,
+  "cache_high_water": {},
+  "cache_limits": {},
+  "episodes": [],
+  "violations": [
+    "All five real preflight gates must pass before official protocol/browser startup"
+  ],
+  "lifecycle_seeded_boundaries": 0,
+  "latency_limit_ms": 130.0,
+  "rss_limit_mb": 96.0,
+  "latency_unit": "ChimeraAgent.step wall time",
+  "rss_scope": "agent process, sampled at episode end",
+  "preflight": {
+    "passed": false,
+    "checks": [
+      {
+        "name": "Game hardcoding",
+        "summary": "71 Python files, 0 catalog IDs and titles",
+        "issues": [
+          "Cannot load game catalogs: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json'"
+        ],
+        "passed": false
+      },
+      {
+        "name": "Offline runtime",
+        "summary": "73 Python files scanned",
+        "issues": [],
+        "passed": true
+      },
+      {
+        "name": "Tracked data integrity",
+        "summary": "No tracked data/ changes",
+        "issues": [],
+        "passed": true
+      },
+      {
+        "name": "Blackwell artifacts",
+        "summary": "Archive or notebook check failed",
+        "issues": [
+          "runs/cpg_eval_48.tar.gz: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/runs/cpg_eval_48.tar.gz'"
+        ],
+        "passed": false
+      },
+      {
+        "name": "Submission runtime",
+        "summary": "59 Python files compiled",
+        "issues": [],
+        "passed": true
+      }
+    ]
+  },
+  "status": "BLOCKED_PREFLIGHT",
+  "executed": false,
+  "passed": false,
+  "p95_ms": null,
+  "rss_delta_mb": null
+}

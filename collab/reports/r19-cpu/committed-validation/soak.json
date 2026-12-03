@@ -1,0 +1,32 @@
+{
+  "command": [
+    "/workspace/scratch/7dd9e43cab10/r19-test-env/bin/python",
+    "-B",
+    "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/run_32game_soak_check.py",
+    "--games",
+    "32",
+    "--steps-per-game",
+    "120",
+    "--json-out",
+    "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r19-cpu/committed-validation/soak-details.json"
+  ],
+  "executed": false,
+  "features": {
+    "GGC_CAUSAL_TRACKING": "1",
+    "GGC_CONSULT_EFFECT_AUDIT": "1",
+    "GGC_CONTROL_RECOVERY": "1",
+    "GGC_EARLY_BLOCK_AUDIT": "1",
+    "GGC_EPISODE_MEMORY": "1",
+    "GGC_PROGRAM_RUNTIME": "1",
+    "GGC_QUEUE_CONTEXT": "1",
+    "GGC_TEMPORAL_EVIDENCE": "1",
+    "GGC_TEMPORAL_MOTION": "1",
+    "GGC_TYPED_FACT_MEMORY": "1"
+  },
+  "games": 32,
+  "reason": "Real preflight did not pass all five gates; no official loader or browser game was started",
+  "scope": "synthetic CPU lifecycle/latency/isolation check; no learned-model or contribution score",
+  "status": "BLOCKED_PREFLIGHT",
+  "steps_per_game": 120,
+  "virtual_seconds_per_game": 24
+}

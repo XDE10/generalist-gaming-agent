@@ -1,0 +1,15 @@
+{
+  "command": [
+    "/workspace/scratch/7dd9e43cab10/r19-test-env/bin/python",
+    "-B",
+    "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/build_submission_bundle.py",
+    "--out",
+    "/workspace/scratch/7dd9e43cab10/r19-integration-first/submission-bundle",
+    "--zip",
+    "/workspace/scratch/7dd9e43cab10/r19-integration-first/submission.zip",
+    "--verify-isolated"
+  ],
+  "executed": false,
+  "reason": "Real preflight did not pass all five gates; no official loader or browser game was started",
+  "status": "BLOCKED_PREFLIGHT"
+}
