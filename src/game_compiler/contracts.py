@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from numbers import Integral, Real
 from types import MappingProxyType
 from typing import Any, Mapping
 
@@ -27,6 +28,12 @@ def _freeze(value: Any) -> Any:
         return frozenset(_freeze(item) for item in value)
     if value is None or type(value) in (str, int, float, bool, bytes) or isinstance(value, TriState):
         return value
+    if type(value).__module__ == "numpy" and type(value).__name__ in ("bool", "bool_"):
+        return bool(value)
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, Real):
+        return float(value)
     raise TypeError(f"Unsupported mutable snapshot value: {type(value).__name__}")
 
 

@@ -240,6 +240,18 @@ class WaveThirteenBlackwellGatesTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             _check_device_residency(model_cpu)
 
+    def test_contracts_freeze_normalizes_numpy_scalars(self):
+        import numpy as np
+        from src.game_compiler.contracts import _freeze
+
+        frozen = _freeze({"box": (np.float64(0.125), np.float32(0.5), np.int64(4)), "flag": np.bool_(True)})
+        self.assertEqual(frozen["box"], (0.125, 0.5, 4))
+        self.assertIs(type(frozen["box"][0]), float)
+        self.assertIs(type(frozen["box"][2]), int)
+        self.assertIs(frozen["flag"], True)
+        with self.assertRaises(TypeError):
+            _freeze(np.zeros((2, 2)))
+
 
 if __name__ == "__main__":
     unittest.main()
