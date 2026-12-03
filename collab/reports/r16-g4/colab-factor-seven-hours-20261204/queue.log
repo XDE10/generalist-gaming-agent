@@ -1,0 +1,11 @@
+START_600S_BATCH 1 seed 42 offset 0 cases 3
+{"arm": "baseline", "seed": 42, "ok": true, "normalized_score": 1.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 42, "ok": true, "normalized_score": 1.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 42, "ok": true, "normalized_score": 1.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "baseline", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "baseline", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+START_600S_BATCH 2 seed 42 offset 3 cases 3

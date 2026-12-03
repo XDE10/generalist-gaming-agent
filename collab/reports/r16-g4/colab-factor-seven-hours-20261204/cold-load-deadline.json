@@ -1,0 +1,7 @@
+{
+  "deployment": "Colab diagnostic",
+  "original_ready_deadline_s": 900,
+  "status_at_deadline": "not ready",
+  "service_pid": 9844,
+  "operation": "continue original model load without reloading weights"
+}

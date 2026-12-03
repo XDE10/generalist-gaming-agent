@@ -1,0 +1,45 @@
+{
+  "phase": "evaluating",
+  "target_episode_seconds": 27000,
+  "episode_seconds": 600,
+  "completed": [
+    {
+      "batch": 1,
+      "seed": 42,
+      "episodes": 9,
+      "mean_paired_delta": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "report": "batch-1.json"
+    }
+  ],
+  "plan": [
+    {
+      "seed": 42,
+      "offset": 0,
+      "cases": 3
+    },
+    {
+      "seed": 42,
+      "offset": 3,
+      "cases": 3
+    },
+    {
+      "seed": 42,
+      "offset": 6,
+      "cases": 4
+    },
+    {
+      "seed": 43,
+      "offset": 0,
+      "cases": 5
+    }
+  ],
+  "checkout": "2e3ba7e1471a3f67be952d0b4d8b1bdb4ea1d57d",
+  "active_batch": 2,
+  "batch_started_unix": 1796321517.3327556,
+  "completed_episode_seconds": 5400,
+  "archive_key": "1-evaluating",
+  "successful_rows_seen": 9
+}
