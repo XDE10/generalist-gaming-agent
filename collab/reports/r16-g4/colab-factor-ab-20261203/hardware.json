@@ -1,0 +1,1 @@
+{"gpu": {"returncode": 0, "stdout": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 12.0, 97887 MiB, 580.82.07", "stderr": ""}, "disk_free_bytes": 252951613440, "ram_bytes": 189928583168, "cpu_affinity": 48, "python": "3.13.16", "mounts": {"/content/drive/MyDrive": false, "/kaggle/input": true}}
