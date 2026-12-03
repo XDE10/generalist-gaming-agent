@@ -1,0 +1,20 @@
+{
+  "stage_state": null,
+  "factor_state": "Z",
+  "model_bytes": 185400291177,
+  "incomplete_model_files": 0,
+  "model_files": 60,
+  "disk_bytes": 43271094272,
+  "browser_ready": true,
+  "pennyroyal_ready": true,
+  "shards": {
+    "loaded": 2,
+    "total": 2,
+    "timing": "00:12<00:00,  6.36s/it"
+  },
+  "serving_ready": true,
+  "qualified": true,
+  "rows": 1,
+  "phase": "failed",
+  "collected_utc": "2026-12-03T16:37:24Z"
+}

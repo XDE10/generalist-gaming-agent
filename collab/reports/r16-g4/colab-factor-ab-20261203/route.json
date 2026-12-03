@@ -1,0 +1,1 @@
+{"endpoint": "http://127.0.0.1:8001", "model": "flashnext", "three_shot": true, "policy_v2": true, "stream": true, "timeout": 45.0, "max_output_tokens": 384, "engine_metadata": {"engine": "sglang"}, "chat_template_kwargs": {"enable_thinking": false}, "strict_model_identity": true}

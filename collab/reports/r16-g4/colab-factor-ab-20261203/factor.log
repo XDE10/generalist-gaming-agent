@@ -1,0 +1,49 @@
+Traceback (most recent call last):
+  File "/content/r16-ab/run_factor.py", line 30, in <module>
+    MAXREQ=3 if COACH_SLOT_PER_GAME else 2,   # v9: actor + coach + a finishing coach from the previous game
+                ^^^^^^^^^^^^^^^^^^^
+NameError: name 'COACH_SLOT_PER_GAME' is not defined
+server interpreter: /usr/bin/python3.12 (3, 12, True)
+server interpreter: /usr/bin/python3.12 (3, 12, True)
+server interpreter: /usr/bin/python3.12 (3, 12, True)
+Matching offline bundle already installed at /tmp/sgl-intel/venv
+$ /tmp/sgl-intel/venv/lib/python3.12/site-packages/nvidia/cu13/bin/nvcc --version
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Aug_20_01:58:59_PM_PDT_2025
+Cuda compilation tools, release 13.0, V13.0.88
+Build cuda_13.0.r13.0/compiler.36424714_0
+Host compiler: g++-13
+$ /tmp/sgl-intel/venv/bin/python -c 'import sglang, torch; print('"'"'sglang'"'"', sglang.__version__, '"'"'| torch'"'"', torch.__version__); torch.cuda.init(); print('"'"'GPU:'"'"', torch.cuda.get_device_name(0), '"'"'capability:'"'"', torch.cuda.get_device_capability(0))'
+sglang 0.5.19+gd00d88efc8d6 | torch 2.13.0+cu130
+GPU: NVIDIA RTX PRO 6000 Blackwell Server Edition capability: (12, 0)
+Target: /content/r16-ab/assets/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1 | shards: 38 | PLE dtype: checkpoint default (typically BF16)
+Draft source: /content/r16-ab/assets/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1
+SGLang draft view: /tmp/sgl-intel/draft-view-e25161aae0ea370d (2 linked weight shards)
+SGLang pid 9844 -> /content/r16-ab/serve.log (launched at 1636s)
+Traceback (most recent call last):
+  File "/content/r16-ab/run_factor.py", line 524, in <module>
+    raise RuntimeError("SGLang did not start; inspect serve.log")
+RuntimeError: SGLang did not start; inspect serve.log
+COLAB_COLD_LOAD_EXCEEDED_900S: watching original SGLang process
+QWEN_READY
+THREE_IMAGE_NEXTN_PASS
+{"arm": "baseline", "seed": 42, "ok": false, "normalized_score": null, "first_verified_control_frame": null, "effective_policy_coverage": null, "error": "TargetClosedError: BrowserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /content/r16-ab/browsers/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --disable-blink-features=AutomationControlled --no-sandbox --disable-dev-shm-usage --enable-gpu --enable-webgl --use-gl=angle --enable-unsafe-swiftshader --ignore-gpu-blocklist --host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1 --proxy-server=http://127.0.0.1:9 --webrtc-ip-handling-policy=disable_non_proxied_udp --force-webrtc-ip-handling-policy=disable_non_proxied_udp --use-angle=gl-egl --user-data-dir=/tmp/playwright_chromiumdev_profile-Fb4n5v --remote-debugging-pipe --no-startup-window\n<launched> pid=15107\n[pid=15107][err] /content/r16-ab/browsers/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell: error while loading shared libraries: libatk-1.0.so.0: cannot open shared object file: No such file or directory\nCall log:\n  - <launching> /content/r16-ab/browsers/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --disable-blink-features=AutomationControlled --no-sandbox --disable-dev-shm-usage --enable-gpu --enable-webgl --use-gl=angle --enable-unsafe-swiftshader --ignore-gpu-blocklist --host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1 --proxy-server=http://127.0.0.1:9 --webrtc-ip-handling-policy=disable_non_proxied_udp --force-webrtc-ip-handling-policy=disable_non_proxied_udp --use-angle=gl-egl --user-data-dir=/tmp/playwright_chromiumdev_profile-Fb4n5v --remote-debugging-pipe --no-startup-window\n  - <launched> pid=15107\n  - [pid=15107][err] /content/r16-ab/browsers/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell: error while loading shared libraries: libatk-1.0.so.0: cannot open shared object file: No such file or directory\n  - [pid=15107] <gracefully close start>\n  - [pid=15107] <kill>\n  - [pid=15107] <will force kill>\n  - [pid=15107] exception while trying to kill process: Error: kill ESRCH\n  - [pid=15107] <process did exit: exitCode=127, signal=null>\n  - [pid=15107] starting temporary directories cleanup\n  - [pid=15107] finished temporary directories cleanup\n  - [pid=15107] <gracefully close end>\n"}
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/content/r16-ab/repo/scripts/run_r16_factor_ab.py", line 141, in <module>
+    main()
+    ~~~~^^
+  File "/content/r16-ab/repo/scripts/run_r16_factor_ab.py", line 124, in main
+    raise RuntimeError("Matched case failed or produced no valid score")
+RuntimeError: Matched case failed or produced no valid score
+Traceback (most recent call last):
+  File "/content/r16-ab/continue_original_factor.py", line 36, in <module>
+    exec(compile(prefix+"\nimport urllib.request\n"+source[start:],"<existing-qwen-server-diagnostic>","exec"))
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<existing-qwen-server-diagnostic>", line 60, in <module>
+  File "/usr/lib/python3.13/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/usr/bin/python3', '-u', '-m', 'scripts.run_r16_factor_ab', '--route', '/content/r16-ab/route.json', '--baseline-hero', '/content/r16-ab/baseline-hero.py', '--baseline-hero-sha256', 'afd6a10c768143c1a96c401416a4c5ca3d1a5b751ac6ed91d7f6f7675462e2be', '--output', '/content/r16-ab/factor-ab.json']' returned non-zero exit status 1.

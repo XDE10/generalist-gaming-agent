@@ -1,0 +1,51 @@
+{
+  "status": "ready",
+  "schema_valid": true,
+  "error": null,
+  "telemetry": {
+    "queue_ms": 0.0024300002223753836,
+    "server_queue_ms": null,
+    "image_encode_ms": 41.531898000357614,
+    "ttft_ms": 1125.2629410000736,
+    "ttft_source": "stream",
+    "server_ttft_ms": null,
+    "decode_ms": 1197.5399930001913,
+    "decode_source": "stream",
+    "server_decode_ms": null,
+    "validate_ms": 0.21209999977145344,
+    "spec_accept_rate": 0.5175438596491229,
+    "spec_draft_tokens": 228,
+    "spec_accepted_tokens": 118,
+    "finish_reason": "stop",
+    "gpu_time_source": "request_wall",
+    "raw_output_chars": 615,
+    "reasoning_chars": 0,
+    "runtime_profile": {
+      "served_model": "flashnext",
+      "route_config_sha": "8172821ee85673a80acba667a9c2271b893dcb8d25299182c6c13db7d679a625"
+    },
+    "engine_metadata": {
+      "engine": "sglang",
+      "endpoint": "http://127.0.0.1:8001",
+      "model": "flashnext",
+      "transport": "sse"
+    },
+    "request_id": "1:2:60",
+    "request_kind": "compile",
+    "input_contract": {
+      "schema": "ggc_policy_v2",
+      "three_shot": true,
+      "image_count": 3,
+      "max_output_tokens": 384,
+      "temperature": 0,
+      "top_p": 1,
+      "enable_thinking": false
+    },
+    "cost_kind": "request_wall",
+    "charged_inference_s": 2.3649878219998755,
+    "request_wall_s": 2.3649878219998755,
+    "accounting_mode": "backend_reported",
+    "backend_reported_gpu_seconds": 2.322802934000265,
+    "budget_charge_s": 2.322802934000265
+  }
+}

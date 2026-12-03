@@ -1,0 +1,71 @@
+server interpreter: /usr/bin/python3.12 (3, 12, True)
+=== installing Pennyroyal (offline) ===
+$ /tmp/sgl-intel/bin/uv venv --python /usr/bin/python3.12 /tmp/sgl-intel/venv
+$ /tmp/sgl-intel/bin/uv pip install --python /tmp/sgl-intel/venv/bin/python --no-index --find-links /content/r16-ab/assets/datasets/dfranzen/pennyroyal-v253/wheels -r /content/r16-ab/assets/datasets/dfranzen/pennyroyal-v253/requirements.lock
+$ /tmp/sgl-intel/bin/uv pip install --python /tmp/sgl-intel/venv/bin/python --no-index --find-links /content/r16-ab/assets/datasets/dfranzen/pennyroyal-v253/wheels --reinstall --no-deps /content/r16-ab/assets/datasets/dfranzen/pennyroyal-v253/wheels/sglang-0.5.19+gd00d88efc8d6-cp312-cp312-linux_x86_64.whl
+$ /tmp/sgl-intel/venv/bin/python -c 'import torch; torch.cuda.init(); print(open("/proc/self/maps").read())'
+2/site-packages/torch/lib/libtorch_global_deps.so
+7b6919437000-7b6919438000 rw-p 00003000 07:00 5527791                    /tmp/sgl-intel/venv/lib/python3.12/site-packages/torch/lib/libtorch_global_deps.so
+7b6919438000-7b6919439000 rw-p 00004000 07:00 5527791                    /tmp/sgl-intel/venv/lib/python3.12/site-packages/torch/lib/libtorch_global_deps.so
+7b6919439000-7b691943b000 r--p 00000000 103:0d 1848606                   /usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so
+7b691943b000-7b691943e000 r-xp 00002000 103:0d 1848606                   /usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so
+7b691943e000-7b6919440000 r--p 00005000 103:0d 1848606                   /usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so
+7b6919440000-7b6919441000 r--p 00006000 103:0d 1848606                   /usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so
+7b6919441000-7b6919442000 rw-p 00007000 103:0d 1848606                   /usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so
+7b6919442000-7b6919448000 r--p 00000000 103:0d 1848615                   /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+7b6919448000-7b691945a000 r-xp 00006000 103:0d 1848615                   /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+7b691945a000-7b6919460000 r--p 00018000 103:0d 1848615                   /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+7b6919460000-7b6919461000 r--p 0001d000 103:0d 1848615                   /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+7b6919461000-7b6919465000 rw-p 0001e000 103:0d 1848615                   /usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so
+7b6919465000-7b69197c7000 rw-p 00000000 00:00 0 
+7b69197c7000-7b6919ab2000 r--p 00000000 103:0d 63561                     /usr/lib/locale/locale-archive
+7b6919ab2000-7b6919ab4000 rw-p 00000000 00:00 0 
+7b6919ab4000-7b6919adc000 r--p 00000000 103:0d 58811                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7b6919adc000-7b6919c65000 r-xp 00028000 103:0d 58811                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7b6919c65000-7b6919cb4000 r--p 001b1000 103:0d 58811                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7b6919cb4000-7b6919cb8000 r--p 001ff000 103:0d 58811                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7b6919cb8000-7b6919cba000 rw-p 00203000 103:0d 58811                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7b6919cba000-7b6919cc7000 rw-p 00000000 00:00 0 
+7b6919cc7000-7b6919ccb000 r--p 00000000 103:0d 1849666                   /usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1
+7b6919ccb000-7b6919cea000 r-xp 00004000 103:0d 1849666                   /usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1
+7b6919cea000-7b6919cf2000 r--p 00023000 103:0d 1849666                   /usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1
+7b6919cf2000-7b6919cf4000 r--p 0002b000 103:0d 1849666                   /usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1
+7b6919cf4000-7b6919cf5000 rw-p 0002d000 103:0d 1849666                   /usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1
+7b6919cf5000-7b6919cf7000 r--p 00000000 103:0d 59991                     /usr/lib/x86_64-linux-gnu/libz.so.1.3
+7b6919cf7000-7b6919d09000 r-xp 00002000 103:0d 59991                     /usr/lib/x86_64-linux-gnu/libz.so.1.3
+7b6919d09000-7b6919d0f000 r--p 00014000 103:0d 59991                     /usr/lib/x86_64-linux-gnu/libz.so.1.3
+7b6919d0f000-7b6919d10000 r--p 0001a000 103:0d 59991                     /usr/lib/x86_64-linux-gnu/libz.so.1.3
+7b6919d10000-7b6919d11000 rw-p 0001b000 103:0d 59991                     /usr/lib/x86_64-linux-gnu/libz.so.1.3
+7b6919d11000-7b6919d21000 r--p 00000000 103:0d 59278                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7b6919d21000-7b6919da0000 r-xp 00010000 103:0d 59278                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7b6919da0000-7b6919df8000 r--p 0008f000 103:0d 59278                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7b6919df8000-7b6919df9000 r--p 000e7000 103:0d 59278                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7b6919df9000-7b6919dfa000 rw-p 000e8000 103:0d 59278                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7b6919dfa000-7b6919dfb000 r--p 00000000 103:0d 59633                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7b6919dfb000-7b6919dfc000 r-xp 00001000 103:0d 59633                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7b6919dfc000-7b6919dfd000 r--p 00002000 103:0d 59633                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7b6919dfd000-7b6919dfe000 r--p 00002000 103:0d 59633                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7b6919dfe000-7b6919dff000 rw-p 00003000 103:0d 59633                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7b6919dff000-7b6919e03000 rw-p 00000000 00:00 0 
+7b6919e03000-7b6919e0a000 r--s 00000000 103:0d 61163                     /usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache
+7b6919e0a000-7b6919e0c000 rw-p 00000000 00:00 0 
+7b6919e0c000-7b6919e0d000 r--p 00000000 103:0d 58616                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7b6919e0d000-7b6919e38000 r-xp 00001000 103:0d 58616                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7b6919e38000-7b6919e42000 r--p 0002c000 103:0d 58616                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7b6919e42000-7b6919e44000 r--p 00036000 103:0d 58616                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7b6919e44000-7b6919e46000 rw-p 00038000 103:0d 58616                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7ffec5b24000-7ffec5b46000 rw-p 00000000 00:00 0                          [stack]
+7ffec5b70000-7ffec5b74000 r--p 00000000 00:00 0                          [vvar]
+7ffec5b74000-7ffec5b76000 r-xp 00000000 00:00 0                          [vdso]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]
+$ /tmp/sgl-intel/venv/lib/python3.12/site-packages/nvidia/cu13/bin/nvcc --version
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Wed_Aug_20_01:58:59_PM_PDT_2025
+Cuda compilation tools, release 13.0, V13.0.88
+Build cuda_13.0.r13.0/compiler.36424714_0
+Host compiler: g++-13
+$ /tmp/sgl-intel/venv/bin/python -c 'import sglang, torch; print('"'"'sglang'"'"', sglang.__version__, '"'"'| torch'"'"', torch.__version__); torch.cuda.init(); print('"'"'GPU:'"'"', torch.cuda.get_device_name(0), '"'"'capability:'"'"', torch.cuda.get_device_capability(0))'
+sglang 0.5.19+gd00d88efc8d6 | torch 2.13.0+cu130
+GPU: NVIDIA RTX PRO 6000 Blackwell Server Edition capability: (12, 0)
+PENNYROYAL_READY
