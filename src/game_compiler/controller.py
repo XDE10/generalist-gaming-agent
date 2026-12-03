@@ -58,6 +58,8 @@ _UI_CONTROLS = _COMMIT_CONTROLS | {"close_icon"}
 _UI_KEYS = ("Space", "Enter", "Escape")
 _UI_NO_EXECUTION = "unexecuted"
 _UI_HANDOFF_WINDOW_GRIDS = 6
+# Fresh grids of non-blocking live gameplay that end an unverified (uncertain) bootstrap.
+_LIVE_HANDOFF_GRIDS = 10
 _UI_HANDOFF_MENU_LABEL = re.compile(
     r"(?:play|start|begin|enter|continue|resume|demo(?: mode)?|attract mode|"
     r"(?:press|click|tap)\b.*\bto (?:start|play|begin)|(?:choose|select|pick|draft)\s+.+)",
@@ -851,6 +853,7 @@ class CompilerController:
         self._recovery_available_frame = 0
         self._launch_available_frame = 0
         self._quiet_launch_grids = 0
+        self._uncertain_live_grids = 0
         self._previous_ui_hero: TargetHandle | None = None
 
     def _reset_vlm_game(self) -> None:
@@ -1298,6 +1301,9 @@ class CompilerController:
         self._ui_snapshot = snapshot
         if bootstrap.bootstrap_uncertain:
             self._confirm_recovery_picture(state, ledger, menu_generation, stamp.frame, cadence, ocr_result)
+            self._confirm_live_gameplay(snapshot, state, menu_generation, stamp.frame, ocr_result)
+        else:
+            self._uncertain_live_grids = 0
 
         effect_frame = next_grid_frame(view)
         targets = ()
@@ -1395,6 +1401,40 @@ class CompilerController:
             "gameplay_signal": "recovery_hud",
         }
         self._turn_counts["ui_recovery_handoff_confirmed"] += 1
+
+    def _confirm_live_gameplay(self, snapshot: Any, state: Any, menu_generation: int, frame: int,
+                               ocr_result: Any) -> None:
+        """End an uncertain bootstrap whose picture has stayed live, non-blocking gameplay.
+
+        The bootstrap hands off as uncertain when it cannot verify the start transition. A UI
+        escape receipt confirms a menu exit, but a game that already plays shows no menu to
+        escape, so the agent would observe forever. Require consecutive fresh grids that the UI
+        tracker reads as live gameplay, and no terminal, menu, dialogue or submenu text in OCR.
+        """
+        if self._ui_handoff_confirmation is not None:
+            return
+        live = (snapshot.state == "gameplay" and not snapshot.is_blocking_ui and snapshot.confidence >= .86
+                and not (state.reused_picture or state.scene_cut or state.death_suspected
+                         or state.respawn_suspected))
+        if live and ocr_result is not None:
+            boxes = tuple(ocr_result.boxes[:48])
+            if any(box.conf >= .65 and (
+                    TERMINAL_UI.search(box.text.lower())
+                    or _UI_HANDOFF_MENU_LABEL.fullmatch(box.text.strip().rstrip("!."))
+            ) for box in boxes) or _submenu_visible(boxes) or _dialogue_controls(boxes)[0]:
+                live = False
+        self._uncertain_live_grids = self._uncertain_live_grids + 1 if live else 0
+        if self._uncertain_live_grids < _LIVE_HANDOFF_GRIDS:
+            return
+        self._uncertain_live_grids = 0
+        self._ui_handoff = None
+        source = getattr(ocr_result, "stamp", None)
+        self._ui_handoff_confirmation = {
+            "frame": frame, "menu_gen": menu_generation, "state": "CONFIRMED",
+            "reason": "live_gameplay_handoff", "issued_frame": frame, "applied_frame": frame,
+            "ocr_src_frame": getattr(source, "source_frame", None), "gameplay_signal": "ui_tracker_live",
+        }
+        self._turn_counts["ui_live_gameplay_handoffs"] += 1
 
     @staticmethod
     def _recovery_click(view: FrameView, target: TargetHandle, evidence: str, skill: str) -> ActionProposal:
