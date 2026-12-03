@@ -1613,6 +1613,7 @@ class CompilerController:
                 artifact.role_bindings, view, state, stamp, fps, hero_xy, hero_vel, threats, rewards,
                 hero_locked=contacts.hero_xy is not None or tracked_hero is not None,
             )
+        policy_facts = view.facts if mouse_allowed else {**view.facts, "mouse_capable": TriState.FALSE}
         ws = PolicyWorldState(
             frame=stamp.frame,
             cadence=float(cadence),
@@ -1631,7 +1632,7 @@ class CompilerController:
             grid_valid_dirs=grid_dirs,
             grid_adjacency=grid_adjacency if isinstance(grid_adjacency, Mapping) else self._grid_edges,
             scene_hash=stamp.scene_epoch,
-            facts=view.facts,
+            facts=policy_facts,
             allow_live_exploration=live_exploration,
         )
         if vlm_active:

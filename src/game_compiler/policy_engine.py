@@ -660,19 +660,43 @@ def _pointer_fire_params(x: int, y: int, hold_frames: int, move_key: str | None)
     }
 
 
-def _pointer_fire_available(world: PolicyWorldState, *, aligned: bool, primary: str | None) -> bool:
+def _mouse_explicitly_denied(world: PolicyWorldState) -> bool:
+    if fact_is_false(world.facts, "mouse_capable"):
+        return True
+    capabilities = world.facts.get("capabilities")
+    if isinstance(capabilities, Mapping) and capabilities.get("mouse") is False:
+        return True
+    if isinstance(capabilities, (set, frozenset, tuple, list)) and "mouse" not in capabilities:
+        return True
+    return False
+
+
+def _pointer_fire_available(
+    world: PolicyWorldState,
+    *,
+    aligned: bool,
+    primary: str | None,
+    implicit: bool = False,
+) -> bool:
+    if _mouse_explicitly_denied(world):
+        return False
     aiming = _pointer_aiming_enabled(world)
     viewport_ok = _viewport_size(world.viewport_wh) is not None
     if aiming and not aligned:
         return viewport_ok
-    if primary is None and world.threats.size > 0 and viewport_ok:
+    if not implicit and primary is None and world.threats.size > 0 and viewport_ok:
         return True
     if aiming and primary is None and viewport_ok:
         return True
     return _explicit_aim_point(world.facts.get("aim_target")) is not None and viewport_ok
 
 
-def _fire_primary_decision(world: PolicyWorldState, rule_id: str | None) -> PolicyDecision | None:
+def _fire_primary_decision(
+    world: PolicyWorldState,
+    rule_id: str | None,
+    *,
+    implicit: bool = False,
+) -> PolicyDecision | None:
     target = _fire_target(world)
     if target is None:
         return None
@@ -691,7 +715,7 @@ def _fire_primary_decision(world: PolicyWorldState, rule_id: str | None) -> Poli
             reason="fire_primary",
             utility=1.0,
         )
-    if not _pointer_fire_available(world, aligned=aligned, primary=primary):
+    if not _pointer_fire_available(world, aligned=aligned, primary=primary, implicit=implicit):
         return None
     aim = _lead_aim_pixel(world, hero, point, velocity)
     if aim is None:
@@ -726,7 +750,7 @@ def exec_constant_velocity(
     if danger or fact_is_true(world.facts, "hazard_imminent"):
         return _evade_decision(world, spec, rule_id, "evade_max_ttc")
 
-    fire = _fire_primary_decision(world, rule_id)
+    fire = _fire_primary_decision(world, rule_id, implicit=True)
     if fire is not None and w_r >= 0.5:
         return fire
 
