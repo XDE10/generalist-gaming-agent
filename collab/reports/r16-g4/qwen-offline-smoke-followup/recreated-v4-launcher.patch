@@ -1,0 +1,81 @@
+--- probe.py
++++ probe.py
+@@ -53,2 +53,56 @@
+ emit("smoke-heartbeat.json", {"phase": "start", "unix": time.time()})
++
++
++def select_host_driver():
++    probe = """
++import ctypes, json, sys
++from pathlib import Path
++cuda = ctypes.CDLL(sys.argv[1])
++status = cuda.cuInit(0)
++count = ctypes.c_int()
++count_status = cuda.cuDeviceGetCount(ctypes.byref(count)) if status == 0 else None
++version = ctypes.c_int()
++version_status = cuda.cuDriverGetVersion(ctypes.byref(version))
++libraries = sorted({row.split()[-1] for row in Path('/proc/self/maps').read_text().splitlines()
++                    if '/libcuda.so' in row and row.split()[-1].startswith('/')})
++print(json.dumps(dict(status=status, count=count.value, count_status=count_status,
++                      version=version.value, version_status=version_status, libraries=libraries)))
++"""
++    smi = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap",
++                          "--format=csv,noheader"], capture_output=True, text=True, timeout=8)
++    candidates = ["libcuda.so.1"]
++    for directory in [*os.environ.get("LD_LIBRARY_PATH", "").split(os.pathsep),
++                      "/usr/local/nvidia/lib64", "/usr/local/nvidia/lib",
++                      "/usr/lib/x86_64-linux-gnu", "/usr/lib64",
++                      "/usr/local/cuda/compat", "/usr/local/cuda-13.0/compat"]:
++        if directory and Path(directory).is_absolute():
++            candidate = Path(directory) / "libcuda.so.1"
++            if candidate.is_file() and str(candidate) not in candidates:
++                candidates.append(str(candidate))
++    report = {"nvidia_smi": smi.stdout.strip(), "smi_returncode": smi.returncode,
++              "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"), "attempts": []}
++    # Exclude CUDA toolkit stubs and choose a library that actually opens the device.
++    for candidate in candidates:
++        try:
++            trial = subprocess.run([sys.executable, "-I", "-c", probe, candidate],
++                                   capture_output=True, text=True, timeout=5)
++            result = json.loads(trial.stdout) if trial.returncode == 0 else {"error": trial.stderr[-700:]}
++        except (subprocess.TimeoutExpired, ValueError) as exc:
++            result = {"error": str(exc)[-700:]}
++        report["attempts"].append({"candidate": candidate, **result})
++        paths = [Path(p) for p in result.get("libraries", []) if "/stubs/" not in p]
++        if result.get("status") == 0 and result.get("count_status") == 0 and result.get("count") == 1 and len(paths) == 1:
++            driver = paths[0].resolve(strict=True)
++            links = checkout / "host-nvidia-driver"
++            links.mkdir()
++            for soname in ("libcuda.so", "libcuda.so.1"):
++                (links / soname).symlink_to(driver)
++            report["selected"] = str(driver)
++            emit("cuda-host.json", report)
++            return links
++    emit("cuda-host.json", report)
++    raise RuntimeError("No loadable host CUDA driver exposed exactly one GPU")
++
++
++driver_dir = select_host_driver()
+ source = checkout / "source.tar.gz"
+@@ -143,2 +197,8 @@
+     profile_body = profile_body.replace(old, new, 1)
++old_library_path = 'f"{cuda}/lib64:{cuda}/lib"'
++new_library_path = 'f"{os.environ[\'GGC_KAGGLE_HOST_DRIVER_DIR\']}:{cuda}/lib64:{cuda}/lib"'
++if profile_body.count(old_library_path) != 1:
++    raise RuntimeError("Pinned CUDA library path hook missing")
++profile_body = profile_body.replace(old_library_path, new_library_path, 1)
++compile(profile_body, str(profile), "exec")
+ profile.write_text(profile_body, encoding="utf-8")
+@@ -197,2 +257,7 @@
+ body = script.read_text(encoding="utf-8")
++old_cuda_check = 'assert torch.cuda.is_available(), "CUDA unavailable"'
++new_cuda_check = 'torch.cuda.init()'
++if body.count(old_cuda_check) != 1:
++    raise RuntimeError("Pinned Torch CUDA check missing")
++body = body.replace(old_cuda_check, new_cuda_check, 1)
+ old_check = "if not 0 < args.startup_budget_s <= 900:"
+@@ -365,3 +430,3 @@
+ tracker.start()
+-env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1",
++env = dict(os.environ, GGC_KAGGLE_HOST_DRIVER_DIR=str(driver_dir), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1",
+            PYTHONDONTWRITEBYTECODE="1", GGA_ROOT="/kaggle/input/competitions/generalist-gaming-agent",

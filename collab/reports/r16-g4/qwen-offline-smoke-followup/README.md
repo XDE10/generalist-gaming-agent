@@ -28,3 +28,7 @@
 - 本机 CPU 定向检查通过。对实际内嵌源码应用补丁并编译，用小型夹具走到离线安装调用及其安装后验证，检查篡改配置被拒绝及失败诊断落盘。此检查没有执行 Kaggle Linux wheel 安装或 CUDA 加载。
 - 修复脚本 SHA256 为 `ea2fe2b90107342d941e7f73ae2031b6f0d2e135fdfe74ccd9daf427ad158a1c`。已向指定私有 Notebook 提交版本 3，申请一张 RTX PRO 6000，40 分钟执行上限，离线运行。
 - C0 仍需绑定兼容计分与来源分割的冻结评测集及两臂配置，当前 v3 只执行修复后的三图和 NEXTN 验证。
+
+## 重建版 v4：CUDA 驱动选择
+
+v3 的离线安装与安装后校验均完成，但 PyTorch CUDA 初始化失败。v4 在任何权重处理和安装前调用 CUDA Driver API，记录 NVML 识别信息、驱动版本和初始化返回码，从能够打开一张 GPU 的驱动中选出实际加载的库。使用本次作业的动态库路径给启动器传递同一驱动。PyTorch 仍实际初始化 CUDA，并检查 SM120、显存等级和固定 Torch/CUDA 版本。该变更限于 Kaggle 启动包装，详见 [v4 启动脚本补丁](recreated-v4-launcher.patch)。脚本 SHA256 为 `f63cd98874cb048597d066b3a76c42c99021d34d69a263b25668fad6ee8833c2`。
