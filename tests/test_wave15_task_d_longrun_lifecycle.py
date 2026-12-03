@@ -37,6 +37,15 @@ class FakeClock:
         return self.now
 
 
+def _accept_and_finish(orchestrator, plan):
+    if plan.compile_grant is not None:
+        key = plan.compile_grant.grant_id
+        orchestrator.note_compile_event(key, key, "accepted")
+        orchestrator.note_compile_event(key, key, "started")
+        orchestrator.note_compile_event(key, key, "completed", charged_inference_s=.05,
+                                       measurement_kind="cuda_event_span")
+
+
 def _counts(**overrides: int) -> dict[str, int]:
     counts = {name: 0 for name in _REJECTION_KEYS}
     counts.update(overrides)
@@ -118,6 +127,7 @@ class OrchestratorLifecycleTests(unittest.TestCase):
     def at(self, orchestrator: CompetitionOrchestrator, elapsed: float, **flags: bool):
         frame = int(round(elapsed * 20))
         plan = orchestrator.begin_step(frame, score=elapsed, elapsed_s=elapsed, **flags)
+        _accept_and_finish(orchestrator, plan)
         orchestrator.end_step(1.0)
         return plan
 
@@ -164,7 +174,8 @@ class OrchestratorLifecycleTests(unittest.TestCase):
                 self.assertEqual(granted.phase, Phase.EXPLOIT)
                 self.assertEqual(granted.vlm_compile_kind, "exploit_refresh")
                 self.assertEqual(granted.exploit_refresh_reason, reason)
-                self.assertEqual(granted.exploit_refresh_remaining, 2)
+                self.assertEqual(granted.exploit_refresh_remaining, 3)  # pre-acceptance snapshot
+                self.assertEqual(orchestrator.coverage_snapshot()["exploit_refresh_remaining"], 2)
                 self.assertFalse(orchestrator.summary()["meta_scheduler"]["broad_arm_search"])
                 blocked = self.at(orchestrator, 249.0, **{flag: True})
                 self.assertFalse(blocked.allow_vlm_compile)
@@ -220,6 +231,7 @@ class OrchestratorLifecycleTests(unittest.TestCase):
                         frame, score=float(index), elapsed_s=elapsed, policy_expired=expired,
                     )
                     if plan.allow_vlm_compile and expired:
+                        _accept_and_finish(orchestrator, plan)
                         valid_until = orchestrator.note_policy_install(_POLICY_TTL_S, at_s=elapsed)
                     if plan.phase == Phase.EXPLOIT:
                         exploit_arms.append(plan.selected_arm)

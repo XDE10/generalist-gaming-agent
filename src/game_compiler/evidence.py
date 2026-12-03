@@ -68,6 +68,31 @@ def current_record_at_frame(
     return current_record(record, field, stamp, through_frame=through_frame)
 
 
+def expired_control_keys(
+    controls: Mapping[str, Any], stamp: FrameStamp, *, through_frame: int | None,
+) -> frozenset[str]:
+    """Keys whose control witness is current at ``stamp`` but lapses before ``through_frame``.
+
+    Entries without a TTL envelope (static or brief controls) are not execution witnesses
+    and never count as expired; a key still backed by any live entry is not expired.
+    ``through_frame=None`` (unknown execution frame) treats every witnessed key as expired.
+    """
+    live: set[str] = set()
+    stale: set[str] = set()
+    for entry in controls.values():
+        if not isinstance(entry, Mapping) or not isinstance(entry.get("key"), str) or not entry["key"]:
+            continue
+        if "valid_until_frame" not in entry:
+            live.add(entry["key"])
+        elif through_frame is not None and current_record(
+            entry, "verified_controls", stamp, through_frame=through_frame,
+        ):
+            live.add(entry["key"])
+        else:
+            stale.add(entry["key"])
+    return frozenset(stale - live)
+
+
 def verified_control(
     records: Mapping[str, Any], stamp: FrameStamp, control_id: str, *,
     through_frame: int | None = None,

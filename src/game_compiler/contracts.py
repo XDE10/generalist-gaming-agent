@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isfinite
 from numbers import Integral, Real
 from types import MappingProxyType
 from typing import Any, Mapping
@@ -17,6 +18,21 @@ class TriState(str, Enum):
     TRUE = "TRUE"
     FALSE = "FALSE"
     UNKNOWN = "UNKNOWN"
+
+
+def finite_number(value: Any) -> float | None:
+    if not isinstance(value, Real) or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if isfinite(number) else None
+
+
+def positive_int(value: Any, fallback: int) -> int:
+    number = finite_number(value)
+    return int(number) if number is not None and number >= 1 else fallback
 
 
 def _freeze(value: Any) -> Any:

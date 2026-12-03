@@ -24,7 +24,7 @@ from __future__ import annotations
 import difflib
 import re
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import cv2
@@ -173,7 +173,26 @@ _KEY_NORM = {
     "esc": "Escape",
     "escape": "Escape",
     "tab": "Tab",
+    "shift": "Shift", "ctrl": "Control", "control": "Control",
+    **{f"arrow{direction}": f"Arrow{direction.title()}" for direction in ("left", "right", "up", "down")},
 }
+_KEY_TOKEN = r"(?:Spacebar|Space|Enter|Return|Escape|Esc|Tab|Shift|Control|Ctrl|Arrow(?:Left|Right|Up|Down)|[a-z0-9])"
+_PRESS_KEY = re.compile(rf"\bpress\s+['\"]?({_KEY_TOKEN})\b['\"]?", re.I)
+
+
+def tokenize_key_prompts(text: str) -> tuple[str, ...]:
+    """One token contract for brief start/restart, OCR and in-game recovery."""
+    return tuple(dict.fromkeys(_norm_key_token(match.group(1)) for match in _PRESS_KEY.finditer(text)))
+
+
+@dataclass(frozen=True)
+class UIObservationGuard:
+    kind: str
+    source_frame: int
+    roi: tuple[float, float, float, float]
+    last_seen: int
+    keys: tuple[str, ...] = ()
+    absent_sources: tuple[int, ...] = ()
 
 
 @dataclass
@@ -269,8 +288,7 @@ def parse_brief_clauses(controls: str) -> BriefStartSpec:
 
         # Restart clause extraction
         if is_restart_clause:
-            for m in re.finditer(r"press\s+['\"]?([a-z0-9]|space|enter)['\"]?", low):
-                k = _norm_key_token(m.group(1))
+            for k in tokenize_key_prompts(low):
                 if k not in spec.restart_keys:
                     spec.restart_keys.append(k)
             for m in re.finditer(r"click\s+([A-Za-z][A-Za-z0-9 \-]{0,18})", sent, flags=re.IGNORECASE):
@@ -307,8 +325,7 @@ def parse_brief_clauses(controls: str) -> BriefStartSpec:
         # Opening keyboard key extraction (only in start clause, strict word boundary!)
         if re.search(r"press\s+any\s+key", low):
             spec.any_key_start = True
-        for m in re.finditer(r"press\s+['\"]?(space|enter|return|escape|esc|[a-z0-9])['\"]?(?=\b|\s|[.,;!?]|$)", low):
-            k = _norm_key_token(m.group(1))
+        for k in tokenize_key_prompts(low):
             if k not in spec.start_keys:
                 spec.start_keys.append(k)
 
@@ -351,6 +368,8 @@ class UIBootstrapEngine:
         self._verify_corner_marks: tuple[int, tuple[tuple[int, int], ...]] | None = None
         self._verify_corner_streak = 0
         self._verify_ocr_guard = (False, False, False)
+        self._dialogue_guard: UIObservationGuard | None = None
+        self._dialogue_guard_pixels: np.ndarray | None = None
         self.seen_menu_after_apply = False
         self._retained_prompt_src: int | None = None
         self._replacement_started: int | None = None
@@ -547,9 +566,7 @@ class UIBootstrapEngine:
             if "any key" in low:
                 found.append(("Enter", min(0.99, box.conf)))
                 continue
-            m = re.search(r"press\s+['\"]?(space|enter|return|esc|escape|[a-z0-9])['\"]?(?:\b|$)", low)
-            if m:
-                k = _norm_key_token(m.group(1))
+            for k in tokenize_key_prompts(low):
                 found.append((k, min(0.99, box.conf)))
         return found
 
@@ -1001,6 +1018,8 @@ class UIBootstrapEngine:
             self._verify_corner_marks = None
             self._verify_corner_streak = 0
             self._verify_ocr_guard = (False, False, False)
+            self._dialogue_guard = None
+            self._dialogue_guard_pixels = None
             self.seen_menu_after_apply = False
             self._retained_prompt_src = None
             self._replacement_started = None
@@ -1053,6 +1072,7 @@ class UIBootstrapEngine:
             post_ocr = (
                 applied is not None and ocr_fresh and ocr_source_frame is not None
                 and applied < ocr_source_frame <= frame and frame - ocr_source_frame <= cadence * 3
+                and (self._dialogue_guard is None or ocr_source_frame >= self._dialogue_guard.last_seen)
             )
             text = " ".join(box.text.lower() for box in merged_ocr if box.conf >= 0.55) if post_ocr else ""
             if TERMINAL_UI.search(text):
@@ -1080,7 +1100,14 @@ class UIBootstrapEngine:
 
             still_on_menu = bool(retained_boxes)
             if post_ocr:
-                dialogue |= self._verify_ocr_guard[2]
+                if dialogue:
+                    box = next_button
+                    roi = ((box.cx-box.w/2, box.cy-box.h/2, box.cx+box.w/2, box.cy+box.h/2)
+                           if box is not None else (.15, .20, .85, .85))
+                    self._dialogue_guard = UIObservationGuard("dialogue", ocr_source_frame, roi, ocr_source_frame)
+                    source = (bgr_small if ocr_source_frame == frame else next(
+                        (image for number, image in self._verify_pictures if number == ocr_source_frame), None))
+                    self._dialogue_guard_pixels = None if source is None else source.copy()
                 self._verify_ocr_guard = still_on_menu, submenu, dialogue
                 self.seen_menu_after_apply |= still_on_menu
                 if still_on_menu and (
@@ -1098,7 +1125,29 @@ class UIBootstrapEngine:
                     bgr_small, candidate, full_w, full_h, frame, applied, cadence,
                     post_ocr, merged_ocr, startup_text_gone,
                 )
-            dialogue |= bool(evidence.get("dialogue_panel_geometry"))
+            panel_present = bool(evidence.get("dialogue_panel_geometry"))
+            guard = self._dialogue_guard
+            if guard is not None and not dialogue and post_ocr and ocr_source_frame > guard.last_seen:
+                original = self._dialogue_guard_pixels
+                local_changed = False
+                if original is not None and original.shape == bgr_small.shape:
+                    height, width = original.shape[:2]
+                    left, top, right, bottom = guard.roi
+                    region = np.s_[max(0, int(top*height)-2):min(height, int(bottom*height)+3),
+                                   max(0, int(left*width)-2):min(width, int(right*width)+3)]
+                    delta = cv2.absdiff(original[region], bgr_small[region])
+                    local_changed = bool(delta.size and np.mean(np.max(delta, axis=2) > 16) >= .15)
+                independent_exit = (structure_exit and gameplay_signal is not None
+                                    and gameplay_signal != "post_action_dynamics" and not panel_present
+                                    and local_changed and not still_on_menu and not submenu)
+                sources = tuple(sorted(set((*guard.absent_sources, ocr_source_frame))))[-2:] if independent_exit else ()
+                self._dialogue_guard = replace(guard, absent_sources=sources)
+                if len(sources) >= 2:
+                    self._dialogue_guard = None
+                    self._dialogue_guard_pixels = None
+                    evidence["dialogue_guard_superseded"] = True
+            dialogue |= panel_present or self._dialogue_guard is not None
+            self._verify_ocr_guard = still_on_menu, submenu, dialogue
             evidence.update(control_exit=structure_exit, gameplay_signal=gameplay_signal, menu_visible=still_on_menu,
                             centered_submenu=submenu, dialogue_continuation=dialogue,
                             seen_menu_after_apply=self.seen_menu_after_apply)

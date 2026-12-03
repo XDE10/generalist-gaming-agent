@@ -29,6 +29,7 @@ try:
     from .action_ledger import ActionLedger
     from .dynamics_identifier import DynamicsIdentifier
     from .game_compiler.contracts import ActionProposal, FrameStamp
+    from .game_compiler.competition_orchestrator import PolicyAvailability
     from .game_compiler.identify import OnlineCausalIdentifier
     from .game_compiler.memory import BestScoreRunManager, GameMemory
     from .game_compiler.progress import NumericHUDTracker
@@ -40,6 +41,7 @@ except ImportError:
     from action_ledger import ActionLedger
     from dynamics_identifier import DynamicsIdentifier
     from game_compiler.contracts import ActionProposal, FrameStamp
+    from game_compiler.competition_orchestrator import PolicyAvailability
     from game_compiler.identify import OnlineCausalIdentifier
     from game_compiler.memory import BestScoreRunManager, GameMemory
     from game_compiler.progress import NumericHUDTracker
@@ -519,6 +521,13 @@ class ChimeraAgent:
                 previous_score = previous[2] if previous is not None else None
                 self._orchestrator_run = frame, elapsed_s, score if score is not None else previous_score
         orchestrator = self._orchestrator
+        worker = getattr(self._compiler, "worker", None)
+        if worker is not None:
+            orchestrator.bind_compile_worker(worker)
+        estimate, cost_kind = worker.estimate_cost() if worker is not None and hasattr(worker, "estimate_cost") else (0.25, "request_wall")
+        last_stamp = getattr(self._compiler, "_last_stamp", None)
+        scene = last_stamp.scene_epoch if last_stamp is not None and last_stamp.episode_epoch == ledger_meta["episode_epoch"] else 0
+        stamp = FrameStamp(ledger_meta["episode_epoch"], scene, frame)
         policy_expired = False
         scene_shift = False
         stalled = False
@@ -535,6 +544,7 @@ class ChimeraAgent:
             policy_expired = signals["policy_expired"]
             scene_shift = signals["scene_shift"]
             stalled = signals["stalled"]
+            harmed = harmed or bool(signals.get("harmed", False))
             vlm_policy = getattr(self._compiler, "_vlm_policy", None)
             if (self._last_state is not None and self._last_state.scene_cut
                     and (vlm_policy is None or self._last_state.frame_idx > vlm_policy.stamp.frame)):
@@ -548,6 +558,7 @@ class ChimeraAgent:
             scene_shift=scene_shift,
             harmed=harmed,
             stalled=stalled,
+            stamp=stamp, estimated_cost_s=estimate, cost_kind=cost_kind,
         )
         try:
             self.mod.allow_optical_flow = plan.step_directive.allow_optical_flow
@@ -556,11 +567,23 @@ class ChimeraAgent:
             if not terminal and self._compiler is not None and hasattr(self._compiler, "active_vlm_policy_mount"):
                 fps = float((obs.info or {}).get("fps", 20) or 20)
                 mounted = self._compiler.active_vlm_policy_mount(fps)
-                if mounted is not None and mounted[0] > self._orchestrator_vlm_mounts:
+                at_s = elapsed_s if elapsed_s is not None else frame / max(1.0, fps)
+                if mounted is None or isinstance(mounted, PolicyAvailability):
+                    orchestrator.note_policy_availability(mounted, at_s=at_s)
+                elif mounted[0] > self._orchestrator_vlm_mounts:
+                    # Compatibility for old injected controllers. Production
+                    # controllers always supply source-stamped availability.
                     self._orchestrator_vlm_mounts = mounted[0]
-                    orchestrator.note_policy_install(mounted[1], at_s=elapsed_s)
+                    orchestrator.note_policy_install(mounted[1], at_s=at_s)
+            elif terminal:
+                orchestrator.note_policy_availability(None, at_s=elapsed_s if elapsed_s is not None else frame / 20.0)
             return action
         finally:
+            if plan.compile_grant is not None:
+                # Bootstrap/UI/emergency exits may never tick the compiler.
+                # An accepted request cannot be released by a no-request event.
+                orchestrator.note_compile_event(plan.compile_grant.grant_id, None, "rejected", reason="no_worker_acceptance")
+            orchestrator._drain_compile_events()
             self.mod.allow_optical_flow = True
             orchestrator.end_step()
 
@@ -569,7 +592,17 @@ class ChimeraAgent:
         directive = plan.step_directive
         allow_vlm = plan.allow_vlm_compile and directive.allow_vlm_dispatch
         if allow_vlm:
-            return compiler.tick(*args, **kwargs)
+            if plan.compile_grant is not None:
+                kwargs.update(compile_grant=plan.compile_grant,
+                              compile_event_sink=self._orchestrator.note_compile_event,
+                              exploit_refresh_remaining=plan.exploit_refresh_remaining)
+            try:
+                return compiler.tick(*args, **kwargs)
+            finally:
+                if plan.compile_grant is not None:
+                    self._orchestrator.note_compile_event(plan.compile_grant.grant_id, None, "rejected",
+                                                         reason="no_worker_acceptance")
+                self._orchestrator._drain_compile_events()
 
         # The controller checks both router limits before preparing any async request.
         router = compiler.router
@@ -665,14 +698,25 @@ class ChimeraAgent:
         ocr_res = None
         terminal_ocr = None
         duplicate = ledger_meta["duplicate_frame"]
+        freshness = getattr(st, "freshness", None)
+        recovery_picture_current = (
+            freshness.is_current(curr_frame, episode_epoch, self.ledger.epoch) if freshness is not None
+            else st.picture_frame == curr_frame and not st.reused_picture
+        )
         if (self.mode == "compiler" and not duplicate and not self.bootstrap.active
-                and self.bootstrap.bootstrap_uncertain and st.picture_frame == curr_frame
-                and not st.reused_picture):
+                and self.bootstrap.bootstrap_uncertain and recovery_picture_current):
             menu_ep = self.bootstrap.menu_generation
-            recovery_min = self._compiler.recovery_ocr_min_frame(self.ledger, menu_ep, curr_frame, cadence)
-            if recovery_min is not None:
-                ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=recovery_min)
-                self.ocr.offer(OCRStamp(episode_epoch, menu_ep, curr_frame), obs.image, reduced=1)
+            handoff_min = self._compiler.recovery_ocr_min_frame(self.ledger, menu_ep, curr_frame, cadence)
+            # A choice prompt can ground the first recovery action, before any handoff receipt.
+            recovery_min = max(self.bootstrap.ocr_min_frame, curr_frame - cadence)
+            if handoff_min is not None:
+                recovery_min = max(recovery_min, handoff_min)
+            ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=recovery_min)
+            if ocr_res is not None and (ocr_res.stamp.episode_epoch != episode_epoch
+                    or ocr_res.stamp.menu_epoch != menu_ep
+                    or not recovery_min <= ocr_res.stamp.source_frame <= curr_frame):
+                ocr_res = None
+            self.ocr.offer(OCRStamp(episode_epoch, menu_ep, curr_frame), obs.image, reduced=1)
         if (not duplicate and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
                 and st.picture_frame == curr_frame):
             if ledger_meta["skipped_grids"] > 1:

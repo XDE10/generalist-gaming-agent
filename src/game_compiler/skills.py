@@ -61,6 +61,14 @@ def next_grid_frame(view: FrameView) -> int | None:
 
 def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_frame: int) -> int | None:
     """Return the longest compiled lease across the current and remaining held states."""
+    timing = program_timing(view, tool, params, effect_frame)
+    return timing[0] if timing is not None else None
+
+
+def program_timing(
+    view: FrameView, tool: str, params: dict[str, Any], effect_frame: int,
+) -> tuple[int, int] | None:
+    """Return the longest lease and the latest frame the action uses its target."""
     if tool not in ("sequence", "click", "scroll", "drag"):
         return None
     state = view.input_state
@@ -90,6 +98,7 @@ def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_fra
             return None
         compiler = Inputs(SimpleNamespace(viewport=view.viewport))
         worst = 0
+        target_frame = effect_frame
         for held_keys, held_buttons, pointer in held_states:
             keys, buttons = set(held_keys), set(held_buttons)
             steps = compiler.steps(tool, checked, baseline=(keys, buttons), physical=(keys, buttons))
@@ -97,9 +106,15 @@ def program_lease(view: FrameView, tool: str, params: dict[str, Any], effect_fra
                 return None
             starts, end, _ = schedule(steps, effect_frame, keys, buttons, pointer)
             worst = max(worst, max(starts[-1], end) - effect_frame)
+            if tool == "click":
+                # The click fixes its coordinates at button-down. Release does not retarget.
+                press = next((start for start, step in zip(starts, steps) if "x" in step and "y" in step), None)
+                if press is None:
+                    return None
+                target_frame = max(target_frame, press)
     except (ImportError, KeyError, TypeError, ValueError):
         return None
-    return worst
+    return worst, target_frame if tool == "click" else effect_frame + worst
 
 
 def _current_evidence(view: FrameView, field: str) -> Mapping[str, Any]:

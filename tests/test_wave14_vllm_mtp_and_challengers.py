@@ -407,7 +407,7 @@ class ChallengerRoutesTests(unittest.TestCase):
                     self.assertEqual(mode, "rule")
                     self.assertIsNone(backend)
                     self.assertIsNotNone(reason)
-            self.assertEqual([path for path, _ in calls], ["/v1/chat/completions"])
+            self.assertEqual([path for path, _ in calls], ["/v1/models", "/v1/models", "/v1/chat/completions"])
 
     def test_matrix_cli_dry_run_and_remote_rejection(self):
         with _scratch() as directory:

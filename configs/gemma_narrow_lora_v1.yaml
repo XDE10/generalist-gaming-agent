@@ -1,0 +1,25 @@
+model_id: google/gemma-4-26B-A4B-it
+revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+precision: bf16
+pilot_max_samples: 2048
+# Pre-registered pilot trigger. R14 requires a quantified gate and leaves its threshold open.
+min_semantic_error_rate: 0.05
+max_seq_length: 2048
+image_count: 3
+micro_batch_size: 1
+gradient_accumulation_steps: 16
+warmup_fraction: 0.03
+epochs: 1
+learning_rate: 0.00005
+optimizer: adamw
+weight_decay: 0.01
+gradient_checkpointing: true
+use_cache: false
+planning_vram_gib: 85
+hard_vram_gib: 95
+seed: 17
+lora:
+  rank: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, o_proj]

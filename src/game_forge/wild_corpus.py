@@ -74,8 +74,16 @@ def _split_hint(group: str, catalog: str | None) -> str:
     return "blind" if catalog == "blindspot" else "val" if int(group[7:15], 16) % 5 == 0 else "train"
 
 
-def validate_grouped_splits(rows: Iterable[dict[str, Any]]) -> None:
-    """Validate split isolation across manifests and game/variant aliases."""
+def validate_grouped_splits(rows: Iterable[dict[str, Any]], *, strict: bool = False) -> None:
+    """Validate legacy aliases or audit rows with locked source provenance.
+
+    Strict rows carry a ``provenance`` entry for ``build_source_graph``, a
+    ``split`` (or ``split_hint``), and optional ``window`` and ``student_features``
+    mappings. Multiple windows can refer to the same locked source entry.
+    """
+    if strict:
+        _validate_provenance_splits(rows)
+        return
     groups = {}
     aliases = {}
     for row in rows:
@@ -90,6 +98,41 @@ def validate_grouped_splits(rows: Iterable[dict[str, Any]]) -> None:
         alias = row.get("source_pool", WILD_POOL), capture["source_game_id"].casefold()
         if groups.setdefault(group, split) != split or aliases.setdefault(alias, split) != split:
             raise ValueError(f"Source group spans multiple splits: {group}")
+
+
+def _validate_provenance_splits(rows: Iterable[dict[str, Any]]) -> None:
+    from .provenance import SPLITS, SplitAssignment, _student_violations, build_source_graph, validate_no_leakage
+
+    aliases = {"val": "val_unseen_family", "blind": "wild_holdout"}
+    fields = {"provenance", "split", "split_hint", "window", "student_features", "student_features_canary"}
+    entries, by_entry, windows, violations = {}, {}, [], []
+    for index, row in enumerate(rows, 1):
+        entry = row.get("provenance")
+        entry_id = entry.get("entry_id") if isinstance(entry, Mapping) else None
+        if not isinstance(entry_id, str) or not entry_id.strip():
+            raise ValueError(f"Row {index} requires locked source provenance with an entry_id")
+        if unknown := row.keys() - fields:
+            raise ValueError(f"Row {index} contains fields outside the strict provenance schema: {sorted(unknown)!r}")
+        entry_id = entry_id.strip()
+        labels = [record[key] for record, key in ((row, "split"), (row, "split_hint"), (entry, "split")) if key in record]
+        splits = [aliases.get(label, label) for label in labels if isinstance(label, str)]
+        if not splits or len(splits) != len(labels) or splits[0] not in SPLITS or any(s != splits[0] for s in splits):
+            raise ValueError(f"Row {index} has a missing, invalid, or inconsistent split")
+        split = splits[0]
+        if entries.setdefault(entry_id, entry) != entry or by_entry.setdefault(entry_id, split) != split:
+            raise ValueError(f"Conflicting provenance or split for {entry_id!r}")
+        if "window" in row:
+            window = row["window"]
+            if not isinstance(window, Mapping):
+                raise ValueError(f"Row {index} window must be a mapping")
+            windows.append({"entry_id": entry_id, "split": split, **window})
+            if windows[-1]["entry_id"] != entry_id or windows[-1]["split"] != split:
+                raise ValueError(f"Row {index} window does not match its source or split")
+        violations.extend(_student_violations(row, f"Row {index}"))
+    graph = build_source_graph(entries.values())
+    report = validate_no_leakage(graph, SplitAssignment(by_entry), windows=windows)
+    if violations or not report.passed:
+        raise ValueError("; ".join((*violations, *report.violations)))
 
 
 def _crops_valid(boxes: tuple) -> bool:

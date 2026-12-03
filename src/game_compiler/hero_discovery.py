@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from math import ceil, floor, isfinite
+from math import ceil, floor, hypot, isfinite
 from typing import TYPE_CHECKING
 from zlib import crc32
 
@@ -23,6 +23,7 @@ _MARGIN = 14
 _MIN_PIXELS = 6
 _MAX_KEYS = 32
 _MAX_CANDIDATES = 4
+_MAX_LOCAL_CANDIDATES = 8
 _TRIAL_WINDOW = 120
 
 
@@ -48,6 +49,7 @@ class DiscoveredControl:
     confidence: float
     trials: int
     verified_frame: int
+    samples: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class _Trial:
     cell: tuple[int, int]
     frame: int
     count: int = 1
+    samples: tuple[float, ...] = ()
 
 
 def _gray(frame: np.ndarray) -> np.ndarray:
@@ -150,7 +153,7 @@ class ActionHeroDiscoverer:
 
     @property
     def hero(self) -> DiscoveredHero | None:
-        return self._hero
+        return self._hero if self._hero_visible else None
 
     @property
     def controls(self) -> dict[str, DiscoveredControl]:
@@ -160,6 +163,7 @@ class ActionHeroDiscoverer:
         """Drop position, baselines, and control verification from the old run."""
         self._stamp: FrameStamp | None = None
         self._hero: DiscoveredHero | None = None
+        self._hero_visible = False
         self._controls: dict[str, DiscoveredControl] = {}
         self._trials: dict[str, list[_Trial]] = {}
         self._last_pair: tuple[int, int] | None = None
@@ -169,6 +173,9 @@ class ActionHeroDiscoverer:
         self._cols: np.ndarray | None = None
         self._cell_h = self._cell_w = 0
         self._neutral_seen = False
+        self.last_trial_frame: int | None = None
+        self.last_effect_type = "unknown"
+        self.last_candidate_count = 0
 
     def on_new_game(self) -> None:
         self.on_restart()
@@ -205,8 +212,8 @@ class ActionHeroDiscoverer:
         self._stamp = stamp
         pair = crc32(np.ascontiguousarray(before)), crc32(np.ascontiguousarray(after))
         if pair[0] == pair[1] and not is_neutral:
-            return self._hero
-        if self._last_pair is not None and (
+            return self.hero
+        if self._last_pair is not None and not is_neutral and (
             pair == self._last_pair or (not is_neutral and pair[1] == self._last_pair[1])
         ):
             return None
@@ -214,7 +221,9 @@ class ActionHeroDiscoverer:
         if is_neutral:
             self._neutral_seen = True
         if pair[0] == pair[1]:
-            return self._hero
+            if is_neutral and self._hero is not None and self._hero_visible:
+                self._hero = replace(self._hero, source_frame=stamp.frame)
+            return self.hero
 
         previous, current, x0, y0 = _align(before, after, bg_dx_norm * width, bg_dy_norm * height)
         diff = (cv2.absdiff(previous, current) if cv2 is not None
@@ -222,21 +231,113 @@ class ActionHeroDiscoverer:
         rows, cols = diff.shape
         if is_neutral:
             self._update_baseline(diff, x0, y0)
-            return self._hero
+            # Keep an identity only when its local patch remains visible. This
+            # renews geometry, never the control's last verified-effect frame.
+            if self._hero is not None:
+                x = round((self._hero.cx + bg_dx_norm) * width) - x0
+                y = round((self._hero.cy + bg_dy_norm) * height) - y0
+                rx, ry = max(3, ceil(self._hero.w * width)), max(3, ceil(self._hero.h * height))
+                local = diff[max(0, y-ry):min(rows, y+ry+1), max(0, x-rx):min(cols, x+rx+1)]
+                if self._hero_visible and local.size and np.mean(local > _MARGIN) < .03:
+                    self._hero = replace(self._hero, cx=self._hero.cx + bg_dx_norm,
+                                         cy=self._hero.cy + bg_dy_norm, source_frame=stamp.frame)
+                elif not local.size or np.mean(local > _MARGIN) >= .03:
+                    self._lose_visibility()
+            return self.hero
         changes = diff > self._floor[y0:y0 + rows, x0:x0 + cols]
         support = np.count_nonzero(changes)
         if not _MIN_PIXELS <= support <= .09 * rows * cols:
-            return self._hero
-        xs = np.flatnonzero(changes.any(axis=0))
-        ys = np.flatnonzero(changes.any(axis=1))
-        left, top, right, bottom = int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1
-        if right - left > .36 * width or bottom - top > .36 * height:
-            return self._hero
-        bounds = left, top, right, bottom
-        trial = self._local_trial(previous, current, changes, bounds, x0, y0, stamp)
-        if trial is not None and key is not None:
+            if support > .09 * rows * cols and self._hero is not None:
+                self._lose_visibility()
+            return self.hero
+        candidates = self._candidate_bounds(changes)
+        self.last_candidate_count = len(candidates)
+        trials = []
+        for bounds in candidates:
+            left, top, right, bottom = bounds
+            if right-left > .36 * width or bottom-top > .36 * height:
+                continue
+            trial = self._local_trial(previous, current, changes, bounds, x0, y0, stamp)
+            if trial is None:
+                continue
+            if self._hero is not None and trial.role != "action_btn":
+                hero = self._hero
+                if (abs(trial.cx - trial.dx - hero.cx - bg_dx_norm) > max(.065, 1.5 * hero.w)
+                        or abs(trial.cy - trial.dy - hero.cy - bg_dy_norm) > max(.09, 1.5 * hero.h)
+                        or not .5 * hero.w <= trial.w <= 2 * hero.w
+                        or not .5 * hero.h <= trial.h <= 2 * hero.h):
+                    continue
+            trials.append(trial)
+        # Ambiguous simultaneous objects do not identify a player. A known
+        # local neutral baseline or a persistent actor must disambiguate them.
+        if len(trials) == 1 and key is not None:
+            trial, was_visible = trials[0], self._hero_visible
             self._record(key, trial, stamp)
-        return self._hero
+            if was_visible and self._hero is not None and trial.role != "action_btn":
+                self._hero = replace(self._hero, cx=trial.cx, cy=trial.cy, w=trial.w, h=trial.h,
+                                     source_frame=stamp.frame)
+            self.last_trial_frame = stamp.frame
+            self.last_effect_type = "local_activation" if trial.role == "action_btn" else "translation"
+        elif self._hero is not None and self._hero_visible:
+            x = round((self._hero.cx + bg_dx_norm) * width) - x0
+            y = round((self._hero.cy + bg_dy_norm) * height) - y0
+            rx, ry = max(3, ceil(self._hero.w * width)), max(3, ceil(self._hero.h * height))
+            local = diff[max(0, y-ry):min(rows, y+ry+1), max(0, x-rx):min(cols, x+rx+1)]
+            if not local.size or np.mean(local > _MARGIN) >= .03:
+                self._lose_visibility()
+        return self.hero
+
+    def _lose_visibility(self) -> None:
+        # Retain the last position solely as a re-identification constraint;
+        # neither current visibility nor control trials survive an occlusion.
+        self._hero_visible = False
+        self._trials.clear()
+        self._controls.clear()
+
+    @staticmethod
+    def _candidate_bounds(changes: np.ndarray) -> tuple[tuple[int, int, int, int], ...]:
+        """Top-K connected local proposals on a fixed 32 x 18 occupancy grid."""
+        height, width = changes.shape
+        ch, cw = ceil(height / _GRID_H), ceil(width / _GRID_W)
+        coarse = np.maximum.reduceat(np.maximum.reduceat(changes, np.arange(0, height, ch), axis=0),
+                                     np.arange(0, width, cw), axis=1).astype(np.uint8)
+        if cv2 is not None:
+            joined = cv2.dilate(coarse, np.ones((3, 3), np.uint8))
+            count, labels = cv2.connectedComponents(joined, connectivity=8)
+        else:
+            padded = np.pad(coarse, 1)
+            joined = np.maximum.reduce([padded[y:y+coarse.shape[0], x:x+coarse.shape[1]]
+                                        for y in range(3) for x in range(3)])
+            labels = np.zeros_like(joined, dtype=np.int16)
+            count = 1
+            for y, x in zip(*np.nonzero(joined)):
+                if labels[y, x]:
+                    continue
+                queue = [(int(y), int(x))]
+                labels[y, x] = count
+                while queue:
+                    yy, xx = queue.pop()
+                    for ny in range(max(0, yy-1), min(joined.shape[0], yy+2)):
+                        for nx in range(max(0, xx-1), min(joined.shape[1], xx+2)):
+                            if joined[ny, nx] and not labels[ny, nx]:
+                                labels[ny, nx] = count
+                                queue.append((ny, nx))
+                count += 1
+        candidates = []
+        # The component inventory is bounded by the coarse grid, independent
+        # of the number of particles or full-resolution pixels.
+        for index in range(1, count):
+            yy, xx = np.nonzero((labels == index) & (coarse != 0))
+            if not xx.size:
+                continue
+            x, y = int(xx.min()) * cw, int(yy.min()) * ch
+            right, bottom = min(width, (int(xx.max())+1)*cw), min(height, (int(yy.max())+1)*ch)
+            sy, sx = np.nonzero(changes[y:bottom, x:right])
+            if sx.size >= _MIN_PIXELS:
+                candidates.append((int(sx.size), (x+int(sx.min()), y+int(sy.min()),
+                                                   x+int(sx.max())+1, y+int(sy.max())+1)))
+        return tuple(bounds for _, bounds in sorted(candidates, key=lambda row: row[0], reverse=True)
+                     [:_MAX_LOCAL_CANDIDATES])
 
     def _init_grid(self, height: int, width: int) -> None:
         self._cell_h, self._cell_w = ceil(height / _GRID_H), ceil(width / _GRID_W)
@@ -284,7 +385,8 @@ class ActionHeroDiscoverer:
         motion = _motion(foreground[old], foreground[new])
         if motion is None:
             hero = self._hero
-            if not self._neutral_seen or hero is None or stamp.frame - hero.source_frame > _TRIAL_WINDOW:
+            if (not self._neutral_seen or hero is None or not self._hero_visible
+                    or stamp.frame - hero.source_frame > _TRIAL_WINDOW):
                 return None
             # A one-sided appearance can verify a button only near an actor
             # already verified by translation. A disappearance alone is ambiguous.
@@ -309,6 +411,8 @@ class ActionHeroDiscoverer:
         return int(cx * width / self._cell_w), int(cy * height / self._cell_h)
 
     def _record(self, key: str, trial: _Trial, stamp: FrameStamp) -> None:
+        distance = hypot(trial.dx, trial.dy)
+        trial = replace(trial, samples=(distance,) if trial.role.startswith("move_") else ())
         if key not in self._trials and len(self._trials) == _MAX_KEYS:
             oldest_key = next(iter(self._trials))
             del self._trials[oldest_key]
@@ -316,6 +420,8 @@ class ActionHeroDiscoverer:
         candidates = [past for past in self._trials.pop(key, ()) if trial.frame - past.frame <= _TRIAL_WINDOW]
         start = self._cell(trial.cx - trial.dx, trial.cy - trial.dy)
         for past in candidates:
+            if past.frame >= trial.frame:
+                continue
             if past.role != trial.role:
                 continue
             if trial.role != "action_btn" and not (
@@ -327,14 +433,16 @@ class ActionHeroDiscoverer:
                          for x, y in (start, trial.cell) for px, py in (past.cell, past_start))
             if nearby:
                 candidates.remove(past)
-                trial = replace(trial, count=min(past.count + 1, 8))
+                trial = replace(trial, count=min(past.count + 1, 8),
+                                samples=(*past.samples[-3:], *trial.samples))
                 break
         self._trials[key] = [trial, *candidates[:_MAX_CANDIDATES - 1]]
         if trial.count < 2:
             return
         confidence = min(.95, .80 + .03 * (trial.count - 2))
         self._controls[key] = DiscoveredControl(trial.role, key, trial.dx, trial.dy, confidence,
-                                                trial.count, stamp.frame)
+                                                trial.count, stamp.frame, trial.samples)
         if trial.role != "action_btn":
             self._hero = DiscoveredHero(trial.cx, trial.cy, trial.w, trial.h, confidence, trial.count,
                                         stamp.frame, stamp.episode_epoch, stamp.scene_epoch)
+            self._hero_visible = True

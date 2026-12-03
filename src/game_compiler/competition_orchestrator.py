@@ -13,11 +13,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from .contracts import FrameStamp
 from .meta_scheduler import BestScoreMetaScheduler, MetaSchedulerConfig, Phase, ScoreMode, fit_config_to_budget
 from .runtime_guard import DegradeTier, GameBoundaryReport, RuntimeGuard, RuntimeGuardConfig, StepDirective
 
 
-__all__ = ["CompetitionOrchestrator", "OrchestratorConfig", "OrchestratorStepPlan"]
+__all__ = ["CompileGrant", "PolicyAvailability", "CompetitionOrchestrator", "OrchestratorConfig", "OrchestratorStepPlan"]
 
 _VLM_PHASES = frozenset((Phase.DISCOVERY, Phase.POLICY_SEARCH))
 # Expected-best integration is useful on the scale of seconds. Space full
@@ -31,6 +32,47 @@ _REFRESH_REASONS = (
     "harmed",
     "stalled",
 )
+
+
+_COST_KINDS = frozenset({"cuda_event_span", "server_inference_wall", "request_wall"})
+_COMPILE_EVENTS = frozenset({"offered", "accepted", "started", "completed", "consumed", "rejected",
+                             "superseded", "failed", "timed_out", "cancelled", "expired"})
+
+
+@dataclass(frozen=True)
+class CompileGrant:
+    grant_id: str
+    stamp: FrameStamp
+    reason: str
+    estimated_cost_s: float
+    cost_kind: str
+    expires_at_frame: int
+
+    def __post_init__(self) -> None:
+        if (not isinstance(self.grant_id, str) or not 0 < len(self.grant_id) <= 128
+                or self.cost_kind not in _COST_KINDS or self.reason not in _REFRESH_REASONS):
+            raise ValueError("Invalid compile grant identity, reason or cost kind")
+        if (type(self.estimated_cost_s) not in (int, float)
+                or not math.isfinite(self.estimated_cost_s) or self.estimated_cost_s < 0):
+            raise ValueError("Invalid compile estimate")
+        if self.expires_at_frame < self.stamp.frame:
+            raise ValueError("Invalid grant lifetime")
+
+
+@dataclass(frozen=True)
+class PolicyAvailability:
+    source: FrameStamp
+    expiry: int
+    roles_resolved: bool
+    executable: bool
+    observed: FrameStamp
+    mount_count: int = 0
+
+    @property
+    def available(self) -> bool:
+        return (self.source.same_generation(self.observed)
+                and self.source.frame <= self.observed.frame < self.expiry
+                and self.roles_resolved and self.executable)
 
 
 @dataclass(frozen=True)
@@ -66,6 +108,7 @@ class OrchestratorStepPlan:
     vlm_compile_kind: str = "none"  # "none" | "broad" | "exploit_refresh"
     exploit_refresh_reason: str | None = None
     exploit_refresh_remaining: int | None = None
+    compile_grant: CompileGrant | None = None
 
 
 @dataclass(frozen=True)
@@ -111,6 +154,14 @@ class CompetitionOrchestrator:
         self._exploit_arm: str | None = None
         self._exploit_arm_cached = False
         self._next_restart_check_s = 0.0
+        self._game_generation = getattr(self, "_game_generation", 0) + 1
+        self._grant_sequence = getattr(self, "_grant_sequence", 0)
+        self._compile_records = getattr(self, "_compile_records", {})
+        self._settled_by_kind = getattr(self, "_settled_by_kind", {})
+        self._all_settlements = getattr(self, "_all_settlements", 0)
+        self._game_cost_by_kind = {}
+        self._current_grant = None
+        self._availability = None
         self._refresh_remaining = self.config.exploit_refresh_budget
         self._refresh_count = 0
         self._refresh_by_reason = {name: 0 for name in _REFRESH_REASONS}
@@ -129,6 +180,12 @@ class CompetitionOrchestrator:
         episode_budget_s: float | None = None,
     ) -> GameBoundaryReport | None:
         """Start a game. A known shorter episode budget compresses the phase schedule."""
+        self._drain_compile_events()
+        # Unoffered reservations have no worker owner. Accepted work (including
+        # a start event still queued on the worker) stays alive until its event.
+        for key, record in tuple(self._compile_records.items()):
+            if record["terminal"] is None and not record["accepted"]:
+                self.note_compile_event(key, None, "cancelled", reason="game_boundary_before_acceptance")
         report = self._guard.on_new_game(game_id)
         self._reset_game(candidate_arms, episode_budget_s)
         return report
@@ -235,21 +292,155 @@ class CompetitionOrchestrator:
         self._coverage_mark_s = elapsed
 
     def note_policy_install(self, ttl_s: float, *, at_s: float | None = None) -> float:
-        """Record a policy bound. Later ``begin_step`` calls sample its coverage.
-
-        The bound applies from ``at_s`` forward. Intervals already sampled stay as they were.
-        """
+        """Compatibility for callers without source metadata; new runtime uses availability."""
         ttl = float(ttl_s)
-        if not math.isfinite(ttl) or ttl < 0.0:
-            raise ValueError("ttl_s must be finite and non-negative")
         at = self._scheduler.elapsed_s if at_s is None else float(at_s)
-        if not math.isfinite(at):
-            raise ValueError("at_s must be finite")
-        until = at + ttl
-        current = self._policy_valid_until_s
-        self._policy_valid_until_s = until if current is None else max(current, until)
+        if not math.isfinite(ttl) or ttl < 0 or not math.isfinite(at):
+            raise ValueError("Invalid policy lifetime")
+        self._sample_coverage(at)
+        self._policy_valid_until_s = at + ttl
         self._policy_installs += 1
         return self._policy_valid_until_s
+
+    def note_policy_availability(self, availability: PolicyAvailability | None, *, at_s: float) -> None:
+        if not math.isfinite(at_s):
+            raise ValueError("Invalid coverage clock")
+        self._sample_coverage(at_s)
+        previous = self._availability
+        self._availability = availability
+        if availability is None or not availability.available:
+            self._policy_valid_until_s = None
+            return
+        if previous is None or previous.mount_count != availability.mount_count:
+            self._policy_installs += 1
+        # Expiry is anchored to the source, not to asynchronous mount time.
+        self._policy_valid_until_s = at_s + (availability.expiry - availability.observed.frame) / self.config.meta_scheduler.fps
+
+    def bind_compile_worker(self, worker: Any) -> None:
+        self._compile_worker = worker
+
+    def _drain_compile_events(self) -> None:
+        worker = getattr(self, "_compile_worker", None)
+        if worker is not None and hasattr(worker, "poll_events"):
+            for event in worker.poll_events():
+                grant_id = event.pop("grant_id", None)
+                if grant_id is not None:
+                    self.note_compile_event(grant_id, **event)
+
+    def reserve_refresh(self, signals: dict[str, bool], stamp: FrameStamp, *,
+                        estimated_cost_s: float = 0.25, cost_kind: str = "request_wall") -> CompileGrant | None:
+        reason = self._refresh_trigger(**{name: bool(signals.get(name, False)) for name in _REFRESH_REASONS})
+        elapsed = self._scheduler.elapsed_s
+        if reason is None or self._refresh_remaining <= 0 or elapsed < self._next_refresh_s:
+            return None
+        for record in self._compile_records.values():
+            if record["game"] != self._game_generation or record["terminal"] is not None:
+                continue
+            grant = record["grant"]
+            if not record["started"] and not record["accepted"] and stamp.frame > grant.expires_at_frame:
+                self.note_compile_event(grant.grant_id, None, "expired", reason="reservation_expired")
+            else:
+                return None
+        self._grant_sequence += 1
+        grant = CompileGrant(f"refresh-{self._game_generation}-{self._grant_sequence}", stamp, reason,
+                             estimated_cost_s, cost_kind, stamp.frame + 4)
+        self._compile_records[grant.grant_id] = {
+            "grant": grant, "game": self._game_generation, "request_id": None,
+            "accepted": False, "started": False, "settled": False, "terminal": None,
+            "consumed": False, "events": [], "previous_next": self._next_refresh_s,
+            "previous_last": self._last_refresh_s,
+        }
+        # Only terminal audit rows may be pruned. Active liabilities are never discarded.
+        terminal = [key for key, value in self._compile_records.items() if value["terminal"] is not None]
+        for key in terminal[:-64]:
+            del self._compile_records[key]
+        return grant
+
+    def note_compile_event(self, grant_id: str, request_id: str | None, event: str, *,
+                           charged_inference_s: float | None = None, measurement_kind: str | None = None,
+                           reason: str | None = None) -> bool:
+        """Apply an idempotent event after validating its entire transition.
+
+        A reservation spends no quota. Acceptance reserves a slot; an unstarted
+        terminal refunds it. Actual starts are liabilities until a measured
+        terminal event settles them once, in their own measurement currency.
+        """
+        if event not in _COMPILE_EVENTS:
+            raise ValueError("Unknown compile event")
+        record = self._compile_records.get(grant_id)
+        if record is None or event in record["events"]:
+            return False
+        if request_id is not None and record["request_id"] not in (None, request_id):
+            return False
+        if request_id is None and record["accepted"]:
+            return False
+        terminal_events = {"completed", "rejected", "superseded", "failed", "timed_out", "cancelled", "expired"}
+        if record["terminal"] is not None:
+            # A result may complete and subsequently expire before consumption.
+            # Preserve that audit transition without charging its inference twice.
+            if record["terminal"] != "completed" or event not in {"consumed", "expired", "superseded", "cancelled"}:
+                return False
+            if event == "consumed" and record.get("result_disposition") in {"expired", "superseded", "cancelled"}:
+                return False
+            record["events"].append(event)
+            record["result_disposition"] = event
+            record["consumed"] = event == "consumed"
+            return True
+        if event == "accepted" and request_id is None:
+            raise ValueError("Accepted grant requires a request identity")
+        if event == "started" and not record["accepted"]:
+            raise ValueError("A compile cannot start before acceptance")
+        if event == "completed" and not record["started"]:
+            raise ValueError("Completion without a started request")
+        if event == "consumed":
+            return False
+        cost, kind = None, None
+        if event in terminal_events and record["started"]:
+            # Unknown cost remains an outstanding liability; do not falsely
+            # settle it using the cold .25 s estimate or release a new grant.
+            if charged_inference_s is None or measurement_kind is None:
+                raise ValueError("Started work requires a measured terminal charge and cost kind")
+            if measurement_kind not in _COST_KINDS:
+                raise ValueError("Unknown cost measurement kind")
+            if isinstance(charged_inference_s, bool):
+                raise ValueError("Invalid inference charge")
+            cost = float(charged_inference_s)
+            if not math.isfinite(cost) or cost < 0:
+                raise ValueError("Invalid inference charge")
+            kind = measurement_kind
+        # No mutations above this point. A rejected malformed event can be
+        # retried with evidence without leaving a half-settled record.
+        if request_id is not None:
+            record["request_id"] = request_id
+        grant = record["grant"]
+        current_game = record["game"] == self._game_generation
+        if event == "accepted":
+            record["accepted"] = True
+            if current_game:
+                self._refresh_remaining -= 1
+                self._refresh_count += 1
+                self._refresh_by_reason[grant.reason] += 1
+                self._last_refresh_s = self._scheduler.elapsed_s
+                self._next_refresh_s = self._last_refresh_s + self.config.exploit_refresh_cooldown_s
+        elif event == "started":
+            record["started"] = True
+        elif event in terminal_events:
+            record["terminal"] = event
+            record["reason"] = reason
+            if record["started"]:
+                record.update(settled=True, charged_inference_s=cost, measurement_kind=kind)
+                self._all_settlements += 1
+                self._settled_by_kind[kind] = self._settled_by_kind.get(kind, 0.0) + cost
+                if current_game:
+                    self._game_cost_by_kind[kind] = self._game_cost_by_kind.get(kind, 0.0) + cost
+            elif record["accepted"] and current_game:
+                self._refresh_remaining += 1
+                self._refresh_count -= 1
+                self._refresh_by_reason[grant.reason] -= 1
+                self._next_refresh_s = record["previous_next"]
+                self._last_refresh_s = record["previous_last"]
+        record["events"].append(event)
+        return True
 
     def effective_policy_coverage(self) -> float:
         """Fraction of sampled virtual time during which an installed policy was still bound."""
@@ -278,6 +469,12 @@ class CompetitionOrchestrator:
             "exploit_refresh_remaining": self._refresh_remaining,
             "exploit_refresh_budget": self.config.exploit_refresh_budget,
             "exploit_refresh_by_reason": dict(self._refresh_by_reason),
+            "charged_inference_s_by_kind": dict(self._game_cost_by_kind),
+            "all_games_charged_by_kind": dict(self._settled_by_kind),
+            "settlements": self._all_settlements,
+            "compile_grants": [{**{k: v for k, v in row.items() if k != "grant"},
+                                "grant_id": key, "reason": row["grant"].reason}
+                               for key, row in self._compile_records.items()],
         }
 
     def _refresh_trigger(
@@ -340,12 +537,15 @@ class CompetitionOrchestrator:
             return False, "none", None, remaining
         if elapsed < self._next_refresh_s:
             return False, "none", None, remaining
-        self._refresh_remaining = remaining - 1
-        self._refresh_count += 1
-        self._refresh_by_reason[reason] += 1
-        self._last_refresh_s = elapsed
-        self._next_refresh_s = elapsed + self.config.exploit_refresh_cooldown_s
-        return True, "exploit_refresh", reason, self._refresh_remaining
+        stamp = self._step_stamp
+        grant = self.reserve_refresh(
+            {"policy_expired": policy_expired, "scene_shift": scene_shift,
+             "mechanism_shift": mechanism_shift, "harmed": harmed, "stalled": stalled},
+            stamp, estimated_cost_s=self._step_estimate, cost_kind=self._step_cost_kind,
+        )
+        self._current_grant = grant
+        return (grant is not None, "exploit_refresh" if grant is not None else "none",
+                reason if grant is not None else None, self._refresh_remaining)
 
     def begin_step(
         self,
@@ -360,7 +560,13 @@ class CompetitionOrchestrator:
         mechanism_shift: bool = False,
         harmed: bool = False,
         stalled: bool = False,
+        stamp: FrameStamp | None = None,
+        estimated_cost_s: float = 0.25, cost_kind: str = "request_wall",
     ) -> OrchestratorStepPlan:
+        self._drain_compile_events()
+        self._current_grant = None
+        self._step_stamp = stamp or FrameStamp(self._game_generation, 0, frame)
+        self._step_estimate, self._step_cost_kind = estimated_cost_s, cost_kind
         directive = self._guard.begin_step(frame)
         advanced = directive.tier <= DegradeTier.FAST_NO_FLOW
         scheduler = self._scheduler
@@ -391,6 +597,7 @@ class CompetitionOrchestrator:
             vlm_compile_kind=kind,
             exploit_refresh_reason=refresh_reason,
             exploit_refresh_remaining=refresh_remaining,
+            compile_grant=self._current_grant,
         )
 
     def end_step(self, elapsed_ms: float | None = None) -> float:
@@ -400,6 +607,7 @@ class CompetitionOrchestrator:
         return self._guard.detect_memory_leaks(growth_threshold=growth_threshold)
 
     def summary(self) -> dict[str, Any]:
+        self._drain_compile_events()
         return {
             "runtime_guard": self._guard.summary(),
             "meta_scheduler": self._scheduler.snapshot(),

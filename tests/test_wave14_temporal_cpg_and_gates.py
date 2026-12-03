@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import tempfile
 import unittest
@@ -62,10 +63,21 @@ def _runs(score, latency, seeds=(1, 2), screenshots=0):
     return rows
 
 
+def _run_identity(model_id):
+    fingerprint = hashlib.sha256(model_id.encode()).hexdigest()
+    return {"harness_commit": "1" * 40, "bundle_source_commit": fingerprint[:40],
+            "bundle_sha256": fingerprint, "runtime_files_sha256": fingerprint,
+            "model_revision": fingerprint[:40], "processor_sha": "2" * 64,
+            "engine_binary_sha": fingerprint, "wheel_lock_sha": "3" * 64,
+            "route_config_sha": fingerprint, "flags": {}, "seed": 1, "cadence": 4}
+
+
 def _payload(model_id, score, latency, **extra):
     draft = extra.pop("draft", "none")
     body = {
         "comparison_unit": _unit(model_id, draft),
+        "run_identity": _run_identity(model_id),
+        "p0_max_ms": 90.0, "wall_clock_s": 20000.0,
         "generation_error_rate": extra.pop("generation_error_rate", 0.0),
         "illegal_binding_rate": extra.pop("illegal_binding_rate", 0.0),
         "fatal_runtime_errors": extra.pop("fatal_runtime_errors", 0),
@@ -241,6 +253,7 @@ class PromotionGateTests(unittest.TestCase):
                 "peak_host_ram_gib": 4.0,
                 "cold_start_s": 1.0,
                 "comparison_unit": _unit(model_id, "none" if model_id == "model-base" else "assistant"),
+        "run_identity": _run_identity(model_id), "p0_max_ms": 90.0, "wall_clock_s": 20000.0,
                 "results": results,
             }
 
@@ -283,6 +296,7 @@ def _cpg(model_id, full):
         "peak_host_ram_gib": 12.0,
         "cold_start_s": 5.0,
         "comparison_unit": _unit(model_id, "none" if model_id == "model-base" else "assistant"),
+        "run_identity": _run_identity(model_id), "p0_max_ms": 90.0, "wall_clock_s": 20000.0,
         "arms": {"plain": {"records": records}, "som": {"records": [dict(row) for row in records]}},
     }
 
