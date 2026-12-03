@@ -54,3 +54,7 @@ v3 复用同一启动配置。使用仓库生产裁剪逻辑预先生成 JPEG �
 ### C0 计分接线
 
 C0 evaluator 已支持从页内基准接口的 getMetadata() 读取参考分，同时保留 getState() 和直接字段的有效值优先级。运行了 16 个 C0 测试与 34 个子测试，另核对了新读取路径的缺失接口、原字段优先和无效参考回退。此修订仅解锁支持该接口的开发来源。历史校准池、严格 Qwen 路由凭证与两臂配对计划尚未冻结。
+
+v3 状态为 COMPLETE。PRO 6000 上的冷启动为 727.952 秒，真实三图请求的首个可见 token 延迟为 243.107 ms。服务报告 388 个图像输入 token、51 个生成 token及 0 个推理 token，返回 JSON 形式的动作建议。启动参数为 NEXTN，实际加载 Qwen MTP drafter，服务将后端报告为 EAGLE。该次请求前后 speculative verify 调用从 16 增至 32。接受率等通用指标仍为 0，证据支持该请求执行了推测验证，无法从本次输出确定被接受的草稿 token 数或加速比。
+
+见 [v3 输出](community-v3/community-result.json) 和 [服务日志](community-v3/community-server-tail.log)。v3 的请求直接发到本机服务，使用可读动作建议提示。未经过 CHIMERA 的生产策略编译、官方局内动作执行或竞赛计分入口，也未执行 C0。
