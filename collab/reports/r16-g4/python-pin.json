@@ -1,0 +1,16 @@
+{
+  "python": {
+    "executable": "/usr/bin/python3.12",
+    "sha256": "a92f0f95e883390c7256b2e441484aac06b1002dbe1d924141a77c8d82f96223",
+    "version": "3.12.3",
+    "source": "CPython from pinned Kaggle private-byod image sha256:9a6bcfda6d03b2cd9aa347ee8c1bae62043328ed0f4afe9bda014e4f8bbf9435",
+    "header": "/usr/include/python3.12/Python.h",
+    "header_sha256": "729ef157f6026e6e1b3104593f87dddc597c3b83b60c7c2965878c62a56c6f7d"
+  },
+  "bundles": [
+    [
+      "/kaggle/input/notebooks/xuedinge223/gga-r16-pennyroyal-rebuild/bundle-pennyroyal",
+      "5f1f6ba0f242367d342c31c7c5ac102188348c78c92751bf2adcb3761aa9bd15"
+    ]
+  ]
+}

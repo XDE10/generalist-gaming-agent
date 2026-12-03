@@ -35,3 +35,11 @@ Kaggle CPU 已计算完整文件清单。Intel target 未重分片的 16 个权�
 Pennyroyal 上游构建 v1 在 1,650 秒预算内完成下载、五补丁和 ABI 验证，随后在安装 209 个包时超时（退出 124）。v2 使用同一上游代码并延长 CPU 构建时限，产物保留在 Kaggle 云端，不取回大文件。
 
 C0 评测端的最小兼容修订是读取当前 getState() 或 getPhase()/getScore()/getBestScore() 的终点数据，再对缺失 reference 统一读取 getMetadata().human_reference，保留正值与有限数校验。该修订只用于开发局。历史野外集仍需另行绑定其校准 scorer，并在运行前冻结。实现分支仍保持指定 SHA。
+
+## G4 启动前证据更新
+
+上游原版 builder v2 已完成离线安装、导入、五补丁与 SM120 nvcc 检查，退出 0。原始 manifest SHA256 为 5f1f6ba0f242367d342c31c7c5ac102188348c78c92751bf2adcb3761aa9bd15。完整 6,653,355,102 字节 wheelhouse 由 Kaggle 云端挂载；Python 与头文件指纹由同镜像的独立 CPU 探针核实。
+
+PLE 复核使用 HF 源 shard 的原始 safetensors 头，按原始偏移顺序读取 22 个 Kaggle 分片中的 128 个张量，重建 102,400,512,256 字节的原始数据流。SHA256 与 HF LFS 固定源完全一致，为 59d1ce2df8a9e4441e0d6328b5fd620f427734274bf559ba4f15a8f98bf35abf。云端 CPU 执行 486.73 秒。由独立核验的资产指纹生成部署清单，SHA256 为 5ecbcc7665c72a2690a4ea4049dd3e5b2832c2584dcf3dc8cee0a1286572f3e8。
+
+私有 Kaggle RTX PRO 6000 三图离线 smoke 已提交。其产物、实际模型启动与 NEXTN 是否生效仍待本次任务结束。https://www.kaggle.com/code/xuedinge223/gga-r16-qwen-offline-smoke

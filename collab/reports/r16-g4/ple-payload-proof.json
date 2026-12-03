@@ -1,0 +1,10 @@
+{
+  "source_file": "model-00016-of-00017.safetensors",
+  "source_revision": "4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+  "reconstructed_sha256": "59d1ce2df8a9e4441e0d6328b5fd620f427734274bf559ba4f15a8f98bf35abf",
+  "expected_upstream_lfs_sha256": "59d1ce2df8a9e4441e0d6328b5fd620f427734274bf559ba4f15a8f98bf35abf",
+  "source_bytes": 102400512256,
+  "tensors": 128,
+  "elapsed_s": 486.72772571999997,
+  "matches": true
+}
