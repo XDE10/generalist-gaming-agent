@@ -33,3 +33,5 @@ Kaggle 私有任务
 Kaggle CPU 已计算完整文件清单。Intel target 未重分片的 16 个权重文件和 tokenizer 与 HF 固定 revision 一致。PLE 导出 22 个分片的 SHA256 全部匹配生产者重分片清单，覆盖与 HF 原索引一致的 128 个张量名，重写的索引也与重分片清单一致。没有另读原始 102.4 GB 单分片逐张量比对。Compact draft 的两个权重与 HF 固定 revision 完全一致。Gemma 两个 BF16 分片与冻结 HF 版本完全一致，Kaggle 导出的聊天模板及 tokenizer 配置有差异，已另取精确 HF revision 的两份小文件，等待用只读权重视图验证。
 
 Pennyroyal 上游构建 v1 在 1,650 秒预算内完成下载、五补丁和 ABI 验证，随后在安装 209 个包时超时（退出 124）。v2 使用同一上游代码并延长 CPU 构建时限，产物保留在 Kaggle 云端，不取回大文件。
+
+C0 评测端的最小兼容修订是读取当前 getState() 或 getPhase()/getScore()/getBestScore() 的终点数据，再对缺失 reference 统一读取 getMetadata().human_reference，保留正值与有限数校验。该修订只用于开发局。历史野外集仍需另行绑定其校准 scorer，并在运行前冻结。实现分支仍保持指定 SHA。
