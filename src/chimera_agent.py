@@ -89,6 +89,19 @@ class _BudgetedVirtualMod(NeuralVirtualMod):
         return 0.0, 0.0, 0.0
 
 
+def _episode_budget_s(obs: Any) -> float | None:
+    """Observed per-game budget in seconds: elapsed plus remaining, when known."""
+    info = getattr(obs, "info", None) or {}
+    try:
+        remaining = float(info.get("remaining_s"))
+        elapsed = float(getattr(obs, "elapsed_s", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(remaining) and math.isfinite(elapsed)) or remaining <= 0.0:
+        return None
+    return remaining + max(0.0, elapsed)
+
+
 class ChimeraAgent:
     """Single-instance multi-game generalist agent conforming to GGA API 1.3."""
 
@@ -203,6 +216,7 @@ class ChimeraAgent:
                 from game_compiler.controller import RuleEvidenceController
             self._compiler = RuleEvidenceController()
 
+        self._episode_budget_hint: float | None = None
         self._orchestrator = None
         if use_orchestrator:
             if orchestrator is None:
@@ -233,7 +247,10 @@ class ChimeraAgent:
             return 0
 
     def _start_orchestrator_game(self, game_id: str | None) -> None:
-        self._orchestrator.on_new_game(game_id=game_id if game_id is not None else str(self._game_counter))
+        self._orchestrator.on_new_game(
+            game_id=game_id if game_id is not None else str(self._game_counter),
+            episode_budget_s=self._episode_budget_hint,
+        )
         self._orchestrator_game_started = True
         self._orchestrator_score_frame = -1
         self._orchestrator_vlm_mounts = 0
@@ -605,6 +622,7 @@ class ChimeraAgent:
         cadence = max(1, int(info.get("grid_frames", 4) or 4))
         terminal = info.get("remaining_s") == 0.0
         game_id = info.get("game_id") if self._orchestrator is not None else None
+        self._episode_budget_hint = _episode_budget_s(obs)
         if self._episode_ended and not terminal:
             self._reset_episode(game_id=game_id)
         ledger_meta = self.ledger.on_observation(obs)

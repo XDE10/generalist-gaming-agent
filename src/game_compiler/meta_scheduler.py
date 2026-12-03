@@ -25,6 +25,8 @@ Deterministic, CPU-only, no I/O.
 """
 from __future__ import annotations
 
+from dataclasses import replace as dataclass_replace
+
 import math
 import random
 from dataclasses import dataclass
@@ -124,6 +126,32 @@ class MetaSchedulerConfig:
     @property
     def total_s(self) -> float:
         return self.total_frames / float(self.fps)
+
+
+# Schedule durations that shrink with a shorter observed episode. Restart costs,
+# reset probes and score tolerances describe the game, not the episode length.
+_BUDGET_SCALED_FIELDS = (
+    "bootstrap_end_s", "discovery_end_s", "search_end_s", "min_bootstrap_s",
+    "min_discovery_dwell_s", "min_search_dwell_s", "tail_lock_s", "cumulative_min_window_s",
+)
+
+
+def fit_config_to_budget(config: MetaSchedulerConfig, budget_s: float | None) -> MetaSchedulerConfig:
+    """Keep the phase proportions for an episode shorter than ``config.total_s``.
+
+    The default deadlines assume a ``total_s`` second game. When the observed budget
+    (elapsed plus remaining seconds at the first observation) is shorter, the phase
+    schedule is compressed by the same factor so discovery and policy search still
+    happen. Unknown, invalid or longer budgets return ``config`` unchanged.
+    """
+    if budget_s is None or not math.isfinite(budget_s) or budget_s <= 0.0:
+        return config
+    total_frames = int(round(budget_s * config.fps))
+    if total_frames < 1 or total_frames >= config.total_frames:
+        return config
+    factor = total_frames / config.total_frames
+    scaled = {name: getattr(config, name) * factor for name in _BUDGET_SCALED_FIELDS}
+    return dataclass_replace(config, total_frames=total_frames, **scaled)
 
 
 # ---------------------------------------------------------------------------
