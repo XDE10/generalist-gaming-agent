@@ -29,6 +29,7 @@ RUNTIME_FILES = (
     "src/game_compiler/compiler.py",
     "src/game_compiler/contracts.py",
     "src/game_compiler/controller.py",
+    "src/game_compiler/cpg_v3_adapter.py",
     "src/game_compiler/cpg_v3_graph.py",
     "src/game_compiler/cpg_v3_prompt.py",
     "src/game_compiler/dsl.py",
@@ -37,6 +38,8 @@ RUNTIME_FILES = (
     "src/game_compiler/facts.py",
     "src/game_compiler/flow_tracker.py",
     "src/game_compiler/frame_view.py",
+    "src/game_compiler/gesture_prober.py",
+    "src/game_compiler/hero_discovery.py",
     "src/game_compiler/identify.py",
     "src/game_compiler/macro.py",
     "src/game_compiler/memory.py",
@@ -236,7 +239,8 @@ try:
     import src.game_compiler.controller
     import src.game_compiler.skill_cards
     for module_name in (
-        'attribution', 'behaviors_v3', 'competition_orchestrator', 'cpg_v3_graph', 'cpg_v3_prompt', 'flow_tracker',
+        'attribution', 'behaviors_v3', 'competition_orchestrator', 'cpg_v3_adapter', 'cpg_v3_graph', 'cpg_v3_prompt',
+        'flow_tracker', 'gesture_prober', 'hero_discovery',
         'meta_scheduler', 'runtime_guard',
         'som', 'topo_planner', 'ui_state', 'visual_reward', 'vlm_server',
     ):

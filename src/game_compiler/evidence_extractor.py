@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 from collections import Counter, deque
 from collections.abc import Callable
@@ -14,6 +15,8 @@ import numpy as np
 
 from .contracts import FrameStamp, TargetHandle, TriState
 from .evidence import EVIDENCE_TTL, current_record, evidence_record
+from .flow_tracker import SparseFlowTracker
+from .hero_discovery import ActionHeroDiscoverer
 from .progress import ObservedEffect
 from .skills import GRID_KEYS, _predict_phase
 
@@ -82,6 +85,9 @@ _REJECT_REASONS = (
 )
 _CONTROL_PROVENANCE = ("matched_input", "repeated_visual_response")
 _SCROLL_PROVENANCE = (*_CONTROL_PROVENANCE, "camera_compensated", "neutral_baseline")
+_DISCOVERY_PROVENANCE = "action_hero_discovery"
+_DISCOVERY_ACTOR = "pixel_actor"
+_DISCOVERY_COUNTERS = ("transitions", "heroes_promoted", "controls_promoted")
 _VISUAL_PROVENANCE = {
     "grid_evidence": ("matched_direction_pulses", "grid_pitch", "clear_neighbor"),
     "drive_evidence": ("tracked_actor", "lane_edges", "matched_steering"),
@@ -99,6 +105,13 @@ class EvidenceSnapshot:
     facts: dict[str, TriState] = field(default_factory=dict)
     targets: tuple[TargetHandle, ...] = ()
     effect: ObservedEffect | None = None
+
+
+@dataclass(frozen=True)
+class _DiscoveryAnchor:
+    frame: int
+    picture: np.ndarray
+    key: str | None
 
 
 @dataclass
@@ -339,15 +352,44 @@ def _keydown(params: dict[str, Any], tool: str) -> tuple[str | None, int | None]
     return None, None
 
 
+def _discovery_background(
+    before: np.ndarray, after: np.ndarray, state: Any, gap: int,
+) -> tuple[float, float] | None:
+    speed = math.hypot(state.bg_vx, state.bg_vy)
+    if speed < .045 and (state.camera_confidence >= .25 or state.motion_ratio <= .04):
+        # Native velocity can span only the last heavy-frame interval. Confirm
+        # low motion across these exact endpoints before assuming zero shift.
+        if np.count_nonzero(cv2.absdiff(before, after) >= 16) <= .04 * after.size:
+            return 0., 0.
+    tracker = SparseFlowTracker()
+    tracker.update(0, 0, before)
+    flow = tracker.update(gap, 0, after)
+    if flow is None:
+        return None
+    camera = flow.camera
+    dx, dy = camera.dx * gap, camera.dy * gap
+    if (camera.confidence >= .7 and not flow.is_3d_perspective and max(abs(dx), abs(dy)) <= .5
+            and abs(camera.zoom * gap) <= .015 and abs(camera.rotation_rad * gap) <= .015):
+        return dx, dy
+    return None
+
+
 class OnlineEvidenceExtractor:
     """Calibrate controls on isolated, receipt-backed exposures inside one scene."""
 
     def __init__(
         self, *, legacy_controls: bool = False,
         background_velocity: Callable[[FrameStamp, tuple[int, int]], tuple[float, float] | None] | None = None,
+        hero_discovery: str | bool | None = None,
     ) -> None:
         self._legacy_controls = legacy_controls
         self._background_velocity = background_velocity
+        setting = os.environ.get("GGC_HERO_DISCOVERY") if hero_discovery is None else hero_discovery
+        self._hero_discovery_mode = "off" if legacy_controls else (
+            "active" if setting is True or setting == "1" else "shadow" if setting == "shadow" else "off"
+        )
+        self._hero_discovery = None if self._hero_discovery_mode == "off" else ActionHeroDiscoverer()
+        self._discovery_counts: Counter[str] = Counter()
         self._reject_counts: Counter[str] = Counter()
         self._brief: tuple[str, tuple[str, ...]] | None = None
         self._candidates: dict[str, tuple[str, ...]] = {}
@@ -359,12 +401,29 @@ class OnlineEvidenceExtractor:
     def reject_stats(self) -> dict[str, int]:
         return {f"evidence_reject:{reason}": self._reject_counts[reason] for reason in _REJECT_REASONS}
 
+    def hero_discovery_stats(self) -> dict[str, str | int]:
+        return {"hero_discovery_mode": self._hero_discovery_mode,
+                **{f"hero_discovery_{name}": self._discovery_counts[name] for name in _DISCOVERY_COUNTERS}}
+
+    def reset_hero_discovery(self, *, new_game: bool = False) -> None:
+        self._discovery_anchor: _DiscoveryAnchor | None = None
+        self._discovery_shape: tuple[int, ...] | None = None
+        self._discovery_neutral = False
+        if new_game:
+            self._discovery_counts.clear()
+        if self._hero_discovery is not None:
+            if new_game:
+                self._hero_discovery.on_new_game()
+            else:
+                self._hero_discovery.on_restart()
+
     def _reject(self, reason: str) -> None:
         if not self._legacy_controls and self._reject_counts[reason] < _REJECT_LIMIT:
             self._reject_counts[reason] += 1
         return None
 
     def reset(self) -> None:
+        self.reset_hero_discovery()
         self._stamp: FrameStamp | None = None
         self._prev: _Sample | None = None
         self._drift: tuple[float, float] | None = None
@@ -384,6 +443,87 @@ class OnlineEvidenceExtractor:
         self._proofs: dict[str, dict[str, Any]] = {}
         self._regions: tuple[TargetHandle, ...] = ()
 
+    def _observe_discovery(
+        self, stamp: FrameStamp, state: Any, ledger: Any, picture: np.ndarray | None, cadence: int,
+    ) -> None:
+        before, self._discovery_anchor = self._discovery_anchor, None
+        if (getattr(state, "hero_id", None) is not None or state.reused_picture
+                or not isinstance(picture, np.ndarray) or picture.dtype != np.uint8
+                or not (picture.ndim == 2 or picture.ndim == 3 and picture.shape[2] == 3)
+                or min(picture.shape[:2]) < 8):
+            return
+        frame = stamp.frame
+        receipt = ledger.last_receipt
+        matched = receipt.get("matched") is True
+        if (receipt.get("dropped") or receipt.get("replaced") or receipt.get("ok") is False
+                or receipt.get("invalid_reason") or receipt.get("has_receipt") and not matched
+                or matched and (receipt.get("ok") is not True or receipt.get("target_frame") != frame)):
+            return
+
+        if self._discovery_shape is not None and picture.shape != self._discovery_shape:
+            self.reset_hero_discovery()
+            before = None
+        self._discovery_shape = picture.shape
+        tool = receipt.get("matched_tool")
+        if not matched or tool == "skip":
+            self._discovery_anchor = _DiscoveryAnchor(frame, picture.copy(), None)
+        else:
+            owner, source, params = (receipt.get("matched_decision_id"), receipt.get("source_frame"),
+                                     receipt.get("matched_params"))
+            if type(owner) is int and type(source) is int and 0 < frame - source <= cadence and isinstance(params, dict):
+                key, _ = _keydown(params, tool)
+                if isinstance(key, str) and key:
+                    self._discovery_anchor = _DiscoveryAnchor(frame, picture.copy(), key)
+
+        if before is None or not 0 < frame - before.frame <= min(8, 2 * cadence):
+            return
+        key = before.key
+        exposure = tuple(ledger.pre_input(f) for f in range(before.frame + 1, frame + 1))
+        expected = (key,) if key is not None else ()
+        if (any(not row.keys_known or not row.buttons_known or row.buttons or row.keys not in ((), expected)
+                for row in exposure)
+                or key is not None and (not self._discovery_neutral or not any(row.keys == expected for row in exposure))):
+            return
+        background = _discovery_background(before.picture, picture, state, frame - before.frame)
+        if background is None:
+            return
+        discoverer = self._hero_discovery
+        previous_hero = discoverer.hero
+        previous_controls = {(control.key, control.role) for control in discoverer.controls.values()}
+        discoverer.observe_transition(before.picture, picture, key=key, bg_dx_norm=background[0],
+                                      bg_dy_norm=background[1], stamp=stamp, is_neutral=key is None)
+        self._discovery_neutral |= key is None
+        self._discovery_counts["transitions"] += 1
+        if previous_hero is None and discoverer.hero is not None and discoverer.hero.confidence >= .75:
+            self._discovery_counts["heroes_promoted"] += 1
+        self._discovery_counts["controls_promoted"] += sum(
+            (control.key, control.role) not in previous_controls for control in discoverer.controls.values()
+        )
+
+    def _discovered_actor(self, stamp: FrameStamp, cadence: int) -> TargetHandle | None:
+        hero = self._hero_discovery.hero
+        if (hero is None or hero.confidence < .75
+                or (hero.source_frame != stamp.frame and getattr(self._discovery_anchor, "frame", None) != stamp.frame)
+                or (hero.episode_epoch, hero.scene_epoch) != (stamp.episode_epoch, stamp.scene_epoch)
+                or not 0 <= stamp.frame - hero.source_frame <= cadence):
+            return None
+        return TargetHandle(_DISCOVERY_ACTOR, "hero", "hero", hero.cx, hero.cy, hero.w, hero.h,
+                            hero.confidence, hero.source_frame + cadence, stamp.scene_epoch, stamp.episode_epoch,
+                            source_frame=hero.source_frame)
+
+    def _merge_discovered_controls(self, stamp: FrameStamp, keys: dict, evidence: dict) -> None:
+        # Keep native proof when both paths established the same role.
+        for control in sorted(self._hero_discovery.controls.values(), key=lambda row: row.verified_frame, reverse=True):
+            if (control.role in evidence or control.confidence < .75 or control.trials < 2
+                    or not 0 <= stamp.frame - control.verified_frame <= EVIDENCE_TTL["verified_controls"]):
+                continue
+            keys[control.role] = control.key
+            evidence[control.role] = evidence_record(
+                "verified_controls", stamp, {"key": control.key, "trials": control.trials},
+                confidence=control.confidence, provenance=(_DISCOVERY_PROVENANCE,),
+                source_frame=control.verified_frame,
+            )
+
     def extract(
         self, stamp: FrameStamp, state: Any, ledger: Any, *, brief: str = "",
         move_keys: tuple[str, ...] = (), capabilities: frozenset[str] = frozenset(),
@@ -400,12 +540,15 @@ class OnlineEvidenceExtractor:
             self.reset()
         self._stamp = stamp
         if not picture_current:
+            self._discovery_anchor = None
             self._reject("stale_picture")
             return out
         if any(getattr(state, field, False) for field in ("scene_cut", "death_suspected", "respawn_suspected")):
+            self.reset_hero_discovery()
             self._reject("unstable_scene")
             return out
         if not gameplay:
+            self._discovery_anchor = None
             self._reject("gameplay_unconfirmed")
             return out
         if stamp.frame <= self._sample_frame:
@@ -427,7 +570,12 @@ class OnlineEvidenceExtractor:
             self._proofs.clear()
         self._sample_frame = frame
         gray = _thumbnail(small_bgr)
-        hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
+        native_hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
+        hero = native_hero
+        if self._hero_discovery is not None:
+            self._observe_discovery(stamp, state, ledger, small_bgr, cadence)
+            if hero is None and self._hero_discovery_mode == "active":
+                hero = self._discovered_actor(stamp, cadence)
         if hero is None and not self._legacy_controls:
             self._reject("low_hero_conf" if any(target.kind == "hero" for target in targets) else "no_hero")
         velocity = state.bg_vx, state.bg_vy
@@ -492,13 +640,19 @@ class OnlineEvidenceExtractor:
         self._drift = displacement
 
         verified, metadata = self._verified(stamp)
+        provenance = (_SCROLL_PROVENANCE if any("camera_compensated" in row["provenance"]
+                                               for row in metadata.values()) else _CONTROL_PROVENANCE)
+        if self._hero_discovery_mode == "active":
+            native_count = len(metadata)
+            self._merge_discovered_controls(stamp, verified, metadata)
+            if len(metadata) > native_count:
+                provenance = (*provenance, _DISCOVERY_PROVENANCE) if native_count else (_DISCOVERY_PROVENANCE,)
         out.inputs["verified_controls"] = {}
         if metadata:
             out.inputs["verified_controls"] = evidence_record(
                 "verified_controls", stamp, {"controls": metadata},
                 confidence=min(row["confidence"] for row in metadata.values()),
-                provenance=(_SCROLL_PROVENANCE if any("camera_compensated" in row["provenance"]
-                                                       for row in metadata.values()) else _CONTROL_PROVENANCE),
+                provenance=provenance,
                 source_frame=max(row["source_frame"] for row in metadata.values()),
             )
         if hover is not None:
@@ -514,7 +668,7 @@ class OnlineEvidenceExtractor:
                         proof.update(scrollable=True, **{f"can_scroll_{direction}": True})
             out.inputs["hover_evidence"] = proof
         if gray is not None and still:
-            self._target_evidence(out, stamp, nearby, hero, current, brief, verified, capabilities, cadence)
+            self._target_evidence(out, stamp, nearby, native_hero, current, brief, verified, capabilities, cadence)
             self._probe_hint(out, current, nearby, verified)
         if still:
             self._phase(out, stamp, nearby, metadata, track_frames, cadence)
@@ -685,6 +839,11 @@ class OnlineEvidenceExtractor:
         return ObservedEffect(stamp, action.owner, 0., effect, (action.frame, frame), .90)
 
     def _key_effect(self, action: _Action, current: _Sample, frame: int) -> float | None:
+        # Pixel trials have their own calibration and must not enter the native
+        # control cache, which can carry verification across same-game restarts.
+        if any(actor is not None and actor.handle_id == _DISCOVERY_ACTOR
+               for actor in (action.before.actor, current.actor)):
+            return None
         control = next((name for name, keys in self._candidates.items() if action.key in keys), None)
         if control is None:
             return self._reject("unmapped_key")

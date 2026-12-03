@@ -141,8 +141,9 @@ class _RestartEvidenceExtractor(OnlineEvidenceExtractor):
     def __init__(
         self, game_memory: GameMemory, *,
         background_velocity: Callable[[FrameStamp, tuple[int, int]], tuple[float, float] | None] | None = None,
+        hero_discovery: str | bool | None = None,
     ) -> None:
-        super().__init__(background_velocity=background_velocity)
+        super().__init__(background_velocity=background_velocity, hero_discovery=hero_discovery)
         self._game_memory = game_memory
         self.reset_game()
 
@@ -427,7 +428,7 @@ class CompilerController:
                  evidence_enabled: bool = True, bandit_mode: str = "active",
                  max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0,
                  compile_cooldown_frames: int = 60, game_memory: GameMemory | None = None,
-                 v11_perception: str | bool | None = None) -> None:
+                 v11_perception: str | bool | None = None, hero_discovery: str | bool | None = None) -> None:
         if type(compile_cooldown_frames) is not int or compile_cooldown_frames < 0:
             raise ValueError("compile_cooldown_frames must be a non-negative integer")
         backend = backend if backend is not None else HeuristicCompilerBackend()
@@ -457,13 +458,15 @@ class CompilerController:
         )
         self._perception = None if self._perception_mode == "off" else _V11Perception()
         background = self._perception.background_velocity if self._perception_mode == "active" else None
-        self.builder = FrameViewBuilder(evidence_enabled=evidence_enabled and shadow)
-        self._restart_evidence = (_RestartEvidenceExtractor(self._game_memory, background_velocity=background)
-                                  if evidence_enabled and not shadow else None)
+        self.builder = FrameViewBuilder(evidence_enabled=False)
+        self._restart_evidence = (
+            _RestartEvidenceExtractor(self._game_memory, background_velocity=background, hero_discovery=hero_discovery)
+            if evidence_enabled and not shadow else None
+        )
         if self._restart_evidence is not None:
             self.builder.evidence = self._restart_evidence
-        elif evidence_enabled and background is not None:
-            self.builder.evidence = OnlineEvidenceExtractor(background_velocity=background)
+        elif evidence_enabled:
+            self.builder.evidence = OnlineEvidenceExtractor(background_velocity=background, hero_discovery=hero_discovery)
         self.progress = _PerceptionProgressLedger()
         self.skills = SkillExecutor(require_online_evidence=self._online_heuristic)
         self.macro = MacroRuntime(self.skills)
@@ -517,6 +520,8 @@ class CompilerController:
         self.builder.reset()
         if self._restart_evidence is not None:
             self._restart_evidence.reset_game()
+        if self.builder.evidence is not None:
+            self.builder.evidence.reset_hero_discovery(new_game=True)
         self.progress.reset()
         self.bandit.reset()
         self.router.reset()
@@ -557,6 +562,8 @@ class CompilerController:
         self._reset_recovery()
         if self._restart_evidence is not None:
             self._turn_counts["cross_restart_controls_inherited"] += self._restart_evidence.on_restart()
+        elif self.builder.evidence is not None:
+            self.builder.evidence.reset_hero_discovery()
         self._grid_edges = self._grid_edges or self._restart_grid_edges
         self._awaiting_restart_gameplay = True
         self.worker.invalidate_epoch()
@@ -1409,8 +1416,12 @@ class CompilerController:
     def stats(self) -> dict[str, Any]:
         worker_stats = self.worker.stats()
         evidence_stats = self.builder.evidence.reject_stats() if self.builder.evidence is not None else {}
+        discovery_stats = self.builder.evidence.hero_discovery_stats() if self.builder.evidence is not None else {
+            "hero_discovery_mode": "off", "hero_discovery_transitions": 0,
+            "hero_discovery_heroes_promoted": 0, "hero_discovery_controls_promoted": 0,
+        }
         perception_counts = self._perception.counts if self._perception is not None else {}
-        return {**worker_stats, **self._turn_counts, **evidence_stats,
+        return {**worker_stats, **self._turn_counts, **evidence_stats, **discovery_stats,
                 **{name: perception_counts.get(name, 0) for name in _PERCEPTION_COUNTERS},
                 "v11_perception_mode": self._perception_mode,
                 **{name: self._turn_counts[name] for name in _RECOVERY_COUNTERS},
