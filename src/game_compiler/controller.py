@@ -635,6 +635,7 @@ class CompilerController:
                  skill_cards: SkillCardStore | None = None, *, shadow: bool = False,
                  evidence_enabled: bool = True, bandit_mode: str = "active",
                  max_consults_per_episode: int = 16, max_gpu_seconds_per_episode: float = 6.0,
+                 consult_emergency_reserve: float = .25, inference_accounting_mode: str = "backend_reported",
                  compile_cooldown_frames: int = 60, game_memory: GameMemory | None = None,
                  v11_perception: str | bool | None = None, hero_discovery: str | bool | None = None,
                  option_executor_enabled: bool | None = None, learned_evidence_shadow: bool | None = None,
@@ -661,6 +662,7 @@ class CompilerController:
             policy=route_policy, max_gpu_seconds_per_episode=max_gpu_seconds_per_episode,
             cooldown_frames=8 if self._online_heuristic else 24,
             max_consults_per_episode=max_consults_per_episode,
+            emergency_reserve=consult_emergency_reserve,
         )
         perception = os.environ.get("GGC_V11_PERCEPTION") if v11_perception is None else v11_perception
         self._perception_mode = "active" if perception is True or perception == "1" else (
@@ -718,7 +720,13 @@ class CompilerController:
                     model, device="cpu", model_manifest_sha="untrained",
                 )
             self._learned_worker = learned_evidence_worker
-        self.worker = (_OptionCompilerWorker if self._option_enabled else AsyncCompilerWorker)(backend)
+        self.worker = (_OptionCompilerWorker if self._option_enabled else AsyncCompilerWorker)(
+            backend, accounting_mode=inference_accounting_mode,
+        )
+        self._effective_budget = {
+            "max_consults": max_consults_per_episode, "max_inference_s": max_gpu_seconds_per_episode,
+            "emergency_reserve": consult_emergency_reserve, "accounting_mode": inference_accounting_mode,
+        }
         self._turn_counts: Counter[str] = Counter()
         self._completions: deque[dict[str, Any]] = deque(maxlen=64)
         self._last_stamp: FrameStamp | None = None
@@ -1016,6 +1024,7 @@ class CompilerController:
         if completed is not None:
             self._completions.append({
                 "request_id": completed.request_id, "issued_frame": completed.stamp.frame,
+                "request_kind": completed.request_kind,
                 "observed_frame": stamp.frame, "status": completed.status, "schema_valid": completed.schema_valid,
                 "output_schema": completed.output_schema,
                 "ttft_ms": completed.ttft_ms, "total_ms": completed.total_ms,
@@ -1023,7 +1032,9 @@ class CompilerController:
                 "input_tokens": completed.input_tokens, "visual_tokens": completed.visual_tokens,
                 "crop_sizes": getattr(completed, "crop_sizes", ()),
                 "visual_resolution_retried": getattr(completed, "visual_resolution_retried", False),
-                "error_code": getattr(completed, "error_code", None) or completed.error,
+                "error_code": getattr(completed, "error_code", None),
+                "error": completed.error,
+                "telemetry": dict(completed.telemetry or {}),
             })
             accepted = self.router.mark_finished(completed.stamp, stamp, completed.gpu_s)
             if not accepted:
@@ -2306,6 +2317,7 @@ class CompilerController:
                 "recent_completions": list(self._completions),
                 "router_rejections": self.router.rejection_counts(),
                 "router_cost_by_kind": dict(self.router.cost_by_kind),
+                "effective_budget": dict(self._effective_budget),
                 "policy_availability": (
                     {"source": {"episode_epoch": available.source.episode_epoch,
                                 "scene_epoch": available.source.scene_epoch, "frame": available.source.frame},

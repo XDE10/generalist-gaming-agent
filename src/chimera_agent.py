@@ -124,6 +124,8 @@ class ChimeraAgent:
         vlm_subprocess: bool | None = None,
         v11_perception: str | bool | None = None,
         *,
+        consult_emergency_reserve: float = .25,
+        inference_accounting_mode: str = "backend_reported",
         enable_orchestrator: bool | None = None,
         orchestrator: CompetitionOrchestrator | None = None,
     ) -> None:
@@ -206,6 +208,8 @@ class ChimeraAgent:
                 bandit_mode=("shadow" if mode == "shadow" else "active") if bandit_mode is None else bandit_mode,
                 max_consults_per_episode=max_consults_per_episode,
                 max_gpu_seconds_per_episode=max_gpu_seconds_per_episode,
+                consult_emergency_reserve=consult_emergency_reserve,
+                inference_accounting_mode=inference_accounting_mode,
                 game_memory=self.game_memory,
                 v11_perception=v11_perception,
             )

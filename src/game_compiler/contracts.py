@@ -14,6 +14,12 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 
+# These are routing identities, not permission to emit additional output schemas.
+# The C0 compiler worker accepts only ``compile``; coach/actor remain reserved.
+REQUEST_KINDS = frozenset({"compile", "coach", "actor"})
+MAX_REQUEST_ID_CHARS = 256
+
+
 class TriState(str, Enum):
     TRUE = "TRUE"
     FALSE = "FALSE"
@@ -159,8 +165,13 @@ class CompileRequest:
     crop_compute_ms: float | None = None
     evidence: Mapping[str, Any] = field(default_factory=dict)
     option_preferences: Mapping[str, float] = field(default_factory=dict)
+    request_kind: str = "compile"
 
     def __post_init__(self) -> None:
+        if type(self.request_id) is not str or not 1 <= len(self.request_id) <= MAX_REQUEST_ID_CHARS:
+            raise ValueError(f"CompileRequest.request_id must be a string of 1..{MAX_REQUEST_ID_CHARS} characters")
+        if type(self.request_kind) is not str or self.request_kind not in REQUEST_KINDS:
+            raise ValueError("CompileRequest.request_kind must be compile, coach, or actor")
         object.__setattr__(self, "viewport", tuple(self.viewport))
         object.__setattr__(self, "facts", _freeze(self.facts))
         object.__setattr__(self, "targets", _freeze(self.targets))

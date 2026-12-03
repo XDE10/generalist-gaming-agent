@@ -49,6 +49,9 @@ __all__ = [
 
 MAX_OUTPUT_TOKENS = 384
 DEFAULT_MAX_VISUAL_TOKENS = 4096
+# Retain every accepted identity for the latest frame. On saturation refuse new
+# identities until the real frame/epoch advances, so replay cannot follow eviction.
+MAX_SAME_FRAME_REQUESTS = 64
 VLM_QUANTIZATIONS = ("nf4", "bf16", "fp8")
 MAX_PROMPT_TARGETS = 8
 MAX_TEXT_CHARS = 48
@@ -250,6 +253,12 @@ class CompileResult:
     compiled_policy: CompiledPolicyArtifact | None = None
     output_schema: str = SCHEMA_VERSION
     telemetry: dict[str, Any] | None = None
+    request_kind: str = "compile"
+    # gpu_seconds preserves the raw backend measurement. The optional charge
+    # keeps old constructed results compatible and makes the C0 wall budget
+    # explicit without relabeling HTTP/CPU wall time as CUDA time.
+    charged_seconds: float | None = None
+    error_code: str | None = None
 
     @property
     def total_ms(self) -> float:
@@ -257,7 +266,7 @@ class CompileResult:
 
     @property
     def gpu_s(self) -> float:
-        return self.gpu_seconds
+        return self.gpu_seconds if self.charged_seconds is None else self.charged_seconds
 
 
 @dataclass(frozen=True)
@@ -588,12 +597,16 @@ def _subprocess_model_factory() -> Callable[[dict[str, Any]], str]:
 class AsyncCompilerWorker:
     """Own one backend thread, one running request and one replaceable queued request."""
 
-    def __init__(self, backend: CompilerBackend) -> None:
+    def __init__(self, backend: CompilerBackend, *, accounting_mode: str = "backend_reported") -> None:
+        if accounting_mode not in ("backend_reported", "request_wall"):
+            raise ValueError("accounting_mode must be backend_reported or request_wall")
         self._backend = backend
+        self._accounting_mode = accounting_mode
         self._lock = Lock()
         self._condition = Condition(self._lock)
         self._epoch: tuple[int, FrameStamp | None] = (0, None)
         self._last_offer: tuple[int, FrameStamp] | None = None
+        self._same_frame_identities: set[tuple[str, str]] = set()
         self._episode_gpu: tuple[int | None, float] = (None, 0.0)
         self._sequence = 0
         # Events contain only plain values. The P0 owner drains them and alone
@@ -611,7 +624,8 @@ class AsyncCompilerWorker:
             "offered", "accepted", "started", "finished", "schema_valid", "schema_invalid", "errors",
             "cache_misses", "replaced_pending", "superseded_results", "discarded_pending", "stale_results",
             "expired_results", "consumed", "lock_contention", "gpu_seconds", "latency_ms_total",
-            "discarded_policy_v2_results",
+            "discarded_policy_v2_results", "unsupported_request_kind", "duplicate_requests",
+            "request_identity_backpressure", "result_identity_mismatch", "fatal_contract_errors",
         ), 0))
         self._thread = Thread(target=self._run, name="ggc-compiler", daemon=True)
         self._thread.start()
@@ -625,7 +639,11 @@ class AsyncCompilerWorker:
 
     @property
     def gpu_s(self) -> float:
-        """Cumulative backend GPU duration, including superseded and invalid output."""
+        """Cumulative selected charge, including superseded and invalid output.
+
+        The default retains backend GPU accounting. ``request_wall`` measures
+        backend execution plus output validation, excluding queue and P0 work.
+        """
         return self._counts["gpu_seconds"]
 
     def gpu_seconds_for(self, episode_epoch: int) -> float:
@@ -655,7 +673,7 @@ class AsyncCompilerWorker:
             # offer() reserves enough event slots before accepting work; at most
             # two accepted requests exist. Refuse new work rather than drop debt.
             self._events.append({"grant_id": work.grant_id, "request_id": work.request.request_id,
-                                 "event": event, **values})
+                                 "request_kind": work.request.request_kind, "event": event, **values})
 
     def offer(self, request: CompileRequest, *, compile_grant: Any = None) -> bool:
         """Queue a request or overwrite the waiting slot without waiting for the worker."""
@@ -667,23 +685,33 @@ class AsyncCompilerWorker:
             if len(self._events) > self._event_capacity - 8:
                 self._counts["event_backpressure"] += 1
                 return False
+            if self._closed or not isinstance(request, CompileRequest):
+                return False
+            if request.request_kind != "compile":
+                self._counts["unsupported_request_kind"] += 1
+                return False
+            stamp = request.stamp
+            if not isinstance(stamp, FrameStamp) or any(type(n) is not int or n < 0 for n in _stamp_key(stamp)):
+                return False
             if compile_grant is not None:
-                stamp = request.stamp
                 if (self._active is not None or self._pending is not None
                         or not compile_grant.stamp.same_generation(stamp)
                         or not compile_grant.stamp.frame <= stamp.frame <= compile_grant.expires_at_frame):
                     self._counts["refresh_rejected"] += 1
                     return False
-            if self._closed or not isinstance(request, CompileRequest):
-                return False
-            stamp = request.stamp
-            if not isinstance(stamp, FrameStamp) or any(type(n) is not int or n < 0 for n in _stamp_key(stamp)):
-                return False
             epoch, barrier = self._epoch
             if barrier is not None and (not barrier.same_generation(stamp) or stamp.frame < barrier.frame):
                 return False
             last_offer = self._last_offer
-            if last_offer is not None and last_offer[0] == epoch and _stamp_key(stamp) <= _stamp_key(last_offer[1]):
+            if last_offer is not None and last_offer[0] == epoch and _stamp_key(stamp) < _stamp_key(last_offer[1]):
+                return False
+            same_frame = last_offer is not None and last_offer == (epoch, stamp)
+            identity = (request.request_kind, request.request_id)
+            if same_frame and identity in self._same_frame_identities:
+                self._counts["duplicate_requests"] += 1
+                return False
+            if same_frame and len(self._same_frame_identities) >= MAX_SAME_FRAME_REQUESTS:
+                self._counts["request_identity_backpressure"] += 1
                 return False
             if self._pending is not None:
                 key = "replaced_pending" if self._pending.epoch == epoch else "discarded_pending"
@@ -701,6 +729,9 @@ class AsyncCompilerWorker:
             self._pending = _Work(request, epoch, self._sequence, time.perf_counter(),
                                   getattr(compile_grant, "grant_id", None))
             self._event(self._pending, "accepted")
+            if not same_frame:
+                self._same_frame_identities.clear()
+            self._same_frame_identities.add(identity)
             self._last_offer = (epoch, stamp)
             if self._episode_gpu[0] != stamp.episode_epoch:
                 self._episode_gpu = (stamp.episode_epoch, 0.0)
@@ -723,8 +754,16 @@ class AsyncCompilerWorker:
         result = self.poll_result(stamp)
         return result.plan if result is not None else None
 
-    def poll_result(self, stamp: FrameStamp) -> CompileResult | None:
-        """Consume a completion once, returning telemetry even if its plan expired."""
+    def poll_result(
+        self, stamp: FrameStamp, *, expected_request_id: str | None = None,
+        expected_request_kind: str | None = None,
+    ) -> CompileResult | None:
+        """Consume a matching completion once, including expired-plan telemetry.
+
+        Optional identity filters leave a different consumer's result untouched.
+        The stamp still determines generation and TTL validity; an ID match does
+        not make an old result fresh.
+        """
         if not self._lock.acquire(blocking=False):
             self._counts["lock_contention"] += 1
             return None
@@ -732,6 +771,10 @@ class AsyncCompilerWorker:
             if self._result is None:
                 return None
             work, result = self._result
+            if ((expected_request_id is not None and result.request_id != expected_request_id)
+                    or (expected_request_kind is not None and result.request_kind != expected_request_kind)):
+                self._counts["result_identity_mismatch"] += 1
+                return None
             self._result = None
             if (
                 work.epoch != self._epoch[0] or not stamp.same_generation(result.stamp)
@@ -751,7 +794,7 @@ class AsyncCompilerWorker:
         finally:
             self._lock.release()
 
-    def stats(self) -> dict[str, int | float | bool]:
+    def stats(self) -> dict[str, Any]:
         counts = self._counts.copy()
         replay_stats = self._backend.stats() if isinstance(self._backend, ReplayCompilerBackend) else {}
         subprocess_stats = self._backend.stats() if isinstance(self._backend, SubprocessVLMCompilerBackend) else {}
@@ -770,6 +813,7 @@ class AsyncCompilerWorker:
             "cost_by_episode": {str(k): v.copy() for k, v in self._cost_by_episode.copy().items()},
             "estimated_next_cost_s": self._last_cost[0],
             "estimated_cost_kind": self._last_cost[1],
+            "accounting_mode": self._accounting_mode,
         }
 
     def drain(self, timeout: float | None = None) -> bool:
@@ -818,6 +862,11 @@ class AsyncCompilerWorker:
             result = self._compile(work)
             with self._condition:
                 self._counts["finished"] += 1
+                # A later valid completion or scene transition must not hide a
+                # served-model/experiment-contract fault. This lifetime counter
+                # survives result replacement and is charged exactly once here.
+                if result.error_code is not None:
+                    self._counts["fatal_contract_errors"] += 1
                 details = result.telemetry or {}
                 kind = details.get("cost_kind", "request_wall")
                 cost = float(details.get("charged_inference_s", result.latency_ms / 1000))
@@ -838,10 +887,10 @@ class AsyncCompilerWorker:
                 elif work.sequence != self._sequence:
                     terminal = "superseded"
                 self._event(work, terminal, charged_inference_s=cost, measurement_kind=kind, reason=result.error)
-                self._counts["gpu_seconds"] += result.gpu_seconds
+                self._counts["gpu_seconds"] += result.gpu_s
                 episode, seconds = self._episode_gpu
                 if work.request.stamp.episode_epoch == episode:
-                    self._episode_gpu = (episode, seconds + result.gpu_seconds)
+                    self._episode_gpu = (episode, seconds + result.gpu_s)
                 self._counts["latency_ms_total"] += result.latency_ms
                 count_key = {
                     "ready": "schema_valid", "invalid": "schema_invalid", "error": "errors", "cache_miss": "cache_misses",
@@ -871,6 +920,7 @@ class AsyncCompilerWorker:
         output_schema = SCHEMA_VERSION
         expires = None
         error = None
+        error_code = None
         status = "ready"
         validation_started = None
         try:
@@ -926,6 +976,9 @@ class AsyncCompilerWorker:
             )
         except Exception as exc:
             status, error = "error", f"{type(exc).__name__}: {exc}"[:240]
+            code = getattr(exc, "error_code", None)
+            if type(code) is str and code.strip():
+                error_code = code.strip()[:64]
         if status != "ready":
             plan, compiled_policy, expires = None, None, None
         finished_at = time.perf_counter()
@@ -938,8 +991,21 @@ class AsyncCompilerWorker:
         if kind not in {"cuda_event_span", "server_inference_wall", "request_wall"}:
             kind = "request_wall"
         cost = output.gpu_seconds if kind != "request_wall" else request_wall
+        charged_seconds = output.gpu_seconds
+        if self._accounting_mode == "request_wall":
+            # Includes validation but not time in the latest-request slot. Both
+            # backends use this same measurement for C0; raw measurements remain
+            # available separately in gpu_seconds and gpu_time_source.
+            kind, cost = "request_wall", request_wall
+            charged_seconds = request_wall
         telemetry.update(queue_ms=queue_ms, cost_kind=kind, charged_inference_s=cost,
-                         request_wall_s=request_wall)
+                         request_wall_s=request_wall, accounting_mode=self._accounting_mode,
+                         backend_reported_gpu_seconds=output.gpu_seconds,
+                         budget_charge_s=charged_seconds, request_id=request.request_id,
+                         request_kind=request.request_kind)
+        telemetry.pop("fatal_contract_error", None)
+        if error_code is not None:
+            telemetry["fatal_contract_error"] = error_code
         if validation_started is not None:
             telemetry["validate_ms"] = (finished_at - validation_started) * 1000
         return CompileResult(
@@ -953,6 +1019,7 @@ class AsyncCompilerWorker:
             input_tokens=output.input_tokens, visual_tokens=output.visual_tokens,
             crop_sizes=output.crop_sizes, visual_resolution_retried=output.visual_resolution_retried,
             compiled_policy=compiled_policy, output_schema=output_schema, telemetry=telemetry,
+            request_kind=request.request_kind, charged_seconds=charged_seconds, error_code=error_code,
         )
 
 
@@ -1899,6 +1966,19 @@ class VLMCompilerBackend:
             output_tokens=output_tokens, fallback_crops=fallback_count,
             input_tokens=visual.input_tokens, visual_tokens=visual.visual_tokens, crop_sizes=visual.crop_sizes,
             visual_resolution_retried=visual.retried,
-            telemetry={"gpu_time_source": "cuda_event_span" if self._torch is not None else "request_wall"},
+            telemetry={
+                "gpu_time_source": "cuda_event_span" if self._torch is not None else "request_wall",
+                "raw_output_chars": len(raw),
+                "input_contract": {
+                    "schema": POLICY_SCHEMA_VERSION if self._prefer_policy_v2 else SCHEMA_VERSION,
+                    "three_shot": self._use_three_shot, "image_count": len(images),
+                    "max_output_tokens": MAX_OUTPUT_TOKENS, "temperature": 0, "top_p": 1,
+                    "enable_thinking": False,
+                },
+                "runtime_profile": {
+                    **getattr(self, "runtime_profile", {}), "model_family": self._model_family,
+                    "actual_model_type": getattr(getattr(self._model, "config", None), "model_type", None),
+                },
+            },
             allow_repair=self._enable_repair,
         )

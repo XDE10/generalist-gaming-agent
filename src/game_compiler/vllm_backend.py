@@ -65,7 +65,8 @@ _JPEG_QUALITY = 90
 _MAX_IMAGES = 3
 _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _LOCAL_AUTHORITY = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?", re.ASCII | re.IGNORECASE)
-_LOCAL_GET_PATHS = frozenset({"/health", "/version", "/metrics", "/v1/models", "/get_server_info", "/server_info"})
+_LOCAL_GET_PATHS = frozenset({"/health", "/version", "/metrics", "/v1/models", "/get_server_info", "/server_info",
+                              "/get_model_info", "/model_info"})
 
 
 def _loopback_address(endpoint: str) -> tuple[str, int]:
@@ -114,6 +115,11 @@ class BackendRouteSpec:
     max_output_tokens: int = MAX_OUTPUT_TOKENS
     engine_metadata: Mapping[str, Any] = field(default_factory=dict)
     chat_template_kwargs: Mapping[str, Any] = field(default_factory=dict)
+    profile_id: str | None = None
+    asset_manifest: str | None = None
+    asset_manifest_sha256: str | None = None
+    runtime_proof: str | None = None
+    strict_model_identity: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "endpoint", validate_loopback_endpoint(self.endpoint))
@@ -123,8 +129,27 @@ class BackendRouteSpec:
             raise ValueError("timeout must be positive and finite")
         if type(self.max_output_tokens) is not int or self.max_output_tokens < 1:
             raise ValueError("max_output_tokens must be a positive integer")
-        if any(type(x) is not bool for x in (self.three_shot, self.policy_v2, self.stream)):
+        if any(type(x) is not bool for x in (self.three_shot, self.policy_v2, self.stream, self.strict_model_identity)):
             raise ValueError("route switches must be boolean")
+        profile_fields = (self.asset_manifest, self.asset_manifest_sha256, self.runtime_proof)
+        if self.profile_id is None:
+            if any(value is not None for value in profile_fields):
+                raise ValueError("Asset attestation requires an explicit runtime profile")
+        else:
+            from .qwen_profile import PROFILE_ID
+
+            if self.profile_id != PROFILE_ID:
+                raise ValueError("Unsupported local server profile")
+            if any(not isinstance(value, str) or not value.strip() for value in profile_fields):
+                raise ValueError("Qwen profile requires pinned assets and a live runtime proof")
+            if not re.fullmatch(r"[0-9a-f]{64}", self.asset_manifest_sha256):
+                raise ValueError("Expected a SHA256 trust root for the asset manifest")
+            if any(not Path(value).is_absolute() for value in (self.asset_manifest, self.runtime_proof)):
+                raise ValueError("Profile manifests and proof must use absolute local paths")
+            if (not self.model or not self.strict_model_identity or not self.three_shot or not self.policy_v2
+                    or self.max_output_tokens != MAX_OUTPUT_TOKENS
+                    or dict(self.chat_template_kwargs) != {"enable_thinking": False}):
+                raise ValueError("Qwen C0 requires the frozen production policy prompt and nonthinking greedy output")
         for name in ("engine_metadata", "chat_template_kwargs"):
             value = getattr(self, name)
             if not isinstance(value, Mapping):
@@ -155,13 +180,27 @@ class BackendRouteSpec:
             policy = environ.get("GGC_VLM_POLICY_V2")
             if policy is not None and (policy not in {"0", "1"} or (policy == "1") != spec.policy_v2):
                 raise ValueError("Environment policy schema disagrees with route spec")
+            for env_name, field_name in (("GGC_VLM_PROFILE", "profile_id"),
+                                         ("GGC_QWEN_MANIFEST", "asset_manifest"),
+                                         ("GGC_QWEN_MANIFEST_SHA256", "asset_manifest_sha256"),
+                                         ("GGC_QWEN_RUNTIME_PROOF", "runtime_proof")):
+                if env_name in environ and environ[env_name].strip() != getattr(spec, field_name):
+                    raise ValueError(f"Environment {env_name} disagrees with route spec")
             return spec
         metadata = json.loads(environ.get("GGC_ENGINE_METADATA", "{}"))
         template = json.loads(environ.get("GGC_CHAT_TEMPLATE_KWARGS", "{}"))
+        profile = environ.get("GGC_VLM_PROFILE", "").strip() or None
+        if profile is not None and "GGC_CHAT_TEMPLATE_KWARGS" not in environ:
+            template = {"enable_thinking": False}
         return cls(environ.get("GGC_VLM_ENDPOINT", ""),
                    model=environ.get("GGC_VLM_MODEL", "").strip() or None,
                    three_shot=True, policy_v2=environ.get("GGC_VLM_POLICY_V2", "1") != "0",
-                   engine_metadata=metadata, chat_template_kwargs=template)
+                   engine_metadata=metadata, chat_template_kwargs=template,
+                   profile_id=profile,
+                   asset_manifest=environ.get("GGC_QWEN_MANIFEST", "").strip() or None,
+                   asset_manifest_sha256=environ.get("GGC_QWEN_MANIFEST_SHA256", "").strip() or None,
+                   runtime_proof=environ.get("GGC_QWEN_RUNTIME_PROOF", "").strip() or None,
+                   strict_model_identity=profile is not None)
 
     def to_dict(self) -> dict[str, Any]:
         return json.loads(json.dumps({name: getattr(self, name) for name in self.__dataclass_fields__
@@ -179,10 +218,36 @@ class BackendRouteSpec:
                 "GGC_EVAL_FAIL_FAST": "1", "CHIMERA_MODE": "compiler"}
 
     def build(self, *, require_ready: bool = True) -> "LocalServerVLMCompilerBackend":
-        backend = LocalServerVLMCompilerBackend(**self.to_dict())
+        options = self.to_dict()
+        for key in ("profile_id", "asset_manifest", "asset_manifest_sha256", "runtime_proof"):
+            options.pop(key, None)
+        runtime_profile = {}
+        assets = proof = None
+        if self.profile_id is not None:
+            from .qwen_profile import verify_qwen_manifest, verify_runtime_proof
+
+            assets = verify_qwen_manifest(self.asset_manifest, self.asset_manifest_sha256)
+            proof = verify_runtime_proof(self.runtime_proof, assets, endpoint=self.endpoint, served_model=self.model)
+            if proof.get("effective", {}).get("speculative_algorithm") != "NEXTN":
+                raise ValueError("Frozen Qwen C0 requires the verified NEXTN/MTP path")
+            options["engine_metadata"] = {**options["engine_metadata"], **assets.verified_metadata}
+            runtime_profile = {
+                **assets.verified_metadata, "profile_id": self.profile_id, "served_model": self.model,
+                "asset_manifest_sha256": self.asset_manifest_sha256, "route_config_sha": self.sha256,
+                "effective": proof["effective"], "runtime_proof_sha256": proof["runtime_proof_sha256"],
+                "launch_fingerprint": proof["launch_fingerprint"],
+            }
+        backend = LocalServerVLMCompilerBackend(**options)
         backend.route_config_sha = self.sha256
+        backend.runtime_profile = runtime_profile
         if require_ready:
             backend.ensure_ready()
+            if assets is not None:
+                from .qwen_profile import verify_live_server_info
+
+                live = json.loads(backend.get_local("/get_server_info"))
+                model_info = json.loads(backend.get_local("/get_model_info"))
+                verify_live_server_info(live, assets, proof, model_info=model_info)
         return backend
 
 
@@ -361,6 +426,14 @@ class LocalServerHTTPError(RuntimeError):
         self.stream_unsupported = stream_unsupported
 
 
+class LocalServerContractError(RuntimeError):
+    """A completed response violates the frozen experiment, even if other calls work."""
+
+    def __init__(self, code: str) -> None:
+        self.error_code = code
+        super().__init__(code)
+
+
 def _read_response(response: HTTPResponse) -> bytes:
     body = response.read(_MAX_RESPONSE_BYTES + 1)
     if len(body) > _MAX_RESPONSE_BYTES:
@@ -437,6 +510,7 @@ class LocalServerVLMCompilerBackend:
         policy_v2: bool = False, stream: bool = True, timeout: float = 60.0,
         max_output_tokens: int = MAX_OUTPUT_TOKENS, engine_metadata: Mapping[str, Any] | None = None,
         chat_template_kwargs: Mapping[str, Any] | None = None,
+        strict_model_identity: bool = False,
     ) -> None:
         self._endpoint = validate_loopback_endpoint(endpoint)
         if not 0 < timeout < math.inf:
@@ -451,6 +525,10 @@ class LocalServerVLMCompilerBackend:
         self._max_output_tokens = max_output_tokens
         self._engine_metadata = dict(engine_metadata or {})
         self._chat_template_kwargs = dict(chat_template_kwargs or {})
+        if type(strict_model_identity) is not bool:
+            raise ValueError("strict_model_identity must be boolean")
+        self._strict_model_identity = strict_model_identity
+        self.runtime_profile: dict[str, Any] = {}
 
     @contextmanager
     def _open(self, method: str, path: str, body: bytes | None = None):
@@ -512,6 +590,13 @@ class LocalServerVLMCompilerBackend:
         output = self.generate(messages, images)
         telemetry = dict(output.telemetry or {})
         telemetry["image_encode_ms"] += extract_ms
+        telemetry.update(
+            request_id=request.request_id, request_kind=request.request_kind,
+            input_contract={"schema": "ggc_policy_v2" if self._policy_v2 else request.schema_version,
+                            "three_shot": self._three_shot, "image_count": len(images),
+                            "max_output_tokens": self._max_output_tokens, "temperature": 0, "top_p": 1,
+                            "enable_thinking": self._chat_template_kwargs.get("enable_thinking", False)},
+        )
         return replace(output, fallback_crops=fallback_count, telemetry=telemetry)
 
     def generate(self, messages: list[dict[str, Any]], images: list[Any]) -> BackendOutput:
@@ -546,6 +631,7 @@ class LocalServerVLMCompilerBackend:
         metrics: dict[str, Any] = {}
         sglang_spec: dict[str, Any] = {}
         finish_reason = served_model = None
+        reasoning_chars = 0
         done = False
         with self._open("POST", "/v1/chat/completions", encoded) as response:
             streaming = response.headers.get_content_type() == "text/event-stream"
@@ -562,7 +648,10 @@ class LocalServerVLMCompilerBackend:
                 metrics.update(chunk.get("metrics") or {})
                 extension = chunk.get("sglext") or {}
                 sglang_spec.update(extension.get("spec_tokens_details") or {})
-                served_model = chunk.get("model") or served_model
+                if reported_model := chunk.get("model"):
+                    if self._strict_model_identity and reported_model != payload["model"]:
+                        raise LocalServerContractError("completion_model_mismatch")
+                    served_model = reported_model
                 choices = chunk.get("choices") or []
                 if not choices:
                     continue
@@ -571,12 +660,19 @@ class LocalServerVLMCompilerBackend:
                 message = choice.get("delta" if streaming else "message") or {}
                 content = message.get("content")
                 reasoning = message.get("reasoning") or message.get("reasoning_content")
+                if isinstance(reasoning, str):
+                    reasoning_chars += len(reasoning)
                 if content or reasoning:
                     first = received if first is None else first
                     last = received
                 if isinstance(content, str):
                     pieces.append(content)
         raw = "".join(pieces)
+        if self._strict_model_identity and served_model != payload["model"]:
+            raise LocalServerContractError("missing_completion_model")
+        if (self._strict_model_identity and self._chat_template_kwargs.get("enable_thinking") is False
+                and reasoning_chars):
+            raise LocalServerContractError("unexpected_reasoning")
         if first is None or last is None or not raw.strip() or (streaming and not (done or finish_reason)):
             raise RuntimeError("Local model server returned an empty or incomplete completion")
 
@@ -614,6 +710,10 @@ class LocalServerVLMCompilerBackend:
             "validate_ms": None, "spec_accept_rate": rate if rate is not None and rate <= 1 else None,
             "spec_draft_tokens": drafted, "spec_accepted_tokens": accepted, "finish_reason": finish_reason,
             "gpu_time_source": "server_inference_wall" if server_span else "request_wall",
+            "raw_output_chars": len(raw),
+            "reasoning_chars": reasoning_chars,
+            "runtime_profile": {**self.runtime_profile, "served_model": served_model,
+                                "route_config_sha": getattr(self, "route_config_sha", None)},
             "engine_metadata": {
                 **self._engine_metadata, "endpoint": self._endpoint, "model": served_model or payload["model"],
                 "transport": "sse" if streaming else "json",
