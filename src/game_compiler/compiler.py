@@ -998,15 +998,32 @@ class _TokenClock:
         self.last: float | None = None
         self.count = 0
 
-    def put(self, _values: Any) -> None:
+    @staticmethod
+    def _chunk_tokens(values: Any) -> int:
+        if values is None:
+            return 1
+        numel = getattr(values, "numel", None)
+        if callable(numel):
+            return max(0, int(numel()))
+        size = getattr(values, "size", None)
+        if isinstance(size, int):
+            return max(0, size)
+        if isinstance(values, (list, tuple)):
+            return sum(_TokenClock._chunk_tokens(item) for item in values)
+        return 1
+
+    def put(self, values: Any) -> None:
         if not self._seen_prompt:
             self._seen_prompt = True
+            return
+        n = self._chunk_tokens(values)
+        if n <= 0:
             return
         now = time.perf_counter()
         if self.first is None:
             self.first = now
         self.last = now
-        self.count += 1
+        self.count += n
 
     def end(self) -> None:
         pass

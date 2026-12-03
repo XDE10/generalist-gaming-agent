@@ -336,6 +336,22 @@ class CompilerWorkerTests(unittest.TestCase):
         self.assertTrue(worker.drain(2))
         self.assertEqual(worker.poll_result(bad.stamp).status, "error")
 
+    def test_token_clock_counts_mtp_multi_token_chunks(self):
+        import numpy as np
+        from src.game_compiler.compiler import _TokenClock
+
+        clock = _TokenClock()
+        # First call is the prompt (must be skipped)
+        clock.put(np.array([[10, 11, 12, 13, 14]]))
+        self.assertEqual(clock.count, 0)
+        self.assertIsNone(clock.first)
+        # Transformers MTP / speculative decoding delivers 3 tokens then 1 token -> must count as 4
+        clock.put(np.array([[101, 102, 103]]))
+        clock.put(np.array([[104]]))
+        self.assertEqual(clock.count, 4)
+        self.assertIsNotNone(clock.first)
+        self.assertGreaterEqual(clock.last, clock.first)
+
 
 if __name__ == "__main__":
     unittest.main()
