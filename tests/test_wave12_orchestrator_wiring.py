@@ -138,8 +138,9 @@ class OrchestratorWiringTests(unittest.TestCase):
         # Exercise the guarded exception path before the scoped compiler settings can be reused.
         def fail_tick(*args, **kwargs):
             self.assertFalse(agent.mod.allow_optical_flow)
-            self.assertIsNone(compiler._perception)
-            self.assertIsNone(compiler.builder.evidence._background_velocity)
+            self.assertIs(compiler._perception, perception)
+            self.assertFalse(perception.flow_allowed)
+            self.assertIs(compiler.builder.evidence._background_velocity, background)
             self.assertEqual(compiler.router.max_consults_per_episode, 0)
             raise RuntimeError("fixture failure")
 

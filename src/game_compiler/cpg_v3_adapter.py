@@ -20,6 +20,7 @@ from .cpg_v3_graph import (
     SCHEMA_VERSION, CPGv3GraphSpec, CPGv3Observation, CPGv3Runtime, validate_cpg_v3_graph,
 )
 from .dsl import DSLValidationError
+from .evidence import current_record
 from .policy_engine import PolicySpec, validate_policy_spec
 from .safety_shield import ContactTracks, SafetyShield
 
@@ -46,12 +47,15 @@ class CPGv3CompiledArtifact:
     dropped_fabricated_marks: int
     graph_spec: CPGv3GraphSpec
     role_assignments: Mapping[str, str]
-    _control_keys: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _control_records: Mapping[str, Mapping[str, Any]] = field(default_factory=dict, repr=False, compare=False)
     _session: object | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "role_assignments", MappingProxyType(dict(self.role_assignments)))
-        object.__setattr__(self, "_control_keys", MappingProxyType(dict(self._control_keys)))
+        object.__setattr__(self, "_control_records", MappingProxyType({
+            role: MappingProxyType(dict(witness, provenance=tuple(witness["provenance"])))
+            for role, witness in self._control_records.items()
+        }))
 
     def is_current(self, stamp: FrameStamp) -> bool:
         return self.stamp.same_generation(stamp) and 0 <= stamp.frame - self.stamp.frame < self.ttl_frames
@@ -71,16 +75,28 @@ class CPGv3AdapterStats:
     shield_vetoes: int = 0
 
 
-def _verified_entries(verified_controls: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
-    controls = verified_controls.get("controls", verified_controls)
+def _verified_entries(
+    verified_controls: Mapping[str, Any], stamp: FrameStamp, *, through_frame: int | None = None,
+) -> dict[str, Mapping[str, Any]]:
+    if not isinstance(verified_controls, Mapping):
+        return {}
+    field = "verified_controls"
+    envelope = current_record(verified_controls, field, stamp) if "controls" in verified_controls else None
+    controls = verified_controls if envelope is None else envelope.get("controls")
     entries = {}
     if isinstance(controls, Mapping):
         for role, value in controls.items():
-            entry = value if isinstance(value, Mapping) else {"key": value}
+            entry = current_record(value, field, stamp)
             key = entry.get("key")
             if (isinstance(role, str) and isinstance(key, str) and key.strip()
                     and entry.get("verified", True) is True and not entry.get("contradicted")):
-                entries[role] = entry
+                expiry = entry["valid_until_frame"]
+                if envelope is not None:
+                    expiry = min(expiry, envelope["valid_until_frame"])
+                if through_frame is None or through_frame <= expiry:
+                    entries[role] = entry if expiry == entry["valid_until_frame"] else dict(
+                        entry, valid_until_frame=expiry,
+                    )
     return entries
 
 
@@ -146,6 +162,7 @@ class CPGv3VLMAdapter:
         self._runtime = CPGv3Runtime()
         self._counts: Counter[str] = Counter()
         self._mounted: CPGv3CompiledArtifact | None = None
+        self._mounted_keys: dict[str, str] = {}
         self._latest_stamp: tuple[int, int, int] | None = None
         self._session = object()
 
@@ -170,7 +187,9 @@ class CPGv3VLMAdapter:
         world = dict(facts)
         if brief:
             world["brief"] = brief
-        world["verified_controls"] = {role: entry["key"] for role, entry in _verified_entries(verified_controls).items()}
+        world["verified_controls"] = {
+            role: entry["key"] for role, entry in _verified_entries(verified_controls, stamp).items()
+        }
         messages = cpg_v3_prompt.build_cpg_v3_messages(world, mark_map, use_som=use_som, few_shot=False)
         examples = []
         for example in cpg_v3_prompt.select_few_shot(world, few_shot_k):
@@ -208,10 +227,9 @@ class CPGv3VLMAdapter:
                             raw_valid = decode_json_output(raw_text) == doc
                         except DSLValidationError:
                             pass
-                    keys = {role: entry["key"] for role, entry in _verified_entries(verified_controls).items()}
                     artifact = CPGv3CompiledArtifact(
                         stamp, graph.ttl_frames, raw_valid, not raw_valid, dropped, graph, doc["roles"],
-                        _control_keys=keys, _session=session,
+                        _control_records=_verified_entries(verified_controls, stamp), _session=session,
                     )
         except (ValueError, RecursionError):
             pass
@@ -234,12 +252,21 @@ class CPGv3VLMAdapter:
 
     def mount(self, artifact: CPGv3CompiledArtifact, current_stamp: FrameStamp) -> bool:
         with self._lock:
+            mounted = self._mounted
+            older_source = (
+                mounted is not None and mounted.stamp.same_generation(artifact.stamp)
+                and artifact.stamp.frame < mounted.stamp.frame
+            )
             if (not self._accept_stamp(current_stamp) or artifact._session is not self._session
-                    or not artifact.is_current(current_stamp)):
+                    or not artifact.is_current(current_stamp) or older_source):
                 self._counts["stale_artifacts_rejected"] += 1
                 return False
             self._runtime.install_graph(artifact.graph_spec, frame=artifact.stamp.frame)
             self._mounted = artifact
+            # A usable graph can outlive the key witnesses that it was compiled against.
+            self._mounted_keys = {
+                role: entry["key"] for role, entry in _verified_entries(artifact._control_records, current_stamp).items()
+            }
             self._counts["graphs_mounted"] += 1
             return True
 
@@ -253,7 +280,9 @@ class CPGv3VLMAdapter:
             artifact = self._mounted
             if (not isinstance(observation, CPGv3Observation)
                     or stamp != FrameStamp(observation.episode_epoch, observation.scene_epoch, observation.frame)
-                    or (view is not None and view.stamp != stamp)):
+                    or type(observation.cadence) is not int or observation.cadence < 1
+                    or (view is not None and (view.stamp != stamp
+                                               or view.input_state.get("grid_frames", 4) != observation.cadence))):
                 self._counts["steps_abstained"] += 1
                 return None
             if not self._accept_stamp(stamp) or artifact is None:
@@ -261,12 +290,27 @@ class CPGv3VLMAdapter:
                 return None
             if not artifact.is_current(stamp):
                 self._mounted = None
+                self._mounted_keys.clear()
                 self._counts["stale_artifacts_rejected"] += 1
                 self._counts["steps_abstained"] += 1
                 return None
-            controls = {role: entry for role, entry in _verified_entries(observation.verified_controls).items()
-                        if artifact._control_keys.get(role) == entry["key"]}
-            proposal: ActionProposal | None = self._runtime.step(replace(observation, verified_controls=controls))
+            cadence = observation.cadence
+            dispatch_frame = (stamp.frame // cadence + 1) * cadence
+            controls = {
+                role: entry for role, entry in _verified_entries(
+                    observation.verified_controls, stamp, through_frame=dispatch_frame,
+                ).items() if self._mounted_keys.get(role) == entry["key"]
+            }
+            plan = self._runtime.step(replace(observation, verified_controls=controls))
+            proposal: ActionProposal | None = plan
+            press_frame = plan.scheduled_start_frame
+            # Timed pulses can press after the grid where their sequence takes effect.
+            if press_frame is not None and any(
+                entry["valid_until_frame"] < press_frame and
+                any(entry["key"] in step.get("keys", ()) for step in plan.params.get("steps", ()))
+                for entry in controls.values()
+            ):
+                proposal = None
             self._counts["steps_executed"] += 1
             if shield is not None and view is not None:
                 if shield_state is None and tracks is None:
@@ -283,6 +327,7 @@ class CPGv3VLMAdapter:
         with self._lock:
             self._runtime.on_restart(0)
             self._mounted = None
+            self._mounted_keys.clear()
             self._latest_stamp = None
             self._session = object()
 
@@ -290,6 +335,7 @@ class CPGv3VLMAdapter:
         with self._lock:
             self._runtime.reset_game()
             self._mounted = None
+            self._mounted_keys.clear()
             self._latest_stamp = None
             self._session = object()
             self._counts.clear()

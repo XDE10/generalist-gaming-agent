@@ -32,6 +32,7 @@ try:
     from .game_compiler.identify import OnlineCausalIdentifier
     from .game_compiler.memory import BestScoreRunManager, GameMemory
     from .game_compiler.progress import NumericHUDTracker
+    from .game_compiler.skills import release_inputs
     from .neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from .ocr_helper import OCRStamp, OfflineOCRHelper
     from .ui_bootstrap import TERMINAL_UI, UIBootstrapEngine
@@ -42,6 +43,7 @@ except ImportError:
     from game_compiler.identify import OnlineCausalIdentifier
     from game_compiler.memory import BestScoreRunManager, GameMemory
     from game_compiler.progress import NumericHUDTracker
+    from game_compiler.skills import release_inputs
     from neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from ocr_helper import OCRStamp, OfflineOCRHelper
     from ui_bootstrap import TERMINAL_UI, UIBootstrapEngine
@@ -231,6 +233,7 @@ class ChimeraAgent:
         self._orchestrator.on_new_game(game_id=game_id if game_id is not None else str(self._game_counter))
         self._orchestrator_game_started = True
         self._orchestrator_score_frame = -1
+        self._emergency_release_sent = False
 
     def _report_orchestrator_run(
         self, *, terminal: bool, frame: int | None = None, elapsed_s: float | None = None,
@@ -502,6 +505,7 @@ class ChimeraAgent:
         )
         try:
             self.mod.allow_optical_flow = plan.step_directive.allow_optical_flow
+            self._compiler.set_optical_flow_allowed(plan.step_directive.allow_optical_flow)
             return self._step_after_observation(obs, ledger_meta, t0, w, h, controls, cadence, terminal, plan)
         finally:
             self.mod.allow_optical_flow = True
@@ -511,28 +515,17 @@ class ChimeraAgent:
         compiler = self._compiler
         directive = plan.step_directive
         allow_vlm = plan.allow_vlm_compile and directive.allow_vlm_dispatch
-        if allow_vlm and directive.allow_optical_flow:
+        if allow_vlm:
             return compiler.tick(*args, **kwargs)
 
         # The controller checks both router limits before preparing any async request.
         router = compiler.router
         consult_limits = router.normal_consult_limit, router.max_consults_per_episode
-        perception = compiler._perception
-        evidence = compiler.builder.evidence
-        background = getattr(evidence, "_background_velocity", None)
-        if not allow_vlm:
-            router.normal_consult_limit = router.max_consults_per_episode = 0
-        if not directive.allow_optical_flow:
-            compiler._perception = None
-            if background is not None:
-                evidence._background_velocity = None
+        router.normal_consult_limit = router.max_consults_per_episode = 0
         try:
             return compiler.tick(*args, **kwargs)
         finally:
             router.normal_consult_limit, router.max_consults_per_episode = consult_limits
-            compiler._perception = perception
-            if not directive.allow_optical_flow and background is not None:
-                evidence._background_velocity = background
 
     def step(self, obs: Any, tools: list[Any]) -> Any:
         t0 = time.perf_counter()
@@ -581,7 +574,25 @@ class ChimeraAgent:
             self._reset_gameplay_tracking(ledger_meta["frame"])
 
         if emergency_skip:
+            self._compiler.interrupt_macro("orchestrator_emergency_skip")
+            held = obs.held or {}
+            if (not self._emergency_release_sent and not ledger_meta["duplicate_frame"]
+                    and (held.get("keys") or held.get("buttons"))):
+                release = release_inputs("orchestrator_emergency_release")
+                action = self._safe_action(release.tool, release.action_params(), w, h,
+                                           {"reason": release.evidence})
+                if action.tool == release.tool:
+                    self._emergency_release_sent = True
+                    frame = ledger_meta["frame"]
+                    self.ledger.record_intent(action.tool, action.params, source_frame=frame, decision_id=self._turn)
+                    self._action_hasher.update(
+                        json.dumps([frame, action.tool, action.params], sort_keys=True, separators=(",", ":")).encode()
+                    )
+                    self._turn += 1
+                    return action
             return self._safe_action("skip", {}, w, h, {"reason": "orchestrator_emergency_skip"})
+        if plan is not None:
+            self._emergency_release_sent = False
 
         # 2. Authoritative ActionLedger commit + 20Hz/10Hz NeuralVirtualMod perception
         st = self.mod.update(obs, ledger=self.ledger)
@@ -600,6 +611,14 @@ class ChimeraAgent:
         ocr_res = None
         terminal_ocr = None
         duplicate = ledger_meta["duplicate_frame"]
+        if (self.mode == "compiler" and not duplicate and not self.bootstrap.active
+                and self.bootstrap.bootstrap_uncertain and st.picture_frame == curr_frame
+                and not st.reused_picture):
+            menu_ep = self.bootstrap.menu_generation
+            recovery_min = self._compiler.recovery_ocr_min_frame(self.ledger, menu_ep, curr_frame, cadence)
+            if recovery_min is not None:
+                ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=recovery_min)
+                self.ocr.offer(OCRStamp(episode_epoch, menu_ep, curr_frame), obs.image, reduced=1)
         if (not duplicate and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
                 and st.picture_frame == curr_frame):
             if ledger_meta["skipped_grids"] > 1:
@@ -685,9 +704,20 @@ class ChimeraAgent:
             tool_name, params, reason = self._gameplay_fallback_action(obs, st, controls, w, h)
 
         compiler_proposal = None
-        if self._compiler is not None and not duplicate and (
-            plan is None or (plan.step_directive.allow_cpg_execution and plan.step_directive.allow_topo_planner)
-        ):
+        shield_only = plan is not None and not (
+            plan.step_directive.allow_cpg_execution and plan.step_directive.allow_topo_planner
+        )
+        if self._compiler is not None and not duplicate and shield_only:
+            lease = max(3, sum(step.get("duration_frames", 0) for step in params.get("steps", ())))
+            guarded = self._compiler.guard_fallback(
+                obs, self.ledger, st, ocr_res, self.bootstrap, self.mod.last_small_bgr,
+                ActionProposal(tool_name, params, lease, reason),
+            )
+            if guarded is None:
+                tool_name, params, reason = "skip", {}, "orchestrator_shield_abstain"
+            else:
+                tool_name, params, reason = guarded.tool, guarded.action_params(), guarded.evidence
+        elif self._compiler is not None and not duplicate:
             can_control = (
                 boot_cmd is None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
                 and st.picture_frame == curr_frame
@@ -708,6 +738,16 @@ class ChimeraAgent:
                 compiler_proposal = self._compiler.tick(*compiler_args, **controller_options)
             else:
                 compiler_proposal = self._tick_compiler_with_budget(plan, *compiler_args, **controller_options)
+            if self.mode == "compiler" and self.bootstrap.bootstrap_uncertain:
+                handoff = self._compiler.take_recovery_handoff()
+                if handoff is not None:
+                    self.bootstrap.bootstrap_uncertain = False
+                    self.bootstrap.reentry_mode = False
+                    self.bootstrap._action_applied_frame = handoff["applied_frame"]
+                    self.bootstrap.handoff_trace.append(handoff)
+                    self._bootstrap_done_frame = curr_frame
+                    self._bootstrap_done_elapsed_s = round(float(obs.elapsed_s), 2)
+                    self._reset_gameplay_tracking(curr_frame)
             if self.mode != "shadow" and compiler_proposal is not None and boot_cmd is None:
                 tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),
                                              compiler_proposal.evidence)

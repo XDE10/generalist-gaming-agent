@@ -70,10 +70,10 @@ class ActionLedgerBoundaryTests(unittest.TestCase):
         ledger = ActionLedger()
         ledger.on_observation(self.observation(4))
         ledger.record_intent("skip", {}, source_frame=4, decision_id=8)
-        duplicate = ledger.on_observation(self.observation(4))
+        raw = {"tool": "skip", "ok": True, "frame": 8, "received_frame": 4}
+        duplicate = ledger.on_observation(self.observation(4, receipt=raw))
         self.assertEqual(duplicate["receipt"]["invalid_reason"], "duplicate_frame")
         self.assertEqual(ledger.pending_source_frame, 4)
-        raw = {"tool": "skip", "ok": True, "frame": 8, "received_frame": 4}
         ledger.on_observation(self.observation(8, receipt=raw))
         ledger.on_observation(self.observation(8, receipt=raw))
         self.assertEqual(ledger.receipt_hits, 1)

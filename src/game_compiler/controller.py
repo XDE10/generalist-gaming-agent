@@ -17,20 +17,25 @@ from .compiler import (
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .evidence import current_record, evidence_record
-from .evidence_extractor import OnlineEvidenceExtractor, _Calibration, launch_keys
+from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, launch_keys
 from .flow_tracker import AsyncFlowWorker, SparseFlowTracker
 from .frame_view import FrameViewBuilder
 from .macro import MacroRuntime
 from .memory import GameMemory
 from .policy_engine import SCHEMA_VERSION as POLICY_SCHEMA_VERSION
 from .policy_engine import PolicyExecutor, PolicySpec, PolicyWorldState, compile_heuristic_policy
-from .progress import ProgressEvent, ProgressLedger, SkillPortfolioBandit
+from .progress import NumericHUDTracker, ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
 from .safety_shield import SafetyShield, click_target, clickable_targets, collect_contact_tracks
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
 from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
-from .ui_state import UIStateTracker
+from .ui_state import UIStateSnapshot, UIStateTracker
 from .visual_reward import VisualRewardDetector
+
+try:
+    from ..ui_bootstrap import TERMINAL_UI, _dialogue_controls, _submenu_visible
+except ImportError:
+    from ui_bootstrap import TERMINAL_UI, _dialogue_controls, _submenu_visible
 
 _LAYOUT_CACHE_SIZE = 32
 _MAX_VERIFIED_CONTROLS = 32
@@ -41,8 +46,17 @@ _COMMIT_CONTROLS = {"primary_button", "upgrade_card", "dialog_confirm"}
 _UI_CONTROLS = _COMMIT_CONTROLS | {"close_icon"}
 _UI_KEYS = ("Space", "Enter", "Escape")
 _UI_NO_EXECUTION = "unexecuted"
+_UI_HANDOFF_WINDOW_GRIDS = 6
+_UI_HANDOFF_MENU_LABEL = re.compile(
+    r"(?:play|start|begin|enter|continue|resume|demo(?: mode)?|attract mode|"
+    r"(?:press|click|tap)\b.*\bto (?:start|play|begin)|(?:choose|select|pick|draft)\s+.+)",
+    re.I,
+)
 _LAUNCH_LABEL = re.compile(r"(?:launch|serve)(?: ball| again)?", re.I)
-_RECOVERY_COUNTERS = ("ui_escape_proposed", "ui_escape_dispatched", "ui_modal_frames", "launch_probe_dispatched")
+_RECOVERY_COUNTERS = (
+    "ui_escape_proposed", "ui_escape_dispatched", "ui_modal_frames", "launch_probe_dispatched",
+    "ui_recovery_handoff_confirmed",
+)
 _FLOW_MAX_AGE = 8
 _VISUAL_EFFECT_FRAMES = 8
 _VISUAL_ACTION_TOOLS = frozenset({"sequence", "press_key", "hold_keys", "key_down", "click", "move", "drag", "scroll"})
@@ -54,7 +68,8 @@ _VISUAL_EVENT_COUNTERS = {
 }
 _PERCEPTION_COUNTERS = (
     "flow_offers", "flow_accepted", "flow_stale_dropped", "flow_bg_augmented",
-    "visual_reward_events", "visual_reward_progress_signals", *_VISUAL_EVENT_COUNTERS.values(),
+    "visual_reward_events", "visual_reward_progress_signals", "visual_reward_matched_pickup_events",
+    *_VISUAL_EVENT_COUNTERS.values(),
 )
 _LayoutFingerprint = tuple[tuple[int, int], str]
 
@@ -107,6 +122,25 @@ class _ClickOutcome:
 
 
 @dataclass(frozen=True, slots=True)
+class _UIEscapeReceipt:
+    decision: int
+    frame: int
+    tool: str
+    evidence: str
+    generation: tuple[int, int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class _UIHandoff:
+    escape: _UIEscapeReceipt
+    applied_frame: int
+    ready_frame: int
+    layout: UIStateSnapshot
+    gray: np.ndarray
+    viewport: tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
 class _GridPosition:
     node: int
     x: float
@@ -140,7 +174,7 @@ class _RestartEvidenceExtractor(OnlineEvidenceExtractor):
 
     def __init__(
         self, game_memory: GameMemory, *,
-        background_velocity: Callable[[FrameStamp, tuple[int, int]], tuple[float, float] | None] | None = None,
+        background_velocity: Callable[[FrameStamp, tuple[int, int]], BackgroundFlow | None] | None = None,
         hero_discovery: str | bool | None = None,
     ) -> None:
         super().__init__(background_velocity=background_velocity, hero_discovery=hero_discovery)
@@ -218,14 +252,8 @@ class _RestartEvidenceExtractor(OnlineEvidenceExtractor):
         return keys, live
 
 
-class _PerceptionProgressLedger(ProgressLedger):
-    def record_visual_progress(self, event: ProgressEvent) -> None:
-        self._events.append(event)
-
-
 @dataclass(frozen=True, slots=True)
 class _VisualAction:
-    decision_id: int
     applied: int
     controls: frozenset[tuple[tuple[str, ...], tuple[str, ...]]]
     pointer_targets: frozenset[tuple[int, int]]
@@ -236,15 +264,24 @@ class _V11Perception:
         self.visual = VisualRewardDetector()
         self.flow = AsyncFlowWorker(SparseFlowTracker(fps=20.0))
         self.counts: Counter[str] = Counter()
+        self.flow_allowed = True
         self.reset(new_game=True)
 
-    def reset(self, *, new_game: bool = False) -> None:
+    def _reset_flow(self) -> None:
         self.flow.invalidate_epoch()
         self._flow_scope = None
         self._flow_sources: OrderedDict[int, tuple[FrameStamp, tuple[int, int], float]] = OrderedDict()
         self._flow_result: tuple[int, int] | None = None
-        self._flow_velocity: tuple[float, float] | None = None
+        self._flow_estimate: BackgroundFlow | None = None
         self._flow_result_stale = False
+
+    def set_optical_flow_allowed(self, allowed: bool) -> None:
+        if not allowed and self.flow_allowed:
+            self._reset_flow()
+        self.flow_allowed = allowed
+
+    def reset(self, *, new_game: bool = False) -> None:
+        self._reset_flow()
         self._visual_scope = None
         self._clear_visual_window()
         if new_game:
@@ -260,7 +297,9 @@ class _V11Perception:
         self._visual_entities: tuple[dict, ...] | None = None
         self._visual_action: _VisualAction | None = None
 
-    def _poll_flow(self, stamp: FrameStamp, viewport: tuple[int, int]) -> tuple[float, float] | None:
+    def _poll_flow(self, stamp: FrameStamp, viewport: tuple[int, int]) -> BackgroundFlow | None:
+        if not self.flow_allowed:
+            return None
         scope = stamp.episode_epoch, stamp.scene_epoch, viewport
         if self._flow_scope != scope:
             if self._flow_scope is not None and not self._flow_result_stale:
@@ -270,7 +309,7 @@ class _V11Perception:
             self.flow.invalidate_epoch(stamp.episode_epoch)
             self._flow_scope = scope
             self._flow_sources.clear()
-            self._flow_result = self._flow_velocity = None
+            self._flow_result = self._flow_estimate = None
             self._flow_result_stale = False
         # Let the controller enforce the shorter deadline so expired results are counted.
         snapshot = self.flow.poll(stamp.frame, stamp.episode_epoch, max_age_frames=max(_FLOW_MAX_AGE, stamp.frame))
@@ -279,7 +318,7 @@ class _V11Perception:
         key = snapshot.episode_epoch, snapshot.source_frame
         if key != self._flow_result:
             self._flow_result = key
-            self._flow_velocity = None
+            self._flow_estimate = None
             self._flow_result_stale = False
         source = self._flow_sources.get(snapshot.source_frame)
         if (source is None or snapshot.episode_epoch != stamp.episode_epoch
@@ -288,11 +327,11 @@ class _V11Perception:
             if not self._flow_result_stale:
                 self.counts["flow_stale_dropped"] += 1
                 self._flow_result_stale = True
-            self._flow_velocity = None
+            self._flow_estimate = None
             return None
         if self._flow_result_stale:
             return None
-        if self._flow_velocity is None:
+        if self._flow_estimate is None:
             camera = snapshot.camera
             if (snapshot.is_3d_perspective or camera.confidence < .55 or camera.inlier_ratio < .60
                     or abs(camera.zoom) > .012 or abs(camera.rotation_rad) > .025
@@ -301,17 +340,25 @@ class _V11Perception:
                 return None
             # SparseFlowTracker already divides the image displacement by the source-frame gap.
             fps = source[2]
-            self._flow_velocity = camera.dx * fps, camera.dy * fps
+            previous = snapshot.previous_frame
+            previous_source = self._flow_sources.get(previous) if type(previous) is int else None
+            if (previous_source is None or not previous_source[0].same_generation(stamp)
+                    or previous_source[1] != viewport or previous_source[2] != fps
+                    or previous >= snapshot.source_frame):
+                previous = None
+            self._flow_estimate = BackgroundFlow((camera.dx * fps, camera.dy * fps), previous, snapshot.source_frame)
             self.counts["flow_accepted"] += 1
-        return self._flow_velocity
+        return self._flow_estimate
 
-    def background_velocity(self, stamp: FrameStamp, viewport: tuple[int, int]) -> tuple[float, float] | None:
-        velocity = self._poll_flow(stamp, viewport)
-        if velocity is not None:
+    def background_velocity(self, stamp: FrameStamp, viewport: tuple[int, int]) -> BackgroundFlow | None:
+        flow = self._poll_flow(stamp, viewport)
+        if flow is not None:
             self.counts["flow_bg_augmented"] += 1
-        return velocity
+        return flow
 
     def observe_flow(self, view: FrameView, picture: np.ndarray | None, fps: float) -> None:
+        if not self.flow_allowed:
+            return
         stamp, viewport = view.stamp, view.viewport
         self._poll_flow(stamp, viewport)
         if picture is None or stamp.frame <= next(reversed(self._flow_sources), -1):
@@ -323,7 +370,7 @@ class _V11Perception:
         self.counts["flow_offers"] += 1
 
     def observe_visual(self, view: FrameView, state: Any, picture: np.ndarray | None, ledger: Any,
-                       *, gameplay: bool, active: bool) -> ProgressEvent | None:
+                       *, gameplay: bool, active: bool) -> None:
         stamp = view.stamp
         frame = stamp.frame
         scope = stamp.episode_epoch, stamp.scene_epoch, view.viewport
@@ -335,7 +382,7 @@ class _V11Perception:
             self._clear_visual_window()
             self._visual_scope = scope
         if frame <= self._visual_tick:
-            return None
+            return
         previous_tick, self._visual_tick = self._visual_tick, frame
         receipt = ledger.last_receipt
         tool, target = receipt.get("matched_tool"), receipt.get("target_frame")
@@ -344,7 +391,6 @@ class _V11Perception:
                 or (tool not in (None, "skip") and target != frame)):
             self._visual_action = None
         action = self._visual_action
-        effect = None
         if picture is not None:
             hero = next((t for t in view.targets if gameplay and t.kind == "hero" and t.conf >= .75), None)
             hero_xy = (hero.cx, hero.cy) if hero is not None and self._visual_hero in (None, hero.handle_id) else None
@@ -370,12 +416,10 @@ class _V11Perception:
                     onset = event.details["disappearance_frame"]
                     if (action.applied < onset <= frame <= action.applied + _VISUAL_EFFECT_FRAMES
                             and self._has_visual_exposure(ledger, action, onset)):
-                        effect = ProgressEvent("visual_progress", 0.0, 1.0, (action.applied, frame),
-                                               action.decision_id, event.confidence)
+                        self.counts["visual_reward_matched_pickup_events"] += 1
                         self._visual_action = None
         if active and gameplay and tool not in (None, "skip"):
             self._note_visual_action(view, ledger, previous_tick)
-        return effect
 
     def _note_visual_action(self, view: FrameView, ledger: Any, previous_tick: int) -> None:
         self._visual_action = None
@@ -407,7 +451,7 @@ class _V11Perception:
             if neutral.pointer_known and type(x) is int and type(y) is int and (x, y) != neutral.pointer:
                 pointers.add((x, y))
         if controls or pointers:
-            self._visual_action = _VisualAction(decision_id, frame, frozenset(controls), frozenset(pointers))
+            self._visual_action = _VisualAction(frame, frozenset(controls), frozenset(pointers))
 
     @staticmethod
     def _has_visual_exposure(ledger: Any, action: _VisualAction, onset: int) -> bool:
@@ -467,7 +511,7 @@ class CompilerController:
             self.builder.evidence = self._restart_evidence
         elif evidence_enabled:
             self.builder.evidence = OnlineEvidenceExtractor(background_velocity=background, hero_discovery=hero_discovery)
-        self.progress = _PerceptionProgressLedger()
+        self.progress = ProgressLedger()
         self.skills = SkillExecutor(require_online_evidence=self._online_heuristic)
         self.macro = MacroRuntime(self.skills)
         self.skill_cards = skill_cards
@@ -596,8 +640,11 @@ class CompilerController:
 
     def _reset_recovery(self) -> None:
         self._ui_snapshot = None
-        self._ui_receipt: tuple[int, int, str, str] | None = None
+        self._ui_generation: tuple[int, int, int] | None = None
+        self._ui_receipt: _UIEscapeReceipt | None = None
         self._ui_effect: tuple[int, str] | None = None
+        self._ui_handoff: _UIHandoff | None = None
+        self._ui_handoff_confirmation: dict[str, Any] | None = None
         self._recovery_available_frame = 0
         self._launch_available_frame = 0
         self._quiet_launch_grids = 0
@@ -648,6 +695,10 @@ class CompilerController:
             return ActionProposal("skip", {}, 1, "high_urgency:observe", "reactive_move")
         return release_inputs("high_urgency:release", "reactive_move")
 
+    def set_optical_flow_allowed(self, allowed: bool) -> None:
+        if self._perception is not None:
+            self._perception.set_optical_flow_allowed(allowed)
+
     def tick(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
@@ -696,33 +747,13 @@ class CompilerController:
         receipt = ledger.last_receipt
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
         if self._ui_tracker is not None:
-            view = self._observe_recovery(view, state, small_bgr, receipt, progress)
-        visual_effect = None
-        if self._perception is not None:
-            fresh = (state.picture_frame == stamp.frame and not state.reused_picture
-                     and isinstance(small_bgr, np.ndarray) and small_bgr.dtype == np.uint8
-                     and (small_bgr.ndim == 2 or (small_bgr.ndim == 3 and small_bgr.shape[2] in (3, 4)))
-                     and min(small_bgr.shape[:2]) >= 3)
-            picture = small_bgr if fresh else None
-            self._perception.observe_flow(view, picture, source_fps)
-            gameplay = (view.facts["gameplay_confirmed"] == TriState.TRUE
-                        and not state.respawn_suspected and not view.input_state.get("modal_open")
-                        and not (self._ui_snapshot is not None and self._ui_snapshot.is_blocking_ui
-                                 and self._ui_snapshot.confidence >= .8))
-            visual_effect = self._perception.observe_visual(
-                view, state, picture, ledger, gameplay=gameplay, active=can_control and self._perception_mode == "active",
-            )
-            if visual_effect is not None:
-                self.progress.record_visual_progress(visual_effect)
-                self._perception.counts["visual_reward_progress_signals"] += 1
-                progress = (*progress, visual_effect)
+            view = self._observe_recovery(view, state, small_bgr, ledger, bootstrap, ocr_result, progress)
+        self._observe_perception(view, state, small_bgr, ledger, source_fps, can_control=can_control)
         self._observe_clicks(stamp, progress)
         self._observe_grid(view, progress)
-        self.bandit.observe(progress if visual_effect is None else (
-            *progress[:-1], replace(visual_effect, channel="effect_observed"),
-        ), stamp.frame)
+        self.bandit.observe(progress, stamp.frame)
         effects = frozenset(event.decision_id for event in progress if event.decision_id is not None and (
-            event.channel in {"effect_observed", "visual_progress"}
+            event.channel == "effect_observed"
             or event.channel == "score_delta" and event.after > event.before
         ))
         if effects:
@@ -906,23 +937,55 @@ class CompilerController:
             self._plan_failed = True
         return proposal
 
+    def recovery_ocr_min_frame(self, ledger: Any, menu_generation: int, frame: int, cadence: int) -> int | None:
+        handoff = self._ui_handoff
+        if (
+            handoff is not None
+            and handoff.escape.generation == (ledger.episode_epoch, ledger.epoch, menu_generation)
+            and handoff.ready_frame <= frame <= handoff.ready_frame + _UI_HANDOFF_WINDOW_GRIDS * cadence
+        ):
+            return max(handoff.ready_frame, frame - cadence)
+        return None
+
+    def take_recovery_handoff(self) -> dict[str, Any] | None:
+        handoff, self._ui_handoff_confirmation = self._ui_handoff_confirmation, None
+        return handoff
+
     def _observe_recovery(self, view: FrameView, state: Any, picture: np.ndarray | None,
-                          receipt: Mapping, progress: tuple) -> FrameView:
+                          ledger: Any, bootstrap: Any, ocr_result: Any, progress: tuple) -> FrameView:
+        stamp = view.stamp
+        menu_generation = getattr(bootstrap, "menu_generation", None)
+        if type(menu_generation) is not int:
+            self._reset_recovery()
+            return view
+        generation = (ledger.episode_epoch, ledger.epoch, menu_generation)
+        tracker = self._ui_tracker
+        if self._ui_generation is not None and self._ui_generation != generation:
+            self._reset_recovery()
+            tracker.on_restart()
+        self._ui_generation = generation
+
+        receipt = ledger.last_receipt
         pending, self._ui_receipt = self._ui_receipt, None
         target_frame = receipt.get("target_frame")
         if (receipt.get("dropped") or receipt.get("ok") is False or (
                 receipt.get("matched") is True and receipt.get("matched_tool") not in (None, "skip")
-                and type(target_frame) is int and target_frame < view.stamp.frame)):
+                and type(target_frame) is int and target_frame < stamp.frame)):
             self._ui_effect = None
-        if pending is not None:
-            decision, source, tool, evidence = pending
+            self._ui_handoff = None
+        if pending is not None and pending.generation == generation:
             if (receipt.get("matched") is True and receipt.get("ok") is True and not receipt.get("dropped")
-                    and receipt.get("next_grid_hit") is True and receipt.get("source_frame") == source
-                    and receipt.get("matched_decision_id") == decision and receipt.get("matched_tool") == tool
-                    and type(target_frame) is int):
-                self._ui_effect = target_frame + (2 if tool == "click" else 1), evidence
+                    and receipt.get("next_grid_hit") is True and receipt.get("source_frame") == pending.frame
+                    and receipt.get("matched_decision_id") == pending.decision and receipt.get("matched_tool") == pending.tool
+                    and type(target_frame) is int and pending.frame < target_frame <= stamp.frame):
+                ready_frame = target_frame + (2 if pending.tool == "click" else 1)
+                self._ui_effect = ready_frame, pending.evidence
+                if (bootstrap.bootstrap_uncertain and self._ui_snapshot is not None
+                        and self._ui_snapshot.frame == pending.frame and tracker._gray is not None):
+                    self._ui_handoff = _UIHandoff(
+                        pending, target_frame, ready_frame, self._ui_snapshot, tracker._gray, tracker._viewport,
+                    )
 
-        stamp = view.stamp
         previous, self._ui_snapshot = self._ui_snapshot, None
         if state.picture_frame != stamp.frame or picture is None or not picture.size:
             self._quiet_launch_grids = 0
@@ -934,9 +997,10 @@ class CompilerController:
         hero_moved = bool(hero and old_hero and old_hero.is_current(stamp) and hero.handle_id == old_hero.handle_id
                           and max(abs(hero.cx - old_hero.cx), abs(hero.cy - old_hero.cy)) >= .008)
         cadence = view.input_state["grid_frames"]
+        if self._ui_handoff is not None and stamp.frame > self._ui_handoff.ready_frame + _UI_HANDOFF_WINDOW_GRIDS * cadence:
+            self._ui_handoff = None
         ready_frame, action_taken = self._ui_effect or (stamp.frame, _UI_NO_EXECUTION)
         defer_feedback = stamp.frame < ready_frame
-        tracker = self._ui_tracker
         # A grid picture is drawn before its input takes effect. Retain the offer until a post-input picture.
         # The tracker treats None as implicit execution and otherwise settles its pending offer on observe().
         reserved = tracker._pending if defer_feedback else None
@@ -953,6 +1017,8 @@ class CompilerController:
             if defer_feedback:
                 tracker._pending = reserved
         self._ui_snapshot = snapshot
+        if bootstrap.bootstrap_uncertain:
+            self._confirm_recovery_picture(state, ledger, menu_generation, stamp.frame, cadence, ocr_result)
 
         effect_frame = next_grid_frame(view)
         targets = ()
@@ -995,6 +1061,56 @@ class CompilerController:
             "launch_probe_keys": ready_keys,
             "launch_probe_target": launch_target.handle_id if launch_target else None,
         })
+
+    def _confirm_recovery_picture(self, state: Any, ledger: Any, menu_generation: int, frame: int,
+                                  cadence: int, ocr_result: Any) -> None:
+        """Require more than animation or a successful input receipt to leave bootstrap."""
+        minimum = self.recovery_ocr_min_frame(ledger, menu_generation, frame, cadence)
+        handoff, snapshot = self._ui_handoff, self._ui_snapshot
+        if minimum is None or handoff is None or snapshot.is_blocking_ui or ocr_result is None or (
+                state.reused_picture or state.scene_cut or state.death_suspected or state.respawn_suspected):
+            return
+        source = ocr_result.stamp
+        if (source.episode_epoch != ledger.episode_epoch or source.menu_epoch != menu_generation
+                or not minimum <= source.source_frame <= frame):
+            return
+        boxes = ocr_result.boxes[:48]
+        if _submenu_visible(boxes) or _dialogue_controls(boxes)[0] or any(
+                box.conf >= .65 and (
+                    TERMINAL_UI.search(box.text.lower())
+                    or _UI_HANDOFF_MENU_LABEL.fullmatch(box.text.strip().rstrip("!."))
+                ) for box in boxes):
+            return
+        hud = NumericHUDTracker._locate(boxes, source.source_frame)
+        if not (hud.keys() - {"best_score_delta"}) or any(
+                hud[name].value <= 0 for name in ("health_delta", "lives_delta") if name in hud):
+            return
+
+        tracker = self._ui_tracker
+        gray = tracker._gray
+        if (tracker._viewport != handoff.viewport or gray.shape != handoff.gray.shape
+                or float(np.mean(np.abs(gray - handoff.gray) >= 16)) < .04):
+            return
+        # An attract loop can animate outside its persistent start controls.
+        # Check the old controls even when the current tracker calls the picture gameplay.
+        h, w = gray.shape
+        old_h, old_w = handoff.viewport
+        for candidate in handoff.layout.candidates:
+            x, y, width, height = candidate.bbox
+            left, top = x * w / old_w, y * h / old_h
+            right, bottom = (x + width) * w / old_w, (y + height) * h / old_h
+            if any(abs(rect.left - left) <= w * .025 and abs(rect.right - right) <= w * .025
+                   and abs(rect.top - top) <= h * .025 and abs(rect.bottom - bottom) <= h * .025
+                   for rect in tracker._rects):
+                return
+        self._ui_handoff = None
+        self._ui_handoff_confirmation = {
+            "frame": frame, "menu_gen": menu_generation, "state": "CONFIRMED",
+            "reason": "verified_recovery_handoff", "issued_frame": handoff.escape.frame,
+            "applied_frame": handoff.applied_frame, "ocr_src_frame": source.source_frame,
+            "gameplay_signal": "recovery_hud",
+        }
+        self._turn_counts["ui_recovery_handoff_confirmed"] += 1
 
     @staticmethod
     def _recovery_click(view: FrameView, target: TargetHandle, evidence: str, skill: str) -> ActionProposal:
@@ -1084,7 +1200,7 @@ class CompilerController:
             self._pending_clicks.clear()
         for event in progress:
             pending = self._pending_clicks.get(event.decision_id)
-            if pending is None or event.channel not in {"effect_observed", "visual_progress", "score_delta"}:
+            if pending is None or event.channel not in {"effect_observed", "score_delta"}:
                 continue
             trial = self._click_trials[pending.target]
             if event.channel == "score_delta":
@@ -1162,6 +1278,42 @@ class CompilerController:
             parts = evidence.split(":")
             return parts[1] if len(parts) >= 2 and parts[1] else "unknown"
         return "rewritten"
+
+    def _observe_perception(
+        self, view: FrameView, state: Any, small_bgr: Any, ledger: Any, source_fps: float, *, can_control: bool,
+    ) -> None:
+        perception = self._perception
+        if perception is None:
+            return
+        fresh = (state.picture_frame == view.stamp.frame and not state.reused_picture
+                 and isinstance(small_bgr, np.ndarray) and small_bgr.dtype == np.uint8
+                 and (small_bgr.ndim == 2 or (small_bgr.ndim == 3 and small_bgr.shape[2] in (3, 4)))
+                 and min(small_bgr.shape[:2]) >= 3)
+        picture = small_bgr if fresh else None
+        perception.observe_flow(view, picture, source_fps)
+        ui = self._ui_snapshot
+        gameplay = (view.facts["gameplay_confirmed"] == TriState.TRUE
+                    and not state.respawn_suspected and not view.input_state.get("modal_open")
+                    and not (ui is not None and ui.frame == view.stamp.frame and ui.is_blocking_ui and ui.confidence >= .8))
+        perception.observe_visual(
+            view, state, picture, ledger, gameplay=gameplay, active=can_control and self._perception_mode == "active",
+        )
+
+    def guard_fallback(
+        self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
+        small_bgr: Any, proposal: ActionProposal,
+    ) -> ActionProposal | None:
+        """Check a fallback without running the compiler or its planning workers."""
+        self.interrupt_macro("orchestrator_rule_shield_only")
+        view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr)
+        source_fps = float((obs.info or {}).get("fps", 20) or 20)
+        self._observe_perception(view, state, small_bgr, ledger, source_fps, can_control=True)
+        return self._guard_proposal(view, state, proposal, max(1.0, source_fps))
+
+    def interrupt_macro(self, reason: str) -> None:
+        if self.macro.active:
+            self.macro.invalidate(reason)
+            self._finish_pending_card(failure_mode="interrupted")
 
     def _guard_proposal(
         self, view: FrameView, state: Any, proposal: ActionProposal | None, fps: float,
@@ -1374,7 +1526,11 @@ class CompilerController:
             source = self._last_stamp.frame
             if proposal.skill_id == "ui_escape":
                 self._turn_counts["ui_escape_dispatched"] += 1
-                self._ui_receipt = decision_id, source, proposal.tool, proposal.evidence
+                if self._ui_generation is not None:
+                    self._ui_receipt = _UIEscapeReceipt(
+                        decision_id, source, proposal.tool, proposal.evidence, self._ui_generation,
+                    )
+                self._ui_handoff = None
                 self._recovery_available_frame = source + 8
             elif proposal.skill_id == "launch_probe":
                 self._turn_counts["launch_probe_dispatched"] += 1

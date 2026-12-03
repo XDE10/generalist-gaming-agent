@@ -141,6 +141,7 @@ class ActionLedger:
         self.episode_epoch: int = getattr(self, "episode_epoch", 0) + 1
         self._last_elapsed_s: float = -1.0
         self._prev_obs_frame: int | None = None
+        self._first_obs_clock: tuple[int, float] | None = None
         self._prev_program: list[dict[str, Any]] = []
         self._prev_post_state: FrameInputState | None = None
         self._pending_intent: dict[str, Any] | None = None
@@ -229,14 +230,25 @@ class ActionLedger:
         cadence = max(1, int((getattr(obs, "info", None) or {}).get("grid_frames", 4) or 4))
         held = dict(getattr(obs, "held", None) or {})
         curr_program = list(getattr(obs, "program", None) or [])
+        clock = curr_frame, elapsed_s
 
         # 1. Detect new game or reload/relaunch epoch boundary
+        # A game may end before returning a receipt for its first observation.
+        repeated_first_packet = (
+            clock == self._first_obs_clock == (self._prev_obs_frame, self._last_elapsed_s)
+            and not last_action and not curr_program
+            and not held.get("keys") and not held.get("buttons")
+            and not getattr(obs, "program_left_s", 0.0)
+        )
         is_new_game = (
             self._prev_obs_frame is not None
-            and (curr_frame < self._prev_obs_frame or elapsed_s < self._last_elapsed_s - 1e-6)
+            and (repeated_first_packet or curr_frame < self._prev_obs_frame
+                 or elapsed_s < self._last_elapsed_s - 1e-6)
         )
         if is_new_game:
             self.reset_game()
+        if self._first_obs_clock is None:
+            self._first_obs_clock = clock
 
         dropped = list(last_action.get("dropped") or [])
         reloaded = any(d.get("code") in ("reload", "relaunch") for d in dropped)

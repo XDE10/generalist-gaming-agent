@@ -6,6 +6,7 @@ from dataclasses import replace
 from threading import Event, enumerate as threads
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 from src.action_ledger import ActionLedger
@@ -17,9 +18,15 @@ from src.ui_bootstrap import UIBootstrapEngine
 from test_ggc_compiler_integration import make_observation, perception
 
 
-def _flow(frame, epoch, **camera_changes):
+def _flow(frame, epoch, *, previous_frame=None, **camera_changes):
     camera = replace(FlowCameraMotion(.001, -.007, 0., 0., .90, .85), **camera_changes)
-    return FlowSnapshot(frame, epoch, 0., camera, (), None, True, False)
+    return FlowSnapshot(frame, epoch, 0., camera, (), None, True, False, previous_frame=previous_frame)
+
+
+def _panned_picture(texture, x, y):
+    height, width = texture.shape[:2]
+    transform = np.float32([[1, 0, x * width], [0, 1, y * height]])
+    return cv2.warpAffine(texture, transform, (width, height), borderMode=cv2.BORDER_WRAP)
 
 
 class _CompletedFlow:
@@ -186,13 +193,15 @@ class PerceptionTests(unittest.TestCase):
                 controller = self.controller(setting)
                 fixture = _Run(controller, fps=40)
                 worker = controller._perception.flow if setting else None
+                texture = np.random.default_rng(13).integers(0, 256, fixture.image.shape, dtype=np.uint8)
                 x, y = .50, .80
                 for frame in range(0, 29, 4):
                     if worker is not None and frame >= 8:
-                        worker.result = _flow(frame - 4, fixture.ledger.episode_epoch)
+                        worker.result = _flow(frame - 4, fixture.ledger.episode_epoch, previous_frame=frame - 8)
                     x += .004
                     y += -.028 - (.024 if frame in (16, 28) else 0)
                     fixture.sample(frame, send="ArrowUp" if frame in (8, 20) else None, hero=(x, y),
+                                   picture=_panned_picture(texture, .004 * (frame // 4), -.028 * (frame // 4)),
                                    camera_confidence=.15, native_velocity=(.02, -.14))
                 extractor = controller.builder.evidence
                 controls = extractor._verified(controller._last_stamp)[1]
@@ -260,19 +269,18 @@ class PerceptionTests(unittest.TestCase):
         self.assertEqual(extractor._verified(controller._last_stamp)[1], {})
 
     @patch("src.game_compiler.controller.AsyncFlowWorker", _CompletedFlow)
-    def test_active_zero_hud_pickup_reaches_progress_with_real_exposure(self):
+    def test_active_zero_hud_pickup_records_only_telemetry_with_real_exposure(self):
         with patch.dict(os.environ, {"GGC_V11_PERCEPTION": "1"}):
             controller = self.controller()
         _Run(controller).pickup_scene()
         stats = controller.stats()
         self.assertEqual(stats["visual_reward_pickup_events"], 1)
         self.assertGreaterEqual(stats["visual_reward_events"], 1)
-        self.assertEqual(stats["visual_reward_progress_signals"], 1)
-        events = controller.progress.recent(100)
-        event, = (event for event in events if event.channel == "visual_progress")
-        self.assertEqual((event.decision_id, event.frame_window, event.before, event.after), (0, (4, 12), 0., 1.))
+        self.assertEqual(stats["visual_reward_matched_pickup_events"], 1)
+        self.assertEqual(stats["visual_reward_progress_signals"], 0)
         self.assertIsNone(controller.progress.hud.best_score)
-        self.assertFalse(any("score" in event.channel for event in events))
+        self.assertFalse(any(event.channel in {"visual_progress", "score_delta"}
+                             for event in controller.progress.recent(100)))
 
     @patch("src.game_compiler.controller.AsyncFlowWorker", _CompletedFlow)
     def test_passive_unexecuted_blocked_and_cut_pickups_do_not_credit_progress(self):
@@ -284,6 +292,7 @@ class PerceptionTests(unittest.TestCase):
                 if "cut" not in options:
                     self.assertEqual(controller.stats()["visual_reward_pickup_events"], 1)
                 self.assertEqual(controller.stats()["visual_reward_progress_signals"], 0)
+                self.assertEqual(controller.stats()["visual_reward_matched_pickup_events"], 0)
 
     @patch("src.game_compiler.controller.AsyncFlowWorker", _CompletedFlow)
     def test_duplicate_reused_frames_and_flash_do_not_create_progress(self):
@@ -338,7 +347,7 @@ class PerceptionTests(unittest.TestCase):
                 fixture.pickup_scene()
                 worker, = {thread for thread in threads() if thread.name == "sparse-flow"} - before
                 self.assertTrue(started.wait(3))
-                self.assertEqual(controller.stats()["visual_reward_progress_signals"], 1)
+                self.assertEqual(controller.stats()["visual_reward_matched_pickup_events"], 1)
                 controller.on_restart(12)
                 self.assertEqual(controller.progress.recent(), ())
                 for game in range(1, 33):

@@ -76,6 +76,7 @@ _EDGE_KERNEL = np.ones((3, 3), np.uint8)
 _MAX_TARGETS = 12
 _MIN_MOVE = .009
 _SCROLL_NOISE = .006
+_STILL_CAMERA_SPEED = .045
 _REJECT_LIMIT = 65535
 _REJECT_REASONS = (
     "gameplay_unconfirmed", "stale_picture", "unstable_scene", "duplicate_sample",
@@ -114,6 +115,16 @@ class _DiscoveryAnchor:
     key: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class BackgroundFlow:
+    velocity: tuple[float, float]
+    previous_frame: int | None
+    source_frame: int
+
+    def covers(self, start: int, end: int) -> bool:
+        return self.previous_frame == start and self.source_frame == end
+
+
 @dataclass
 class _Sample:
     frame: int
@@ -125,6 +136,7 @@ class _Sample:
     reused_picture: bool
     elapsed_s: float
     background_velocity: tuple[float, float] | None
+    background_flow: BackgroundFlow | None = None
 
     def offset(self, before: _Sample | None) -> tuple[float, float] | None:
         if before is None or not self.camera_still or not before.camera_still or not self.actor or not before.actor:
@@ -148,9 +160,12 @@ class _Sample:
         # Optical flow maps previous background pixels into the current image, in screen axes.
         bg_dx, bg_dy = vx * dt, vy * dt
         old_vx, old_vy = before.background_velocity or (0., 0.)
-        if before.background_velocity is None or dt * math.hypot(vx - old_vx, vy - old_vy) > _SCROLL_NOISE:
-            # Camera-follow can start during an action. Corroborate the new velocity
-            # over the full interval because the latest flow estimate may span only part of it.
+        flow = self.background_flow
+        uncovered = ((flow is not None or before.background_flow is not None)
+                     and (flow is None or not flow.covers(before.frame, self.frame)))
+        if (uncovered or before.background_velocity is None
+                or dt * math.hypot(vx - old_vx, vy - old_vy) > _SCROLL_NOISE):
+            # Agreement between cached velocities cannot cover a later input interval.
             if before.gray is None or self.gray is None:
                 return None
             (sx, sy), response = cv2.phaseCorrelate(before.gray.astype(np.float32), self.gray.astype(np.float32))
@@ -379,7 +394,7 @@ class OnlineEvidenceExtractor:
 
     def __init__(
         self, *, legacy_controls: bool = False,
-        background_velocity: Callable[[FrameStamp, tuple[int, int]], tuple[float, float] | None] | None = None,
+        background_velocity: Callable[[FrameStamp, tuple[int, int]], BackgroundFlow | None] | None = None,
         hero_discovery: str | bool | None = None,
     ) -> None:
         self._legacy_controls = legacy_controls
@@ -580,15 +595,20 @@ class OnlineEvidenceExtractor:
             self._reject("low_hero_conf" if any(target.kind == "hero" for target in targets) else "no_hero")
         velocity = state.bg_vx, state.bg_vy
         confidence = state.camera_confidence
+        flow = None
         if self._background_velocity is not None and confidence < .7 and not state.reused_picture:
             estimated = self._background_velocity(stamp, viewport)
-            if estimated is not None:
-                velocity, confidence = estimated, .7
+            if estimated is not None and (
+                math.hypot(*estimated.velocity) >= _STILL_CAMERA_SPEED
+                or (self._prev is not None and estimated.covers(self._prev.frame, frame))
+            ):
+                flow = estimated
+                velocity, confidence = flow.velocity, .7
         camera_speed = math.hypot(*velocity)
-        still = camera_speed < .045 and (confidence >= .25 or state.motion_ratio <= .04)
+        still = camera_speed < _STILL_CAMERA_SPEED and (confidence >= .25 or state.motion_ratio <= .04)
         background = velocity if not still and confidence >= .7 and math.isfinite(camera_speed) else None
         current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None,
-                          state.motion_ratio, bool(state.reused_picture), state.elapsed_s, background)
+                          state.motion_ratio, bool(state.reused_picture), state.elapsed_s, background, flow)
         previous = self._prev
         displacement = current.offset(previous)
         self._prev = current

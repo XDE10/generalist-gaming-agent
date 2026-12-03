@@ -18,6 +18,7 @@ from src.game_compiler.attribution import ExposureEvent, NoOpInterval
 from src.game_compiler.contracts import ActionProposal, FrameStamp, FrameView, TriState
 from src.game_compiler.cpg_v3_adapter import CPGv3AdapterStats, CPGv3VLMAdapter
 from src.game_compiler.cpg_v3_graph import CPGv3Entity, CPGv3Observation
+from src.game_compiler.evidence import evidence_record
 from src.game_compiler.safety_shield import SafetyShield
 from src.game_compiler.som import MarkItem
 
@@ -47,10 +48,20 @@ def _payload(*, rules=None, roles=None, ttl=60):
     }
 
 
+def _controls(stamp, entries=CONTROLS):
+    def stamped(payload):
+        return evidence_record("verified_controls", stamp, payload, confidence=1.0, provenance=("fixture",))
+
+    return stamped({"controls": {
+        role: stamped(value if isinstance(value, dict) else {"key": value})
+        for role, value in entries.items()
+    }})
+
+
 def _observation(stamp=STAMP, **changes):
     return replace(CPGv3Observation(
         frame=stamp.frame, episode_epoch=stamp.episode_epoch, scene_epoch=stamp.scene_epoch,
-        viewport_wh=VIEWPORT, verified_controls=CONTROLS, facts={"on_ground": True},
+        viewport_wh=VIEWPORT, verified_controls=_controls(stamp), facts={"on_ground": True},
         hero_xy=(40, 60), target_hit_frame=(stamp.frame // 4 + 1) * 4, timed_action_role="jump",
     ), **changes)
 
@@ -68,10 +79,10 @@ class CPGv3VLMAdapterTests(unittest.TestCase):
     def setUp(self):
         self.adapter = CPGv3VLMAdapter()
 
-    def _compile(self, *, stamp=STAMP, raw=None, valid_mark_ids=("M1", "M2"), controls=CONTROLS):
+    def _compile(self, *, stamp=STAMP, raw=None, valid_mark_ids=("M1", "M2"), controls=None):
         return self.adapter.compile_vlm_response(
             json.dumps(_payload()) if raw is None else raw, stamp=stamp,
-            valid_mark_ids=valid_mark_ids, verified_controls=controls,
+            valid_mark_ids=valid_mark_ids, verified_controls=_controls(stamp) if controls is None else controls,
         )
 
     def _mount(self, *, stamp=STAMP, raw=None):
@@ -91,7 +102,7 @@ class CPGv3VLMAdapterTests(unittest.TestCase):
                 self.adapter.reset_for_new_game()
                 bundle = self.adapter.build_prompt_bundle(
                     stamp=STAMP, image_bgr=image, marks=MARKS, facts={"on_ground": TriState.TRUE},
-                    verified_controls=CONTROLS, brief="Jump window on the next grid", use_som=som_enabled,
+                    verified_controls=_controls(STAMP), brief="Jump window on the next grid", use_som=som_enabled,
                     few_shot_k=few_shots,
                 )
                 self.assertEqual(bundle["stamp"], STAMP)
@@ -156,20 +167,19 @@ class CPGv3VLMAdapterTests(unittest.TestCase):
             artifact.role_assignments["M404"] = "hero"
 
     def test_controls_must_match_compile_and_live_evidence(self):
-        compile_controls = {"controls": {"jump": {"key": "F9", "verified": False},
-                                         "move_right": "d"}}
+        compile_controls = _controls(STAMP, {"jump": {"key": "F9", "verified": False}, "move_right": "d"})
         artifact = self._compile(controls=compile_controls)
         self.assertTrue(self.adapter.mount(artifact, STAMP))
-        self.assertIsNone(self._step(verified_controls={"jump": "F9"}))
+        self.assertIsNone(self._step(verified_controls=_controls(STAMP, {"jump": "F9"})))
         next_frame = replace(STAMP, frame=13)
         self._mount(stamp=next_frame)
         for frame, controls in enumerate((
             {"jump": "F9"}, {}, {"jump": {"key": "Space", "verified": False}},
             {"jump": {"key": "Space", "contradicted": True}},
         ), start=13):
-            self.assertIsNone(self._step(replace(STAMP, frame=frame), verified_controls=controls))
-        self.assertEqual(_keys(self._step(replace(STAMP, frame=17), verified_controls={"controls": CONTROLS})),
-                         ["Space"])
+            stamp = replace(STAMP, frame=frame)
+            self.assertIsNone(self._step(stamp, verified_controls=_controls(stamp, controls)))
+        self.assertEqual(_keys(self._step(replace(STAMP, frame=17))), ["Space"])
 
     def test_strict_parse_and_unrepairable_responses(self):
         clean = self._compile()
@@ -220,7 +230,7 @@ class CPGv3VLMAdapterTests(unittest.TestCase):
         artifact = self._compile()
         last = replace(STAMP, frame=71)
         self.assertTrue(artifact.is_current(last))
-        self.assertTrue(self.adapter.mount(artifact, last))
+        self.assertTrue(self.adapter.mount(artifact, replace(STAMP, frame=51)))
         self.assertEqual(_keys(self._step(last)), ["Space"])
         self.assertIsNone(self._step(replace(STAMP, frame=72)))
         self.assertFalse(self.adapter.mount(artifact, last))

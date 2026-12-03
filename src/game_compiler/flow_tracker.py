@@ -52,7 +52,7 @@ class CorridorEstimate:
 
 @dataclass(frozen=True, slots=True)
 class FlowSnapshot:
-    """Evidence scoped to a source frame and episode, with wall-clock compute time."""
+    """Evidence scoped to a measured frame pair and episode."""
 
     source_frame: int
     episode_epoch: int
@@ -62,6 +62,7 @@ class FlowSnapshot:
     corridor: CorridorEstimate | None
     scrolling_detected: bool
     is_3d_perspective: bool
+    previous_frame: int | None = None
 
 
 _NO_CAMERA = FlowCameraMotion(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -107,7 +108,8 @@ class SparseFlowTracker:
         if source_frame <= self._source_frame:
             return None
 
-        gap = source_frame - self._source_frame
+        previous_frame = self._source_frame
+        gap = source_frame - previous_frame
         previous = self._previous
         points, tracked, fit = self._track(previous, gray)
         self._previous = gray
@@ -133,7 +135,7 @@ class SparseFlowTracker:
         scrolling = camera.confidence >= 0.35 and camera.dx ** 2 + camera.dy ** 2 >= 0.008 ** 2
         return FlowSnapshot(
             source_frame, episode_epoch, (time.perf_counter() - started) * 1000.0,
-            camera, clusters, corridor, scrolling, perspective,
+            camera, clusters, corridor, scrolling, perspective, previous_frame=previous_frame,
         )
 
     def _gray_frame(self, frame: np.ndarray) -> np.ndarray:
