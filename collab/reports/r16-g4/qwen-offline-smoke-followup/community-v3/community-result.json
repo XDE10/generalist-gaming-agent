@@ -1,0 +1,505 @@
+{
+  "source": "nihilisticneuralnet/gga-qwen3-8-flash-next-agent",
+  "status": "response_received",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.178.04, 97887 MiB",
+  "startup_argv": [
+    "/tmp/sgl-intel/venv/bin/sglang",
+    "serve",
+    "--model-path",
+    "/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1",
+    "--load-format",
+    "safetensors",
+    "--model-loader-extra-config",
+    "{\"enable_multithread_load\":false}",
+    "--served-model-name",
+    "flashnext",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8001",
+    "--tensor-parallel-size",
+    "1",
+    "--dtype",
+    "bfloat16",
+    "--quantization",
+    "auto-round",
+    "--kv-cache-dtype",
+    "fp8_e4m3",
+    "--mem-fraction-static",
+    "0.94",
+    "--context-length",
+    "65536",
+    "--page-size",
+    "64",
+    "--max-running-requests",
+    "3",
+    "--chunked-prefill-size",
+    "8192",
+    "--max-prefill-tokens",
+    "16384",
+    "--cuda-graph-max-bs-decode",
+    "3",
+    "--cuda-graph-bs-decode",
+    "1",
+    "2",
+    "3",
+    "--mamba-ssm-dtype",
+    "bfloat16",
+    "--max-mamba-cache-size",
+    "24",
+    "--mamba-radix-cache-strategy",
+    "extra_buffer",
+    "--mamba-track-interval",
+    "64",
+    "--mamba-backend",
+    "flashinfer",
+    "--linear-attn-decode-backend",
+    "flashinfer",
+    "--linear-attn-prefill-backend",
+    "flashinfer",
+    "--moe-runner-backend",
+    "auto",
+    "--ple-offload-embedding",
+    "--trust-remote-code",
+    "--mm-feature-transport",
+    "cpu",
+    "--image-processor-backend",
+    "pil",
+    "--reasoning-parser",
+    "qwen3",
+    "--tool-call-parser",
+    "qwen3_coder",
+    "--default-chat-template-kwargs",
+    "{\"preserve_thinking\":true}",
+    "--watchdog-timeout",
+    "1800",
+    "--schedule-policy",
+    "lpm",
+    "--warmups",
+    "structured_output",
+    "--enable-cache-report",
+    "--enable-metrics",
+    "--enable-request-time-stats-logging",
+    "--weight-loader-prefetch-checkpoints",
+    "--weight-loader-drop-cache-after-load",
+    "--chat-template",
+    "/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1/chat_template.jinja",
+    "--gdn-mtp-cache-mode",
+    "none",
+    "--speculative-algorithm",
+    "NEXTN",
+    "--speculative-num-steps",
+    "3",
+    "--speculative-eagle-topk",
+    "1",
+    "--speculative-num-draft-tokens",
+    "4",
+    "--speculative-draft-model-path",
+    "/tmp/sgl-intel/draft-view-746747f37bf36968",
+    "--speculative-draft-model-quantization",
+    "compressed-tensors",
+    "--speculative-moe-runner-backend",
+    "auto",
+    "--speculative-draft-kv-cache-dtype",
+    "fp8_e4m3",
+    "--speculative-accept-threshold-single",
+    "1.0",
+    "--speculative-accept-threshold-acc",
+    "1.0",
+    "--speculative-token-map",
+    "/kaggle/input/datasets/dfranzen/pennyroyal-v253/hot_tokens_64k.pt"
+  ],
+  "ready_s": 727.952,
+  "models": {
+    "object": "list",
+    "data": [
+      {
+        "id": "flashnext",
+        "object": "model",
+        "created": 1796306298,
+        "owned_by": "sglang",
+        "root": "flashnext",
+        "parent": null,
+        "max_model_len": 65536
+      }
+    ]
+  },
+  "speculative_algorithm": "EAGLE",
+  "server_version": "0.5.19+gd00d88efc8d6",
+  "images": [
+    [
+      640,
+      360
+    ],
+    [
+      372,
+      209
+    ],
+    [
+      372,
+      210
+    ]
+  ],
+  "spec_metrics_before": [
+    "sglang:spec_verify_calls_total{engine_type=\"unified\",model_name=\"flashnext\"} 16.0",
+    "sglang:spec_accept_length{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_accept_rate{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_cap_length{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_block_accept_length{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_num_steps{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_num_draft_tokens{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0"
+  ],
+  "ttft_ms": 243.10667400004604,
+  "chunks": [
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "```"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "json\n{\n"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "  \"action_s"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "uggestion\": \"move"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "_up"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "\",\n  \""
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "visual_obs"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "ervation\": \"The"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " player's ship is"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " at"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " the bottom of the"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " screen, and a"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " red enemy ship"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " is visible"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": " at the top.\""
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null,
+            "content": "\n}\n```"
+          },
+          "logprobs": null,
+          "finish_reason": null,
+          "matched_stop": null
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": null
+          },
+          "logprobs": null,
+          "finish_reason": "stop",
+          "matched_stop": 248046
+        }
+      ]
+    },
+    {
+      "id": "e3a5e2bedf78402a9c23d761d44d5013",
+      "object": "chat.completion.chunk",
+      "created": 1796306298,
+      "model": "flashnext",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 426,
+        "total_tokens": 477,
+        "completion_tokens": 51,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 388
+        },
+        "reasoning_tokens": 0
+      }
+    }
+  ],
+  "spec_metrics": [
+    "sglang:spec_verify_calls_total{engine_type=\"unified\",model_name=\"flashnext\"} 32.0",
+    "sglang:spec_accept_length{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_accept_rate{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_cap_length{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_block_accept_length{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_num_steps{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0",
+    "sglang:spec_num_draft_tokens{engine_type=\"unified\",model_name=\"flashnext\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"} 0.0"
+  ]
+}
