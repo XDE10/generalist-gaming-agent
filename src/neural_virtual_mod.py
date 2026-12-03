@@ -80,6 +80,35 @@ class StaticProposal:
     kind_hint: str = "salient_object"  # "ui_rect" | "salient_object"
 
 
+@dataclass(frozen=True)
+class ObservationFreshness:
+    """Source time and measurement time are separate from pixel equality.
+
+    A static picture at a new, stamped source frame is a new observation. It
+    can establish a neutral control interval, but cannot manufacture a new
+    optical-flow/track measurement. ``reused_picture`` remains tail telemetry.
+    """
+
+    source_advanced: bool
+    decision_pixels_changed: bool
+    tail_subframes_static: bool
+    picture_source_frame: int | None
+    observed_frame: int
+    episode_epoch: int
+    ledger_epoch: int
+    track_measurement_frame: int | None = None
+    picture_matches_observation: bool = True
+
+    def is_current(self, frame: int, episode_epoch: int | None = None,
+                   ledger_epoch: int | None = None) -> bool:
+        return bool(
+            self.source_advanced and self.picture_matches_observation
+            and self.picture_source_frame == self.observed_frame == frame
+            and (episode_epoch is None or self.episode_epoch == episode_epoch)
+            and (ledger_epoch is None or self.ledger_epoch == ledger_epoch)
+        )
+
+
 @dataclass
 class VirtualModState:
     frame_idx: int
@@ -104,6 +133,7 @@ class VirtualModState:
     reused_picture: bool = False
     static_proposals: list[StaticProposal] = field(default_factory=list)
     scene_hash: str = ""
+    freshness: ObservationFreshness | None = None
 
 
 def decode_jpeg_bgr(jpeg_bytes: bytes, reduced: int = 1) -> np.ndarray:
@@ -181,6 +211,7 @@ class NeuralVirtualMod:
         self._last_full_jpeg: bytes | None = None
         self._last_picture_frame: int | None = None
         self._last_picture_jpeg: bytes | None = None
+        self._last_track_measurement_frame: int | None = None
         self._last_state: VirtualModState | None = None
         self._last_scene_hist: np.ndarray | None = None
         self._last_static_proposals: list[StaticProposal] = []
@@ -197,7 +228,7 @@ class NeuralVirtualMod:
         return self._last_small_bgr
 
     def recent_track_frames(self, min_frame: int) -> tuple[ForensicRecord, ...]:
-        """Return actual track updates, excluding held and repeated pictures."""
+        """Return exactly the source frames on which _update_tracks ran."""
         return tuple(row for row in self._forensic_ring
                      if row.frame_idx >= min_frame and row.tracks_updated)
 
@@ -555,6 +586,7 @@ class NeuralVirtualMod:
         if current_frame == 0 and not recent and obs.image:
             recent = [(0.0, obs.image)]
         previous_frame = self._last_picture_frame if self._last_picture_frame is not None else -1
+        previous_decision_jpeg = self._last_picture_jpeg
         samples = {
             round(ts * fps): (ts, jpeg)
             for ts, jpeg in [*history, *recent]
@@ -641,6 +673,7 @@ class NeuralVirtualMod:
                 self._prev_gray = None
                 self._prev_heavy_frame = None
                 self._prev_heavy_jpeg = None
+                self._last_track_measurement_frame = None
                 self._camera_causal_score *= 0.5
 
             if is_heavy and small_bgr is not None:
@@ -702,7 +735,11 @@ class NeuralVirtualMod:
                     motion_ratio = max(motion_ratio, light_motion_ratio, heavy_motion_ratio)
                     if not frame_scene_cut:
                         self._update_tracks(dets, dt, heavy_action_dir if heavy_action_known else None)
-                        tracks_updated = not reused_picture
+                        # The last light subframe can be identical even though
+                        # this heavy endpoint differs from the previous heavy
+                        # endpoint. Record the measurement we actually made.
+                        tracks_updated = True
+                        self._last_track_measurement_frame = sample_frame_idx
                 else:
                     motion_ratio = max(motion_ratio, light_motion_ratio)
 
@@ -720,7 +757,7 @@ class NeuralVirtualMod:
             # observations, not fabricated interpolated measurements.
             hero_candidates = [
                 e for e in self._tracks.values()
-                if e.age >= 2 and e.causal_score > 0.22
+                if e.age >= 2 and e.missed == 0 and e.causal_score > 0.22
             ]
             frame_hero = max(hero_candidates, key=lambda e: e.causal_score) if hero_candidates else None
             self._forensic_ring.append(ForensicRecord(
@@ -786,6 +823,16 @@ class NeuralVirtualMod:
             reused_picture=reused_picture,
             static_proposals=list(self._last_static_proposals),
             scene_hash=self._last_scene_hash,
+            freshness=ObservationFreshness(
+                source_advanced=bool(frames) and self._last_picture_frame > previous_frame,
+                decision_pixels_changed=bool(frames) and self._last_picture_jpeg != previous_decision_jpeg,
+                tail_subframes_static=bool(frames) and reused_picture,
+                picture_source_frame=self._last_picture_frame,
+                observed_frame=current_frame,
+                episode_epoch=epoch_key[0], ledger_epoch=epoch_key[1],
+                track_measurement_frame=self._last_track_measurement_frame,
+                picture_matches_observation=self._last_picture_jpeg == getattr(obs, "image", None),
+            ),
         )
         self._last_state = state
         return state

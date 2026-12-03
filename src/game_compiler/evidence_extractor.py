@@ -6,7 +6,7 @@ import os
 import re
 from collections import Counter, deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -26,8 +26,8 @@ _PURPOSES = {
     "jump_btn": r"jump|hop",
     "timing_btn": r"time|timing|beat|rhythm|release at|hit (?:the )?(?:window|mark|target)",
     "action_btn": r"fire|shoot|attack|interact|activate|launch|serve",
-    "steer_left": r"steer left|turn left",
-    "steer_right": r"steer right|turn right",
+    "steer_left": r"steer left|turn left|rotate left|rotate counterclockwise",
+    "steer_right": r"steer right|turn right|rotate right|rotate clockwise",
 }
 _KEY_HINTS = {
     control: (
@@ -118,6 +118,7 @@ class _DiscoveryAnchor:
     frame: int
     picture: np.ndarray
     key: str | None
+    trace: ActionEffectTrace | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +198,92 @@ class _Action:
     anchor: TargetHandle | None
     viewport: tuple[int, int]
     neutral_scroll: tuple[float, float, float] | None = None
+    neutral_rotation: float | None = None
+    trace: ActionEffectTrace | None = None
+    neutral_change: float | None = None
+
+
+@dataclass
+class ActionEffectTrace:
+    """Bounded, receipt-owned causal window; no pixels or game identifiers."""
+
+    decision_id: int
+    applied_frame: int
+    key: str | None
+    deadline_frame: int
+    release_frame: int | None = None
+    effect_frame: int | None = None
+    effect_type: str = "unknown"
+    status: str = "pending"
+    observed_frames: tuple[int, ...] = ()
+
+    def note_observation(self, frame: int) -> None:
+        if not self.observed_frames or frame > self.observed_frames[-1]:
+            self.observed_frames = (*self.observed_frames[-15:], frame)
+
+
+@dataclass(frozen=True)
+class ControlBinding:
+    control_id: str
+    key: str
+    effect_type: str
+    trials: int
+    source_frame: int
+    expires_at_frame: int
+    episode_epoch: int
+    scene_epoch: int
+    provenance: str
+    samples: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True)
+class TargetWitness:
+    handle_id: str
+    source_frame: int
+    measurement_frame: int | None
+    episode_epoch: int
+    scene_epoch: int
+    visible: bool
+    motion_measured: bool
+
+
+def _fresh_source(state: Any, frame: int, ledger: Any) -> bool:
+    freshness = getattr(state, "freshness", None)
+    if freshness is not None:
+        return freshness.is_current(frame, ledger.episode_epoch, ledger.epoch)
+    return not bool(getattr(state, "reused_picture", False))
+
+
+def _rotation(before: _Sample, after: _Sample) -> float | None:
+    """Orientation of an anisotropic, persistent local silhouette (modulo pi)."""
+    if (before.gray is None or after.gray is None or before.actor is None or after.actor is None
+            or before.actor.handle_id != after.actor.handle_id
+            or math.hypot(after.actor.cx - before.actor.cx, after.actor.cy - before.actor.cy) > .012):
+        return None
+    measurements = []
+    for sample in (before, after):
+        actor, gray = sample.actor, sample.gray
+        h, w = gray.shape
+        radius = max(4, int(math.ceil(max(actor.w * w, actor.h * h) * .75)))
+        x, y = round(actor.cx * w), round(actor.cy * h)
+        patch = gray[max(0, y-radius):min(h, y+radius+1), max(0, x-radius):min(w, x+radius+1)]
+        if min(patch.shape) < 5:
+            return None
+        border = np.concatenate((patch[0], patch[-1], patch[:, 0], patch[:, -1]))
+        mask = np.abs(patch.astype(np.float32) - float(np.median(border))) >= 28
+        yy, xx = np.nonzero(mask)
+        if not 8 <= len(xx) <= .6 * patch.size:
+            return None
+        covariance = np.cov(np.stack((xx, yy)).astype(np.float32))
+        values, vectors = np.linalg.eigh(covariance)
+        if values[1] < 2.5 * max(.25, values[0]):
+            return None
+        vector = vectors[:, 1]
+        measurements.append((math.atan2(float(vector[1]), float(vector[0])), len(xx)))
+    (a, mass_a), (b, mass_b) = measurements
+    if min(mass_a, mass_b) < .75 * max(mass_a, mass_b):
+        return None
+    return (b - a + math.pi / 2) % math.pi - math.pi / 2
 
 
 @dataclass
@@ -472,6 +559,8 @@ class OnlineEvidenceExtractor:
         self._prev: _Sample | None = None
         self._drift: tuple[float, float] | None = None
         self._pending: _Action | None = None
+        self.action_effect_traces: deque[ActionEffectTrace] = deque(maxlen=32)
+        self.control_bindings: dict[tuple[str, str], ControlBinding] = {}
         self._calibration: dict[tuple[str, str], _Calibration] = {}
         self._track_history: deque[tuple[int, dict[str, tuple[float, float]]]] = deque(maxlen=8)
         self._quiet = 0
@@ -491,7 +580,7 @@ class OnlineEvidenceExtractor:
         self, stamp: FrameStamp, state: Any, ledger: Any, picture: np.ndarray | None, cadence: int,
     ) -> None:
         before, self._discovery_anchor = self._discovery_anchor, None
-        if (getattr(state, "hero_id", None) is not None or state.reused_picture
+        if (getattr(state, "hero_id", None) is not None or not _fresh_source(state, stamp.frame, ledger)
                 or not isinstance(picture, np.ndarray) or picture.dtype != np.uint8
                 or not (picture.ndim == 2 or picture.ndim == 3 and picture.shape[2] == 3)
                 or min(picture.shape[:2]) < 8):
@@ -515,11 +604,19 @@ class OnlineEvidenceExtractor:
             owner, source, params = (receipt.get("matched_decision_id"), receipt.get("source_frame"),
                                      receipt.get("matched_params"))
             if type(owner) is int and type(source) is int and 0 < frame - source <= cadence and isinstance(params, dict):
-                key, _ = _keydown(params, tool)
+                key, duration = _keydown(params, tool)
                 if isinstance(key, str) and key:
-                    self._discovery_anchor = _DiscoveryAnchor(frame, picture.copy(), key)
+                    hold = min(32, duration) if type(duration) is int and duration >= 0 else 0
+                    trace = (self._new_trace(owner, frame, key, duration) if self._hero_discovery_mode == "active"
+                             else ActionEffectTrace(owner, frame, key, frame + hold + 8))
+                    self._discovery_anchor = _DiscoveryAnchor(frame, picture.copy(), key, trace)
 
-        if before is None or not 0 < frame - before.frame <= min(8, 2 * cadence):
+        if before is None or not 0 < frame - before.frame <= 40:
+            return
+        if before.trace is not None and frame > before.trace.deadline_frame:
+            before.trace.status = "expired"
+            return
+        if before.key is None and frame - before.frame > max(8, 2 * cadence):
             return
         key = before.key
         exposure = tuple(ledger.pre_input(f) for f in range(before.frame + 1, frame + 1))
@@ -527,7 +624,23 @@ class OnlineEvidenceExtractor:
         if (any(not row.keys_known or not row.buttons_known or row.buttons or row.keys not in ((), expected)
                 for row in exposure)
                 or key is not None and (not self._discovery_neutral or not any(row.keys == expected for row in exposure))):
+            if before.trace is not None:
+                before.trace.status = "invalid_exposure"
             return
+        if before.trace is not None:
+            trace = before.trace
+            trace.note_observation(frame)
+            first = next(index for index, row in enumerate(exposure) if row.keys == expected)
+            release = next((index for index in range(first + 1, len(exposure)) if not exposure[index].keys), None)
+            if release is not None:
+                if any(row.keys for row in exposure[release:]):
+                    trace.status = "invalid_exposure"
+                    return
+                trace.release_frame = before.frame + 1 + release
+                trace.deadline_frame = min(before.frame + 40, max(before.frame + 8, trace.release_frame + 8))
+                if frame > trace.deadline_frame:
+                    trace.status = "expired"
+                    return
         background = _discovery_background(before.picture, picture, state, frame - before.frame)
         if background is None:
             return
@@ -536,6 +649,17 @@ class OnlineEvidenceExtractor:
         previous_controls = {(control.key, control.role) for control in discoverer.controls.values()}
         discoverer.observe_transition(before.picture, picture, key=key, bg_dx_norm=background[0],
                                       bg_dy_norm=background[1], stamp=stamp, is_neutral=key is None)
+        if previous_hero is not None and discoverer.hero is None:
+            self.control_bindings = {identity: binding for identity, binding in self.control_bindings.items()
+                                     if binding.provenance != _DISCOVERY_PROVENANCE}
+        if before.trace is not None:
+            if discoverer.last_trial_frame == frame:
+                before.trace.status, before.trace.effect_frame = "observed", frame
+                before.trace.effect_type = discoverer.last_effect_type
+            elif tool == "skip" and frame < before.trace.deadline_frame:
+                # A neutral picture at +4 is an observation of no effect yet,
+                # not the end of a receipted +8/release causal window.
+                self._discovery_anchor = before
         self._discovery_neutral |= key is None
         self._discovery_counts["transitions"] += 1
         if previous_hero is None and discoverer.hero is not None and discoverer.hero.confidence >= .75:
@@ -567,6 +691,10 @@ class OnlineEvidenceExtractor:
                 confidence=control.confidence, provenance=(_DISCOVERY_PROVENANCE,),
                 source_frame=control.verified_frame,
             )
+            self._bind_control(stamp, control.role, control.key,
+                               "translation" if control.role.startswith("move_") else "local_activation",
+                               control.trials, control.verified_frame, _DISCOVERY_PROVENANCE,
+                               control.samples)
 
     def extract(
         self, stamp: FrameStamp, state: Any, ledger: Any, *, brief: str = "",
@@ -580,10 +708,13 @@ class OnlineEvidenceExtractor:
             "on_ground": TriState.UNKNOWN, "phase_window_ready": TriState.UNKNOWN,
             "input_effect_seen": TriState.UNKNOWN,
         })
-        if self._stamp is None or not stamp.same_generation(self._stamp) or stamp.frame < self._stamp.frame:
+        if self._stamp is None or not stamp.same_generation(self._stamp):
             self.reset()
+        elif stamp.frame < self._stamp.frame:
+            self._reject("stale_picture")
+            return out
         self._stamp = stamp
-        if not picture_current:
+        if not picture_current or not _fresh_source(state, stamp.frame, ledger):
             self._discovery_anchor = None
             self._reject("stale_picture")
             return out
@@ -602,6 +733,7 @@ class OnlineEvidenceExtractor:
             self._brief = brief, move_keys
             self._candidates = _candidate_keys(brief, move_keys, legacy=self._legacy_controls)
             self._calibration.clear()
+            self.control_bindings.clear()
             self._pending = None
             self._proofs.clear()
             self._regions = ()
@@ -627,7 +759,7 @@ class OnlineEvidenceExtractor:
         velocity = state.bg_vx, state.bg_vy
         confidence = state.camera_confidence
         flow = None
-        if self._background_velocity is not None and confidence < .7 and not state.reused_picture:
+        if self._background_velocity is not None and confidence < .7:
             estimated = self._background_velocity(stamp, viewport)
             if estimated is not None and (
                 math.hypot(*estimated.velocity) >= _STILL_CAMERA_SPEED
@@ -641,7 +773,7 @@ class OnlineEvidenceExtractor:
         scrolling_probe = not still and (self._hero_discovery_mode == "active" or self._background_velocity is not None)
         ground = _ground(gray, hero) if still or (scrolling_probe and background is not None) else None
         current = _Sample(frame, hero, still, gray, ground,
-                          state.motion_ratio, bool(state.reused_picture), state.elapsed_s, background, flow)
+                          state.motion_ratio, False, state.elapsed_s, background, flow)
         previous = self._prev
         displacement = current.offset(previous)
         self._prev = current
@@ -689,13 +821,21 @@ class OnlineEvidenceExtractor:
         out.effect = self._observe_action(stamp, ledger, current, nearby, hover, cadence)
         if out.effect is not None:
             out.facts["input_effect_seen"] = TriState.TRUE
-        neutral_scroll = None
+        neutral_scroll = neutral_rotation = neutral_change = None
         if previous is not None and receipt.get("matched_tool") in {"sequence", "press_key", "hold_keys", "key_down"}:
             offset = current.scroll_offset(previous)
-            if offset is not None and all(row.keys_known and row.buttons_known and not row.keys and not row.buttons
+            if all(row.keys_known and row.buttons_known and not row.keys and not row.buttons
                    for row in (ledger.pre_input(f) for f in range(previous.frame + 1, frame + 1))):
-                neutral_scroll = *offset, current.elapsed_s - previous.elapsed_s
-        self._note_action(receipt, current, viewport, cadence, displacement, nearby, neutral_scroll)
+                if offset is not None:
+                    neutral_scroll = *offset, current.elapsed_s - previous.elapsed_s
+                neutral_rotation = _rotation(previous, current)
+                if previous.gray is not None and current.gray is not None:
+                    if hero is not None:
+                        neutral_change = self._local_change(previous, current, hero.cx, hero.cy) or 0.
+                    else:
+                        neutral_change = float(np.mean(cv2.absdiff(previous.gray, current.gray) >= 28))
+        self._note_action(receipt, current, viewport, cadence, displacement, nearby, neutral_scroll,
+                          neutral_rotation, neutral_change)
         self._drift = displacement
 
         verified, metadata = self._verified(stamp)
@@ -714,6 +854,18 @@ class OnlineEvidenceExtractor:
                 provenance=provenance,
                 source_frame=max(row["source_frame"] for row in metadata.values()),
             )
+        self.control_bindings = {key: binding for key, binding in self.control_bindings.items()
+                                 if frame <= binding.expires_at_frame}
+        out.inputs["control_bindings"] = tuple(asdict(binding) for binding in self.control_bindings.values())
+        measured = getattr(getattr(state, "freshness", None), "track_measurement_frame", frame)
+        out.inputs["target_witnesses"] = tuple(asdict(TargetWitness(
+            target.handle_id, target.source_frame if target.source_frame is not None else frame,
+            target.source_frame if target.handle_id == _DISCOVERY_ACTOR else measured
+            if target.handle_id.startswith("track_") else None,
+            stamp.episode_epoch, stamp.scene_epoch, True,
+            target.vx is not None and target.vy is not None and measured == target.source_frame,
+        )) for target in (*nearby, *((discovered,) if discovered is not None else ()))[:_MAX_TARGETS])
+        out.inputs["action_effect_traces"] = tuple(asdict(trace) for trace in tuple(self.action_effect_traces)[-8:])
         if hover is not None:
             proof = {"source_frame": hover.source_frame, "target_handle": hover.handle_id,
                      "hover_safe": True, "scrollable": False}
@@ -816,25 +968,53 @@ class OnlineEvidenceExtractor:
             )
         return keys, evidence
 
-    def _note_action(self, receipt, current, viewport, cadence, displacement, targets, neutral_scroll) -> None:
+    def _bind_control(self, stamp, control, key, effect_type, trials, source, provenance, samples) -> None:
+        identity = control, key
+        if identity not in self.control_bindings and len(self.control_bindings) >= 32:
+            oldest = min(self.control_bindings, key=lambda item: self.control_bindings[item].source_frame)
+            del self.control_bindings[oldest]
+        self.control_bindings[identity] = ControlBinding(
+            control, key, effect_type, trials, source, source + EVIDENCE_TTL["verified_controls"],
+            stamp.episode_epoch, stamp.scene_epoch, provenance, tuple(samples)[-4:],
+        )
+
+    def _new_trace(self, owner, frame, key, duration) -> ActionEffectTrace:
+        for trace in reversed(self.action_effect_traces):
+            if trace.decision_id == owner and trace.applied_frame == frame:
+                return trace
+        hold = min(32, duration) if type(duration) is int and duration >= 0 else 0
+        trace = ActionEffectTrace(owner, frame, key, frame + hold + 8)
+        self.action_effect_traces.append(trace)
+        return trace
+
+    def _end_pending(self, status: str) -> None:
+        if self._pending is not None and self._pending.trace is not None:
+            self._pending.trace.status = status
+        self._pending = None
+
+    def _note_action(self, receipt, current, viewport, cadence, displacement, targets, neutral_scroll,
+                     neutral_rotation=None, neutral_change=None) -> None:
         frame = current.frame
-        if receipt.get("dropped") or receipt.get("ok") is False:
-            self._pending = self._jump = None
+        if receipt.get("dropped") or receipt.get("replaced") or receipt.get("ok") is False:
+            self._end_pending("invalid_receipt")
+            self._jump = None
             return
         tool = receipt.get("matched_tool")
         if tool == "skip":
             return
         if receipt.get("matched") is not True or receipt.get("ok") is not True:
             if receipt.get("invalid_reason") and receipt.get("invalid_reason") != "duplicate_frame":
-                self._pending = None
+                self._end_pending("invalid_receipt")
             return
-        self._pending = None
         owner, source = receipt.get("matched_decision_id"), receipt.get("source_frame")
         params = receipt.get("matched_params")
         if (tool not in {"sequence", "press_key", "hold_keys", "key_down", "click", "move", "drag", "scroll"}
                 or receipt.get("target_frame") != frame or type(owner) is not int or type(source) is not int
                 or not 0 < frame - source <= cadence or not isinstance(params, dict)):
             return
+        if self._pending is not None and self._pending.owner == owner and self._pending.frame == frame:
+            return
+        self._end_pending("superseded")
         key, duration = _keydown(params, tool)
         point = drag_end = anchor = None
         step = params
@@ -857,34 +1037,56 @@ class OnlineEvidenceExtractor:
                 anchor = next((t for t in targets if t.kind in {"entity", "pickup", "ui_region"}
                                and _covers(t, *point)), None)
         if key or point:
+            trace = self._new_trace(owner, frame, key, duration)
             self._pending = _Action(owner, frame, frame - source, tool, params, current,
-                                    displacement, point, duration, key, drag_end, anchor, viewport, neutral_scroll)
+                                    displacement, point, duration, key, drag_end, anchor, viewport, neutral_scroll,
+                                    neutral_rotation, trace, neutral_change)
 
     def _observe_action(self, stamp, ledger, current, targets, hover, cadence):
         action, frame = self._pending, stamp.frame
         if action is None:
             return self._reject("no_pending_action")
-        if not 0 < frame - action.frame <= min(8, cadence * 2):
+        trace = action.trace
+        if trace.status == "observed":
             self._pending = None
+            return None
+        if not action.frame < frame <= trace.deadline_frame:
+            self._end_pending("expired")
             return self._reject("action_expired")
-        self._pending = None
+        trace.note_observation(frame)
         receipt = ledger.last_receipt
-        if (receipt.get("dropped") or receipt.get("ok") is False
+        if (receipt.get("dropped") or receipt.get("replaced") or receipt.get("ok") is False
                 or receipt.get("invalid_reason") not in (None, "duplicate_frame")
+                or receipt.get("has_receipt") and not receipt.get("matched")
                 or receipt.get("matched") is True and receipt.get("matched_tool") != "skip"
                 and receipt.get("target_frame") != frame):
+            self._end_pending("invalid_receipt")
             return self._reject("invalid_receipt")
         exposure = tuple(ledger.pre_input(f) for f in range(action.frame + 1, frame + 1))
         if not all(row.keys_known and row.buttons_known for row in exposure):
+            self._end_pending("unknown_exposure")
             return self._reject("unknown_exposure")
         if action.key:
             keys = (action.key,)
             if any(row.buttons for row in exposure):
+                self._end_pending("concurrent_input")
                 return self._reject("concurrent_buttons")
             if any(row.keys not in ((), keys) for row in exposure):
+                self._end_pending("concurrent_input")
                 return self._reject("concurrent_keys")
             if not any(row.keys == keys for row in exposure):
                 return self._reject("no_key_exposure")
+            first = next(index for index, row in enumerate(exposure) if row.keys == keys)
+            released = next((index for index in range(first + 1, len(exposure)) if not exposure[index].keys), None)
+            if released is not None:
+                if any(row.keys for row in exposure[released:]):
+                    self._end_pending("concurrent_input")
+                    return self._reject("concurrent_keys")
+                trace.release_frame = action.frame + 1 + released
+                trace.deadline_frame = min(action.frame + 40, max(action.frame + 8, trace.release_frame + 8))
+                if frame > trace.deadline_frame:
+                    self._end_pending("expired")
+                    return self._reject("action_expired")
             effect = self._key_effect(action, current, frame)
         else:
             if any(row.keys for row in exposure) or action.point is None or not _inside(*action.point):
@@ -900,6 +1102,8 @@ class OnlineEvidenceExtractor:
                 return self._reject("pointer_no_effect")
         if effect is None:
             return None
+        trace.effect_frame = frame
+        self._end_pending("observed")
         return ObservedEffect(stamp, action.owner, 0., effect, (action.frame, frame), .90)
 
     def _key_effect(self, action: _Action, current: _Sample, frame: int) -> float | None:
@@ -915,6 +1119,11 @@ class OnlineEvidenceExtractor:
         delta = current.offset(before)
         drift = action.drift
         compensated = False
+        effect_type = "unknown"
+        if delta is not None and action.neutral_scroll is not None:
+            neutral_dx, neutral_dy, neutral_dt = action.neutral_scroll
+            ratio = (current.elapsed_s - before.elapsed_s) / neutral_dt
+            drift = neutral_dx * ratio, neutral_dy * ratio
         scroll_control = control.startswith("move_") or (control == "jump_btn" and before.ground is not None)
         if scroll_control and delta is None and action.neutral_scroll is not None:
             delta = current.scroll_offset(before)
@@ -924,13 +1133,14 @@ class OnlineEvidenceExtractor:
                 drift = neutral_dx * ratio, neutral_dy * ratio
                 compensated = True
         effect = None
-        if control.startswith("move_") and delta is not None and drift is not None:
+        if control.startswith("move_") and delta is not None and drift is not None and action.neutral_scroll is not None:
             dx, dy = delta
             ux, uy = _DIRECTIONS[control[5:]]
             along, lateral = dx * ux + dy * uy, dx * uy + dy * ux
             prior = drift[0] * ux + drift[1] * uy
             if along >= _MIN_MOVE and along - abs(prior) >= .006 and abs(lateral) <= along * .5:
                 effect = along
+                effect_type = "translation"
             elif along < -_MIN_MOVE and along < prior - .006:
                 self._calibration.pop((control, action.key), None)
         elif control.startswith("steer_") and delta is not None and action.drift is not None:
@@ -941,12 +1151,23 @@ class OnlineEvidenceExtractor:
                 turn = (px * dy - py * dx) / norms
                 if turn * (-1 if control == "steer_left" else 1) >= .22:
                     effect = abs(turn)
-        elif control == "jump_btn" and before.ground is not None and delta is not None:
-            if delta[1] < -.014 and abs(delta[0]) <= .012 and (
+                    effect_type = "curvature"
+            if (effect is None and action.neutral_rotation is not None and abs(action.neutral_rotation) <= .08
+                    and action.neutral_scroll is not None):
+                angle = _rotation(before, current)
+                ratio = (current.elapsed_s - before.elapsed_s) / action.neutral_scroll[2]
+                if (angle is not None and angle * (-1 if control == "steer_left" else 1) >= .18
+                        and abs(angle) - abs(action.neutral_rotation) * ratio >= .14):
+                    effect = abs(angle)
+                    effect_type = "rotation"
+        elif (control == "jump_btn" and before.ground is not None and delta is not None
+              and action.neutral_scroll is not None):
+            if delta[1] < -.014 and abs(delta[0]) <= .18 and (
                 drift is not None and abs(drift[1]) <= .01
             ):
                 self._jump = (action, frame, -delta[1])
                 effect = -delta[1]
+                effect_type = "jump_impulse"
         elif control in ("timing_btn", "action_btn") and before.motion <= .012 and current.camera_still:
             if before.actor is not None:
                 effect = self._local_change(before, current, before.actor.cx, before.actor.cy)
@@ -954,6 +1175,10 @@ class OnlineEvidenceExtractor:
                 # An independently verified change must be local, rather than a full-screen cut.
                 fraction = float(np.mean(cv2.absdiff(before.gray, current.gray) >= 28))
                 effect = fraction if .018 <= fraction <= .12 else None
+            if action.neutral_change is None or effect is not None and effect <= 3 * action.neutral_change:
+                effect = None
+            if effect is not None:
+                effect_type = "local_activation"
         if effect is not None:
             cal = self._calibration.setdefault((control, action.key), _Calibration())
             if (cal.latency != action.latency or cal.camera_compensated != compensated
@@ -964,6 +1189,11 @@ class OnlineEvidenceExtractor:
             cal.frame, cal.latency = frame, action.latency
             cal.camera_compensated = compensated
             cal.samples.append(effect)
+            if action.trace is not None:
+                action.trace.effect_type = effect_type
+            if cal.count >= 2:
+                self._bind_control(self._stamp, control, action.key, effect_type, cal.count, frame,
+                                   "camera_compensated" if compensated else "receipt_visual", cal.samples)
             if cal.count == 1:
                 self._reject("single_sample_only")
         elif not (current.camera_still and before.camera_still) and not compensated:
@@ -1266,10 +1496,13 @@ class OnlineEvidenceExtractor:
         for direction, (dx, dy) in _DIRECTIONS.items():
             key = verified.get(f"move_{direction}")
             cal = self._calibration.get((f"move_{direction}", key))
+            binding = self.control_bindings.get((f"move_{direction}", key))
+            distances = (tuple(cal.samples) if cal is not None else binding.samples
+                         if binding is not None and binding.effect_type == "translation" else ())
             pitch = (cols[col + 1] - cols[col]) / w if dx else (rows[row + 1] - rows[row]) / h
             destination = available.get((row + dy, col + dx))
-            if (destination is not None and cal is not None and len(cal.samples) >= 2
-                    and all(abs(distance - pitch) <= .25 * pitch for distance in cal.samples)):
+            if (destination is not None and len(distances) >= 2
+                    and all(abs(distance - pitch) <= .25 * pitch for distance in distances)):
                 mx, my = destination
                 choices.append((self._visits[int(mx * 10), int(my * 10)], direction))
         return tuple(direction for _, direction in sorted(choices))

@@ -1102,7 +1102,9 @@ class CompilerController:
                     )
 
         previous, self._ui_snapshot = self._ui_snapshot, None
-        if state.picture_frame != stamp.frame or picture is None or not picture.size:
+        freshness = view.input_state.get("observation_freshness", {})
+        if (state.picture_frame != stamp.frame or picture is None or not picture.size
+                or freshness.get("source_advanced", not state.reused_picture) is not True):
             self._quiet_launch_grids = 0
             self._previous_ui_hero = None
             return view
@@ -1127,6 +1129,7 @@ class CompilerController:
             snapshot = tracker.observe(
                 stamp.frame, picture, action_taken=action_taken if ready_frame <= stamp.frame <= ready_frame + 2 * cadence
                 else _UI_NO_EXECUTION, score_changed=score_changed, hero_moved=hero_moved,
+                ocr_targets=tuple(target for target in view.targets if target.kind in {"ocr_text", "ocr_button"}),
             )
         finally:
             if defer_feedback:
@@ -1137,6 +1140,8 @@ class CompilerController:
 
         effect_frame = next_grid_frame(view)
         targets = ()
+        blocking_ui = (snapshot.is_blocking_ui and snapshot.confidence >= .8
+                       and snapshot.state in _MODALS | {"title_or_menu"})
         if (effect_frame is not None and snapshot.is_blocking_ui and snapshot.confidence >= .8
                 and snapshot.state in _MODALS | {"title_or_menu"}):
             height, width = picture.shape[:2]
@@ -1167,12 +1172,12 @@ class CompilerController:
             launch_target = next((target for target in clickable_targets(view, effect_frame=effect_frame)
                                   if target.kind == "ocr_button" and target.conf >= .8
                                   and _LAUNCH_LABEL.fullmatch(target.label)), None)
-        if not (targets or ready_keys or launch_target):
+        if not (blocking_ui or targets or ready_keys or launch_target):
             return view
         return replace(view, targets=(*view.targets, *targets), input_state={
-            **view.input_state, "modal_open": bool(targets),
+            **view.input_state, "modal_open": blocking_ui,
             "awaiting_commit": bool(ready_keys or launch_target or any(t.label in _COMMIT_CONTROLS for t in targets)),
-            "ui_escape_keys": () if no_keyboard else _UI_KEYS,
+            "ui_escape_keys": () if no_keyboard else tuple(dict.fromkeys((*snapshot.resume_keys, *_UI_KEYS))),
             "launch_probe_keys": ready_keys,
             "launch_probe_target": launch_target.handle_id if launch_target else None,
         })
@@ -1182,8 +1187,11 @@ class CompilerController:
         """Require more than animation or a successful input receipt to leave bootstrap."""
         minimum = self.recovery_ocr_min_frame(ledger, menu_generation, frame, cadence)
         handoff, snapshot = self._ui_handoff, self._ui_snapshot
+        freshness = getattr(state, "freshness", None)
+        source_current = (freshness.is_current(frame, ledger.episode_epoch, ledger.epoch)
+                          if freshness is not None else state.picture_frame == frame and not state.reused_picture)
         if minimum is None or handoff is None or snapshot.is_blocking_ui or ocr_result is None or (
-                state.reused_picture or state.scene_cut or state.death_suspected or state.respawn_suspected):
+                not source_current or state.scene_cut or state.death_suspected or state.respawn_suspected):
             return
         source = ocr_result.stamp
         if (source.episode_epoch != ledger.episode_epoch or source.menu_epoch != menu_generation
@@ -1510,9 +1518,12 @@ class CompilerController:
             return view
         view = replace(view, input_state={**view.input_state, "brief_controls": brief})
         effect = next_grid_frame(view)
+        source_current = view.input_state.get("observation_freshness", {}).get(
+            "source_advanced", not state.reused_picture,
+        )
         if (effect is None or "mouse" not in view.capabilities or view.facts.get("hazard_imminent") == TriState.TRUE
                 or view.facts.get("scene_changed") != TriState.FALSE or state.picture_frame != view.stamp.frame
-                or state.reused_picture or state.respawn_suspected or clickable_targets(view, effect_frame=effect)):
+                or not source_current or state.respawn_suspected or clickable_targets(view, effect_frame=effect)):
             return view
         candidates = playfield_click_candidates(view, picture, effect)
         return replace(view, targets=(*view.targets, *candidates)) if candidates else view
