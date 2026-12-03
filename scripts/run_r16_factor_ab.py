@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cases", type=int, default=3)
     parser.add_argument("--case-offset", type=int, default=0, help="Start at this index in the sorted case catalog")
+    parser.add_argument("--seed", type=int, default=42, help="Use the same seed for every matched arm")
     parser.add_argument("--episode-frames", type=int, default=12000)
     args = parser.parse_args()
 
@@ -86,7 +87,7 @@ def main():
         "checkout": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip(),
         "server_identity": server_identity,
         "candidate_hero_sha256": hashlib.sha256(Path(hero_discovery.__file__).read_bytes()).hexdigest(),
-        "case_offset": args.case_offset, "selected_cases": selected,
+        "case_offset": args.case_offset, "selected_cases": selected, "seed": args.seed,
         "episode_seconds": args.episode_frames / FPS, "rows": [],
         "budgets": {name: asdict(budget if name == "budget_only" else legacy) for name in ARMS},
     }
@@ -98,7 +99,7 @@ def main():
 
     try:
         for index, game_id in enumerate(selected):
-            seed = 42
+            seed = args.seed
             spec = catalog[game_id]
             viewport = resolve_case_viewport(spec, False, None, holdout="blindspot")
             query = urlencode({"seed": seed})
