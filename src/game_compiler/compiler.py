@@ -1296,7 +1296,8 @@ def _encode_visual_prompt(
 def _check_device_residency(model: Any) -> dict[str, Any]:
     device_map = {name: str(device) for name, device in (getattr(model, "hf_device_map", None) or {}).items()}
     invalid_map = [name for name, device in device_map.items() if device not in {"0", "cuda", "cuda:0"}]
-    bad_parameters = [name for name, value in model.named_parameters() if str(value.device) != "cuda:0"]
+    named_params = list(model.named_parameters())
+    bad_parameters = [name for name, value in named_params if str(value.device) != "cuda:0"]
     input_device = str(model.get_input_embeddings().weight.device)
     cache = getattr(model.generation_config, "cache_implementation", None)
     cpu_buffers = {}
@@ -1317,8 +1318,10 @@ def _check_device_residency(model: Any) -> dict[str, Any]:
                 cpu_buffers[qualified] = {"dtype": str(value.dtype), "bytes": value.numel() * value.element_size()}
             else:
                 bad_buffers.append((qualified, device))
+    # Transformers 5.x direct single-device placement (device_map={"": 0}) leaves hf_device_map empty
+    # while loading all parameters, persistent buffers, and input embeddings directly onto cuda:0.
     if (
-        not device_map or invalid_map or bad_parameters or bad_buffers or offload_hooks
+        invalid_map or (not device_map and not named_params) or bad_parameters or bad_buffers or offload_hooks
         or input_device != "cuda:0" or "offload" in (cache or "")
     ):
         raise RuntimeError(

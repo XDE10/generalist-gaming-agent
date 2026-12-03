@@ -201,6 +201,45 @@ class WaveThirteenBlackwellGatesTests(unittest.TestCase):
         self.assertEqual(_data_snapshot(data), before)
         self.assertEqual(list(custom_data.iterdir()), [])
 
+    def test_device_residency_accepts_transformers5_empty_device_map_when_on_cuda(self):
+        from src.game_compiler.compiler import _check_device_residency
+
+        gpu_weight = SimpleNamespace(device="cuda:0")
+        cpu_weight = SimpleNamespace(device="cpu")
+        mod = SimpleNamespace(_non_persistent_buffers_set=set(), named_buffers=lambda recurse: [])
+        model_ok = SimpleNamespace(
+            hf_device_map={},
+            generation_config=SimpleNamespace(),
+            get_input_embeddings=lambda: SimpleNamespace(weight=gpu_weight),
+            named_parameters=lambda: [("w", gpu_weight)],
+            named_modules=lambda: [("m", mod)],
+        )
+        res = _check_device_residency(model_ok)
+        self.assertEqual(res["input_device"], "cuda:0")
+        self.assertEqual(res["device_map"], {})
+
+        # Empty map with NO parameters must still fail closed.
+        model_empty = SimpleNamespace(
+            hf_device_map={},
+            generation_config=SimpleNamespace(),
+            get_input_embeddings=lambda: SimpleNamespace(weight=gpu_weight),
+            named_parameters=lambda: [],
+            named_modules=lambda: [("m", mod)],
+        )
+        with self.assertRaises(RuntimeError):
+            _check_device_residency(model_empty)
+
+        # Any CPU parameter must still fail closed.
+        model_cpu = SimpleNamespace(
+            hf_device_map={},
+            generation_config=SimpleNamespace(),
+            get_input_embeddings=lambda: SimpleNamespace(weight=gpu_weight),
+            named_parameters=lambda: [("w", cpu_weight)],
+            named_modules=lambda: [("m", mod)],
+        )
+        with self.assertRaises(RuntimeError):
+            _check_device_residency(model_cpu)
+
 
 if __name__ == "__main__":
     unittest.main()
