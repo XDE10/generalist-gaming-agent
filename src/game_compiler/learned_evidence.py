@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import hashlib
 import io
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -21,6 +22,8 @@ from torch.nn import functional as F
 
 from .contracts import FrameStamp, TriState
 
+
+_LOG = logging.getLogger(__name__)
 
 ROLES = ("hero", "hazard", "reward", "interactable", "neutral", "ui_button")
 EFFECTS = (
@@ -222,6 +225,10 @@ class _Observation(NamedTuple):
     prev_action: np.ndarray
 
 
+def _stamp_key(stamp: FrameStamp) -> tuple[int, int, int]:
+    return stamp.episode_epoch, stamp.scene_epoch, stamp.frame
+
+
 class LearnedEvidenceWorker:
     """One running inference and one replaceable pending observation per worker.
 
@@ -260,7 +267,10 @@ class LearnedEvidenceWorker:
         max_height, max_width = self._model.input_hw
         if rgb.shape[0] != 3 or not (1 <= height <= max_height and 1 <= width <= max_width):
             raise ValueError("frame must fit the model's downsampled input dimensions")
-        return rgb.copy(order="C")
+        snapshot = rgb.copy(order="C")
+        if snapshot.dtype == np.float32 and not np.isfinite(snapshot).all():
+            raise ValueError("expected finite RGB values")
+        return snapshot
 
     def offer_observation(
         self, stamp: FrameStamp, frame_prev: np.ndarray | None, frame_curr: np.ndarray,
@@ -270,24 +280,29 @@ class LearnedEvidenceWorker:
             return False
         try:
             last = self._last_offer
-            if self._closed or (last and stamp.same_generation(last) and stamp.frame < last.frame):
+            if (self._closed or not isinstance(stamp, FrameStamp)
+                    or (last is not None and _stamp_key(stamp) < _stamp_key(last))):
                 return False
             if len(candidates) > self._max_candidates or len(prev_action) != ACTION_DIM:
                 return False
-            boxes = np.asarray(candidates, dtype=np.float32)
-            action = np.asarray(prev_action, dtype=np.float32)
+            boxes = np.asarray(candidates)
+            action = np.asarray(prev_action)
             if boxes.size == 0 and len(candidates) == 0:
                 boxes = boxes.reshape(0, 6)
             if boxes.shape != (len(candidates), 6) or action.shape != (ACTION_DIM,):
+                return False
+            boxes = boxes.astype(np.float32)
+            action = action.astype(np.float32)
+            if not np.isfinite(boxes).all() or not np.isfinite(action).all():
                 return False
             curr = self._frame_snapshot(frame_curr)
             prev = None if frame_prev is None else self._frame_snapshot(frame_prev)
             if prev is not None and prev.shape != curr.shape:
                 return False
-            if last and not stamp.same_generation(last):
+            if last is not None and not stamp.same_generation(last):
                 self._invalidate()
             self._last_offer = stamp
-            self._pending = _Observation(stamp, prev, curr, boxes.copy(), action.copy())
+            self._pending = _Observation(stamp, prev, curr, boxes, action)
             self._ready.notify()
             return True
         except (TypeError, ValueError, OverflowError):
@@ -301,10 +316,16 @@ class LearnedEvidenceWorker:
         if not self._ready.acquire(blocking=False):
             return None
         try:
+            if self._closed:
+                return None
             last = self._last_offer
-            if last and not current_stamp.same_generation(last):
-                self._invalidate()
+            if last is None:
                 self._last_offer = current_stamp
+                return None
+            if not current_stamp.same_generation(last):
+                if _stamp_key(current_stamp) > _stamp_key(last):
+                    self._invalidate()
+                    self._last_offer = current_stamp
                 return None
             pred = self._latest
             if pred is None or pred.stamp.frame > current_stamp.frame:
@@ -330,8 +351,12 @@ class LearnedEvidenceWorker:
             self._invalidate()
             self._ready.notify()
         self._thread.join(timeout)
+        if self._thread.is_alive():
+            _LOG.warning("learned evidence worker is still finishing in-flight inference")
 
     def _run(self) -> None:
+        failures = 0
+        failure_generation = None
         while True:
             with self._ready:
                 self._ready.wait_for(lambda: self._closed or self._pending is not None)
@@ -342,11 +367,21 @@ class LearnedEvidenceWorker:
             try:
                 pred = self._predict(observation)
             except (RuntimeError, ValueError, TypeError):
-                # A failed inference leaves the caller on its existing rules.
+                if generation != failure_generation:
+                    failures = 0
+                    failure_generation = generation
+                failures += 1
+                # Report recurring failures without logging on every frame.
+                if (failures & (failures - 1)) == 0:
+                    _LOG.warning("learned evidence inference failed (%d consecutive failures)", failures, exc_info=True)
                 continue
+            finally:
+                del observation
+            failures = 0
             with self._ready:
                 if generation == self._generation:
                     self._latest = pred
+                del pred
 
     @torch.inference_mode()
     def _predict(self, obs: _Observation) -> LearnedEvidencePrediction:
@@ -357,14 +392,17 @@ class LearnedEvidenceWorker:
             result = tensor(array)
             return result.div_(255) if array.dtype == np.uint8 else result
 
-        prev = None if obs.frame_prev is None else frame(obs.frame_prev)
-        out = self._model(prev, frame(obs.frame_curr), tensor(obs.candidates), tensor(obs.prev_action))
+        curr = frame(obs.frame_curr)
+        # The first RGB observation has zero measured motion.
+        prev = curr if obs.frame_prev is None else frame(obs.frame_prev)
+        out = self._model(prev, curr, tensor(obs.candidates), tensor(obs.prev_action))
         probs = (out.role_logits.softmax(-1), out.controllability_logits.sigmoid(),
                  out.risk_logits.sigmoid(), out.score_sign_logits.softmax(-1))
-        flat = torch.cat([part.flatten() for part in probs]).float().cpu().numpy()
+        # Sigmoid can hide infinite logits. Check both in the same device transfer.
+        flat = torch.cat([part.flatten() for part in (*out, *probs)]).float().cpu().numpy()
         if not np.isfinite(flat).all():
             raise ValueError("nonfinite learned evidence")
-        parts = np.split(flat, np.cumsum([part.numel() for part in probs[:-1]]))
+        parts = np.split(flat[flat.size // 2:], np.cumsum([part.numel() for part in probs[:-1]]))
         roles, control, risks, scores = (values.reshape(part.shape[1:]).tolist() for values, part in zip(parts, probs))
         candidates = tuple(
             CandidatePrior(dict(zip(ROLES, role)), effects[0], dict(zip(EFFECTS, effects[1:])))

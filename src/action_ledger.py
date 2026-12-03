@@ -22,6 +22,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
+if __package__:
+    from .game_compiler.contracts import finite_number, positive_int
+else:
+    from game_compiler.contracts import finite_number, positive_int
+
 
 @dataclass(frozen=True)
 class FrameInputState:
@@ -224,10 +229,11 @@ class ActionLedger:
 
     def on_observation(self, obs: Any) -> dict[str, Any]:
         """Ingest a new Observation and commit exact pre/post input history."""
-        elapsed_s = float(getattr(obs, "elapsed_s", 0.0) or 0.0)
+        elapsed_s = finite_number(getattr(obs, "elapsed_s", 0.0))
         last_action = dict(getattr(obs, "last_action", None) or {})
-        curr_frame = int(getattr(obs, "frame", 0) or 0)
-        cadence = max(1, int((getattr(obs, "info", None) or {}).get("grid_frames", 4) or 4))
+        raw_frame = finite_number(getattr(obs, "frame", 0))
+        curr_frame = int(raw_frame) if raw_frame is not None else (self._prev_obs_frame or 0)
+        cadence = positive_int((getattr(obs, "info", None) or {}).get("grid_frames"), 4)
         held = dict(getattr(obs, "held", None) or {})
         curr_program = list(getattr(obs, "program", None) or [])
         clock = curr_frame, elapsed_s
@@ -235,7 +241,8 @@ class ActionLedger:
         # 1. Detect new game or reload/relaunch epoch boundary
         # A game may end before returning a receipt for its first observation.
         repeated_first_packet = (
-            clock == self._first_obs_clock == (self._prev_obs_frame, self._last_elapsed_s)
+            elapsed_s is not None and raw_frame is not None
+            and clock == self._first_obs_clock == (self._prev_obs_frame, self._last_elapsed_s)
             and not last_action and not curr_program
             and not held.get("keys") and not held.get("buttons")
             and not getattr(obs, "program_left_s", 0.0)
@@ -243,11 +250,11 @@ class ActionLedger:
         is_new_game = (
             self._prev_obs_frame is not None
             and (repeated_first_packet or curr_frame < self._prev_obs_frame
-                 or elapsed_s < self._last_elapsed_s - 1e-6)
+                 or elapsed_s is not None and elapsed_s < self._last_elapsed_s - 1e-6)
         )
         if is_new_game:
             self.reset_game()
-        if self._first_obs_clock is None:
+        if self._first_obs_clock is None and elapsed_s is not None and raw_frame is not None:
             self._first_obs_clock = clock
 
         dropped = list(last_action.get("dropped") or [])
@@ -448,7 +455,8 @@ class ActionLedger:
 
         if not is_dup_frame:
             self._store_post(curr_post)
-            self._last_elapsed_s = elapsed_s
+            if elapsed_s is not None:
+                self._last_elapsed_s = elapsed_s
             self._prev_obs_frame = curr_frame
             self._prev_program = curr_program
             self._prev_post_state = curr_post

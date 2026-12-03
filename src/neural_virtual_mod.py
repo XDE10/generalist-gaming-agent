@@ -16,6 +16,7 @@ Upgrades incorporating ChatGPT 6 Pro red-team review + live 4-game observations:
 from __future__ import annotations
 
 import io
+import logging
 import math
 import time
 from collections import deque
@@ -28,12 +29,16 @@ from PIL import Image
 
 try:
     from .action_ledger import ActionLedger, direction_from_keys
+    from .game_compiler.contracts import finite_number, positive_int
     from .game_compiler.safety_shield import contact_radius, first_contact_time
     from .game_lifecycle import GameLifecycle
 except ImportError:  # direct src/ import in the Kaggle submission
     from action_ledger import ActionLedger, direction_from_keys
+    from game_compiler.contracts import finite_number, positive_int
     from game_compiler.safety_shield import contact_radius, first_contact_time
     from game_lifecycle import GameLifecycle
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass
@@ -136,18 +141,35 @@ class VirtualModState:
     freshness: ObservationFreshness | None = None
 
 
+def _jpeg_array(jpeg_bytes: bytes) -> np.ndarray:
+    if not isinstance(jpeg_bytes, bytes) or not jpeg_bytes:
+        raise ValueError("Empty or non-bytes image payload")
+    if jpeg_bytes.startswith(b"\xff\xd8") and jpeg_bytes.rfind(b"\xff\xd9", 2) < 0:
+        raise ValueError("JPEG is missing its end marker")
+    return np.frombuffer(jpeg_bytes, dtype=np.uint8)
+
+
 def decode_jpeg_bgr(jpeg_bytes: bytes, reduced: int = 1) -> np.ndarray:
-    arr = np.frombuffer(jpeg_bytes, dtype=np.uint8)
+    arr = _jpeg_array(jpeg_bytes)
     flag = cv2.IMREAD_COLOR
     if reduced == 4:
         flag = cv2.IMREAD_REDUCED_COLOR_4
     elif reduced == 2:
         flag = cv2.IMREAD_REDUCED_COLOR_2
-    img = cv2.imdecode(arr, flag)
-    if img is None:
-        pil = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
-        img = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
-    return img
+    try:
+        img = cv2.imdecode(arr, flag)
+    except cv2.error:
+        img = None
+    if img is not None and img.size:
+        return img
+    try:
+        with Image.open(io.BytesIO(jpeg_bytes)) as image:
+            if reduced > 1:
+                image.draft("RGB", tuple(max(1, side // reduced) for side in image.size))
+            rgb = np.asarray(image.convert("RGB"))
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("Image payload could not be decoded") from exc
+    return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
 
 def action_direction_from_keys(keys: list[str] | set[str]) -> tuple[float, float]:
@@ -211,6 +233,7 @@ class NeuralVirtualMod:
         self._last_full_jpeg: bytes | None = None
         self._last_picture_frame: int | None = None
         self._last_picture_jpeg: bytes | None = None
+        self._picture_rejection_reasons: set[str] = set()
         self._last_track_measurement_frame: int | None = None
         self._last_state: VirtualModState | None = None
         self._last_scene_hist: np.ndarray | None = None
@@ -226,6 +249,14 @@ class NeuralVirtualMod:
     @property
     def last_small_bgr(self) -> np.ndarray | None:
         return self._last_small_bgr
+
+    def current_picture_jpeg(self, frame: int) -> bytes | None:
+        return self._last_picture_jpeg if self._last_picture_frame == frame else None
+
+    def _reject_picture(self, frame: int, reason: str) -> None:
+        if reason not in self._picture_rejection_reasons:
+            self._picture_rejection_reasons.add(reason)
+            _LOG.warning("Dropped source picture at frame %s (%s)", frame, reason)
 
     def recent_track_frames(self, min_frame: int) -> tuple[ForensicRecord, ...]:
         """Return exactly the source frames on which _update_tracks ran."""
@@ -320,6 +351,8 @@ class NeuralVirtualMod:
         scale = math.hypot(float(M[0, 0]), float(M[1, 0]))
         rotation = abs(math.atan2(float(M[1, 0]), float(M[0, 0])))
         dx, dy = float(M[0, 2]), float(M[1, 2])
+        if not all(map(math.isfinite, (reproj, scale, rotation, dx, dy))):
+            return 0.0, 0.0, 0.0
         if inlier_ratio < 0.35 or reproj > 1.8 or not (0.90 <= scale <= 1.10) or rotation > 0.12:
             return dx, dy, 0.0
         confidence = min(1.0, inlier_ratio) * math.exp(-reproj / 2.0)
@@ -576,25 +609,42 @@ class NeuralVirtualMod:
             self._clear_page_state()
         self._last_ledger_epoch = epoch_key
 
-        current_frame = int(getattr(obs, "frame", 0) or 0)
+        raw_frame = finite_number(getattr(obs, "frame", 0))
+        current_frame = int(raw_frame) if raw_frame is not None else (self._last_picture_frame or 0)
         info = obs.info or {}
-        fps = max(1, int(info.get("fps", 20) or 20))
+        fps = finite_number(info.get("fps"))
+        fps = fps if fps is not None and fps >= 1 else 20.0
+        elapsed_s = finite_number(getattr(obs, "elapsed_s", None))
+        if elapsed_s is None:
+            elapsed_s = self._last_state.elapsed_s if self._last_state is not None else current_frame / fps
         recent = (getattr(obs, "frames", None) or [])[-4:]
         history = [] if epoch_changed else (getattr(obs, "history", None) or [])[-4:]
-        if epoch_changed:
-            recent = [(ts, jpeg) for ts, jpeg in recent if round(ts * fps) == current_frame]
         if current_frame == 0 and not recent and obs.image:
             recent = [(0.0, obs.image)]
         previous_frame = self._last_picture_frame if self._last_picture_frame is not None else -1
         previous_decision_jpeg = self._last_picture_jpeg
-        samples = {
-            round(ts * fps): (ts, jpeg)
-            for ts, jpeg in [*history, *recent]
-            if previous_frame < round(ts * fps) <= current_frame and jpeg
-        }
+        samples = {}
+        recent_frames = set()
+        for is_recent, window in ((False, history), (True, recent)):
+            for source in window:
+                if not isinstance(source, (tuple, list)) or len(source) != 2:
+                    self._reject_picture(current_frame, "invalid source sample")
+                    continue
+                ts = finite_number(source[0])
+                jpeg = source[1]
+                if ts is None or not math.isfinite(ts * fps):
+                    self._reject_picture(current_frame, "invalid source timestamp")
+                    continue
+                sample_frame = round(ts * fps)
+                if (previous_frame < sample_frame <= current_frame
+                        and (not epoch_changed or sample_frame == current_frame)):
+                    if not isinstance(jpeg, bytes) or not jpeg:
+                        self._reject_picture(sample_frame, "empty or non-bytes image payload")
+                        continue
+                    samples[sample_frame] = ts, jpeg
+                    if is_recent:
+                        recent_frames.add(sample_frame)
         frames = sorted(samples.items())
-        if self.capture_hud:
-            self._last_full_jpeg = obs.image
         post = active_ledger.post_input(current_frame)
         self._last_action_dir = direction_from_keys(post.keys) if post.keys_known else (0.0, 0.0)
         reused_picture = True
@@ -606,47 +656,56 @@ class NeuralVirtualMod:
         respawn_suspected = False
         camera_confidence = 0.0
         last_small = None
-        full_w = int(info.get("width", 0) or 0)
-        full_h = int(info.get("height", 0) or 0)
+        full_w, full_h = positive_int(info.get("width"), 0), positive_int(info.get("height"), 0)
         # Lock a single exact light-frame resolution (fixes 1600x900 113x200 vs 112x200 bug!)
         if full_w > 0 and full_h > 0:
-            self._light_target_wh = (max(16, (full_w + 7) // 8), max(16, (full_h + 7) // 8))
+            light_w, light_h = (full_w + 7) // 8, (full_h + 7) // 8
+            light_scale = min(1.0, 256 / max(light_w, light_h))
+            self._light_target_wh = (max(16, round(light_w * light_scale)),
+                                     max(16, round(light_h * light_scale)))
 
         # All four source frames receive ultra-fast 1/8 grayscale DCT decode (<1.5ms/frame)
         # normalized to `_light_target_wh` for 20Hz differencing, histogram checks, and forensic capture.
         # Expensive 1/4 color decode + RANSAC + connected components + tracking run on frames 2 & 4 (10 Hz).
-        recent_count = len({round(ts * fps) for ts, _ in recent} & samples.keys())
-        heavy_offsets = {len(frames) - 3, len(frames) - 1} if recent_count >= 4 else {len(frames) - 1}
+        heavy_offsets = {len(frames) - 3, len(frames) - 1} if len(recent_frames) >= 4 else {len(frames) - 1}
         for frame_offset, (sample_frame_idx, (ts, jpeg)) in enumerate(frames):
+            is_heavy = frame_offset in heavy_offsets
+            try:
+                if is_heavy:
+                    small_bgr = decode_jpeg_bgr(jpeg, reduced=4)
+                    gray_light = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY)
+                else:
+                    gray_light = cv2.imdecode(_jpeg_array(jpeg), cv2.IMREAD_REDUCED_GRAYSCALE_8)
+                    if gray_light is None or not gray_light.size:
+                        gray_light = cv2.cvtColor(decode_jpeg_bgr(jpeg, reduced=4), cv2.COLOR_BGR2GRAY)
+                    small_bgr = None
+            except (ValueError, cv2.error):
+                self._reject_picture(sample_frame_idx, "image decode failed")
+                continue
+
+            if small_bgr is not None:
+                last_small = small_bgr
+                sh_raw, sw_raw = small_bgr.shape[:2]
+                if full_w <= 0 or full_h <= 0:
+                    full_w, full_h = sw_raw * 4, sh_raw * 4
+                if self._light_target_wh is None:
+                    self._light_target_wh = (min(256, max(16, (sw_raw + 1) // 2)),
+                                             min(256, max(16, (sh_raw + 1) // 2)))
+            else:
+                sw_raw = sh_raw = 0
+            if self._light_target_wh is None:
+                self._light_target_wh = tuple(min(256, size) for size in gray_light.shape[::-1])
+            if gray_light.shape[::-1] != self._light_target_wh:
+                gray_light = cv2.resize(gray_light, self._light_target_wh, interpolation=cv2.INTER_AREA)
+
             reused_picture = jpeg == self._last_picture_jpeg
             tracks_updated = False
             self._last_picture_frame, self._last_picture_jpeg = sample_frame_idx, jpeg
+            if self.capture_hud:
+                self._last_full_jpeg = jpeg
             frame_input = active_ledger.pre_input(sample_frame_idx)
             frame_action_known = frame_input.keys_known
             frame_action_dir = direction_from_keys(frame_input.keys) if frame_action_known else (0.0, 0.0)
-            is_heavy = frame_offset in heavy_offsets
-            if is_heavy:
-                small_bgr = decode_jpeg_bgr(jpeg, reduced=4)
-                last_small = small_bgr
-                sh_raw, sw_raw = small_bgr.shape[:2]
-                if full_w == 0:
-                    full_w, full_h = sw_raw * 4, sh_raw * 4
-                if self._light_target_wh is None:
-                    self._light_target_wh = (max(16, (sw_raw + 1) // 2), max(16, (sh_raw + 1) // 2))
-                gray_heavy_src = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY)
-                gray_light = cv2.resize(gray_heavy_src, self._light_target_wh, interpolation=cv2.INTER_AREA)
-            else:
-                arr = np.frombuffer(jpeg, dtype=np.uint8)
-                gray_light = cv2.imdecode(arr, cv2.IMREAD_REDUCED_GRAYSCALE_8)
-                if gray_light is None:
-                    small_bgr_tmp = decode_jpeg_bgr(jpeg, reduced=4)
-                    gray_light = cv2.cvtColor(small_bgr_tmp, cv2.COLOR_BGR2GRAY)
-                if self._light_target_wh is None:
-                    self._light_target_wh = (gray_light.shape[1], gray_light.shape[0])
-                elif (gray_light.shape[1], gray_light.shape[0]) != self._light_target_wh:
-                    gray_light = cv2.resize(gray_light, self._light_target_wh, interpolation=cv2.INTER_AREA)
-                small_bgr = None
-                sw_raw = sh_raw = 0
 
             light_motion_ratio = 0.0
             hist = cv2.calcHist([gray_light], [0], None, [32], [0, 256])
@@ -782,24 +841,28 @@ class NeuralVirtualMod:
             self._last_small_bgr = last_small
             if self.capture_hud:
                 thumb = cv2.resize(last_small, (120, 75), interpolation=cv2.INTER_AREA)
-                self._thumb_history.append((float(obs.elapsed_s), thumb))
+                self._thumb_history.append((elapsed_s, thumb))
 
         viewport = (full_w, full_h) if full_w > 0 and full_h > 0 else (1, 1)
         hero_id, alerts = self._compute_hero_and_ttc(viewport)
         stable_count = sum(1 for e in self._tracks.values() if e.age >= 2)
-        mode = self._classify_perception_mode(motion_ratio, stable_count)
-        lifecycle_event = self._lifecycle.update(
-            scene_cut=scene_cut,
-            hero_visible=hero_id is not None,
-            gameplay_evidence=(mode == "TRACKING" and stable_count >= 2),
-        )
-        death_suspected = lifecycle_event.death_suspected
-        respawn_suspected = lifecycle_event.respawn_suspected
+        source_advanced = self._last_picture_frame is not None and self._last_picture_frame > previous_frame
+        if source_advanced:
+            mode = self._classify_perception_mode(motion_ratio, stable_count)
+            lifecycle_event = self._lifecycle.update(
+                scene_cut=scene_cut,
+                hero_visible=hero_id is not None,
+                gameplay_evidence=(mode == "TRACKING" and stable_count >= 2),
+            )
+            death_suspected = lifecycle_event.death_suspected
+            respawn_suspected = lifecycle_event.respawn_suspected
+        else:
+            mode = self._last_state.perception_mode if self._last_state is not None else "SYMBOLIC"
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         state = VirtualModState(
-            frame_idx=int(obs.frame or 0),
-            elapsed_s=float(obs.elapsed_s),
+            frame_idx=current_frame,
+            elapsed_s=elapsed_s,
             width=full_w,
             height=full_h,
             perception_mode=mode,
@@ -824,14 +887,15 @@ class NeuralVirtualMod:
             static_proposals=list(self._last_static_proposals),
             scene_hash=self._last_scene_hash,
             freshness=ObservationFreshness(
-                source_advanced=bool(frames) and self._last_picture_frame > previous_frame,
-                decision_pixels_changed=bool(frames) and self._last_picture_jpeg != previous_decision_jpeg,
-                tail_subframes_static=bool(frames) and reused_picture,
+                source_advanced=source_advanced,
+                decision_pixels_changed=source_advanced and self._last_picture_jpeg != previous_decision_jpeg,
+                tail_subframes_static=source_advanced and reused_picture,
                 picture_source_frame=self._last_picture_frame,
                 observed_frame=current_frame,
                 episode_epoch=epoch_key[0], ledger_epoch=epoch_key[1],
                 track_measurement_frame=self._last_track_measurement_frame,
-                picture_matches_observation=self._last_picture_jpeg == getattr(obs, "image", None),
+                picture_matches_observation=self._last_picture_frame == current_frame
+                and self._last_picture_jpeg == getattr(obs, "image", None),
             ),
         )
         self._last_state = state
@@ -840,11 +904,15 @@ class NeuralVirtualMod:
     def render_jarvis_hud(self, max_width: int = 800) -> np.ndarray | None:
         if self._last_state is None:
             return None
+        img = None
         if self._last_full_jpeg is not None:
-            img = decode_jpeg_bgr(self._last_full_jpeg, reduced=1)
-        elif self._last_small_bgr is not None:
+            try:
+                img = decode_jpeg_bgr(self._last_full_jpeg, reduced=1)
+            except ValueError:
+                self._reject_picture(self._last_state.frame_idx, "HUD image decode failed")
+        if img is None and self._last_small_bgr is not None:
             img = self._last_small_bgr.copy()
-        else:
+        if img is None:
             return None
 
         st = self._last_state

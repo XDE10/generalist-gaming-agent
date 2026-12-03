@@ -59,7 +59,11 @@ class ContactTracks:
 
 
 def collect_contact_tracks(state: Any, viewport: tuple[int, int]) -> ContactTracks:
-    alerts = {row[0]: row[1] for row in (getattr(state, "ttc_alerts", ()) or ())}
+    alerts = {
+        row[0]: float(row[1])
+        for row in (getattr(state, "ttc_alerts", ()) or ())
+        if isinstance(row[1], (int, float, np.number)) and not isinstance(row[1], bool) and np.isfinite(row[1])
+    }
     hero_id = getattr(state, "hero_id", None)
     hero = None
     hazards = []

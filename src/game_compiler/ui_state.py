@@ -335,6 +335,8 @@ class UIStateTracker:
         previous = self._gray
         comparable = previous is not None and gray.shape == previous.shape
         same = comparable and np.array_equal(gray, previous)
+        if same:
+            gray = previous
         low_motion = same
         strong_motion = False
         if comparable and not same:
@@ -405,7 +407,8 @@ class UIStateTracker:
             state, confidence, blocking, ranked = "modal_dialog", .95, True, []
         elif not progress and choices and (
             (self._gameplay_seen and (dimming >= 0.62 or explicit_choice))
-            or (not self._gameplay_seen and low_motion and explicit_choice)
+            or (not self._gameplay_seen and low_motion
+                and (explicit_choice or (allow_title and screen.dim_ratio >= 0.38)))
         ):
             state, confidence, blocking = "upgrade_choice", 0.92, True
             ranked = [(r, "upgrade_card", 0.82 + 0.13 * r.quality - 0.13 * abs(r.center[0] / w - 0.5))
@@ -445,7 +448,8 @@ class UIStateTracker:
             resume_keys if pause_visible else (), self._ocr_guard,
         )
         self._last_snapshot = snapshot
-        self._source_pictures[frame] = gray.copy()
+        # _grayscale owns this buffer, and the tracker only reads it after publication.
+        self._source_pictures[frame] = gray
         if len(self._source_pictures) > 8:
             self._source_pictures.popitem(last=False)
         return snapshot
