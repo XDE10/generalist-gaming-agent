@@ -157,6 +157,20 @@ omitted a related source or misreported calibration provenance.
 
 ## Reproduce
 
+For CPU preparation and gate diagnostics, use the common validation wrapper.
+It runs the real preflight, records test outcomes and source SHA values, and
+starts official entry/32-episode checks only if all five gates pass:
+
+```bash
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 CUDA_VISIBLE_DEVICES='' \
+python -B scripts/run_r18_cpu_validation.py --output-dir artifacts/r18/cpu-validation
+```
+
+Choose a new empty output directory; existing logs are never overwritten. A
+nonzero exit and `BLOCKED_PREFLIGHT` preserve the actual blocked state, even
+when the available unit regressions pass. The committed CPU result and explicit
+skips are in `collab/reports/r18-cpu/committed-validation/`.
+
 The following first command is fully runnable on a CPU without models or the
 official GGA package. It emits only the unbound plan:
 

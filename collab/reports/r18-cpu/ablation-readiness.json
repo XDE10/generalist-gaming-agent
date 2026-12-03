@@ -1,0 +1,95 @@
+{
+  "schema": "r18_execution_readiness_v1",
+  "recorded_at_utc": "2026-12-03T15:55:50.822979+00:00",
+  "status": "BLOCKED_INPUTS_AND_OFFICIAL_DEPENDENCIES_UNBOUND",
+  "live_executed": false,
+  "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+  "available_modules": {
+    "gga": false,
+    "cv2": false,
+    "pytest": false,
+    "numpy": true,
+    "PIL": true,
+    "playwright": true
+  },
+  "chromium": "/usr/bin/chromium",
+  "data_git_status": "",
+  "preflight_report": "preflight.json",
+  "preflight_passed": false,
+  "unbound_inputs": [
+    "reviewed_submission_zip",
+    "complete_source_graph",
+    "train_source_shared_warmup",
+    "600_second_normalization",
+    "gemma_bf16_live_arm",
+    "qwen_nextn_live_arm",
+    "real_readonly_mount_snapshot",
+    "current_process_runtime_proof"
+  ],
+  "gpu_action": "NOT_STARTED_PER_USER_SCOPE",
+  "cloud_tasks": "UNCHANGED",
+  "kaggle_public_score": null,
+  "official_target_met": null,
+  "official_entrypoint": "BLOCKED_MISSING_GGA; integration owner records actual command output",
+  "official_32_episode_soak": "BLOCKED_MISSING_GGA; integration owner records actual command output",
+  "drive_search": {
+    "project_root_id": "1f__dJChXpgQ3cetZRMijZx08fipdK14F",
+    "g4_stage2_id": "1PmACEOyQ0WeJzLcJ6z22_vQ0TbhMWn1g",
+    "g4_run_folders_checked": 10,
+    "nested_telemetry_and_antishortcut_checked": true,
+    "w13_results_id": "1hL82wYxPllfISDq3NDWmJYRYkjlRHFLM",
+    "w13_files_checked": 2,
+    "official_dependency_found": false
+  },
+  "small_archive": {
+    "name": "gga_local_game_pool.tar.gz",
+    "drive_file_id": "1NRFQ4eE78cShZhzy6_oaos2gK80SfegT",
+    "size_bytes": 4999318,
+    "md5": "5d071334fc4792c0dccf5825eb591f54",
+    "sha256": "26be62a649227a7c2f28d41b4932e7c4901b09672a057dda09a72be179642b1d",
+    "members": 1515,
+    "top_level_names": [
+      "local_game_pool"
+    ],
+    "gga_members": [],
+    "extracted": false
+  },
+  "historical_evidence": {
+    "wave16-summary.json": {
+      "size_bytes": 1793,
+      "sha256": "503832879201b648d13cf2ceff96f3e82652c52a39111554f50f89336e284e3d",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    },
+    "wave16-wild.json": {
+      "size_bytes": 28616,
+      "sha256": "453496815fed84ea703fc06b6be40963e9346306afa8125843ba7d5df5c4b751",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    },
+    "wave17-summary.json": {
+      "size_bytes": 1768,
+      "sha256": "2d7eaafbd6684246934bc2fbc5e5743f4c9d4512d9743ad2e3db73f9da92b167",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    },
+    "wave17-wild.json": {
+      "size_bytes": 28614,
+      "sha256": "dadc639505f156429ba476d029d410d5262427bed6b641a13b54e2f2078ee7d6",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    },
+    "wild_real_vlm_06_bridge_the_gap.json": {
+      "size_bytes": 45751,
+      "sha256": "3a7139fe5fef8604ecfd2efc825aa898802135339be16a99337399a07918dfb1",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    },
+    "wild_real_vlm_09_falling_down.json": {
+      "size_bytes": 28274,
+      "sha256": "b2c446a72b14ee775a5ce56536cb821ab98327418dbea21faa76f7e50721dee4",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    },
+    "wild_real_vlm_14_terraform.json": {
+      "size_bytes": 66866,
+      "sha256": "63acb10da924851f2ced6ce910a29c401ab7ec2a8d5a4b272495810a24a4f235",
+      "scope": "historical Gemma BF16, 60-second diagnostic; not R18 gameplay"
+    }
+  },
+  "scope": "Observed local readiness and historical evidence inventory only; no synthetic gameplay scores or substituted official API"
+}

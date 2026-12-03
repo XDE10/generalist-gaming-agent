@@ -1,0 +1,233 @@
+{
+  "code_file_count": 207,
+  "code_files_sha256": "5f0a59701eb65b4a833a82b9bae84e747c1126acfc1834821bae4f4684e8b3a2",
+  "created_utc": "2026-12-03T16:02:55.040363+00:00",
+  "data_after": {
+    "entry_count": 0,
+    "exists": false,
+    "metadata_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "tracked_status": ""
+  },
+  "data_before": {
+    "entry_count": 0,
+    "exists": false,
+    "metadata_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "tracked_status": ""
+  },
+  "data_check_scope": "metadata tree plus tracked git status; no data writes or large payload hashes",
+  "data_unchanged": true,
+  "environment": {
+    "browser_on_path": "/usr/bin/chromium",
+    "gpu_query_performed": false,
+    "missing_official_data_files": [
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/gga/protocol.py",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/kaggle_evaluation/gga/gga_inference_server.py",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json"
+    ],
+    "missing_packages": [
+      "gga",
+      "cv2",
+      "torch",
+      "transformers",
+      "safetensors"
+    ],
+    "missing_preflight_inputs": [
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/local_game_pool/open_js13k_54/data/extra_games/games_extra.json",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/runs/cpg_eval_48.tar.gz"
+    ],
+    "official_data_root": "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data",
+    "package_import_scope": "find_spec only; no torch/CUDA import",
+    "packages": {
+      "PIL": {
+        "present": true,
+        "reason": null
+      },
+      "cv2": {
+        "present": false,
+        "reason": "module not found"
+      },
+      "gga": {
+        "present": false,
+        "reason": "module not found"
+      },
+      "numpy": {
+        "present": true,
+        "reason": null
+      },
+      "playwright": {
+        "present": true,
+        "reason": null
+      },
+      "safetensors": {
+        "present": false,
+        "reason": "module not found"
+      },
+      "torch": {
+        "present": false,
+        "reason": "module not found"
+      },
+      "transformers": {
+        "present": false,
+        "reason": "module not found"
+      }
+    },
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "python_executable": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python"
+  },
+  "git_branch": "codex/r16-6pro-next",
+  "git_commit": "dc57d3e1048c464fa7eb7e29970a581f386820b5",
+  "gpu_execution": false,
+  "kaggle_public_score": null,
+  "model_assets_loaded": false,
+  "model_score": null,
+  "no_gpu": true,
+  "official_entry": {
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "-B",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/build_submission_bundle.py",
+      "--out",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/submission-bundle",
+      "--zip",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/submission.zip",
+      "--verify-isolated"
+    ],
+    "executed": false,
+    "reason": "Real preflight did not pass all five gates; no official loader or browser game was started",
+    "status": "BLOCKED_PREFLIGHT"
+  },
+  "passed": false,
+  "preflight": {
+    "checks": [
+      {
+        "issues": [
+          "Cannot load game catalogs: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json'"
+        ],
+        "name": "Game hardcoding",
+        "passed": false,
+        "summary": "68 Python files, 0 catalog IDs and titles"
+      },
+      {
+        "issues": [],
+        "name": "Offline runtime",
+        "passed": true,
+        "summary": "70 Python files scanned"
+      },
+      {
+        "issues": [],
+        "name": "Tracked data integrity",
+        "passed": true,
+        "summary": "No tracked data/ changes"
+      },
+      {
+        "issues": [
+          "runs/cpg_eval_48.tar.gz: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/runs/cpg_eval_48.tar.gz'"
+        ],
+        "name": "Blackwell artifacts",
+        "passed": false,
+        "summary": "Archive or notebook check failed"
+      },
+      {
+        "issues": [],
+        "name": "Submission runtime",
+        "passed": true,
+        "summary": "56 Python files compiled"
+      }
+    ],
+    "execution": {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-B",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/verify_blackwell_preflight.py",
+        "--json-out",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/preflight.json"
+      ],
+      "log": "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/preflight.log",
+      "returncode": 1,
+      "timed_out": false,
+      "wall_s": 1.281070722000095
+    },
+    "passed": false
+  },
+  "schema": "r18_cpu_validation_v1",
+  "score_scope": "CPU checks provide no evidence of a Kaggle or model score improvement",
+  "short_soak": {
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "-B",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/run_32game_soak_check.py",
+      "--games",
+      "32",
+      "--steps-per-game",
+      "120",
+      "--json-out",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/soak-details.json"
+    ],
+    "executed": false,
+    "features": {
+      "GGC_CONTROL_RECOVERY": "1",
+      "GGC_EPISODE_MEMORY": "1",
+      "GGC_PROGRAM_RUNTIME": "1",
+      "GGC_TEMPORAL_EVIDENCE": "1"
+    },
+    "games": 32,
+    "reason": "Real preflight did not pass all five gates; no official loader or browser game was started",
+    "scope": "synthetic CPU lifecycle/latency/isolation check; no learned-model or contribution score",
+    "status": "BLOCKED_PREFLIGHT",
+    "steps_per_game": 120,
+    "virtual_seconds_per_game": 24
+  },
+  "source_dirty": false,
+  "source_file_manifest": "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/source-files.json",
+  "source_unchanged_during_run": true,
+  "status": "BLOCKED_PREFLIGHT",
+  "unit_test_details": "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/unit-tests.json",
+  "unit_test_execution": {
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "-B",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/run_r18_cpu_validation.py",
+      "--output-dir",
+      "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation",
+      "--tests-worker"
+    ],
+    "log": "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/committed-validation/unit-tests.log",
+    "returncode": 0,
+    "timed_out": false,
+    "wall_s": 3.873431753999739
+  },
+  "unit_tests": {
+    "all_tests_executed_without_skips": false,
+    "blocked_modules": [],
+    "discovery_note": "blocked full-suite integration modules count as one skip each; no passing claim for them",
+    "error": 0,
+    "expectedFailure": 0,
+    "fail": 0,
+    "pass": 203,
+    "passed": true,
+    "schema": "r18_cpu_unittest_v1",
+    "selected_modules": [
+      "test_ggc_compiler_worker.py",
+      "test_r16_c0_paired.py",
+      "test_r16_qwen_profile.py",
+      "test_r16_request_identity.py",
+      "test_r18_coach_context.py",
+      "test_r18_control_ablation.py",
+      "test_r18_control_metrics.py",
+      "test_r18_control_recovery.py",
+      "test_r18_controller_lifecycle.py",
+      "test_r18_event_evidence.py",
+      "test_r18_program_runtime.py",
+      "test_r18_readonly_assets.py",
+      "test_r18_request_pipeline.py",
+      "test_wave12_kaggle_packaging.py"
+    ],
+    "skip": 7,
+    "suite": "focused",
+    "testsRun": 210,
+    "unexpectedSuccess": 0,
+    "wall_s": 3.0839519559999644
+  },
+  "wall_s": 5.245063541000036
+}

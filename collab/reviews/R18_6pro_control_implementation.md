@@ -2,11 +2,76 @@
 
 ## Status and exact scope
 
-Implemented in the `codex/r16-6pro-next` working tree based on
-`06dc4b19913cee8c4124206934d8050a4a7806cc`. The draft PR must name its final
-head commit and the built ZIP hash; the CPU run's exact owned source bytes are
-recorded in
-[`ablation-tests.json`](../reports/r18-cpu/ablation-tests.json).
+Implemented and pushed as **`dc57d3e1048c464fa7eb7e29970a581f386820b5`** on
+`codex/r16-6pro-next`, directly descended from handoff
+`06dc4b19913cee8c4124206934d8050a4a7806cc`. The PR targets
+`codex/r16-qwen-profile`. Validation was rerun on that exact committed code,
+with `source_dirty=false`; reports are delivered in a following documentation
+commit with no runtime changes. No verified submission ZIP was produced because
+the actual preflight remained blocked.
+
+## Final integrated CPU result
+
+The committed run is
+[`committed-validation/summary.json`](../reports/r18-cpu/committed-validation/summary.json),
+with the complete
+[`test outcomes`](../reports/r18-cpu/committed-validation/unit-tests.json) and
+[`raw log`](../reports/r18-cpu/committed-validation/unit-tests.log).
+
+| Check | Observed result |
+|---|---|
+| Focused new and existing regressions | 210 tests: **203 passed, 0 failures, 0 errors, 7 explicit skips** |
+| Test wall time / full validation wall time | 3.083952 s / 5.245064 s |
+| Source binding | 207 code/config/test files; digest `5f0a59701eb65b4a833a82b9bae84e747c1126acfc1834821bae4f4684e8b3a2`; unchanged during run |
+| Real preflight | 3/5 passed; missing official catalog and Blackwell historical archive block two gates |
+| Official entry / 32 × 120-step short soak | `BLOCKED_PREFLIGHT`, not executed by the final runner |
+| `data/` | Metadata and tracked status unchanged; no files created or edited |
+| GPU / new model scores / Kaggle score | Not run / null / null |
+
+The seven skips are five real Chimera lifecycle/protocol checks requiring
+`gga` + `cv2`, and two program schedule/click checks requiring real `gga`.
+They are **unverified**, not successful integrations. The preflight failures
+make the wrapper exit 1 even though the available focused tests pass.
+
+Reproduce from the exact code commit, choosing a new empty output directory:
+
+```bash
+git checkout dc57d3e1048c464fa7eb7e29970a581f386820b5
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 CUDA_VISIBLE_DEVICES='' \
+python -B scripts/run_r18_cpu_validation.py --output-dir artifacts/r18/cpu-validation
+```
+
+`--full-suite` can expand discovery on the prepared host; blocked integration
+modules remain explicitly listed when preflight fails. It was not used for the
+final focused run. Earlier full discovery and the first integrated failure are
+preserved in [the artifact index](../reports/r18-cpu/README.md), not relabeled as
+final passing results. The first integration run caught explicit
+`request_kind=None` being accepted as host cleanup. A separate omitted-argument
+sentinel fixed that identity regression; the committed rerun passes the old
+request-identity suite too.
+
+The environment lacks the official package and CPU dependencies. Automatic
+approval review rejected the attempted dependency download because the task is
+offline; no alternate download or substituted protocol was used. The current
+source still has to pass all real gates in the existing validation environment.
+
+### Integration details worth reviewing
+
+The actual code anchors below refer to the tested commit, not a moving branch:
+
+- [Worker backpressure and stale-result accounting](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/compiler.py#L696).
+- [Every-packet receipt/timeout/event housekeeping and owner handoff](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/controller.py#L970).
+- [Immutable real event frames](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/event_evidence.py#L204) and [host-observed health/lives counterexamples](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/coach_context.py#L206).
+- [Typed program validator](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/program_ir.py#L162), [one-time neutral handoff](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/program_runtime.py#L226), and [fresh-observation evaluator](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/program_runtime.py#L423).
+- [Readonly Qwen verification](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/src/game_compiler/qwen_profile.py#L467) and [mandatory live experiment preflight](https://github.com/XDE10/generalist-gaming-agent/blob/dc57d3e1048c464fa7eb7e29970a581f386820b5/scripts/run_r18_control_ablation.py#L212).
+
+Neutral release wins the current arbitration turn, including emergency or
+bootstrap transitions; it is not queued behind a newly selected successor
+action. Installing a program clears old option releases/inbox state and consumes
+one observation for the handoff before new program decisions. Stopping a program
+also retires its enclosing policy, so expired programs cannot block refresh or
+be reused as cached authority. The short-soak harness checks new frame/memory
+capacity bounds and cross-episode program cleanup when its gates become ready.
 
 **No new 600-second Qwen/Gemma gameplay result or Kaggle score is claimed.**
 The objective remains official public score >0.400. The reference 0.388 is not
@@ -158,8 +223,8 @@ remains a deployment gate, not an inference from tiny-file unit tests.
 
 ## Executed CPU checks and open gates
 
-The owned ablation, scheduler, old C0, hero-discovery and orchestrator regression
-selection ran **56 tests, all passed**, with unittest reporting 6.216 seconds
+The earlier owned ablation, scheduler, old C0, hero-discovery and orchestrator
+regression selection ran **56 tests, all passed**, with unittest reporting 6.216 seconds
 (subprocess wall 6.538 seconds). Raw output and command/source SHA records are
 [`ablation-tests.log`](../reports/r18-cpu/ablation-tests.log) and
 [`ablation-tests.json`](../reports/r18-cpu/ablation-tests.json). Its 32-game
