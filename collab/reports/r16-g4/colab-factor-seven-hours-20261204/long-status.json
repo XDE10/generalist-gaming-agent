@@ -12,6 +12,16 @@
         "budget_only": 0.0
       },
       "report": "batch-1.json"
+    },
+    {
+      "batch": 2,
+      "seed": 42,
+      "episodes": 9,
+      "mean_paired_delta": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "report": "batch-2.json"
     }
   ],
   "plan": [
@@ -37,9 +47,9 @@
     }
   ],
   "checkout": "2e3ba7e1471a3f67be952d0b4d8b1bdb4ea1d57d",
-  "active_batch": 2,
-  "batch_started_unix": 1796321517.3327556,
-  "completed_episode_seconds": 5400,
-  "archive_key": "1-evaluating",
-  "successful_rows_seen": 9
+  "active_batch": 3,
+  "batch_started_unix": 1796327058.8743846,
+  "completed_episode_seconds": 10800,
+  "archive_key": "2-evaluating",
+  "successful_rows_seen": 18
 }
