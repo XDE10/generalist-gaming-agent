@@ -251,25 +251,17 @@ class ActionHeroDiscoverer:
                 self._lose_visibility()
             return self.hero
         candidates = self._candidate_bounds(changes)
+        trials = self._candidate_trials(previous, current, changes, candidates, x0, y0, stamp,
+                                       bg_dx_norm, bg_dy_norm)
+        # Nearby but unrelated effects can merge after coarse-grid dilation.
+        # Retry only failed single proposals, and still require one valid actor.
+        if len(candidates) == 1 and not trials:
+            candidates = self._candidate_bounds(changes, grid_h=2 * _GRID_H, grid_w=2 * _GRID_W)
+            if len(candidates) > 1:
+                trials = self._candidate_trials(previous, current, changes, candidates, x0, y0, stamp,
+                                               bg_dx_norm, bg_dy_norm)
         self.last_candidate_count = len(candidates)
-        trials = []
-        for bounds in candidates:
-            left, top, right, bottom = bounds
-            if right-left > .36 * width or bottom-top > .36 * height:
-                continue
-            trial = self._local_trial(previous, current, changes, bounds, x0, y0, stamp)
-            if trial is None:
-                continue
-            if self._hero is not None and trial.role != "action_btn":
-                hero = self._hero
-                if (abs(trial.cx - trial.dx - hero.cx - bg_dx_norm) > max(.065, 1.5 * hero.w)
-                        or abs(trial.cy - trial.dy - hero.cy - bg_dy_norm) > max(.09, 1.5 * hero.h)
-                        or not .5 * hero.w <= trial.w <= 2 * hero.w
-                        or not .5 * hero.h <= trial.h <= 2 * hero.h):
-                    continue
-            trials.append(trial)
-        # Ambiguous simultaneous objects do not identify a player. A known
-        # local neutral baseline or a persistent actor must disambiguate them.
+        # Ambiguous simultaneous objects do not identify a player.
         if len(trials) == 1 and key is not None:
             trial, was_visible = trials[0], self._hero_visible
             self._record(key, trial, stamp)
@@ -287,6 +279,30 @@ class ActionHeroDiscoverer:
                 self._lose_visibility()
         return self.hero
 
+    def _candidate_trials(
+        self, previous: np.ndarray, current: np.ndarray, changes: np.ndarray,
+        candidates: tuple[tuple[int, int, int, int], ...], x0: int, y0: int, stamp: FrameStamp,
+        bg_dx_norm: float, bg_dy_norm: float,
+    ) -> list[_Trial]:
+        height, width = self._floor.shape
+        trials = []
+        for bounds in candidates:
+            left, top, right, bottom = bounds
+            if right-left > .36 * width or bottom-top > .36 * height:
+                continue
+            trial = self._local_trial(previous, current, changes, bounds, x0, y0, stamp)
+            if trial is None:
+                continue
+            if self._hero is not None and trial.role != "action_btn":
+                hero = self._hero
+                if (abs(trial.cx - trial.dx - hero.cx - bg_dx_norm) > max(.065, 1.5 * hero.w)
+                        or abs(trial.cy - trial.dy - hero.cy - bg_dy_norm) > max(.09, 1.5 * hero.h)
+                        or not .5 * hero.w <= trial.w <= 2 * hero.w
+                        or not .5 * hero.h <= trial.h <= 2 * hero.h):
+                    continue
+            trials.append(trial)
+        return trials
+
     def _lose_visibility(self) -> None:
         # Retain the last position solely as a re-identification constraint;
         # neither current visibility nor control trials survive an occlusion.
@@ -295,10 +311,12 @@ class ActionHeroDiscoverer:
         self._controls.clear()
 
     @staticmethod
-    def _candidate_bounds(changes: np.ndarray) -> tuple[tuple[int, int, int, int], ...]:
-        """Top-K connected local proposals on a fixed 32 x 18 occupancy grid."""
+    def _candidate_bounds(
+        changes: np.ndarray, *, grid_h: int = _GRID_H, grid_w: int = _GRID_W,
+    ) -> tuple[tuple[int, int, int, int], ...]:
+        """Top-K connected local proposals on a bounded occupancy grid."""
         height, width = changes.shape
-        ch, cw = ceil(height / _GRID_H), ceil(width / _GRID_W)
+        ch, cw = ceil(height / grid_h), ceil(width / grid_w)
         coarse = np.maximum.reduceat(np.maximum.reduceat(changes, np.arange(0, height, ch), axis=0),
                                      np.arange(0, width, cw), axis=1).astype(np.uint8)
         if cv2 is not None:
