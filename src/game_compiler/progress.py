@@ -258,8 +258,12 @@ class SkillPortfolioBandit:
 
     def record_action(
         self, decision_id: int, skill_id: str, frame: int, *,
-        option_id: str | None = None, context: str | None = None,
+        option_id: str | None = None, context: str | None = None, actionable: bool = True,
     ) -> None:
+        # Waiting, release-only safety actions and repeated receipts are not
+        # failed attempts. Acceptance still requires a matched progress receipt.
+        if not actionable or decision_id in self._pending:
+            return
         if len(self._pending) >= 32:
             self._pending.pop(next(iter(self._pending)))
         self._pending.setdefault(decision_id, _Attempt(skill_id, option_id, context, frame))

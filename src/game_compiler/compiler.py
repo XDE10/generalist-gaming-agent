@@ -9,7 +9,7 @@ import os
 import re
 import time
 import unicodedata
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Condition, Lock, Thread
@@ -266,6 +266,7 @@ class _Work:
     epoch: int
     sequence: int
     offered_at: float
+    grant_id: str | None = None
 
 
 class _ReplayMiss(LookupError):
@@ -595,6 +596,12 @@ class AsyncCompilerWorker:
         self._last_offer: tuple[int, FrameStamp] | None = None
         self._episode_gpu: tuple[int | None, float] = (None, 0.0)
         self._sequence = 0
+        # Events contain only plain values. The P0 owner drains them and alone
+        # mutates the orchestrator budget. Never call it from this worker thread.
+        self._events: deque[dict[str, Any]] = deque()
+        self._cost_by_episode: dict[int, dict[str, float]] = {}
+        self._last_cost: tuple[float, str] = (0.25, "request_wall")
+        self._event_capacity = 256
         self._pending: _Work | None = None
         self._active: _Work | None = None
         self._result: tuple[_Work, CompileResult] | None = None
@@ -626,13 +633,47 @@ class AsyncCompilerWorker:
         episode, seconds = self._episode_gpu
         return seconds if episode == episode_epoch else 0.0
 
-    def offer(self, request: CompileRequest) -> bool:
+    def estimate_cost(self) -> tuple[float, str]:
+        """Last measured request cost; the initial .25 s is an explicit prior."""
+        return self._last_cost
+
+    def costs_for(self, episode_epoch: int) -> dict[str, float]:
+        return dict(self._cost_by_episode.get(episode_epoch, {}))
+
+    def poll_events(self) -> tuple[dict[str, Any], ...]:
+        if not self._lock.acquire(blocking=False):
+            return ()
+        try:
+            events = tuple(self._events)
+            self._events.clear()
+            return events
+        finally:
+            self._lock.release()
+
+    def _event(self, work: _Work, event: str, **values: Any) -> None:
+        if work.grant_id is not None:
+            # offer() reserves enough event slots before accepting work; at most
+            # two accepted requests exist. Refuse new work rather than drop debt.
+            self._events.append({"grant_id": work.grant_id, "request_id": work.request.request_id,
+                                 "event": event, **values})
+
+    def offer(self, request: CompileRequest, *, compile_grant: Any = None) -> bool:
         """Queue a request or overwrite the waiting slot without waiting for the worker."""
         self._counts["offered"] += 1
         if not self._lock.acquire(blocking=False):
             self._counts["lock_contention"] += 1
             return False
         try:
+            if len(self._events) > self._event_capacity - 8:
+                self._counts["event_backpressure"] += 1
+                return False
+            if compile_grant is not None:
+                stamp = request.stamp
+                if (self._active is not None or self._pending is not None
+                        or not compile_grant.stamp.same_generation(stamp)
+                        or not compile_grant.stamp.frame <= stamp.frame <= compile_grant.expires_at_frame):
+                    self._counts["refresh_rejected"] += 1
+                    return False
             if self._closed or not isinstance(request, CompileRequest):
                 return False
             stamp = request.stamp
@@ -647,14 +688,19 @@ class AsyncCompilerWorker:
             if self._pending is not None:
                 key = "replaced_pending" if self._pending.epoch == epoch else "discarded_pending"
                 self._counts[key] += 1
+                self._event(self._pending, "superseded", reason="replaced_before_start")
             if self._result is not None:
                 key = "superseded_results" if self._result[0].epoch == epoch else "stale_results"
                 self._counts[key] += 1
+                self._event(self._result[0], "superseded" if self._result[0].epoch == epoch else "expired",
+                            reason="replaced_completed_result")
                 if self._result[1].output_schema == POLICY_SCHEMA_VERSION:
                     self._counts["discarded_policy_v2_results"] += 1
                 self._result = None
             self._sequence += 1
-            self._pending = _Work(request, epoch, self._sequence, time.perf_counter())
+            self._pending = _Work(request, epoch, self._sequence, time.perf_counter(),
+                                  getattr(compile_grant, "grant_id", None))
+            self._event(self._pending, "accepted")
             self._last_offer = (epoch, stamp)
             if self._episode_gpu[0] != stamp.episode_epoch:
                 self._episode_gpu = (stamp.episode_epoch, 0.0)
@@ -692,12 +738,15 @@ class AsyncCompilerWorker:
                 or stamp.frame < result.stamp.frame
             ):
                 self._counts["stale_results"] += 1
+                self._event(work, "expired", reason="stale_at_consumption")
                 return replace(result, plan=None, compiled_policy=None, status="stale")
             if result.expires_at_frame is not None and stamp.frame >= result.expires_at_frame:
                 self._counts["expired_results"] += 1
+                self._event(work, "expired", reason="ttl_expired_at_consumption")
                 return replace(result, plan=None, compiled_policy=None, status="expired")
             if result.plan is not None or result.compiled_policy is not None:
                 self._counts["consumed"] += 1
+                self._event(work, "consumed")
             return result
         finally:
             self._lock.release()
@@ -717,6 +766,10 @@ class AsyncCompilerWorker:
             "gpu_s": counts["gpu_seconds"],
             "inflight": self.inflight,
             "closed": self._closed,
+            "queued_compile_events": len(self._events),
+            "cost_by_episode": {str(k): v.copy() for k, v in self._cost_by_episode.copy().items()},
+            "estimated_next_cost_s": self._last_cost[0],
+            "estimated_cost_kind": self._last_cost[1],
         }
 
     def drain(self, timeout: float | None = None) -> bool:
@@ -730,7 +783,10 @@ class AsyncCompilerWorker:
             self._closed = True
             if self._pending is not None:
                 self._counts["discarded_pending"] += 1
+                self._event(self._pending, "cancelled", reason="closed_before_start")
                 self._pending = None
+            if self._result is not None:
+                self._event(self._result[0], "cancelled", reason="closed_completed_result")
             self._result = None
             self._condition.notify_all()
         if isinstance(self._backend, SubprocessVLMCompilerBackend):
@@ -752,14 +808,36 @@ class AsyncCompilerWorker:
                 if work.epoch != self._epoch[0]:
                     self._pending = None
                     self._counts["discarded_pending"] += 1
+                    self._event(work, "cancelled", reason="epoch_changed_before_start")
                     self._condition.notify_all()
                     continue
                 self._active = work
                 self._pending = None
                 self._counts["started"] += 1
+                self._event(work, "started")
             result = self._compile(work)
             with self._condition:
                 self._counts["finished"] += 1
+                details = result.telemetry or {}
+                kind = details.get("cost_kind", "request_wall")
+                cost = float(details.get("charged_inference_s", result.latency_ms / 1000))
+                self._last_cost = (cost, kind)
+                episode_cost = self._cost_by_episode.setdefault(work.request.stamp.episode_epoch, {})
+                episode_cost[kind] = episode_cost.get(kind, 0.0) + cost
+                # 32 competition games plus a bounded audit margin. Active work
+                # is charged to its source episode even when the next one began.
+                for old in sorted(self._cost_by_episode)[:-64]:
+                    del self._cost_by_episode[old]
+                terminal = "completed" if result.status == "ready" else (
+                    "timed_out" if "timeout" in str(result.error).lower() or "timed out" in str(result.error).lower()
+                    else "failed")
+                if self._closed:
+                    terminal = "cancelled"
+                elif work.epoch != self._epoch[0]:
+                    terminal = "expired"
+                elif work.sequence != self._sequence:
+                    terminal = "superseded"
+                self._event(work, terminal, charged_inference_s=cost, measurement_kind=kind, reason=result.error)
                 self._counts["gpu_seconds"] += result.gpu_seconds
                 episode, seconds = self._episode_gpu
                 if work.request.stamp.episode_epoch == episode:
@@ -852,13 +930,18 @@ class AsyncCompilerWorker:
             plan, compiled_policy, expires = None, None, None
         finished_at = time.perf_counter()
         queue_ms = (started_at - work.offered_at) * 1000
-        telemetry = None
-        if output.telemetry is not None and validation_started is not None:
-            telemetry = {
-                **output.telemetry,
-                "queue_ms": queue_ms,
-                "validate_ms": (finished_at - validation_started) * 1000,
-            }
+        telemetry = dict(output.telemetry or {})
+        request_wall = finished_at - started_at
+        # A failed backend can lose its CUDA/server measurement. Its measured
+        # request wall is still a real liability, not a zero or a guessed prior.
+        kind = telemetry.get("gpu_time_source")
+        if kind not in {"cuda_event_span", "server_inference_wall", "request_wall"}:
+            kind = "request_wall"
+        cost = output.gpu_seconds if kind != "request_wall" else request_wall
+        telemetry.update(queue_ms=queue_ms, cost_kind=kind, charged_inference_s=cost,
+                         request_wall_s=request_wall)
+        if validation_started is not None:
+            telemetry["validate_ms"] = (finished_at - validation_started) * 1000
         return CompileResult(
             request.request_id, request.stamp, status, plan,
             latency_ms=(finished_at - started_at) * 1000,
@@ -1816,5 +1899,6 @@ class VLMCompilerBackend:
             output_tokens=output_tokens, fallback_crops=fallback_count,
             input_tokens=visual.input_tokens, visual_tokens=visual.visual_tokens, crop_sizes=visual.crop_sizes,
             visual_resolution_retried=visual.retried,
+            telemetry={"gpu_time_source": "cuda_event_span" if self._torch is not None else "request_wall"},
             allow_repair=self._enable_repair,
         )

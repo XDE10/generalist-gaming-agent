@@ -34,7 +34,7 @@ from scripts.generate_compile_requests import (
 )
 from src.game_compiler.compiler import (
     DEFAULT_MAX_VISUAL_TOKENS, MAX_OUTPUT_TOKENS, VLM_QUANTIZATIONS, _VisualTokenBudgetError,
-    _check_device_residency, _current_target_expiries, _encode_visual_prompt, _load_offline_vlm,
+    _TokenClock, _check_device_residency, _current_target_expiries, _encode_visual_prompt, _load_offline_vlm,
     apply_native_template, compiler_messages, contains_raw_coordinates, decode_generated_output,
     decode_json_output, deterministic_repair, resolve_model_family,
 )
@@ -339,20 +339,18 @@ def check_corpus(
     return summary
 
 
-class TokenClock:
-    """Timestamp Hugging Face streamer tokens after the initial prompt push."""
+class TokenClock(_TokenClock):
+    """Benchmark view of the production prompt/MTP chunk counting contract."""
 
     def __init__(self) -> None:
-        self._prompt_seen = False
+        super().__init__()
         self.token_times: list[float] = []
 
-    def put(self, _tokens: Any) -> None:
-        if self._prompt_seen:
-            self.token_times.append(time.perf_counter())
-        self._prompt_seen = True
-
-    def end(self) -> None:
-        pass
+    def put(self, tokens: Any) -> None:
+        before = self.count
+        super().put(tokens)
+        if self.count > before:
+            self.token_times.extend([self.last] * (self.count - before))
 
 
 def request_from_row(row: dict[str, Any]) -> CompileRequest:

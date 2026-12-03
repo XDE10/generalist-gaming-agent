@@ -16,6 +16,7 @@ from .compiler import (
     SemanticRoleBinding, VLMCompilerBackend, resolve_semantic_entities,
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
+from .competition_orchestrator import CompileGrant, PolicyAvailability
 from .evidence import current_record, evidence_record
 from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys
 from .flow_tracker import AsyncFlowWorker, SparseFlowTracker
@@ -815,12 +816,19 @@ class CompilerController:
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
         fallback: ActionProposal | None = None, allow_recovery: bool = True,
+        compile_grant: CompileGrant | None = None,
+        compile_event_sink: Callable[..., bool] | None = None,
+        exploit_refresh_remaining: int | None = None,
     ) -> ActionProposal | None:
         if self._last_stamp is not None and self._last_stamp.episode_epoch != ledger.episode_epoch:
             self.reset_for_new_game()
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
+        # These ephemeral values are refreshed before every exit from tick;
+        # their stamp also prevents a previous episode from being counted.
+        self._policy_availability_view = view
+        self._policy_executable_stamp = None
         envelope = view.input_state.get("verified_controls", {})
         if self._first_verified_control_emitted_frame is None and isinstance(envelope, Mapping) and envelope.get("controls"):
             self._first_verified_control_emitted_frame = stamp.frame
@@ -876,9 +884,14 @@ class CompilerController:
             self._awaiting_restart_gameplay = False
         if self._vlm_policy is not None and not self._vlm_policy.is_current(stamp):
             self._vlm_policy = None
+        freshness = view.input_state.get("observation_freshness")
+        fresh_source = (bool(freshness.get("source_advanced"))
+                        and freshness.get("picture_source_frame") == stamp.frame
+                        and freshness.get("observed_frame") == stamp.frame
+                        if isinstance(freshness, Mapping) else not state.reused_picture)
         if (self._allow_vlm_policy and not self._heuristic and self._layout_fingerprint is None
                 and (view.facts["gameplay_confirmed"] == TriState.TRUE or state.scene_cut)
-                and state.picture_frame == stamp.frame and not state.reused_picture):
+                and state.picture_frame == stamp.frame and fresh_source):
             self._identify_layout(obs, view, state, small_bgr)
         completed = self.worker.poll_result(stamp)
         plan = None
@@ -914,9 +927,12 @@ class CompilerController:
                 )
         has_queued_plan = self._inbox.plan is not None and may_act
         has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
+        estimate, cost_kind = self.worker.estimate_cost()
         route = self.router.route(view, progress, has_valid_macro=self.macro.active or has_queued_plan or has_vlm_policy,
                                   inflight=self.worker.inflight,
-                                  measured_gpu_seconds=self.worker.gpu_seconds_for(stamp.episode_epoch),
+                                  measured_cost_by_kind=self.worker.costs_for(stamp.episode_epoch),
+                                  cost_kind=cost_kind, estimated_next_gpu_s=estimate,
+                                  compile_grant=compile_grant, exploit_refresh_remaining=exploit_refresh_remaining,
                                   hold_consult=stamp.frame < self._card_backoff_until, stalled=self.bandit.stalled)
         self._turn_counts[route.mode.lower()] += 1
         if route.urgency == "HIGH":
@@ -944,7 +960,9 @@ class CompilerController:
                 self._finish_pending_card(failure_mode="interrupted")
                 return self._guard_proposal(view, state, recovery, fps)
         wants_compile = (self._local_backend is None and route.mode == "REQUEST_COMPILE"
-                         and state.picture_frame == stamp.frame and not has_vlm_policy)
+                         and state.picture_frame == stamp.frame
+                         and (not isinstance(freshness, Mapping) or fresh_source)
+                         and (not has_vlm_policy or compile_grant is not None))
         if (wants_compile and self._is_vlm and self._last_compile_frame is not None
                 and stamp.frame - self._last_compile_frame < self.compile_cooldown_frames):
             self._turn_counts["compile_cooldown_suppressed"] += 1
@@ -963,11 +981,17 @@ class CompilerController:
             )))
             request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered,
                                            option_preferences=preferences, include_crops=not self._heuristic)
-            if request is not None and self.worker.offer(request):
+            if request is not None and compile_grant is not None and compile_event_sink is not None:
+                compile_event_sink(compile_grant.grant_id, request.request_id, "offered")
+            accepted_offer = (request is not None and self.worker.offer(request, compile_grant=compile_grant))
+            if request is not None and compile_grant is not None and compile_event_sink is not None:
+                compile_event_sink(compile_grant.grant_id, request.request_id,
+                                   "accepted" if accepted_offer else "rejected", reason=None if accepted_offer else "worker_busy_or_stale")
+            if accepted_offer:
                 self._last_compile_frame = stamp.frame
                 self._compile_layout = stamp, self._layout_fingerprint
-                self.router.mark_dispatched(stamp.frame)
-                if route.reason == "skill_stall":
+                self.router.mark_dispatched(stamp.frame, grant_id=getattr(compile_grant, "grant_id", None))
+                if route.reason in {"skill_stall", "exploit_refresh:stalled"}:
                     self.bandit.clear_stall()
                     self._turn_counts["stall_recompiles"] += 1
                     cancelled = self.macro.invalidate("skill_stall")
@@ -1031,6 +1055,7 @@ class CompilerController:
         if proposal is None and not self.macro.active:
             proposal = fallback
         proposal = self._guard_proposal(view, state, proposal, fps)
+        self._policy_availability_view = view
         if self.skill_cards is not None:
             outcome = self.macro.effect_outcome
             if outcome is not None and self._pending_card is not None and outcome[0] == self._pending_card[0]:
@@ -1709,17 +1734,31 @@ class CompilerController:
             "policy_expired": bool(expired_active or missing_after_mount),
             "scene_shift": bool(scene_shift),
             "stalled": bool(self.bandit.stalled),
+            "harmed": any(ev.channel in {"health_delta", "lives_delta"} and ev.after < ev.before
+                          and 0 <= frame - ev.frame_window[1] <= 8 for ev in self.progress.recent(16)),
         }
 
-    def active_vlm_policy_mount(self, fps: float) -> tuple[int, float] | None:
-        """Return (mount_count, ttl_seconds) when a live VLM policy is currently mounted."""
+    def active_vlm_policy_mount(self, fps: float) -> PolicyAvailability | None:
+        """Expose source expiry and evidence-backed executability, never mount-time TTL."""
         artifact = self._vlm_policy
-        if artifact is None:
+        stamp = self._last_stamp
+        if artifact is None or stamp is None:
             return None
-        mounts = int(self._turn_counts["vlm_policy_v2_mounted"])
-        if mounts <= 0:
-            return None
-        return mounts, float(artifact.spec.ttl_frames) / max(1.0, float(fps))
+        view = getattr(self, "_policy_availability_view", None)
+        current = view is not None and view.stamp == stamp and artifact.is_current(stamp)
+        roles_resolved = not artifact.role_bindings
+        if current and artifact.role_bindings:
+            roles_resolved = any(
+                binding.is_active(stamp) and any(
+                    target.is_current(stamp)
+                    and (target.handle_id in {binding.mark_id, binding.handle_id} or target.label == binding.mark_id)
+                    for target in view.targets
+                ) for binding in artifact.role_bindings.values()
+            )
+        executable = (current and roles_resolved and getattr(self, "_policy_executable_stamp", None) == stamp
+                      and os.environ.get("GGC_DISABLE_CPG") != "1")
+        return PolicyAvailability(artifact.stamp, artifact.expires_at_frame, roles_resolved,
+                                  bool(executable), stamp, int(self._turn_counts["vlm_policy_v2_mounted"]))
 
     def record_action(self, proposal: ActionProposal, action: Any, decision_id: int, *, shadow: bool) -> None:
         cpg = proposal.evidence.startswith("cpg:")
@@ -1757,6 +1796,15 @@ class CompilerController:
                 self._turn_counts["proposals_dispatched"] += 1
                 if proposal.evidence.startswith(VLM_POLICY_EVIDENCE):
                     self._turn_counts["vlm_policy_v2_dispatched"] += 1
+                    self._policy_executable_stamp = self._last_stamp
+                actionable = proposal.tool in {"click", "drag", "scroll", "press_key", "hold_keys", "key_down"}
+                if proposal.tool == "sequence":
+                    actionable = any((step.get("keys") or step.get("buttons"))
+                                     and int(step.get("duration_frames", 0)) > 0
+                                     for step in proposal.params.get("steps", ()))
+                if self._last_stamp is not None:
+                    self.bandit.record_action(decision_id, proposal.skill_id or "cpg", self._last_stamp.frame,
+                                              option_id="cpg", context=self._bandit_context, actionable=bool(actionable))
                 if self._offered_grid is not None and self._last_stamp is not None:
                     offered, origin, direction = self._offered_grid
                     if offered is proposal:
@@ -1811,7 +1859,15 @@ class CompilerController:
                 "macro_completions": self.macro.complete_count, "bandit_shadow_stalled": self.bandit.shadow_stalled,
                 "first_verified_control_frame": self._first_verified_control_frame,
                 "first_verified_control_emitted_frame": self._first_verified_control_emitted_frame,
-                "recent_completions": list(self._completions)}
+                "recent_completions": list(self._completions),
+                "router_rejections": self.router.rejection_counts(),
+                "router_cost_by_kind": dict(self.router.cost_by_kind),
+                "policy_availability": (
+                    {"source": {"episode_epoch": available.source.episode_epoch,
+                                "scene_epoch": available.source.scene_epoch, "frame": available.source.frame},
+                     "expiry": available.expiry, "roles_resolved": available.roles_resolved,
+                     "executable": available.executable, "available": available.available}
+                    if (available := self.active_vlm_policy_mount(20.0)) is not None else None)}
 
 
 class RuleEvidenceController:
