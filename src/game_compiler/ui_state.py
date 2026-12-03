@@ -322,7 +322,7 @@ class UIStateTracker:
     def observe(
         self, frame: int, image: np.ndarray, *, action_taken: str | None = None,
         score_changed: bool = False, reward_event: bool = False, hero_moved: bool = False,
-        ocr_targets: tuple = (),
+        ocr_targets: tuple = (), allow_title: bool = True,
     ) -> UIStateSnapshot:
         """Observe uint8 grayscale or RGB/BGR canvas pixels and progress signals."""
         start = perf_counter()
@@ -414,7 +414,7 @@ class UIStateTracker:
             terminal = self._static_streak >= 12 and not any(kind == "close_icon" for _, kind, _ in controls)
             state = "game_over_overlay" if terminal else "modal_dialog"
             confidence, blocking = (0.87 if terminal else 0.90), True
-        elif (not progress and not self._gameplay_seen and low_motion and controls
+        elif (allow_title and not progress and not self._gameplay_seen and low_motion and controls
               and not choices and len(rects) < 6 and any(
             (kind == "center_canvas" and screen.dim_ratio >= 0.38)
             or (kind in ("primary_button", "dialog_confirm") and abs(rect.center[0] / w - 0.5) <= 0.17)

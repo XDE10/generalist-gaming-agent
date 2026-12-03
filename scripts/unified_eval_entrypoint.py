@@ -539,7 +539,7 @@ class _SpawnClient:
         # A fresh interpreter is essential: multiprocessing fork inherits src
         # and CUDA, and spawn can re-import an arbitrary harness __main__.
         self.process = subprocess.Popen(
-            [sys.executable, "-I", str(Path(__file__).resolve()), "--worker-json"],
+            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--worker-json"],
             cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr,
         )
         self._reader = threading.Thread(target=self._read, name="ggc-eval-response", daemon=True)
@@ -609,6 +609,7 @@ class _SpawnClient:
             if self.process.poll() is None:
                 try:
                     self.rpc("close", timeout=6.0)
+                    self.process.wait(timeout=2.0)
                 except (Exception, KeyboardInterrupt) as exc:
                     self.close_error = exc
         finally:
@@ -871,7 +872,11 @@ def run_bundle_evaluation(spec: EvalRunSpec) -> EvalManifest:
         result = loaded._process.rpc("evaluate", timeout=max(0.001, deadline - time.monotonic()),
                                      evaluator=spec.evaluator, evaluator_kwargs=_wire(spec.evaluator_kwargs),
                                      episodes=_wire(spec.episodes))
-        identity, pid = loaded.manifest, loaded._process.process.pid
+        identity = loaded.manifest
+        # A Windows venv executable can launch a separate interpreter process.
+        pid = identity.worker_pid
+        if pid is None:
+            raise RuntimeError("Evaluation worker did not report its PID")
     # Include cold start, all games, and worker teardown in the measured wall.
     elapsed = time.monotonic() - started
     if elapsed > spec.timeout_s:

@@ -18,7 +18,7 @@ from .compiler import (
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .competition_orchestrator import CompileGrant, PolicyAvailability
 from .evidence import current_record, evidence_record
-from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys
+from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys, launch_keys
 from .flow_tracker import AsyncFlowWorker, SparseFlowTracker
 from .frame_view import FrameViewBuilder, playfield_click_candidates
 from .macro import MacroRuntime
@@ -31,7 +31,10 @@ from .safety_shield import (
     VLM_POLICY_EVIDENCE, SafetyShield, click_target, clickable_targets, collect_contact_tracks,
 )
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
-from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
+from .skills import (
+    GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame,
+    program_lease, program_timing, release_inputs,
+)
 from .ui_state import UIStateSnapshot, UIStateTracker
 from .visual_reward import VisualRewardDetector
 
@@ -1177,6 +1180,8 @@ class CompilerController:
                 stamp.frame, picture, action_taken=action_taken if ready_frame <= stamp.frame <= ready_frame + 2 * cadence
                 else _UI_NO_EXECUTION, score_changed=score_changed, hero_moved=hero_moved,
                 ocr_targets=tuple(target for target in view.targets if target.kind in {"ocr_text", "ocr_button"}),
+                # A static board can look like a title canvas after bootstrap has confirmed play.
+                allow_title=bootstrap.active or bootstrap.bootstrap_uncertain,
             )
         finally:
             if defer_feedback:
@@ -1535,13 +1540,15 @@ class CompilerController:
         elif guarded.tool not in {"sequence", "click", "scroll", "drag"}:
             reason = "unsupported_tool"
         else:
-            lease = program_lease(view, guarded.tool, guarded.action_params(), effect_frame)
-            if lease is None:
+            timing = program_timing(view, guarded.tool, guarded.action_params(), effect_frame)
+            if timing is None:
                 reason = "unsafe_or_invalid_program"
-            elif lease > guarded.lease_frames:
-                reason = "duration_exceeded"
             else:
-                reason = _execution_witness_reason(view, guarded, target, effect_frame + lease)
+                lease, target_frame = timing
+                if lease > guarded.lease_frames:
+                    reason = "duration_exceeded"
+                else:
+                    reason = _execution_witness_reason(view, guarded, target, target_frame)
         if reason is not None:
             if cpg:
                 self._reject_cpg_lease(reason)

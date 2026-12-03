@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from collections import Counter
+from dataclasses import replace
 from types import SimpleNamespace
 
 from src.game_compiler.contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
@@ -128,6 +129,21 @@ class ExecutionWitnessTests(unittest.TestCase):
         fresh = TargetHandle("t1", "ui_region", "ok", .5, .5, .1, .1, .9, expires_at_frame=108, source_frame=96)
         self.assertEqual(_execution_witness_reason(view, _move(), stale, 104), "target_witness_expired")
         self.assertIsNone(_execution_witness_reason(view, _move(), fresh, 106))
+
+    def test_click_witness_must_cover_the_scheduled_press(self):
+        target = TargetHandle("t1", "ui_region", "ok", .5, .5, .1, .1, .9,
+                              expires_at_frame=104, source_frame=100)
+        view = replace(_view(), targets=(target,))
+        proposal = ActionProposal("click", {"x": 100, "y": 100, "button": "left"}, 3,
+                                  "wave16:click", "activate_target")
+        self.assertIs(_controller()._guard_proposal(view, _state(), proposal, 20.0), proposal)
+
+        # An already-held button must be released before a new press can land.
+        held = replace(view, input_state={**view.input_state, "buttons": ("left",)})
+        guarded = _controller()._guard_proposal(held, _state(), proposal, 20.0)
+        self.assertIn("target_witness_expired", guarded.evidence)
+        renewed = replace(held, targets=(replace(target, expires_at_frame=105),))
+        self.assertIs(_controller()._guard_proposal(renewed, _state(), proposal, 20.0), proposal)
 
     def test_untimed_static_controls_are_not_treated_as_expired(self):
         self.assertEqual(expired_control_keys({"move_right": {"key": "d"}}, FrameStamp(1, 1, FRAME),

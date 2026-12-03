@@ -87,6 +87,28 @@ def _bundle(path: Path, value: str, *, slow: bool = False) -> Path:
     return path
 
 
+def _process_has_exited(pid: int) -> bool:
+    if os.name == "nt":
+        import _winapi
+
+        # os.kill(pid, 0) asks Windows to terminate the process.
+        try:
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
+        except OSError as exc:
+            if exc.winerror == 87:  # ERROR_INVALID_PARAMETER: PID no longer exists.
+                return True
+            raise
+        try:
+            return _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_OBJECT_0
+        finally:
+            _winapi.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
 def _identity(marker: str = "a") -> dict:
     return {"harness_commit": "1" * 40, "bundle_source_commit": marker * 40,
             "bundle_sha256": marker * 64, "runtime_files_sha256": marker * 64,
@@ -220,8 +242,8 @@ class ProcessIsolationTests(unittest.TestCase):
                     result = run_bundle_evaluation(spec)
                     self.assertEqual([row["calls"] for row in result.results], [1, 2, 3])
                 self.assertEqual(close_log.read_text().splitlines(), ["closed"])
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(int(pid_log.read_text()), 0)
+                pid = int(pid_log.read_text())
+                self.assertTrue(_process_has_exited(pid), f"Worker {pid} still running after teardown")
             close_log.unlink()
             with load_agent_from_zip(path, fail_fast=True,
                     env_overrides={"GGC_TEST_CLOSE_LOG": str(close_log)}) as loaded:

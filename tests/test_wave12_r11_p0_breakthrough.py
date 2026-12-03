@@ -3,6 +3,7 @@
 from unittest.mock import patch
 import unittest
 
+import cv2
 import numpy as np
 
 import test_ggc_compiler_integration as fixtures
@@ -28,8 +29,24 @@ NO_MOUSE = "There is no mouse input. Arrow keys steer, Space bombs."
 NO_KEYBOARD = "No keyboard. Move mouse to steer, click to jump."
 LAUNCH = "Click or Space to launch. J / L move."
 PLAYFIELD = _playfield()
-CARDS = _choices(PLAYFIELD)
 STILL = np.full_like(PLAYFIELD, 88)
+
+
+def _choice_fixture():
+    image = _choices(PLAYFIELD)
+    text = "Choose one"
+    font, scale, thickness = cv2.FONT_HERSHEY_SIMPLEX, .65, 2
+    (width, height), _ = cv2.getTextSize(text, font, scale, thickness)
+    rows, columns = image.shape[:2]
+    x, y = (columns - width) // 2, 31
+    cv2.putText(image, text, (x, y), font, scale, (244, 244, 244), thickness, cv2.LINE_AA)
+    title = OCRBox(text, .99, (x + width / 2) / columns, (y - height / 2) / rows,
+                   width / columns, height / rows)
+    return image, title
+
+
+CARDS, CHOICE_TITLE = _choice_fixture()
+CARDS_JPEG = cv2.imencode(".jpg", CARDS)[1].tobytes()
 
 
 class BriefParsingTests(unittest.TestCase):
@@ -89,9 +106,14 @@ class ControllerHarness:
         obs = make_observation(frame, self.previous if acknowledge else None, controls=brief,
                                program=program, held=held)
         obs.info.update(width=self.viewport[0], height=self.viewport[1])
+        if image is CARDS:
+            obs.image, obs.frames = CARDS_JPEG, [(obs.elapsed_s, CARDS_JPEG)]
         self.ledger.on_observation(obs)
         ocr = state_changes.pop("ocr", None)
         self.state = perception(frame, **state_changes)
+        if ocr is None and image is CARDS and self.state.picture_frame == frame and not self.state.reused_picture:
+            stamp = OCRStamp(self.ledger.episode_epoch, self.bootstrap.menu_generation, frame)
+            ocr = OCRResult(stamp, (CHOICE_TITLE,), 0.)
         with patch.object(SafetyShield, "filter", wraps=SafetyShield.filter) as shield:
             result = self.controller.tick(obs, self.ledger, self.state, ocr, self.bootstrap, image, can_control=control)
         self.view, _, self.offered, _ = shield.call_args.args if shield.called else (None, None, None, None)
@@ -152,9 +174,16 @@ class RecoveryTests(ControllerTestCase):
         agent.mod._last_small_bgr = CARDS
         agent.mod.update = lambda obs, **_: perception(obs.frame)
         fixture = fixtures.ChimeraCompilerIntegrationTests()
-        first = fixture._step(agent, 4, controls=NO_MOUSE)
-        self.assertEqual(first.meta["reason"], "uncertain_observe_only")
-        escape = fixture._step(agent, 8, before=first, controls=NO_MOUSE)
+        with (patch.object(fixtures, "make_screen", return_value=CARDS),
+              patch.object(agent.ocr, "offer", return_value=True) as offer,
+              patch.object(agent.ocr, "poll_stamped", return_value=None) as poll):
+            first = fixture._step(agent, 4, controls=NO_MOUSE)
+            self.assertEqual(first.meta["reason"], "uncertain_observe_only")
+            stamp = OCRStamp(agent.ledger.episode_epoch, agent.bootstrap.menu_generation, 4)
+            offer.assert_called_once_with(stamp, CARDS_JPEG, reduced=1)
+            poll.return_value = OCRResult(stamp, (CHOICE_TITLE,), 0.)
+            escape = fixture._step(agent, 8, before=first, controls=NO_MOUSE)
+            poll.assert_called_with(stamp.episode_epoch, stamp.menu_epoch, min_frame=4)
         self.assertEqual(escape.tool, "click")
         self.assertTrue(escape.meta["reason"].startswith("ui_state:upgrade_choice:"))
         self.assertEqual(agent.telemetry_summary()["compiler_stats"]["ui_escape_dispatched"], 1)

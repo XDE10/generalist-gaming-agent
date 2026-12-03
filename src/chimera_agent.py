@@ -688,14 +688,17 @@ class ChimeraAgent:
         if (self.mode == "compiler" and not duplicate and not self.bootstrap.active
                 and self.bootstrap.bootstrap_uncertain and recovery_picture_current):
             menu_ep = self.bootstrap.menu_generation
-            recovery_min = self._compiler.recovery_ocr_min_frame(self.ledger, menu_ep, curr_frame, cadence)
-            if recovery_min is not None:
-                ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=recovery_min)
-                if ocr_res is not None and (ocr_res.stamp.episode_epoch != episode_epoch
-                        or ocr_res.stamp.menu_epoch != menu_ep
-                        or not recovery_min <= ocr_res.stamp.source_frame <= curr_frame):
-                    ocr_res = None
-                self.ocr.offer(OCRStamp(episode_epoch, menu_ep, curr_frame), obs.image, reduced=1)
+            handoff_min = self._compiler.recovery_ocr_min_frame(self.ledger, menu_ep, curr_frame, cadence)
+            # A choice prompt can ground the first recovery action, before any handoff receipt.
+            recovery_min = max(self.bootstrap.ocr_min_frame, curr_frame - cadence)
+            if handoff_min is not None:
+                recovery_min = max(recovery_min, handoff_min)
+            ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=recovery_min)
+            if ocr_res is not None and (ocr_res.stamp.episode_epoch != episode_epoch
+                    or ocr_res.stamp.menu_epoch != menu_ep
+                    or not recovery_min <= ocr_res.stamp.source_frame <= curr_frame):
+                ocr_res = None
+            self.ocr.offer(OCRStamp(episode_epoch, menu_ep, curr_frame), obs.image, reduced=1)
         if (not duplicate and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
                 and st.picture_frame == curr_frame):
             if ledger_meta["skipped_grids"] > 1:

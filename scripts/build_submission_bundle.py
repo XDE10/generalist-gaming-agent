@@ -25,6 +25,7 @@ RUNTIME_FILES = (
     "src/game_compiler/__init__.py",
     "src/game_compiler/attribution.py",
     "src/game_compiler/behaviors_v3.py",
+    "src/game_compiler/capability_registry.py",
     "src/game_compiler/competition_orchestrator.py",
     "src/game_compiler/compiler.py",
     "src/game_compiler/contracts.py",
@@ -42,9 +43,11 @@ RUNTIME_FILES = (
     "src/game_compiler/grid_puzzle_solver.py",
     "src/game_compiler/hero_discovery.py",
     "src/game_compiler/identify.py",
+    "src/game_compiler/learned_evidence.py",
     "src/game_compiler/macro.py",
     "src/game_compiler/memory.py",
     "src/game_compiler/meta_scheduler.py",
+    "src/game_compiler/option_executor.py",
     "src/game_compiler/policy_engine.py",
     "src/game_compiler/progress.py",
     "src/game_compiler/router.py",
@@ -269,12 +272,15 @@ try:
     import src.game_compiler.controller
     import src.game_compiler.skill_cards
     for module_name in (
-        'attribution', 'behaviors_v3', 'competition_orchestrator', 'cpg_v3_adapter', 'cpg_v3_graph', 'cpg_v3_prompt',
+        'attribution', 'behaviors_v3', 'capability_registry', 'competition_orchestrator',
+        'cpg_v3_adapter', 'cpg_v3_graph', 'cpg_v3_prompt',
         'flow_tracker', 'gesture_prober', 'grid_puzzle_solver', 'hero_discovery',
-        'meta_scheduler', 'runtime_guard',
+        'meta_scheduler', 'option_executor', 'runtime_guard',
         'som', 'topo_planner', 'ui_state', 'visual_reward', 'vllm_backend', 'vlm_server',
     ):
         importlib.import_module(f'src.game_compiler.{module_name}')
+    if importlib.util.find_spec('torch') is not None:
+        importlib.import_module('src.game_compiler.learned_evidence')
 
     entry = Path(sys.modules[official.AGENT_MODULE_NAME].__file__).resolve()
     runtime = Path(sys.modules['src.chimera_agent'].__file__).resolve()
