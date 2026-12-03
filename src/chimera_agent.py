@@ -213,6 +213,7 @@ class ChimeraAgent:
             self._orchestrator_game_started = False
             self._orchestrator_run: tuple[int, float, float | None] | None = None
             self._orchestrator_score_frame = -1
+            self._orchestrator_vlm_mounts = 0
             for name, attributes in (
                 ("grid_edges", ("_grid_edges",)),
                 ("vlm_policy_cache", ("_vlm_policy_cache",)),
@@ -233,6 +234,7 @@ class ChimeraAgent:
         self._orchestrator.on_new_game(game_id=game_id if game_id is not None else str(self._game_counter))
         self._orchestrator_game_started = True
         self._orchestrator_score_frame = -1
+        self._orchestrator_vlm_mounts = 0
         self._emergency_release_sent = False
 
     def _report_orchestrator_run(
@@ -500,13 +502,47 @@ class ChimeraAgent:
                 previous_score = previous[2] if previous is not None else None
                 self._orchestrator_run = frame, elapsed_s, score if score is not None else previous_score
         orchestrator = self._orchestrator
+        policy_expired = False
+        scene_shift = False
+        stalled = False
+        harmed = bool(
+            (ledger_meta["reloaded"] and not ledger_meta["new_game"])
+            or (self._last_state is not None
+                and (self._last_state.death_suspected or self._last_state.respawn_suspected))
+        )
+        if (not terminal and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
+                and self._compiler is not None and hasattr(self._compiler, "orchestrator_refresh_signals")):
+            signals = self._compiler.orchestrator_refresh_signals(
+                frame, ledger_meta["episode_epoch"],
+            )
+            policy_expired = signals["policy_expired"]
+            scene_shift = signals["scene_shift"]
+            stalled = signals["stalled"]
+            vlm_policy = getattr(self._compiler, "_vlm_policy", None)
+            if (self._last_state is not None and self._last_state.scene_cut
+                    and (vlm_policy is None or self._last_state.frame_idx > vlm_policy.stamp.frame)):
+                scene_shift = True
         plan = orchestrator.begin_step(
-            frame, elapsed_s=elapsed_s, score=None if terminal else score, best_score=self._hud.best_score,
+            frame,
+            elapsed_s=elapsed_s,
+            score=None if terminal else score,
+            best_score=self._hud.best_score,
+            policy_expired=policy_expired,
+            scene_shift=scene_shift,
+            harmed=harmed,
+            stalled=stalled,
         )
         try:
             self.mod.allow_optical_flow = plan.step_directive.allow_optical_flow
             self._compiler.set_optical_flow_allowed(plan.step_directive.allow_optical_flow)
-            return self._step_after_observation(obs, ledger_meta, t0, w, h, controls, cadence, terminal, plan)
+            action = self._step_after_observation(obs, ledger_meta, t0, w, h, controls, cadence, terminal, plan)
+            if not terminal and self._compiler is not None and hasattr(self._compiler, "active_vlm_policy_mount"):
+                fps = float((obs.info or {}).get("fps", 20) or 20)
+                mounted = self._compiler.active_vlm_policy_mount(fps)
+                if mounted is not None and mounted[0] > self._orchestrator_vlm_mounts:
+                    self._orchestrator_vlm_mounts = mounted[0]
+                    orchestrator.note_policy_install(mounted[1], at_s=elapsed_s)
+            return action
         finally:
             self.mod.allow_optical_flow = True
             orchestrator.end_step()

@@ -1671,6 +1671,45 @@ class CompilerController:
             skill_id=decision.executor_kind,
         )
 
+    def orchestrator_refresh_signals(
+        self, frame: int, episode_epoch: int,
+    ) -> dict[str, bool]:
+        """Report compiler policy expiry, scene transition, and stall signals for EXPLOIT refresh."""
+        artifact = self._vlm_policy
+        last = self._last_stamp
+        current_scene = (
+            last.scene_epoch
+            if (last is not None and last.episode_epoch == episode_epoch)
+            else (artifact.stamp.scene_epoch if artifact is not None else 0)
+        )
+        stamp = FrameStamp(episode_epoch, current_scene, frame)
+        expired_active = artifact is not None and not artifact.is_current(stamp)
+        missing_after_mount = (
+            artifact is None
+            and self._turn_counts["vlm_policy_v2_mounted"] > 0
+            and not self.worker.inflight
+        )
+        scene_shift = (
+            artifact is not None
+            and artifact.stamp.episode_epoch == episode_epoch
+            and artifact.stamp.scene_epoch != current_scene
+        )
+        return {
+            "policy_expired": bool(expired_active or missing_after_mount),
+            "scene_shift": bool(scene_shift),
+            "stalled": bool(self.bandit.stalled),
+        }
+
+    def active_vlm_policy_mount(self, fps: float) -> tuple[int, float] | None:
+        """Return (mount_count, ttl_seconds) when a live VLM policy is currently mounted."""
+        artifact = self._vlm_policy
+        if artifact is None:
+            return None
+        mounts = int(self._turn_counts["vlm_policy_v2_mounted"])
+        if mounts <= 0:
+            return None
+        return mounts, float(artifact.spec.ttl_frames) / max(1.0, float(fps))
+
     def record_action(self, proposal: ActionProposal, action: Any, decision_id: int, *, shadow: bool) -> None:
         cpg = proposal.evidence.startswith("cpg:")
         selected = action.meta.get("reason", proposal.evidence) == proposal.evidence
