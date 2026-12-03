@@ -15,3 +15,7 @@ Kaggle 私有任务
 - https://www.kaggle.com/code/xuedinge223/gga-r16-offline-runtime-audit
 - https://www.kaggle.com/code/xuedinge223/gga-r16-offline-asset-inventory
 - https://www.kaggle.com/code/xuedinge223/gga-r16-pennyroyal-rebuild
+
+## 真实三图候选
+
+使用同一提交的官方浏览器适配器，在 Forge 开发目录上以 seed 0 完成 120 帧 CPU 采样。从真实浏览器截图生成 29 个带两裁剪的请求，取其中间请求（第 60 帧）。生产图像构造输出 3 张图，尺寸为 640×360、372×209、372×210。截图 SHA256 为 da1c30333a0b3f74aded393a97fbb53d321bdd6aee2c31768e0d37a305d3f418。这是后续两臂共同 warmup 的候选，还需绑定到冻结来源目录并经两套模型通过实际生成。
