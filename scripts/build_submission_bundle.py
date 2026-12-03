@@ -94,9 +94,30 @@ def _file_records(payload: dict[str, bytes]) -> dict[str, dict[str, int | str]]:
     return {name: {"sha256": _sha256(data), "size_bytes": len(data)} for name, data in sorted(payload.items())}
 
 
+def _bundle_source_identity(payload: dict[str, bytes]) -> tuple[str | None, bool | None]:
+    """Name HEAD only if every packaged byte agrees with that committed tree."""
+    paths = {name: "submission/agent.py" if name == "agent.py" else name for name in payload}
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                                text=True, check=True, timeout=2).stdout.strip()
+        tree = subprocess.run(["git", "ls-tree", "-r", commit, "--", *paths.values()], cwd=ROOT,
+                              capture_output=True, text=True, check=True, timeout=2).stdout
+        blobs = {line.split("\t", 1)[1]: line.split("\t", 1)[0].split()[2]
+                 for line in tree.splitlines() if "\t" in line}
+        clean = all(blobs.get(paths[name]) == hashlib.sha1(
+            f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+                    for name, data in payload.items())
+        return (commit, False) if clean else (None, True)
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return None, None
+
+
 def _bundle_manifest(payload: dict[str, bytes]) -> dict[str, Any]:
     files = _file_records(payload)
+    source_commit, source_dirty = _bundle_source_identity(payload)
     return {
+        "source_commit": source_commit,
+        "source_dirty": source_dirty,
         "format": BUNDLE_FORMAT,
         "bundle_sha256": _sha256(_json_bytes(files)),
         "file_count": len(files),
@@ -127,8 +148,15 @@ def _validate_bundle(bundle: Path) -> dict[str, Any]:
     recorded = json.loads((bundle / MANIFEST_NAME).read_bytes())
     if not isinstance(recorded, dict) or not isinstance(recorded.get("verification"), dict):
         raise ValueError("Bundle manifest is missing verification metadata")
-    if any(recorded.get(key) != value for key, value in expected.items() if key != "verification"):
+    if any(recorded.get(key) != value for key, value in expected.items()
+           if key not in {"verification", "source_commit", "source_dirty"}):
         raise ValueError("Bundle files disagree with the manifest fingerprint")
+    source = recorded.get("source_commit")
+    if source is not None and (not isinstance(source, str) or len(source) not in {40, 64}
+                               or any(c not in "0123456789abcdef" for c in source)):
+        raise ValueError("Invalid bundle source commit")
+    if recorded.get("source_dirty") is True and source is not None:
+        raise ValueError("Dirty source cannot claim a committed bundle identity")
     return recorded
 
 

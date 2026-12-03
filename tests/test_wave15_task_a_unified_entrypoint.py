@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import src.chimera_agent  # noqa: E402  (import before any ZIP load so the bundle reuses it)
+import src.chimera_agent  # noqa: E402 (pre-imported host modules must never leak into a ZIP worker)
 import src.ocr_helper  # noqa: E402
 from scripts.build_submission_bundle import build_bundle
 from scripts.unified_eval_entrypoint import (
@@ -133,12 +133,33 @@ class SubmissionZipEntrypointTests(unittest.TestCase):
         self.addCleanup(loaded.close)
         return loaded
 
+    def _fault_bundle(self):
+        # Fault injection belongs to the isolated ZIP, not a patch of host src.
+        with zipfile.ZipFile(self.zip_path) as archive:
+            payload = {name: archive.read(name) for name in archive.namelist()}
+        payload["agent.py"] = payload["agent.py"].replace(
+            b"return super().step(obs, tools)", b'raise ValueError("isolated bundle fault")', 1)
+        document = json.loads(payload.pop("submission_manifest.json"))
+        files = {name: {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+                 for name, data in sorted(payload.items())}
+        canonical = (json.dumps(files, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+        document.update(files=files, bundle_sha256=hashlib.sha256(canonical).hexdigest(),
+                        source_commit=None, source_dirty=True,
+                        total_size_bytes=sum(len(data) for data in payload.values()))
+        path = self.root / "fault.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in payload.items():
+                archive.writestr(name, data)
+            archive.writestr("submission_manifest.json", json.dumps(document))
+        return path
+
     def test_verified_zip_loads_kaggle_entry_and_records_run_identity(self):
         loaded = self._load()
         self.assertEqual(tuple(inspect.signature(loaded.agent.step).parameters), ("obs", "tools"))
         verify_step_signature(loaded.agent)
-        entry = Path(sys.modules["gga_submission_agent"].__file__).resolve()
-        self.assertEqual(entry, (loaded.extract_dir / "agent.py").resolve())
+        self.assertNotIn("gga_submission_agent", sys.modules)
+        self.assertNotEqual(loaded.manifest.worker_pid, os.getpid())
+        self.assertIs(sys.modules["src.chimera_agent"], src.chimera_agent)
         self.assertFalse(loaded.extract_dir.resolve().is_relative_to(ROOT.resolve()))
 
         manifest = loaded.manifest
@@ -182,9 +203,10 @@ class SubmissionZipEntrypointTests(unittest.TestCase):
         self.assertEqual(recorded.manifest.fallback_reason, "vlm_mount_missing")
         self.assertEqual(recorded.manifest.step_faults, 0)
 
-        loaded = self._load(fail_fast=True)
+        loaded = load_agent_from_zip(self._fault_bundle(), env_overrides=RULE_ENV, fail_fast=True)
+        self.addCleanup(loaded.close)
         verify_step_signature(loaded.agent)
-        boom = patch.object(ChimeraAgent, "step", side_effect=ValueError("do not expose"))
+        boom = patch.object(ChimeraAgent, "step", side_effect=RuntimeError("host patch must not leak"))
         with boom:
             with self.assertRaises(ValueError):
                 loaded.agent.step(_obs(4), [])

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections import deque
+from typing import Any, Mapping
 import math
 
 from .contracts import FrameStamp, FrameView, TriState
@@ -64,17 +66,23 @@ class UUBRRouter:
         self._rejection_counts = {name: 0 for name in _REJECTION_REASONS}
         self.last_rejection_reason: str | None = None
         self.reserved_next_gpu_s: float | None = None
+        self.cost_kind: str = "cuda_event_span"
+        self.cost_by_kind: dict[str, float] = {}
+        self._dispatched_grants: deque[str] = deque(maxlen=64)
 
     def rejection_counts(self) -> dict[str, int]:
         """Copy of per-episode consult refusals, keyed by the blocking gate."""
         return dict(self._rejection_counts)
 
-    def mark_dispatched(self, frame: int, *, accepted: bool = True) -> bool:
+    def mark_dispatched(self, frame: int, *, accepted: bool = True, grant_id: str | None = None) -> bool:
         """Record the queue outcome for the most recent consultation offer."""
         offered = self._offered
         self._offered = None
-        if accepted is not True or offered is None or frame != offered.frame:
+        if (accepted is not True or offered is None or frame != offered.frame
+                or grant_id is not None and grant_id in self._dispatched_grants):
             return False
+        if grant_id is not None:
+            self._dispatched_grants.append(grant_id)
         self._outstanding = offered
         self._last_consult_frame = frame
         self.consult_count += 1
@@ -104,7 +112,7 @@ class UUBRRouter:
     def _note_block(self, reason: str | None) -> None:
         if reason is None:
             return
-        self._rejection_counts[reason] += 1
+        self._rejection_counts[reason] = self._rejection_counts.get(reason, 0) + 1
         self.last_rejection_reason = reason
 
     def _offer(self, stamp: FrameStamp, estimated_next_gpu_s: float | None) -> None:
@@ -129,7 +137,7 @@ class UUBRRouter:
     def _gpu_budget_allows(self, gpu_limit: float, estimated_next_gpu_s: float | None) -> bool:
         # Spent cost must stay strictly under the limit. A provided estimate additionally
         # reserves the next compile so a request that would cross the limit is not started.
-        if not self.gpu_seconds < gpu_limit:
+        if not self.gpu_seconds < gpu_limit or any(value >= gpu_limit for value in self.cost_by_kind.values()):
             return False
         if estimated_next_gpu_s is None:
             return True
@@ -170,6 +178,9 @@ class UUBRRouter:
         stalled: bool = False,
         estimated_next_gpu_s: float | None = None,
         exploit_refresh_remaining: int | None = None,
+        compile_grant: Any = None,
+        measured_cost_by_kind: Mapping[str, float] | None = None,
+        cost_kind: str = "cuda_event_span",
     ) -> RouteDecision:
         self._check_estimate(estimated_next_gpu_s)
         self._check_refresh_remaining(exploit_refresh_remaining)
@@ -177,7 +188,19 @@ class UUBRRouter:
         if self._episode != view.stamp.episode_epoch:
             self.reset()
             self._episode = view.stamp.episode_epoch
-        if measured_gpu_seconds is not None:
+        if measured_cost_by_kind is not None:
+            if cost_kind not in {"cuda_event_span", "server_inference_wall", "request_wall"}:
+                raise ValueError("Unknown cost measurement kind")
+            if any(key not in {"cuda_event_span", "server_inference_wall", "request_wall"}
+                   or isinstance(value, bool) or not isinstance(value, (int, float))
+                   or not math.isfinite(value) or value < 0 for key, value in measured_cost_by_kind.items()):
+                raise ValueError("Invalid measured cost ledger")
+            self.cost_by_kind = dict(measured_cost_by_kind)
+            self.cost_kind = cost_kind
+            self.gpu_seconds = self.cost_by_kind.get(cost_kind, 0.0)
+        elif measured_gpu_seconds is not None:
+            if not math.isfinite(measured_gpu_seconds) or measured_gpu_seconds < 0:
+                raise ValueError("Invalid measured cost")
             self.gpu_seconds = measured_gpu_seconds
         self._offered = None
         self.reserved_next_gpu_s = None
@@ -193,8 +216,19 @@ class UUBRRouter:
             urgency = "LOW"
 
         had_scene_shift = any(ev.channel == "scene_transition" and ev.frame_window[1] == frame for ev in progress)
+        refresh = compile_grant is not None
+        if refresh:
+            valid = (compile_grant.stamp.same_generation(view.stamp)
+                     and compile_grant.stamp.frame <= frame <= compile_grant.expires_at_frame)
+            why = "invalid_grant" if not valid else (
+                "duplicate_grant" if compile_grant.grant_id in self._dispatched_grants else
+                "missing_estimate" if estimated_next_gpu_s is None else None)
+            if why is not None:
+                self._note_block(why)
+                return RouteDecision("REUSE" if has_valid_macro else "REACTIVE", urgency, "HIGH", "LOW", why, why)
         unexplained = (
-            view.facts.get("gameplay_confirmed", TriState.UNKNOWN) == TriState.UNKNOWN
+            refresh
+            or view.facts.get("gameplay_confirmed", TriState.UNKNOWN) == TriState.UNKNOWN
             or view.facts.get("plan_failed") == TriState.TRUE
             or had_scene_shift
             or stalled
@@ -215,7 +249,7 @@ class UUBRRouter:
                 for event in progress
             ))
         )
-        urgent_budget = emergency and urgency == "LOW"
+        urgent_budget = (emergency and urgency == "LOW") or refresh
         consult_limit = self.max_consults_per_episode if urgent_budget else self.normal_consult_limit
         gpu_limit = self.max_gpu_seconds_per_episode if urgent_budget else self.normal_gpu_limit
         block = self._consult_block_reason(
@@ -228,6 +262,11 @@ class UUBRRouter:
             exploit_refresh_remaining=exploit_refresh_remaining,
         )
         budget_ok = block is None
+
+        if refresh and budget_ok:
+            self._offer(view.stamp, estimated_next_gpu_s)
+            return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching,
+                                 f"exploit_refresh:{compile_grant.reason}")
 
         # Clean periodic control arm: consults on schedule regardless of `has_valid_macro`!
         if self.policy == "periodic":

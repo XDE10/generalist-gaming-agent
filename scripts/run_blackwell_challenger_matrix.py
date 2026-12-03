@@ -47,7 +47,7 @@ from src.game_compiler.compiler import (
 )
 from src.game_compiler.dsl import DSLValidationError, parse_validate
 from src.game_compiler.vllm_backend import (
-    CHALLENGER_ROUTES, LocalServerVLMCompilerBackend, build_launch_command, validate_loopback_endpoint,
+    BackendRouteSpec, CHALLENGER_ROUTES, LocalServerVLMCompilerBackend, build_launch_command, validate_loopback_endpoint,
 )
 
 GIB = 1024 ** 3
@@ -399,6 +399,19 @@ def _evaluate(backend, prepared, temporal, configured_spec):
     return metrics, records
 
 
+def _record_backend_route(arm, endpoint, unit, timeout):
+    spec = BackendRouteSpec(
+        endpoint, model=unit["model"], three_shot=True, policy_v2=True,
+        stream=bool(unit["output_config"]["stream"]), timeout=timeout,
+        max_output_tokens=int(unit["output_config"]["max_tokens"]), engine_metadata=unit,
+        chat_template_kwargs=unit["input_config"].get("chat_template_kwargs") or {},
+    )
+    arm["backend_route_spec"] = spec.to_dict()
+    arm["route_config_sha"] = spec.sha256
+    arm["submission_environment"] = spec.submission_environment()
+    return spec
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--route", choices=tuple(CHALLENGER_ROUTES), required=True)
@@ -492,6 +505,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         report["arms"][name] = arm
         if args.dry_run:
+            _record_backend_route(arm, endpoint, unit, args.request_timeout)
             continue
         arm["launch_mode"] = "managed" if args.model_dir is not None else "attached"
         unit["configuration_source"] = "managed_launch" if args.model_dir is not None else "expected_route"
@@ -502,10 +516,8 @@ def main(argv: list[str] | None = None) -> int:
             if unit["speculative_config"] and unit["draft_model"]:
                 unit["speculative_config"]["model"] = unit["draft_model"]
         try:
-            backend = LocalServerVLMCompilerBackend(
-                endpoint, model=variant.model, timeout=args.request_timeout, engine_metadata=unit,
-                chat_template_kwargs=unit["input_config"].get("chat_template_kwargs"),
-            )
+            route_spec = _record_backend_route(arm, endpoint, unit, args.request_timeout)
+            backend = route_spec.build(require_ready=False)
             readiness = LocalServerVLMCompilerBackend(endpoint, timeout=min(3.0, args.request_timeout))
             with _sample_resources() as peak:
                 server = _managed_server(command, unit["env"], port, args.log_dir.resolve(), f"{args.route}-{name}") \

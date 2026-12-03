@@ -107,17 +107,18 @@ class Agent(ChimeraAgent):
             return "rule", None, "invalid_mode"
         if os.environ.get("GGC_VLM_ENGINE", "").strip().casefold() == "vllm":
             endpoint = os.environ.get("GGC_VLM_ENDPOINT", "").strip()
-            if not endpoint:
+            if not endpoint and not os.environ.get("GGC_BACKEND_ROUTE_SPEC", "").strip():
                 return ("shadow" if requested == "shadow" else "rule"), None, "vlm_endpoint_missing"
-            from src.game_compiler.vllm_backend import LocalServerVLMCompilerBackend
+            from src.game_compiler.vllm_backend import BackendRouteSpec
 
             try:
-                backend = LocalServerVLMCompilerBackend(
-                    endpoint, model=os.environ.get("GGC_VLM_MODEL", "").strip() or None,
-                    three_shot=True, policy_v2=os.environ.get("GGC_VLM_POLICY_V2", "1") != "0",
-                )
-            except ValueError:
+                spec = BackendRouteSpec.from_environment(os.environ)
+            except (ValueError, TypeError):
                 return ("shadow" if requested == "shadow" else "rule"), None, "vlm_endpoint_invalid"
+            try:
+                backend = spec.build(require_ready=True)
+            except Exception:
+                return ("shadow" if requested == "shadow" else "rule"), None, "vlm_endpoint_unavailable"
             return requested, backend, None
         if requested == "shadow" and not mounted:
             return "shadow", None, None

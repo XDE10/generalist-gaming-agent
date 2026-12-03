@@ -12,6 +12,8 @@ keep the baseline.
 from __future__ import annotations
 
 import math
+import hashlib
+import json
 import random
 import statistics
 from dataclasses import asdict, dataclass
@@ -24,6 +26,9 @@ __all__ = [
     "ComparisonUnit",
     "HAZARD_MISS_REGRESSION_MAX",
     "KEEP_BASELINE",
+    "INCONCLUSIVE_MISSING_EVIDENCE",
+    "validate_comparison_identity",
+    "validate_absolute_resources",
     "LATENCY_P95_RATIO_MAX",
     "MIN_GAMES",
     "NONINFERIORITY_DELTA",
@@ -39,7 +44,8 @@ __all__ = [
 PROMOTE_SCORE = "PROMOTE_SCORE"
 PROMOTE_EFFICIENCY = "PROMOTE_EFFICIENCY"
 KEEP_BASELINE = "KEEP_BASELINE"
-VERDICTS = frozenset({PROMOTE_SCORE, PROMOTE_EFFICIENCY, KEEP_BASELINE})
+INCONCLUSIVE_MISSING_EVIDENCE = "INCONCLUSIVE_MISSING_EVIDENCE"
+VERDICTS = frozenset({PROMOTE_SCORE, PROMOTE_EFFICIENCY, KEEP_BASELINE, INCONCLUSIVE_MISSING_EVIDENCE})
 
 SCORE_DELTA_MIN = 0.02
 NONINFERIORITY_DELTA = -0.01
@@ -62,10 +68,10 @@ UNIT_FIELDS = (
 )
 _UNIT_ALIASES = {
     "model_id": ("model_id", "model_family", "model"),
-    "revision": ("revision", "model_revision", "weight_revision"),
+    "revision": ("revision", "model_revision", "weight_revision", "weights_revision"),
     "processor": ("processor", "image_processor", "prompt_version"),
     "quantization": ("quantization",),
-    "engine_version": ("engine_version", "engine"),
+    "engine_version": ("observed_engine_version", "engine_version", "engine"),
     "kv_dtype": ("kv_dtype", "kv_precision"),
     "draft_model": ("draft_model",),
     "io_profile": ("io_profile",),
@@ -101,10 +107,32 @@ class ComparisonUnit:
         for field in UNIT_FIELDS:
             text = ""
             for alias in _UNIT_ALIASES[field]:
-                raw = source.get(alias)
+                if alias not in source:
+                    continue
+                raw = source[alias]
+                if field == "draft_model" and raw is None:
+                    text = "none"  # An explicit no-draft route is an identity.
+                    break
                 if isinstance(raw, str) and raw.strip():
                     text = raw.strip()
                     break
+                if field == "processor" and isinstance(raw, Mapping):
+                    hashes = raw.get("sha256")
+                    if isinstance(hashes, Mapping) and hashes and all(
+                        isinstance(k, str) and isinstance(v, str) and len(v) == 64
+                        and all(c in "0123456789abcdef" for c in v.lower()) for k, v in hashes.items()
+                    ):
+                        text = "sha256:" + hashlib.sha256(json.dumps(dict(hashes), sort_keys=True,
+                            separators=(",", ":")).encode()).hexdigest()
+                        break
+                if field == "io_profile" and isinstance(raw, Mapping) and raw:
+                    text = json.dumps(dict(raw), sort_keys=True, separators=(",", ":"), allow_nan=False)
+                    break
+            if field == "io_profile" and not text:
+                inputs, outputs = source.get("input_config"), source.get("output_config")
+                if isinstance(inputs, Mapping) and inputs and isinstance(outputs, Mapping) and outputs:
+                    text = json.dumps({"input": dict(inputs), "output": dict(outputs)}, sort_keys=True,
+                                      separators=(",", ":"), allow_nan=False)
             values.append(text)
         return cls(*values)
 
@@ -231,7 +259,12 @@ def parse_report(payload: Mapping[str, Any] | list[Any], *, suite: str, source: 
         cold_start_s=_first_number(body, _RESOURCE_FIELDS[2][1]),
         screenshot_rows_ignored=ignored,
         completions=_completion_rows(body),
+        p0_max_ms=_first_number(body, ("p0_max_ms", "step_max_ms")),
+        p0_p95_ms=_first_number(body, ("p0_p95_ms", "step_p95_ms")),
+        wall_clock_s=_first_number(body, ("wall_clock_s", "total_wall_s", "total_wall_clock_s", "evaluation_wall_s")),
         quality_arm="som" if "arms" in body and _arm_records(body, "som") else ("plain" if "arms" in body else ""),
+        run_identity=(body.get("run_identity") if isinstance(body.get("run_identity"), Mapping)
+                      else body.get("identity") if isinstance(body.get("identity"), Mapping) else body),
     )
 
 
@@ -253,7 +286,7 @@ class EvalReport:
     runs: tuple[EvalRun, ...]
     generation_error_rate: float | None
     illegal_binding_rate: float | None
-    fatal_runtime_errors: int
+    fatal_runtime_errors: int | None
     hazard_miss_rate: float | None
     peak_vram_gib: float | None
     peak_host_ram_gib: float | None
@@ -261,6 +294,10 @@ class EvalReport:
     screenshot_rows_ignored: int
     completions: tuple[Any, ...]
     quality_arm: str
+    p0_max_ms: float | None = None
+    p0_p95_ms: float | None = None
+    wall_clock_s: float | None = None
+    run_identity: Mapping[str, Any] | None = None
 
 
 def decide(
@@ -294,7 +331,68 @@ def wins_dominate(wins: int, losses: int) -> bool:
     return wins >= 2 and wins > losses and 3 * wins >= 2 * decisive
 
 
+def validate_comparison_identity(baseline: EvalReport, challenger: EvalReport) -> dict[str, Any]:
+    """Require both route identity and the artifact actually evaluated.
+
+    A microbenchmark can describe an engine but cannot certify a shipped ZIP,
+    a full-game P0 bound, or the 9-hour run. Old reports remain inconclusive until
+    the missing provenance is supplied from an actual isolated evaluation.
+    """
+    missing = [f"{label}.{name}" for label, report in (("baseline", baseline), ("challenger", challenger))
+               for name in UNIT_FIELDS if not getattr(report.unit, name)]
+    required = ("harness_commit", "bundle_source_commit", "bundle_sha256", "runtime_files_sha256",
+                "model_revision", "processor_sha", "engine_binary_sha", "wheel_lock_sha", "route_config_sha")
+    for label, report in (("baseline", baseline), ("challenger", challenger)):
+        identity = report.run_identity or {}
+        for name in required:
+            value = identity.get(name)
+            normalized = value.strip().lower() if isinstance(value, str) else ""
+            lengths = {40, 64} if name in {"harness_commit", "bundle_source_commit", "model_revision"} else {64}
+            # Branch names, mutable tags, placeholders and malformed digests
+            # cannot identify the bytes that ran, even if they are nonempty.
+            if len(normalized) not in lengths or any(c not in "0123456789abcdef" for c in normalized):
+                missing.append(f"{label}.run_identity.{name}")
+        if not isinstance(identity.get("flags"), Mapping):
+            missing.append(f"{label}.run_identity.flags")
+        if type(identity.get("seed")) is not int:
+            missing.append(f"{label}.run_identity.seed")
+        if type(identity.get("cadence")) is not int or identity.get("cadence", 0) < 1:
+            missing.append(f"{label}.run_identity.cadence")
+    left, right = baseline.run_identity or {}, challenger.run_identity or {}
+    mismatched = [key for key in ("harness_commit", "seed", "cadence")
+                  if key in left and key in right and left[key] != right[key]]
+    return {"pass": not missing and not mismatched, "missing": missing, "mismatched": mismatched}
+
+
+def validate_absolute_resources(report: EvalReport) -> dict[str, Any]:
+    """Absolute deployment limits apply to score and efficiency promotion alike.
+
+    P95 may prove an overrun, but cannot certify a hard per-step maximum. A
+    measured p0_max_ms is therefore required for promotion. None stays unknown.
+    """
+    values = {"peak_vram_gib": report.peak_vram_gib,
+              "p0_max_ms": report.p0_max_ms, "wall_clock_s": report.wall_clock_s}
+    limits = {"peak_vram_gib": 95.0, "p0_max_ms": 130.0, "wall_clock_s": 32400.0}
+    missing = [key for key, value in values.items() if value is None or value < 0 or not math.isfinite(value)]
+    failed = [f"absolute_{key}" for key, value in values.items()
+              if value is not None and (value >= limits[key] if key == "p0_max_ms" else value > limits[key])]
+    if report.p0_p95_ms is not None and report.p0_p95_ms >= 130.0 and "absolute_p0_max_ms" not in failed:
+        failed.append("absolute_p0_max_ms")
+    warnings = ["planned_vram_headroom_below_10_gib"] if report.peak_vram_gib is not None and report.peak_vram_gib > 85 else []
+    return {"pass": not missing and not failed, "missing": missing, "failed": failed,
+            "warnings": warnings, "values": values, "limits": limits}
+
+
 def _decision(baseline: EvalReport, challenger: EvalReport, *, bootstrap_repetitions: int, bootstrap_seed: int) -> dict[str, Any]:
+    identity = validate_comparison_identity(baseline, challenger)
+    absolute = {"baseline": validate_absolute_resources(baseline),
+                "challenger": validate_absolute_resources(challenger)}
+    missing_evidence = identity["missing"] + [f"{label}.{key}" for label, gate in absolute.items() for key in gate["missing"]]
+    for label, report in (("baseline", baseline), ("challenger", challenger)):
+        for metric in ("generation_error_rate", "illegal_binding_rate", "fatal_runtime_errors"):
+            if getattr(report, metric) is None:
+                missing_evidence.append(f"{label}.{metric}")
+    absolute_failed = sorted({key for gate in absolute.values() for key in gate["failed"]})
     pairing = _pair(baseline.runs, challenger.runs)
     relation = comparison_unit_relation(baseline.unit, challenger.unit)
     game_deltas = [row["delta"] for row in pairing["per_game"]]
@@ -309,7 +407,11 @@ def _decision(baseline: EvalReport, challenger: EvalReport, *, bootstrap_repetit
     resources_ok, resource_code, resource_compared = _resources(baseline, challenger)
     mean = pairing["mean_normalized_delta"]
 
-    shared: list[str] = []
+    shared: list[str] = list(absolute_failed)
+    if identity["mismatched"]:
+        shared.append("comparison_identity_mismatch")
+    if missing_evidence:
+        shared.append("missing_required_evidence")
     if not hard["pass"]:
         shared.extend(hard["failed"])
     if relation == "identical":
@@ -343,16 +445,21 @@ def _decision(baseline: EvalReport, challenger: EvalReport, *, bootstrap_repetit
 
     score_ok = not score_failed
     efficiency_ok = not efficiency_failed
-    if score_ok:
+    if missing_evidence and not absolute_failed:
+        verdict = INCONCLUSIVE_MISSING_EVIDENCE
+    elif score_ok:
         verdict = PROMOTE_SCORE
     elif efficiency_ok:
         verdict = PROMOTE_EFFICIENCY
     else:
         verdict = KEEP_BASELINE
-    blocked = [] if verdict != KEEP_BASELINE else sorted(set(score_failed + efficiency_failed))
+    blocked = [] if verdict in {PROMOTE_SCORE, PROMOTE_EFFICIENCY} else sorted(set(score_failed + efficiency_failed))
     return {
         "verdict": verdict,
         "blocked_by": blocked,
+        "missing_evidence": missing_evidence,
+        "identity_gate": identity,
+        "absolute_resources": absolute,
         "policy": {
             "unit_of_analysis": "(game, run)",
             "aggregation": "equal_weight_per_game_mean_of_paired_run_deltas",
@@ -837,27 +944,30 @@ def _latencies(row: Mapping[str, Any]) -> tuple[float, ...]:
     return tuple(values)
 
 
-def _fatal_count(body: Mapping[str, Any], runs: Sequence[EvalRun]) -> int:
-    observed = 0
-    for source in (body.get("runs"), body.get("results")):
-        if not isinstance(source, list):
-            continue
-        observed += sum(1 for row in source if isinstance(row, Mapping) and (row.get("ok") is False or row.get("error")))
-    if not observed and isinstance(body.get("games"), list):
-        for game in body["games"]:
-            if isinstance(game, Mapping) and isinstance(game.get("runs"), list):
-                observed += sum(
-                    1 for row in game["runs"]
-                    if isinstance(row, Mapping) and (row.get("ok") is False or row.get("error"))
-                )
-    explicit = body.get("fatal_runtime_errors")
-    if explicit is None:
-        explicit = body.get("failures")
-    fatal = observed if explicit is None else max(int(explicit), observed)
+def _fatal_count(body: Mapping[str, Any], runs: Sequence[EvalRun]) -> int | None:
+    rows = [row for key in ("runs", "results") if isinstance(body.get(key), list)
+            for row in body[key] if isinstance(row, Mapping)]
+    if isinstance(body.get("games"), list):
+        rows.extend(row for game in body["games"] if isinstance(game, Mapping)
+                    and isinstance(game.get("runs"), list) for row in game["runs"] if isinstance(row, Mapping))
+    observed = sum(1 for row in rows if row.get("ok") is False or row.get("error")
+                   or row.get("status") == "agent_error")
     if body.get("status") == "failed":
-        fatal = max(fatal, 1)
+        observed = max(observed, 1)
+    explicit = body.get("fatal_runtime_errors", body.get("failures"))
+    if explicit is not None:
+        number = _number(explicit)
+        if number is None or number < 0 or not number.is_integer():
+            return None
+        return max(int(number), observed)
+    if observed:
+        return observed
+    # Zero is measured only when every episode explicitly reports success.
+    # A list of scores without statuses cannot prove error-free execution.
+    if rows and all(type(row.get("ok")) is bool or row.get("status") in {"ok", "agent_error"} for row in rows):
+        return 0
     del runs
-    return fatal
+    return None
 
 
 def _hazard_miss(body: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> float | None:

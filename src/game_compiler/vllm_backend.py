@@ -10,7 +10,7 @@ import re
 import sys
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from http.client import HTTPConnection, HTTPResponse
 from pathlib import Path
 from types import MappingProxyType
@@ -91,6 +91,99 @@ def validate_loopback_endpoint(endpoint: str) -> str:
     host, port = _loopback_address(endpoint)
     authority = f"[{host}]:{port}" if host == "::1" else f"{host}:{port}"
     return urlunsplit(("http", authority, "", "", ""))
+
+
+def _freeze_route_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_route_value(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_route_value(item) for item in value)
+    return value
+
+
+@dataclass(frozen=True)
+class BackendRouteSpec:
+    """One local transport contract shared by submission and the evaluation matrix."""
+
+    endpoint: str
+    model: str | None = None
+    three_shot: bool = True
+    policy_v2: bool = True
+    stream: bool = True
+    timeout: float = 60.0
+    max_output_tokens: int = MAX_OUTPUT_TOKENS
+    engine_metadata: Mapping[str, Any] = field(default_factory=dict)
+    chat_template_kwargs: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "endpoint", validate_loopback_endpoint(self.endpoint))
+        if self.model is not None and (not isinstance(self.model, str) or not self.model.strip()):
+            raise ValueError("model must be a nonempty explicit server alias")
+        if type(self.timeout) not in (int, float) or not 0 < self.timeout < math.inf:
+            raise ValueError("timeout must be positive and finite")
+        if type(self.max_output_tokens) is not int or self.max_output_tokens < 1:
+            raise ValueError("max_output_tokens must be a positive integer")
+        if any(type(x) is not bool for x in (self.three_shot, self.policy_v2, self.stream)):
+            raise ValueError("route switches must be boolean")
+        for name in ("engine_metadata", "chat_template_kwargs"):
+            value = getattr(self, name)
+            if not isinstance(value, Mapping):
+                raise ValueError(f"{name} must be an object")
+            copied = json.loads(json.dumps(dict(value), allow_nan=False))
+            object.__setattr__(self, name, _freeze_route_value(copied))
+
+    @classmethod
+    def from_environment(cls, environ: Mapping[str, str]) -> "BackendRouteSpec":
+        raw = environ.get("GGC_BACKEND_ROUTE_SPEC", "").strip()
+        if raw:
+            value = json.loads(raw)
+            if not isinstance(value, dict):
+                raise ValueError("GGC_BACKEND_ROUTE_SPEC must be an object")
+            if set(value) - set(cls.__dataclass_fields__):
+                raise ValueError("Unknown backend route fields")
+            required = {"endpoint", "model", "three_shot", "policy_v2", "stream", "timeout",
+                        "max_output_tokens", "engine_metadata", "chat_template_kwargs"}
+            if required - set(value) or not isinstance(value.get("model"), str) or not value["model"].strip():
+                raise ValueError("Frozen backend route requires all explicit configuration fields and model alias")
+            spec = cls(**value)
+            endpoint = environ.get("GGC_VLM_ENDPOINT", "").strip()
+            if endpoint and validate_loopback_endpoint(endpoint) != spec.endpoint:
+                raise ValueError("Environment endpoint disagrees with route spec")
+            model = environ.get("GGC_VLM_MODEL", "").strip()
+            if model and model != spec.model:
+                raise ValueError("Environment model disagrees with route spec")
+            policy = environ.get("GGC_VLM_POLICY_V2")
+            if policy is not None and (policy not in {"0", "1"} or (policy == "1") != spec.policy_v2):
+                raise ValueError("Environment policy schema disagrees with route spec")
+            return spec
+        metadata = json.loads(environ.get("GGC_ENGINE_METADATA", "{}"))
+        template = json.loads(environ.get("GGC_CHAT_TEMPLATE_KWARGS", "{}"))
+        return cls(environ.get("GGC_VLM_ENDPOINT", ""),
+                   model=environ.get("GGC_VLM_MODEL", "").strip() or None,
+                   three_shot=True, policy_v2=environ.get("GGC_VLM_POLICY_V2", "1") != "0",
+                   engine_metadata=metadata, chat_template_kwargs=template)
+
+    def to_dict(self) -> dict[str, Any]:
+        return json.loads(json.dumps({name: getattr(self, name) for name in self.__dataclass_fields__
+                                      if getattr(self, name) is not None},
+                                     default=lambda item: dict(item), allow_nan=False))
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"),
+                                         allow_nan=False).encode()).hexdigest()
+
+    def submission_environment(self) -> dict[str, str]:
+        return {"GGC_VLM_ENGINE": "vllm", "GGC_VLM_ENDPOINT": self.endpoint,
+                "GGC_BACKEND_ROUTE_SPEC": json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")),
+                "GGC_EVAL_FAIL_FAST": "1", "CHIMERA_MODE": "compiler"}
+
+    def build(self, *, require_ready: bool = True) -> "LocalServerVLMCompilerBackend":
+        backend = LocalServerVLMCompilerBackend(**self.to_dict())
+        backend.route_config_sha = self.sha256
+        if require_ready:
+            backend.ensure_ready()
+        return backend
 
 
 def _local_model_path(value: str | Path) -> Path:
@@ -382,6 +475,26 @@ class LocalServerVLMCompilerBackend:
             raise ValueError("Unknown local diagnostics path")
         with self._open("GET", path) as response:
             return _read_response(response)
+
+    def ensure_ready(self) -> str:
+        """Initialize once, outside P0; do not report a compiler for a dead/wrong server."""
+        old_timeout = self._timeout
+        self._timeout = min(3.0, old_timeout)
+        try:
+            entries = json.loads(self.get_local("/v1/models")).get("data", [])
+            if not isinstance(entries, list):
+                raise ValueError("Invalid served model list")
+            advertised = {row["id"] for row in entries
+                          if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]}
+            if self._model is None:
+                if len(advertised) != 1 or not all(isinstance(x, str) and x for x in advertised):
+                    raise ValueError("Server must advertise one explicit model")
+                self._model = next(iter(advertised))
+            elif self._model not in advertised:
+                raise ValueError("Served model does not match frozen route")
+            return self._model
+        finally:
+            self._timeout = old_timeout
 
     def _served_model(self) -> str:
         if self._model is None:
