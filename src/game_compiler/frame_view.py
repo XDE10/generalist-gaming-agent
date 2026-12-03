@@ -146,14 +146,19 @@ class FrameViewBuilder:
     def build(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: np.ndarray | None = None, *, plan_failed: bool = False, track_frames: tuple = (),
+        freshness: Any = None,
     ) -> FrameView:
         info = obs.info or {}
         frame = int(obs.frame or 0)
         viewport = int(info.get("width", state.width)), int(info.get("height", state.height))
         cadence = max(1, int(info.get("grid_frames", 4)))
+        freshness = freshness if freshness is not None else getattr(state, "freshness", None)
         is_current = state.picture_frame == frame
+        source_advanced = (freshness.is_current(frame, ledger.episode_epoch, ledger.epoch)
+                           if freshness is not None else is_current and not state.reused_picture)
         generation = (ledger.episode_epoch, ledger.epoch, bootstrap.menu_generation, bootstrap.active,
                       bootstrap.bootstrap_uncertain, state.death_suspected, state.respawn_suspected)
+        new_source_generation = self._generation is None or self._generation[:2] != generation[:2]
         cut = is_current and state.scene_cut and self._last_scene_cut != frame
         changed = generation != self._generation or cut
         if changed:
@@ -166,6 +171,14 @@ class FrameViewBuilder:
             self._quiet_samples = 0
             self._running_tool = None
             self._entity_targets = ()
+            if new_source_generation:
+                self._last_observed_frame = -1
+        source_advanced = bool(source_advanced and frame > getattr(self, "_last_observed_frame", -1))
+        if source_advanced:
+            self._last_observed_frame = frame
+        # Current geometry and new causal observations both require monotonic,
+        # same-generation source time. Pixel equality alone rejects neither.
+        is_current = is_current and source_advanced
         if cut:
             self._last_scene_cut = frame
         stamp = FrameStamp(ledger.episode_epoch, self._scene_epoch, frame)
@@ -192,8 +205,8 @@ class FrameViewBuilder:
         if is_current:
             metrics["motion_ratio"] = state.motion_ratio
             metrics["ttc_alert_count"] = float(len(state.ttc_alerts))
-            metrics["motion_evidence"] = float(not state.reused_picture)
-            if not changed and not state.reused_picture:
+            metrics["motion_evidence"] = float(source_advanced)
+            if not changed and source_advanced:
                 # A key pulse can be ignored by a game while its previous step still animates.
                 if state.motion_ratio <= 0.012:
                     self._quiet_samples += 1
@@ -204,11 +217,14 @@ class FrameViewBuilder:
                     self._animation = TriState.TRUE if state.motion_ratio >= 0.025 else TriState.UNKNOWN
             self._motion_tiles(small_bgr, metrics)
 
-        stable = is_current and not state.scene_cut and not state.death_suspected
+        stable = is_current and not state.scene_cut and not state.death_suspected and not state.respawn_suspected
         confirmed = stable and not bootstrap.active and not bootstrap.bootstrap_uncertain
-        capabilities = self._capabilities if not confirmed else self._play_capabilities
-        move_keys = self._move_keys if not confirmed else self._play_move_keys
-        targets = self._targets(state, ocr_result, bootstrap, stamp, cadence, stable)
+        # Losing a source sample does not turn an established gameplay brief
+        # back into menu controls (e.g. "click to start").
+        gameplay_controls = not bootstrap.active and not bootstrap.bootstrap_uncertain
+        capabilities = self._play_capabilities if gameplay_controls else self._capabilities
+        move_keys = self._play_move_keys if gameplay_controls else self._move_keys
+        targets = self._targets(state, ocr_result, bootstrap, stamp, cadence, stable, freshness=freshness)
         hero = next((target for target in targets if target.kind == "hero"), None)
         if hero is not None:
             metrics.update({"hero_cx": hero.cx, "hero_cy": hero.cy})
@@ -274,6 +290,17 @@ class FrameViewBuilder:
             "pointer_known": post.pointer_known, "program_known": program is not None,
             "allowed_move_keys": move_keys, "allowed_click_buttons": ("left",),
             "ledger": _receipt_summary(receipt, frame, keys, buttons, program),
+            "observation_freshness": {
+                "source_advanced": source_advanced,
+                "decision_pixels_changed": (freshness.decision_pixels_changed if freshness is not None
+                                             else is_current and not state.reused_picture),
+                "tail_subframes_static": (freshness.tail_subframes_static if freshness is not None
+                                           else bool(state.reused_picture)),
+                "picture_source_frame": state.picture_frame,
+                "observed_frame": frame,
+                "track_measurement_frame": (freshness.track_measurement_frame if freshness is not None
+                                             else frame if is_current else None),
+            },
             **online_inputs,
         }
         if not self._legacy_controls:
@@ -305,14 +332,17 @@ class FrameViewBuilder:
                                 "buttons": tuple(buttons), "x": x, "y": y})
         return tuple(bounded)
 
-    def _targets(self, state, ocr, bootstrap, stamp, cadence, stable) -> tuple[TargetHandle, ...]:
+    def _targets(self, state, ocr, bootstrap, stamp, cadence, stable, *, freshness=None) -> tuple[TargetHandle, ...]:
         targets = []
-        in_gameplay = stable and not bootstrap.active and not bootstrap.bootstrap_uncertain
+        legacy_static = (freshness is None and state.reused_picture and state.picture_frame == stamp.frame
+                         and not state.scene_cut and not state.death_suspected and not state.respawn_suspected)
+        geometry_visible = stable or legacy_static
+        in_gameplay = geometry_visible and not bootstrap.active and not bootstrap.bootstrap_uncertain
         ui_rects = tuple(
             prop for prop in (getattr(state, "static_proposals", None) or ())
             if getattr(prop, "kind_hint", "") == "ui_rect"
         ) if in_gameplay else ()
-        if (stable and ocr is not None and ocr.stamp.episode_epoch == stamp.episode_epoch
+        if (geometry_visible and ocr is not None and ocr.stamp.episode_epoch == stamp.episode_epoch
                 and ocr.stamp.menu_epoch == bootstrap.menu_generation
                 and self._scene_start <= ocr.stamp.source_frame <= stamp.frame
                 and stamp.frame - ocr.stamp.source_frame <= 2 * cadence):
@@ -344,8 +374,14 @@ class FrameViewBuilder:
                     targets.append(target)
 
         if not stable or bootstrap.active or bootstrap.bootstrap_uncertain:
+            if (freshness is None and state.reused_picture and state.picture_frame == stamp.frame
+                    and not bootstrap.active and not bootstrap.bootstrap_uncertain
+                    and not state.scene_cut and not state.death_suspected and not state.respawn_suspected):
+                # Legacy producers cannot certify a new static source. Keep
+                # their old handles only until the original lease expires.
+                targets.extend(target for target in self._entity_targets if target.is_current(stamp))
             return tuple(targets)
-        if state.reused_picture:
+        if freshness is None and state.reused_picture:
             targets.extend(target for target in self._entity_targets if target.is_current(stamp))
             return tuple(targets[:_EVIDENCE_BUDGET])
         hazard_ids = {alert[0] for alert in state.ttc_alerts}
@@ -357,7 +393,12 @@ class FrameViewBuilder:
                 "hero" if entity.eid == state.hero_id else
                 "hazard" if entity.eid in hazard_ids or getattr(entity, "is_hazard_candidate", False) else "entity"
             )
-            measured_speed = entity.age >= 3 and (state.camera_confidence >= .25 or state.motion_ratio <= .04)
+            measured_frame = freshness.track_measurement_frame if freshness is not None else stamp.frame
+            # A track's motion belongs to its heavy measurement frame, which
+            # can precede the final static subframe. Renew visible geometry
+            # only; do not copy an old speed onto the current picture stamp.
+            measured_speed = (measured_frame == stamp.frame and entity.age >= 3
+                              and (state.camera_confidence >= .25 or state.motion_ratio <= .04))
             target = _target(
                 f"track_{entity.eid}", kind, kind, (entity.x, entity.y, entity.w, entity.h),
                 min(.95, .60 + .055 * entity.age), stamp, stamp.frame + 3 * cadence,

@@ -7,12 +7,17 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from hashlib import blake2s
 from itertools import islice
+import re
 from time import perf_counter
 from typing import Literal
 
 import numpy as np
 
 from .contracts import ActionProposal
+try:
+    from ..ui_bootstrap import UIObservationGuard, tokenize_key_prompts
+except ImportError:  # submission supports direct src imports
+    from ui_bootstrap import UIObservationGuard, tokenize_key_prompts
 
 try:
     import cv2 as _CV2
@@ -51,6 +56,8 @@ class UIStateSnapshot:
     candidates: tuple[UIButtonCandidate, ...]
     screen_hash: str
     elapsed_ms: float
+    resume_keys: tuple[str, ...] = ()
+    guard: UIObservationGuard | None = None
 
 
 @dataclass(frozen=True)
@@ -309,13 +316,18 @@ class UIStateTracker:
         self._gameplay_seen = False
         self._choice_seen = False
         self._choice_streak = 0
+        self._ocr_guard: UIObservationGuard | None = None
+        self._source_pictures: OrderedDict[int, np.ndarray] = OrderedDict()
 
     def observe(
         self, frame: int, image: np.ndarray, *, action_taken: str | None = None,
         score_changed: bool = False, reward_event: bool = False, hero_moved: bool = False,
+        ocr_targets: tuple = (),
     ) -> UIStateSnapshot:
         """Observe uint8 grayscale or RGB/BGR canvas pixels and progress signals."""
         start = perf_counter()
+        if self._last_snapshot is not None and frame <= self._last_snapshot.frame:
+            return self._last_snapshot
         gray = self._grayscale(image)
         h, w = gray.shape
         self._viewport = image.shape[:2]
@@ -339,6 +351,45 @@ class UIStateTracker:
         panel, controls = _controls(rects, h, w)
         dimming = self._dimmed(screen)
         progress = score_changed or reward_event or hero_moved
+        visible_ocr = []
+        for target in ocr_targets[:48]:
+            source = getattr(target, "source_frame", None)
+            if (type(source) is not int or not 0 <= frame-source <= 8 or target.conf < .8
+                    or getattr(target, "expires_at_frame", frame) < frame):
+                continue
+            if source != frame:
+                old = self._source_pictures.get(source)
+                if old is None or old.shape != gray.shape:
+                    continue
+                left, right = max(0, int((target.cx-target.w/2)*w)-2), min(w, int((target.cx+target.w/2)*w)+3)
+                top, bottom = max(0, int((target.cy-target.h/2)*h)-2), min(h, int((target.cy+target.h/2)*h)+3)
+                delta = np.abs(gray[top:bottom, left:right] - old[top:bottom, left:right])
+                if not delta.size or np.mean(delta >= 16) > .08:
+                    continue
+            visible_ocr.append(target)
+        text = " ".join(target.label for target in visible_ocr)
+        resume_keys = tokenize_key_prompts(text) if re.search(r"\b(?:resume|unpause|continue)\b", text, re.I) else ()
+        pause_visible = bool(re.search(r"\bpaused\b", text, re.I) and resume_keys and not progress)
+        explicit_choice = bool(re.search(r"\b(?:choose|select|pick)\s+(?:one|1|an?\s+upgrade)\b", text, re.I))
+        if pause_visible:
+            source = max(target.source_frame for target in visible_ocr)
+            roi = (min(target.cx-target.w/2 for target in visible_ocr),
+                   min(target.cy-target.h/2 for target in visible_ocr),
+                   max(target.cx+target.w/2 for target in visible_ocr),
+                   max(target.cy+target.h/2 for target in visible_ocr))
+            self._ocr_guard = UIObservationGuard("pause", source, roi, frame, resume_keys)
+        elif self._ocr_guard is not None:
+            guard = self._ocr_guard
+            old = self._source_pictures.get(guard.source_frame)
+            left, top, right, bottom = guard.roi
+            region = np.s_[max(0, int(top*h)-2):min(h, int(bottom*h)+3),
+                           max(0, int(left*w)-2):min(w, int(right*w)+3)]
+            retained = (old is not None and old.shape == gray.shape
+                        and np.mean(np.abs(gray[region]-old[region]) >= 16) <= .08)
+            if not progress and retained and frame-guard.last_seen <= 8:
+                pause_visible, resume_keys = True, guard.keys
+            else:
+                self._ocr_guard = None
         if not choices or progress:
             self._choice_streak = 0
         elif self._gameplay_seen and strong_motion:
@@ -350,9 +401,11 @@ class UIStateTracker:
         confidence = 0.25
         blocking = False
         ranked = controls
-        if not progress and choices and (
-            (self._gameplay_seen and (dimming >= 0.62 or self._choice_streak >= 5))
-            or (not self._gameplay_seen and low_motion and screen.dim_ratio >= 0.27)
+        if pause_visible:
+            state, confidence, blocking, ranked = "modal_dialog", .95, True, []
+        elif not progress and choices and (
+            (self._gameplay_seen and (dimming >= 0.62 or explicit_choice))
+            or (not self._gameplay_seen and low_motion and explicit_choice)
         ):
             state, confidence, blocking = "upgrade_choice", 0.92, True
             ranked = [(r, "upgrade_card", 0.82 + 0.13 * r.quality - 0.13 * abs(r.center[0] / w - 0.5))
@@ -361,11 +414,12 @@ class UIStateTracker:
             terminal = self._static_streak >= 12 and not any(kind == "close_icon" for _, kind, _ in controls)
             state = "game_over_overlay" if terminal else "modal_dialog"
             confidence, blocking = (0.87 if terminal else 0.90), True
-        elif not progress and not self._gameplay_seen and low_motion and controls and any(
+        elif (not progress and not self._gameplay_seen and low_motion and controls
+              and not choices and len(rects) < 6 and any(
             (kind == "center_canvas" and screen.dim_ratio >= 0.38)
             or (kind in ("primary_button", "dialog_confirm") and abs(rect.center[0] / w - 0.5) <= 0.17)
             for rect, kind, _ in controls
-        ):
+        )):
             state, confidence, blocking = "title_or_menu", 0.86, True
 
         self._motion_streak = self._motion_streak + 1 if strong_motion and not blocking else 0
@@ -388,8 +442,12 @@ class UIStateTracker:
             frame, state, confidence, blocking, self._static_streak,
             max(screen.dim_ratio, dimming), len(choices) or len(controls), candidates, screen_hash,
             (perf_counter() - start) * 1000,
+            resume_keys if pause_visible else (), self._ocr_guard,
         )
         self._last_snapshot = snapshot
+        self._source_pictures[frame] = gray.copy()
+        if len(self._source_pictures) > 8:
+            self._source_pictures.popitem(last=False)
         return snapshot
 
     def _grayscale(self, image: np.ndarray) -> np.ndarray:
@@ -509,9 +567,11 @@ class UIStateTracker:
         if snapshot is not self._last_snapshot or not snapshot.is_blocking_ui or self._pending is not None:
             return None
         allowed = None if allowed_keys is None else {key.casefold() for key in allowed_keys}
-        keys = tuple(key for key in _STANDARD_KEYS if allowed is None or key.casefold() in allowed)
+        keys = tuple(key for key in dict.fromkeys((*snapshot.resume_keys, *_STANDARD_KEYS))
+                     if allowed is None or key.casefold() in allowed)
         hint = self._working_hints.get(snapshot.screen_hash)
         actions: list[_Escape] = []
+        actions.extend(_Escape(f"key_{key.casefold()}", key=key) for key in snapshot.resume_keys if key in keys)
         if hint is not None and (hint.key is None or hint.key in keys):
             fallback = hint.point if hint.action_id.startswith("center_") else None
             point = next((c.norm_xy for c in snapshot.candidates if c.candidate_id == hint.action_id), fallback)
