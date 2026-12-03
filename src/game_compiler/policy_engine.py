@@ -505,14 +505,17 @@ def exec_constant_velocity(
     if not moves:
         return _skip("constant_velocity", rule_id, "no_verified_direction")
     reward_dist = _dist_nearest_reward(world.hero_xy, world.rewards)
+    w_e = float(spec.weights.get("explore", 0.0))
+    explore_idx = (world.frame // 12) % len(moves) if moves else -1
     best_util = -1e9
     best_keys: list[str] = []
-    for klist, vel in [([], world.hero_vel), *moves]:
+    for idx, (klist, vel) in enumerate([([], world.hero_vel), *moves]):
         ttc = _min_ttc_for_action(world.hero_xy, world.hero_vel, world.threats, vel, H, margin)
         sim_pos = world.hero_xy + vel * min(8, H)
         rd = _dist_nearest_reward(sim_pos, world.rewards) if world.rewards.size else reward_dist
         coll = 1.0 if ttc < H * 0.25 else 0.0
-        u = w_s * (ttc / H) + w_r * (1.0 - min(rd, diag) / diag) + w_p * world.hud_slope - w_s * coll
+        explore_bonus = (0.01 * w_e) if (not world.rewards.size and klist and ttc >= H * 0.5 and idx - 1 == explore_idx) else 0.0
+        u = w_s * (ttc / H) + w_r * (1.0 - min(rd, diag) / diag) + w_p * world.hud_slope - w_s * coll + explore_bonus
         if u > best_util:
             best_util = u
             best_keys = klist
@@ -800,24 +803,35 @@ class PolicyExecutor:
 
     def step(self, world_state: PolicyWorldState, spec: PolicySpec) -> PolicyDecision | None:
         self.reset_scene(world_state.scene_hash)
+        first_skip: PolicyDecision | None = None
         for rule in spec.rules:
             if _rule_matches(rule, world_state.facts):
-                return _dispatch_rule_action(
+                decision = _dispatch_rule_action(
                     rule.action_kind, world_state, spec, rule.id, self
                 )
+                if decision is not None and decision.tool != "skip":
+                    return decision
+                if first_skip is None:
+                    first_skip = decision
         mc = spec.model_class
+        fallback_decision: PolicyDecision | None = None
         if mc == "constant_velocity":
-            return exec_constant_velocity(world_state, spec)
-        if mc == "incremental":
-            return exec_incremental(world_state, spec)
-        if mc == "grid":
-            return exec_grid(world_state, spec, self.visited_hashes)
-        if mc == "kinematic":
-            return exec_kinematic(world_state, spec)
-        if mc == "turn_based":
-            return exec_turn_based(world_state, spec, self.turn_trials)
-        if mc == "ui_stack":
-            return exec_ui_stack(world_state, spec, self.ui_failed)
+            fallback_decision = exec_constant_velocity(world_state, spec)
+        elif mc == "incremental":
+            fallback_decision = exec_incremental(world_state, spec)
+        elif mc == "grid":
+            fallback_decision = exec_grid(world_state, spec, self.visited_hashes)
+            if fallback_decision.tool == "skip":
+                fallback_decision = exec_constant_velocity(world_state, spec)
+        elif mc == "kinematic":
+            fallback_decision = exec_kinematic(world_state, spec)
+        elif mc == "turn_based":
+            fallback_decision = exec_turn_based(world_state, spec, self.turn_trials)
+        elif mc == "ui_stack":
+            fallback_decision = exec_ui_stack(world_state, spec, self.ui_failed)
+        if fallback_decision is not None and fallback_decision.tool != "skip":
+            return fallback_decision
+        return first_skip if first_skip is not None else fallback_decision
         return exec_constant_velocity(world_state, spec)
 
 

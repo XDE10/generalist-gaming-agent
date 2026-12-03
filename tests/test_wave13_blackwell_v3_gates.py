@@ -268,6 +268,47 @@ class WaveThirteenBlackwellGatesTests(unittest.TestCase):
             self.assertEqual(artifact.spec.ttl_frames, 600)
             self.assertGreaterEqual(len(artifact.spec.rules), 2)
 
+    def test_policy_executor_rule_skip_fallthrough_and_explore_tiebreak(self):
+        import numpy as np
+        from src.game_compiler.contracts import TriState
+        from src.game_compiler.policy_engine import (
+            PolicyExecutor,
+            PolicyWorldState,
+            validate_policy_spec,
+        )
+
+        spec, errors = validate_policy_spec({
+            "schema_version": "ggc_policy_v2",
+            "ttl_frames": 600,
+            "model_class": "constant_velocity",
+            "weights": {"survive": 1.0, "reward": 0.9, "progress": 0.6, "explore": 0.5},
+            "params": {
+                "ttc_horizon_frames": 8, "dodge_margin_px": 16.0, "bfs_horizon": 8,
+                "bfs_budget_us": 1500, "roi_min_samples": 2, "stall_frames": 120,
+            },
+            "rules": [
+                # Rule 1 matches but skips because grid_valid_dirs is empty
+                {"id": "r_grid", "when": {"fact": "gameplay_confirmed", "op": "eq", "value": "TRUE"}, "action_kind": "grid_advance"},
+                # Rule 2 must run via fallthrough
+                {"id": "r_move", "when": {"fact": "gameplay_confirmed", "op": "eq", "value": "TRUE"}, "action_kind": "chase_reward"},
+            ],
+        })
+        self.assertIsNotNone(spec, errors)
+        ws = PolicyWorldState(
+            frame=24, cadence=4.0, viewport_wh=(320, 240),
+            hero_xy=np.array([160.0, 120.0]), hero_vel=np.zeros(2),
+            verified_controls={"move_right": {"key": "ArrowRight"}, "move_left": {"key": "ArrowLeft"}},
+            threats=np.empty((0, 5)), rewards=np.empty((0, 3)),
+            static_targets=(), hud_slope=0.0, min_ttc_frames=float("inf"),
+            modal_open=False, awaiting_commit=False, grid_hash=0, grid_valid_dirs={},
+            scene_hash=1, facts={"gameplay_confirmed": TriState.TRUE},
+        )
+        decision = PolicyExecutor().step(ws, spec)
+        self.assertIsNotNone(decision)
+        self.assertEqual(decision.tool, "sequence")
+        self.assertEqual(decision.rule_id, "r_move")
+        self.assertTrue(decision.params["steps"][0]["keys"])
+
 
 if __name__ == "__main__":
     unittest.main()

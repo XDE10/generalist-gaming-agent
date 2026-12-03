@@ -169,6 +169,33 @@ def _verified_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
     return verified
 
 
+def _brief_policy_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
+    """Opt-in brief-derived controls for a live mounted VLM policy before causal lock."""
+    controls: dict[str, Mapping[str, Any]] = {}
+    allowed = tuple(view.input_state.get("allowed_move_keys") or ())
+    allowed_set = set(allowed)
+    move_dirs = view.input_state.get("move_key_directions") or {}
+    if isinstance(move_dirs, Mapping):
+        for direction in ("left", "right", "up", "down"):
+            keys = move_dirs.get(direction) or ()
+            key = next((k for k in keys if isinstance(k, str) and k and (not allowed_set or k in allowed_set)), None)
+            if key is not None:
+                controls[f"move_{direction}"] = {
+                    "key": key, "confidence": 0.65, "provenance": ("brief_controls_fallback",),
+                }
+    if not controls and allowed:
+        for role, key in zip(("move_right", "move_down", "move_left", "move_up"), allowed):
+            if isinstance(key, str) and key:
+                controls[role] = {"key": key, "confidence": 0.65, "provenance": ("brief_controls_fallback",)}
+    brief = str(view.input_state.get("brief_controls") or "")
+    lkeys = launch_keys(brief) if brief else ()
+    primary = next((k for k in lkeys if isinstance(k, str) and k and k not in {v["key"] for v in controls.values()}), None)
+    if primary is not None:
+        controls["primary_action"] = {"key": primary, "confidence": 0.65, "provenance": ("brief_controls_fallback",)}
+        controls["action_btn"] = controls["primary_action"]
+    return controls
+
+
 class _RestartEvidenceExtractor(OnlineEvidenceExtractor):
     """Reuse game-level calibration in the first playable scene after a retry."""
 
@@ -1322,6 +1349,10 @@ class CompilerController:
         controls = _verified_controls(view)
         if controls and self._first_verified_control_frame is None:
             self._first_verified_control_frame = view.stamp.frame
+        if (not controls and proposal is not None
+                and proposal.evidence.startswith(_VLM_POLICY_EVIDENCE)
+                and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1"):
+            controls = _brief_policy_controls(view)
         guarded = SafetyShield.filter(view, state, proposal, controls, fps=fps)
         if guarded is not proposal:
             self._turn_counts["safety_shield_interventions"] += 1
@@ -1423,6 +1454,9 @@ class CompilerController:
         verified_controls = _verified_controls(view)
         if verified_controls and self._first_verified_control_frame is None:
             self._first_verified_control_frame = stamp.frame
+        vlm_active = self._vlm_policy is not None and self._vlm_policy.is_current(stamp)
+        if not verified_controls and vlm_active and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1":
+            verified_controls = _brief_policy_controls(view)
         if not verified_controls and not static_targets:
             return None
         alerts = getattr(state, "ttc_alerts", ()) or ()
