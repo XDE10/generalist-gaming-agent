@@ -358,13 +358,15 @@ class CompetitionOrchestrator:
 
     def note_compile_event(self, grant_id: str, request_id: str | None, event: str, *,
                            charged_inference_s: float | None = None, measurement_kind: str | None = None,
-                           reason: str | None = None) -> bool:
+                           reason: str | None = None, request_kind: str = "compile") -> bool:
         """Apply an idempotent event after validating its entire transition.
 
         A reservation spends no quota. Acceptance reserves a slot; an unstarted
         terminal refunds it. Actual starts are liabilities until a measured
         terminal event settles them once, in their own measurement currency.
         """
+        if type(request_kind) is not str or request_kind != "compile":
+            return False
         if event not in _COMPILE_EVENTS:
             raise ValueError("Unknown compile event")
         record = self._compile_records.get(grant_id)

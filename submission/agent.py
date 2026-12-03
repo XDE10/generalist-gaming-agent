@@ -20,6 +20,10 @@ for _p in (str(_ROOT), str(_ROOT / "src")):
         sys.path.insert(0, _p)
 
 from src.chimera_agent import ChimeraAgent
+from src.game_compiler.consultation_budget import ConsultationBudget
+from src.game_compiler.gemma_profile import (
+    GEMMA_PROFILE_ID as GEMMA_C0_PROFILE, verify_frozen_gemma_config, verify_loaded_gemma,
+)
 
 
 class Agent(ChimeraAgent):
@@ -28,14 +32,19 @@ class Agent(ChimeraAgent):
     def __init__(self) -> None:
         requested = os.environ.get("CHIMERA_MODE", "rule").strip().casefold()
         mounted = os.environ.get("GGC_VLM_DIR", "").strip()
+        budget = ConsultationBudget.from_environment(os.environ)
         mode, backend, reason = self._runtime(requested, mounted)
         self.submission_status = {
             "requested_mode": requested if requested in {"rule", "shadow", "compiler"} else "invalid",
             "effective_mode": mode,
             "fallback_reason": reason,
             "compiler_backend": "vlm" if backend is not None else "heuristic" if mode == "shadow" else None,
+            "effective_budget": budget.to_dict(),
+            "consultation_budget_sha256": budget.sha256,
+            "runtime_profile": dict(getattr(backend, "runtime_profile", {})),
         }
-        super().__init__(enable_ocr=True, sync_ocr_on_menu=False, mode=mode, compiler_backend=backend)
+        super().__init__(enable_ocr=True, sync_ocr_on_menu=False, mode=mode, compiler_backend=backend,
+                         **budget.controller_kwargs())
         self._closed = False
         self._step_fault: tuple[int, float] | None = None
         self._step_faults = 0
@@ -105,6 +114,7 @@ class Agent(ChimeraAgent):
             return "rule", None, None
         if requested not in {"shadow", "compiler"}:
             return "rule", None, "invalid_mode"
+        profile = os.environ.get("GGC_VLM_PROFILE", "").strip()
         if os.environ.get("GGC_VLM_ENGINE", "").strip().casefold() == "vllm":
             endpoint = os.environ.get("GGC_VLM_ENDPOINT", "").strip()
             if not endpoint and not os.environ.get("GGC_BACKEND_ROUTE_SPEC", "").strip():
@@ -120,6 +130,8 @@ class Agent(ChimeraAgent):
             except Exception:
                 return ("shadow" if requested == "shadow" else "rule"), None, "vlm_endpoint_unavailable"
             return requested, backend, None
+        if profile and profile != GEMMA_C0_PROFILE:
+            return "rule", None, "vlm_profile_requires_local_server"
         if requested == "shadow" and not mounted:
             return "shadow", None, None
         if not mounted:
@@ -147,11 +159,23 @@ class Agent(ChimeraAgent):
             return "rule", None, "hardware_unsupported"
         try:
             options: dict[str, Any] = {}
+            if profile == GEMMA_C0_PROFILE:
+                identity = verify_frozen_gemma_config(mount)
+                if (os.environ.get("GGC_VLM_QUANTIZATION", "").strip().casefold() != "bf16"
+                        or os.environ.get("GGC_VLM_SUBPROCESS", "0") != "0"):
+                    raise ValueError("Frozen Gemma C0 requires native BF16 Gemma4 without subprocess replacement")
+                options.update(model_family="gemma4", quantization="bf16")
             if quantization := os.environ.get("GGC_VLM_QUANTIZATION"):
                 options["quantization"] = quantization.strip().casefold()
             if visual_tokens := os.environ.get("GGC_MAX_VISUAL_TOKENS"):
                 options["max_visual_tokens"] = int(visual_tokens)
-            return requested, VLMCompilerBackend(mount, **options), None
+            backend = VLMCompilerBackend(mount, **options)
+            if profile == GEMMA_C0_PROFILE:
+                if getattr(backend, "_model_family", None) != "gemma4" or getattr(backend, "_model", None) is None:
+                    raise ValueError("Frozen Gemma did not load the expected model family")
+                verify_loaded_gemma(backend._model)
+                backend.runtime_profile = identity
+            return requested, backend, None
         except Exception:
             return "rule", None, "vlm_load_failed"
 
