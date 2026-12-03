@@ -20,7 +20,10 @@ import os
 import re
 import time
 from collections import deque
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .game_compiler.competition_orchestrator import CompetitionOrchestrator, OrchestratorStepPlan
 
 try:
     from .action_ledger import ActionLedger
@@ -48,6 +51,10 @@ _RETRY_LABEL = re.compile(r"(?:play again|try again|retry|restart|press \w+ to (
 _GAME_OVER = re.compile(r"game\s*over")
 
 
+def _finite_number(value: Any) -> float | None:
+    return float(value) if type(value) in (int, float) and math.isfinite(value) else None
+
+
 def _compiler_move_slots(controls: str) -> tuple[str | None, ...]:
     if __package__:
         from .game_compiler.evidence_extractor import movement_keys
@@ -67,6 +74,15 @@ def _infer_move_keys(controls: str, *, legacy: bool = False) -> tuple[str, ...]:
     if "arrow" in c or "left and right" in c:
         return ("ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp")
     return ()
+
+
+class _BudgetedVirtualMod(NeuralVirtualMod):
+    allow_optical_flow = True
+
+    def _estimate_ego_motion_ransac(self, prev_g: Any, curr_g: Any) -> tuple[float, float, float]:
+        if self.allow_optical_flow:
+            return super()._estimate_ego_motion_ransac(prev_g, curr_g)
+        return 0.0, 0.0, 0.0
 
 
 class ChimeraAgent:
@@ -90,6 +106,9 @@ class ChimeraAgent:
         max_gpu_seconds_per_episode: float = 6.0,
         vlm_subprocess: bool | None = None,
         v11_perception: str | bool | None = None,
+        *,
+        enable_orchestrator: bool | None = None,
+        orchestrator: CompetitionOrchestrator | None = None,
     ) -> None:
         if mode not in {"rule", "shadow", "compiler"}:
             raise ValueError(f"unknown ChimeraAgent mode {mode!r}")
@@ -99,9 +118,13 @@ class ChimeraAgent:
             raise ValueError("gameplay_ocr_grids must be a positive integer")
         if evidence_enabled is not None and type(evidence_enabled) is not bool:
             raise ValueError("evidence_enabled must be a boolean or None")
+        use_orchestrator = mode == "compiler" and (
+            enable_orchestrator if enable_orchestrator is not None else os.environ.get("GGC_ORCHESTRATOR") == "1"
+        )
         self.mode = mode
         self.ledger = ActionLedger()
-        self.mod = NeuralVirtualMod(
+        mod_class = _BudgetedVirtualMod if use_orchestrator else NeuralVirtualMod
+        self.mod = mod_class(
             proc_width=240, max_entities=32, capture_hud=capture_hud,
             first_contact_ttc=(mode == "compiler"),
         )
@@ -176,6 +199,58 @@ class ChimeraAgent:
                 from game_compiler.controller import RuleEvidenceController
             self._compiler = RuleEvidenceController()
 
+        self._orchestrator = None
+        if use_orchestrator:
+            if orchestrator is None:
+                if __package__:
+                    from .game_compiler.competition_orchestrator import CompetitionOrchestrator
+                else:
+                    from game_compiler.competition_orchestrator import CompetitionOrchestrator
+                orchestrator = CompetitionOrchestrator()
+            self._orchestrator = orchestrator
+            self._orchestrator_game_started = False
+            self._orchestrator_run: tuple[int, float, float | None] | None = None
+            self._orchestrator_score_frame = -1
+            for name, attributes in (
+                ("grid_edges", ("_grid_edges",)),
+                ("vlm_policy_cache", ("_vlm_policy_cache",)),
+                ("ui_tried", ("_ui_tracker", "_tried")),
+            ):
+                orchestrator.register_cache_probe(name, lambda path=attributes: self._compiler_cache_size(path))
+
+    def _compiler_cache_size(self, attributes: tuple[str, ...]) -> int:
+        cache = self._compiler
+        try:
+            for attribute in attributes:
+                cache = getattr(cache, attribute, ())
+            return len(cache)
+        except Exception:
+            return 0
+
+    def _start_orchestrator_game(self, game_id: str | None) -> None:
+        self._orchestrator.on_new_game(game_id=game_id if game_id is not None else str(self._game_counter))
+        self._orchestrator_game_started = True
+        self._orchestrator_score_frame = -1
+
+    def _report_orchestrator_run(
+        self, *, terminal: bool, frame: int | None = None, elapsed_s: float | None = None,
+    ) -> None:
+        outcome, self._orchestrator_run = self._orchestrator_run, None
+        if outcome is not None:
+            last_frame, last_elapsed, score = outcome
+            end_frame = last_frame if frame is None else frame
+            reading = self._read_orchestrator_hud_score(end_frame)
+            if reading is not None:
+                score = reading
+            if score is not None:
+                self._orchestrator.on_run_end(
+                    end_frame, final_score=score, terminal=terminal,
+                    elapsed_s=last_elapsed if elapsed_s is None else elapsed_s,
+                )
+
+    def orchestrator_summary(self) -> dict[str, Any] | None:
+        return self._orchestrator.summary() if self._orchestrator is not None else None
+
     def _reset_gameplay_tracking(self, frame: int = -1) -> None:
         self._gameplay_ocr_frame = frame - 100
         self._gameplay_observed_frame: int | None = None
@@ -187,7 +262,9 @@ class ChimeraAgent:
         self._plateau_sampled = False
         self._hud.reset_scene(frame)
 
-    def _reset_episode(self, *, reset_ledger: bool = True) -> None:
+    def _reset_episode(self, *, reset_ledger: bool = True, game_id: str | None = None) -> None:
+        if self._orchestrator is not None:
+            self._report_orchestrator_run(terminal=False)
         if reset_ledger:
             self.ledger.reset_game()
         self.mod.reset()
@@ -223,6 +300,8 @@ class ChimeraAgent:
         self._episode_ended = False
         if self.skill_cards is not None:
             self.skill_cards.begin_episode()
+        if self._orchestrator is not None:
+            self._start_orchestrator_game(game_id)
 
     def _restart_run(self, frame: int) -> None:
         self.dynamics = DynamicsIdentifier()
@@ -238,6 +317,8 @@ class ChimeraAgent:
                 self._compiler.close()
         finally:
             self.ocr.close()
+        if self._orchestrator is not None:
+            self._report_orchestrator_run(terminal=False)
 
     def _record_bootstrap_skill(self, candidate: Any, controls: str, frame: int) -> None:
         if candidate is None or candidate.tool != "click" or not self.bootstrap.handoff_trace:
@@ -390,6 +471,69 @@ class ChimeraAgent:
                 self._gameplay_ocr_count += 1
         return result
 
+    def _read_orchestrator_hud_score(self, frame: int) -> float | None:
+        reading = self._hud.readings.get("score")
+        if reading is not None and self._orchestrator_score_frame < reading.frame <= frame:
+            self._orchestrator_score_frame = reading.frame
+            return float(reading.value)
+        return None
+
+    def _step_orchestrated(
+        self, obs: Any, ledger_meta: dict[str, Any], t0: float, w: int, h: int, controls: str,
+        cadence: int, terminal: bool,
+    ) -> Any:
+        frame = ledger_meta["frame"]
+        elapsed_s = _finite_number(obs.elapsed_s)
+        score = None
+        if ledger_meta["reloaded"] and not ledger_meta["new_game"] and not terminal:
+            self._report_orchestrator_run(terminal=False, frame=frame, elapsed_s=elapsed_s)
+        elif not self._episode_ended:
+            reading = self._read_orchestrator_hud_score(frame)
+            score = _finite_number((obs.info or {}).get("score"))
+            if score is None:
+                score = reading
+            if elapsed_s is not None:
+                previous = self._orchestrator_run
+                previous_score = previous[2] if previous is not None else None
+                self._orchestrator_run = frame, elapsed_s, score if score is not None else previous_score
+        orchestrator = self._orchestrator
+        plan = orchestrator.begin_step(
+            frame, elapsed_s=elapsed_s, score=None if terminal else score, best_score=self._hud.best_score,
+        )
+        try:
+            self.mod.allow_optical_flow = plan.step_directive.allow_optical_flow
+            return self._step_after_observation(obs, ledger_meta, t0, w, h, controls, cadence, terminal, plan)
+        finally:
+            self.mod.allow_optical_flow = True
+            orchestrator.end_step()
+
+    def _tick_compiler_with_budget(self, plan: OrchestratorStepPlan, *args: Any, **kwargs: Any) -> Any:
+        compiler = self._compiler
+        directive = plan.step_directive
+        allow_vlm = plan.allow_vlm_compile and directive.allow_vlm_dispatch
+        if allow_vlm and directive.allow_optical_flow:
+            return compiler.tick(*args, **kwargs)
+
+        # The controller checks both router limits before preparing any async request.
+        router = compiler.router
+        consult_limits = router.normal_consult_limit, router.max_consults_per_episode
+        perception = compiler._perception
+        evidence = compiler.builder.evidence
+        background = getattr(evidence, "_background_velocity", None)
+        if not allow_vlm:
+            router.normal_consult_limit = router.max_consults_per_episode = 0
+        if not directive.allow_optical_flow:
+            compiler._perception = None
+            if background is not None:
+                evidence._background_velocity = None
+        try:
+            return compiler.tick(*args, **kwargs)
+        finally:
+            router.normal_consult_limit, router.max_consults_per_episode = consult_limits
+            compiler._perception = perception
+            if not directive.allow_optical_flow and background is not None:
+                evidence._background_velocity = background
+
     def step(self, obs: Any, tools: list[Any]) -> Any:
         t0 = time.perf_counter()
         info = obs.info or {}
@@ -398,19 +542,34 @@ class ChimeraAgent:
         controls = str(info.get("controls", ""))
         cadence = max(1, int(info.get("grid_frames", 4) or 4))
         terminal = info.get("remaining_s") == 0.0
+        game_id = info.get("game_id") if self._orchestrator is not None else None
         if self._episode_ended and not terminal:
-            self._reset_episode()
+            self._reset_episode(game_id=game_id)
         ledger_meta = self.ledger.on_observation(obs)
         if ledger_meta["new_game"]:
-            self._reset_episode(reset_ledger=False)
+            self._reset_episode(reset_ledger=False, game_id=game_id)
+        if self._orchestrator is not None:
+            if not self._orchestrator_game_started:
+                self._start_orchestrator_game(game_id)
+            return self._step_orchestrated(obs, ledger_meta, t0, w, h, controls, cadence, terminal)
+        return self._step_after_observation(obs, ledger_meta, t0, w, h, controls, cadence, terminal)
+
+    def _step_after_observation(
+        self, obs: Any, ledger_meta: dict[str, Any], t0: float, w: int, h: int, controls: str,
+        cadence: int, terminal: bool, plan: OrchestratorStepPlan | None = None,
+    ) -> Any:
+        emergency_skip = plan is not None and plan.step_directive.tier.name == "EMERGENCY_SKIP"
         if terminal:
             self.ledger.finish_episode()
             if not self._episode_ended:
                 self._episode_ended = True
+                if plan is not None:
+                    self._report_orchestrator_run(terminal=True)
                 self.ocr.reset_generation()
                 if self._compiler is not None:
                     self._compiler.finish_episode()
-            return self._safe_action("skip", {}, w, h, {"reason": "episode_terminal"})
+            reason = "orchestrator_emergency_skip" if emergency_skip else "episode_terminal"
+            return self._safe_action("skip", {}, w, h, {"reason": reason})
         if ledger_meta["reloaded"] and (self.mode == "rule" or not ledger_meta["new_game"]):
             self._restarts += 1
             self.bootstrap.trigger_reentry()
@@ -420,6 +579,9 @@ class ChimeraAgent:
             self._bootstrap_done_elapsed_s = None
             self._historical_best = self._hud.best_score
             self._reset_gameplay_tracking(ledger_meta["frame"])
+
+        if emergency_skip:
+            return self._safe_action("skip", {}, w, h, {"reason": "orchestrator_emergency_skip"})
 
         # 2. Authoritative ActionLedger commit + 20Hz/10Hz NeuralVirtualMod perception
         st = self.mod.update(obs, ledger=self.ledger)
@@ -446,6 +608,8 @@ class ChimeraAgent:
             ocr_res = self._poll_gameplay_ocr(obs, st, curr_frame, episode_epoch, cadence)
             self._observe_gameplay_hud(ocr_res, curr_frame, episode_epoch)
             if self._terminal_screen(ocr_res, cadence):
+                if plan is not None:
+                    self._report_orchestrator_run(terminal=True)
                 terminal_ocr = ocr_res
                 self.bootstrap.trigger_reentry()
                 self._restarts += 1
@@ -521,7 +685,9 @@ class ChimeraAgent:
             tool_name, params, reason = self._gameplay_fallback_action(obs, st, controls, w, h)
 
         compiler_proposal = None
-        if self._compiler is not None and not duplicate:
+        if self._compiler is not None and not duplicate and (
+            plan is None or (plan.step_directive.allow_cpg_execution and plan.step_directive.allow_topo_planner)
+        ):
             can_control = (
                 boot_cmd is None and not self.bootstrap.active and not self.bootstrap.bootstrap_uncertain
                 and st.picture_frame == curr_frame
@@ -533,12 +699,15 @@ class ChimeraAgent:
                 lease = sum(step.get("duration_frames", 0) for step in params.get("steps", ()))
                 controller_options["fallback"] = ActionProposal(tool_name, params, max(1, lease), reason)
                 tool_name, params, reason = ("skip", {}, "compiler_hold")
-            compiler_proposal = self._compiler.tick(
-                obs, self.ledger, st, ocr_res, self.bootstrap, self.mod.last_small_bgr,
+            compiler_args = (obs, self.ledger, st, ocr_res, self.bootstrap, self.mod.last_small_bgr)
+            controller_options.update(
                 can_control=can_control,
                 track_frames=self.mod.recent_track_frames(curr_frame - 8 * cadence),
-                **controller_options,
             )
+            if plan is None:
+                compiler_proposal = self._compiler.tick(*compiler_args, **controller_options)
+            else:
+                compiler_proposal = self._tick_compiler_with_budget(plan, *compiler_args, **controller_options)
             if self.mode != "shadow" and compiler_proposal is not None and boot_cmd is None:
                 tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),
                                              compiler_proposal.evidence)

@@ -25,6 +25,7 @@ RUNTIME_FILES = (
     "src/game_compiler/__init__.py",
     "src/game_compiler/attribution.py",
     "src/game_compiler/behaviors_v3.py",
+    "src/game_compiler/competition_orchestrator.py",
     "src/game_compiler/compiler.py",
     "src/game_compiler/contracts.py",
     "src/game_compiler/controller.py",
@@ -235,7 +236,7 @@ try:
     import src.game_compiler.controller
     import src.game_compiler.skill_cards
     for module_name in (
-        'attribution', 'behaviors_v3', 'cpg_v3_graph', 'cpg_v3_prompt', 'flow_tracker',
+        'attribution', 'behaviors_v3', 'competition_orchestrator', 'cpg_v3_graph', 'cpg_v3_prompt', 'flow_tracker',
         'meta_scheduler', 'runtime_guard',
         'som', 'topo_planner', 'ui_state', 'visual_reward', 'vlm_server',
     ):
@@ -250,7 +251,8 @@ try:
                 raise RuntimeError(f'Repository code leaked into verification: {name}')
     if entry != bundle / 'agent.py' or runtime != bundle / 'src' / 'chimera_agent.py':
         raise RuntimeError('Agent entry or runtime was imported outside the bundle')
-    if agent.mode != 'rule' or agent._compiler is not None or 'GGC_VLM_DIR' in os.environ:
+    if (agent.mode != 'rule' or agent._compiler is not None or agent._orchestrator is not None
+            or 'GGC_VLM_DIR' in os.environ):
         raise RuntimeError('The isolated smoke test must use the CPU rule backend')
 
     width, height = 320, 240
