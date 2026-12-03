@@ -1467,11 +1467,13 @@ def evaluate_cpg_v3_sample(raw: str, allowed_mark_ids: Collection[str]) -> dict[
     }
 
 
-def _read_cpg_v3_corpus(source: Path) -> tuple[bytes, list[tuple[dict[str, Any], bytes]]]:
+def _read_cpg_v3_corpus(
+    source: Path, *, max_samples: int | None = None,
+) -> tuple[bytes, list[tuple[dict[str, Any], bytes]]]:
     """Read raw PNGs and their manifest from a directory, JSONL, or tarball without extraction."""
     def read_samples(manifest: bytes, read_image: Callable[[PurePosixPath], bytes]):
         samples = []
-        for row in _parse_cpg_eval_rows(manifest.decode("utf-8"), source):
+        for row in _parse_cpg_eval_rows(manifest.decode("utf-8"), source)[:max_samples]:
             name = row["raw_image"]
             relative = PurePosixPath(name)
             if relative.is_absolute() or ".." in relative.parts or "\\" in name or ":" in name or relative.suffix != ".png":
@@ -1529,10 +1531,16 @@ def _compile_cpg_v3_arm(row, image, mark_map, arm, generate):
     messages = build_cpg_v3_messages(row.get("world_summary") or {}, mark_map, use_som=arm == "som")
     allowed = json.loads(messages[-1]["content"][-1]["text"])["marks"]
     generation_error = None
+    first_token_at = visual_tokens = None
     try:
-        raw = generate(messages, image)
+        response = generate(messages, image)
+        if isinstance(response, str):
+            raw = response
+        else:
+            raw, first_token_at, visual_tokens, generation_error = response
     except _VisualTokenBudgetError as exc:
         raw = ""
+        visual_tokens = exc.stats.visual_tokens
         generation_error = exc.reason
     score = evaluate_cpg_v3_sample(raw, allowed.keys())
     return {
@@ -1541,6 +1549,8 @@ def _compile_cpg_v3_arm(row, image, mark_map, arm, generate):
         "bucket": row.get("bucket", "unknown"),
         "truth_roles": dict(row.get("truth_roles") or {}),
         "compile_ms": (time.perf_counter() - start) * 1000.0,
+        "ttft_ms": (first_token_at - start) * 1000.0 if first_token_at is not None else None,
+        "visual_tokens": visual_tokens,
         "generation_error": generation_error,
     }
 
@@ -1564,23 +1574,33 @@ def _summarize_cpg_v3_arm(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 @contextmanager
-def _cpg_v3_blackwell_runner(model_dir, family, torch, quantization, max_visual_tokens):
+def _cpg_v3_blackwell_runner(model_dir, family, torch, quantization, max_visual_tokens, telemetry):
     processor = model = None
     try:
-        processor, model, _ = _load_model(model_dir, torch, quantization=quantization)
+        processor, model, load_info = _load_model(model_dir, torch, quantization=quantization)
+        telemetry["model_load_s"] = load_info["load_s"]
         family = resolve_model_family(model, family)
         device = next(model.parameters()).device
 
         def generate(messages, image):
             prompt = apply_native_template(processor, messages, family)
-            inputs, _ = _encode_visual_prompt(processor, model, prompt, [image], max_visual_tokens)
-            inputs = inputs.to(device)
-            with torch.inference_mode():
-                output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, do_sample=False)
-            return decode_generated_output(processor, model, output[:, inputs["input_ids"].shape[1]:])
+            inputs, visual = _encode_visual_prompt(processor, model, prompt, [image], max_visual_tokens)
+            clock = TokenClock()
+            try:
+                inputs = inputs.to(device)
+                with torch.inference_mode():
+                    output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, do_sample=False, streamer=clock)
+            except (RuntimeError, ValueError) as exc:
+                return "", None, visual.visual_tokens, f"{type(exc).__name__}: {exc}"
+            if not clock.token_times:
+                return "", None, visual.visual_tokens, "Model did not stream any generated tokens"
+            raw = decode_generated_output(processor, model, output[:, inputs["input_ids"].shape[1]:])
+            return raw, clock.token_times[0], visual.visual_tokens, None
 
         yield generate
     finally:
+        if torch.cuda.is_available():
+            telemetry["peak_vram_gib"] = torch.cuda.max_memory_allocated() / GIB
         processor = model = None
         gc.collect()
         torch.cuda.empty_cache()
@@ -1593,14 +1613,17 @@ def run_cpg_v3_eval(
     *,
     quantization: str = "bf16",
     max_visual_tokens: int = DEFAULT_MAX_VISUAL_TOKENS,
+    max_samples: int | None = None,
     resume: bool = False,
     model_runner: Callable[[str, Path, list[dict[str, Any]], Image.Image], str] | None = None,
 ) -> dict[str, Any]:
     """Benchmark paired Plain and SoM responses. A supplied runner skips all GPU/model loading."""
     if quantization not in VLM_QUANTIZATIONS or type(max_visual_tokens) is not int or max_visual_tokens < 1:
         raise ValueError("Expected a supported quantization and positive max_visual_tokens")
+    if max_samples is not None and (type(max_samples) is not int or max_samples < 1):
+        raise ValueError("Expected positive max_samples")
     corpus, report_dir = Path(corpus).resolve(), Path(report_dir)
-    manifest, samples = _read_cpg_v3_corpus(corpus)
+    manifest, samples = _read_cpg_v3_corpus(corpus, max_samples=max_samples)
     with ThreadPoolExecutor(max_workers=min(4, len(samples))) as pool:
         prepared = list(pool.map(_prepare_cpg_v3_sample, samples))
     corpus_fingerprint = hashlib.sha256(manifest)
@@ -1617,6 +1640,7 @@ def run_cpg_v3_eval(
         "prompt_version": CPG_V3_PROMPT_VERSION,
         "quantization": quantization,
         "max_visual_tokens": max_visual_tokens,
+        "max_samples": max_samples,
         "max_output_tokens": MAX_NEW_TOKENS,
         "runner": "blackwell" if model_runner is None else "stub",
     }
@@ -1631,6 +1655,10 @@ def run_cpg_v3_eval(
             raise ValueError(f"Unsupported model family: {family}")
         model_dir = Path(path).resolve()
         report_path = report_dir / f"cpg_v3_eval_{family}.json"
+        telemetry: dict[str, float | None] = dict.fromkeys((
+            "model_load_s", "peak_vram_gib", "avg_ttft_ms", "avg_visual_tokens",
+            "illegal_binding_rate", "som_f1_delta", "som_valid_delta",
+        ))
         try:
             model_files = {}
             if model_runner is None:
@@ -1647,7 +1675,7 @@ def run_cpg_v3_eval(
                 models[family] = {**cached, "resumed": True}
                 continue
             if model_runner is None:
-                runner = _cpg_v3_blackwell_runner(model_dir, family, torch, quantization, max_visual_tokens)
+                runner = _cpg_v3_blackwell_runner(model_dir, family, torch, quantization, max_visual_tokens, telemetry)
             else:
                 def generate_stub(messages, image):
                     return model_runner(family, model_dir, messages, image)
@@ -1661,18 +1689,33 @@ def run_cpg_v3_eval(
                     for arm in order:
                         records[arm].append(_compile_cpg_v3_arm(row, images[arm], mark_map, arm, generate))
             arms = {arm: _summarize_cpg_v3_arm(items) for arm, items in records.items()}
+            plain, som = arms["plain"], arms["som"]
+            all_records = records["plain"] + records["som"]
+            generation_error_rate = sum(r["generation_error"] is not None for r in all_records) / len(all_records)
+            quality_failed = (
+                max(plain["post_repair_valid_rate"], som["post_repair_valid_rate"]) <= 0.0
+                or generation_error_rate >= 0.5
+            )
+            for field in ("ttft_ms", "visual_tokens"):
+                values = [r[field] for r in all_records if r[field] is not None]
+                telemetry[f"avg_{field}"] = statistics.mean(values) if values else None
+            telemetry.update(
+                illegal_binding_rate=sum(bool(r["illegal_bindings"]) for r in all_records) / len(all_records),
+                som_f1_delta=round(som["role_metrics"]["macro_f1"] - plain["role_metrics"]["macro_f1"], 4),
+                som_valid_delta=som["post_repair_valid_rate"] - plain["post_repair_valid_rate"],
+            )
             entry = {
                 **model_input,
-                "status": "completed",
+                **telemetry,
+                "status": "failed_quality_gate" if quality_failed else "completed",
                 "run_fingerprint": fingerprint,
                 "samples": len(samples),
                 "arms": arms,
-                "som_macro_f1_delta": round(
-                    arms["som"]["role_metrics"]["macro_f1"] - arms["plain"]["role_metrics"]["macro_f1"], 4,
-                ),
+                "generation_error_rate": generation_error_rate,
+                "som_macro_f1_delta": telemetry["som_f1_delta"],
             }
         except Exception as exc:
-            entry = {"status": "failed", "model_family": family, "error": f"{type(exc).__name__}: {exc}"}
+            entry = {**telemetry, "status": "failed", "model_family": family, "error": f"{type(exc).__name__}: {exc}"}
         _write_json_atomic(report_path, entry)
         marker_path = report_path.with_suffix(".complete.json")
         if entry["status"] == "completed":
@@ -1713,7 +1756,7 @@ def _cpg_v3_eval_smoke_check() -> None:
     assert plain["illegal_bindings"] == som["illegal_bindings"] == 0
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1736,11 +1779,14 @@ if __name__ == "__main__":
     parser.add_argument("--model-family", choices=("auto", "qwen3_5", "qwen3_vl", "gemma4"), default="auto")
     parser.add_argument("--quantization", choices=VLM_QUANTIZATIONS, default="nf4")
     parser.add_argument("--max-visual-tokens", type=int, default=DEFAULT_MAX_VISUAL_TOKENS)
+    parser.add_argument("--max-samples", type=int, help="Limit --cpg-v3-eval to this many pairs (default: all)")
     parser.add_argument("--resume", action="store_true", help="reuse verified completion markers for unchanged model runs")
     parser.add_argument("--gga-root", type=Path, help="mounted official API 1.3 directory")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.cpg_v3_eval is not None and (args.report_dir is None or not (args.model or args.model_dir)):
         parser.error("--cpg-v3-eval requires --report-dir and --model or --model-dir")
+    if args.max_samples is not None and (args.cpg_v3_eval is None or args.max_samples < 1):
+        parser.error("--max-samples requires --cpg-v3-eval and a positive pair count")
     failed = False
     if args.smoke:
         result = smoke_test()
@@ -1763,8 +1809,9 @@ if __name__ == "__main__":
             result = run_cpg(
                 model_dirs, args.cpg_v3_eval or args.cpg_eval, args.report_dir,
                 quantization=args.quantization, max_visual_tokens=args.max_visual_tokens, resume=args.resume,
+                **({"max_samples": args.max_samples} if args.cpg_v3_eval is not None else {}),
             )
-            failed = any(r.get("status") == "failed" for r in result["models"].values())
+            failed = any(r.get("status") in {"failed", "failed_quality_gate"} for r in result["models"].values())
         else:
             if args.corpus is None or (args.report is None) == (args.report_dir is None):
                 parser.error("A model benchmark requires --corpus and exactly one of --report or --report-dir")
@@ -1790,5 +1837,8 @@ if __name__ == "__main__":
             failed = any(report["status"] == "failed" for report in reports.values())
             result = {"models": reports} if args.model else reports[args.model_family]
     print(report_json_dumps(result, ensure_ascii=False, indent=2))
-    if failed:
-        raise SystemExit(1)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -8,30 +8,38 @@ from dataclasses import dataclass, field, replace
 from math import hypot, isfinite
 from numbers import Real
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from .attribution import EntitySignature, ExposureEvent, NoOpInterval, RewardAttributor
 from .behaviors_v3 import (
-    BehaviorPlan, ModalProgressor, plan_eight_way_move, plan_pointer_aim_or_drag, plan_timed_pulse,
+    BehaviorPlan, ModalProgressor, _allows_mouse, _finite_number, plan_eight_way_move,
+    plan_pointer_aim_or_drag, plan_timed_pulse,
 )
 from .compiler import decode_json_output
-from .contracts import TriState
+from .contracts import ActionProposal, FrameStamp, TriState
 from .dsl import DSLValidationError
+from .evidence import current_record
 from .flow_tracker import FlowSnapshot
+from .grid_puzzle_solver import BoundedSlidePlanner, CyclicRotationPlanner, MatchSwapPlanner
 from .policy_engine import ALLOWED_FACTS, MAX_JSON_BYTES, fact_is_false, fact_is_true
 from .safety_shield import first_contact_time
 from .som import MAX_SOM_MARKS, MarkItem
 from .topo_planner import Direction, GridNode, NodeState, WorldTopoMap, is_push_deadlock
 from .visual_reward import VisualRewardSummary
 
+if TYPE_CHECKING:
+    from .gesture_prober import GeneralistGestureController
+
 
 SCHEMA_VERSION = "ggc_policy_v3"
-ALLOWED_V3_NODES = frozenset({
+OPTIONAL_V3_NODES = frozenset({"hold_release", "throttle_sustain", "drag_vector", "puzzle_step"})
+_DEFAULT_NODES = frozenset({
     "observe", "probe", "evade", "pursue_8way", "pointer_aim", "timed_window",
     "navigate_topo", "modal_interact", "wait",
 })
+ALLOWED_V3_NODES = _DEFAULT_NODES | OPTIONAL_V3_NODES
 ALLOWED_V3_FACTS = ALLOWED_FACTS | {
     "reward_visible", "pointer_target_visible", "topo_available", "modal_open", "observation_ready",
 }
@@ -40,11 +48,14 @@ _NODE_GOAL = {
     "evade": "survive", "pursue_8way": "reward", "pointer_aim": "reward",
     "timed_window": "progress", "modal_interact": "progress", "navigate_topo": "explore",
     "probe": "explore",
+    "hold_release": "progress", "throttle_sustain": "progress", "drag_vector": "reward",
+    "puzzle_step": "progress",
 }
 _GRAPH_FIELDS = {"schema_version", "nodes", "initial_node", "edges", "goal_weights", "ttl_frames"}
 _EDGE_FIELDS = {"src", "dst", "when_fact", "when_op", "when_value", "priority"}
 _STATIC_NODE_STATES = {NodeState.BLOCKED, NodeState.FREE, NodeState.GOAL}
 _CARDINAL_NAMES = {(1, 0): "right", (-1, 0): "left", (0, 1): "down", (0, -1): "up"}
+_CARDINAL_DIRECTIONS = {name: direction for direction, name in _CARDINAL_NAMES.items()}
 _TIMED_ACTION_ROLES = ("primary_action", "action_btn", "jump", "jump_btn")
 _INPUT_FPS = 20  # The lockstep input program advances in 50 ms frames.
 _BOOL_STATES = {True: TriState.TRUE, False: TriState.FALSE}
@@ -139,7 +150,7 @@ def build_default_v3_graph() -> CPGv3GraphSpec:
         *(CPGv3Edge("observe", node, fact, "eq", True, priority) for node, fact, priority in routes),
         *(CPGv3Edge(node, "observe", "observation_ready", "eq", True) for node, _, _ in routes),
     )
-    return CPGv3GraphSpec(tuple(sorted(ALLOWED_V3_NODES)), edges)
+    return CPGv3GraphSpec(tuple(sorted(_DEFAULT_NODES)), edges)
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +179,9 @@ class CPGv3Observation:
     Marks have normalized geometry and velocity per second. Track IDs must be
     scoped to the given scene. Attribution intervals and topo action feedback
     come from verified observations of actual executed inputs.
+
+    Optional nodes take gesture targets and recognized puzzle state from this
+    observation. Match cell boxes map (row, column) to pixel (left, top, right, bottom).
     """
 
     frame: int
@@ -206,6 +220,21 @@ class CPGv3Observation:
     marks: tuple[MarkItem, ...] = ()
     mark_signatures: Mapping[str, EntitySignature | str] = field(default_factory=dict)
     contact_signature: EntitySignature | str | None = None
+    hold_release_role: str | None = None
+    hold_release_xy: tuple[float, float] | None = None
+    target_distance_px: float | None = None
+    steer_role: str | None = None
+    throttle_hold_frames: int = 8
+    drag_steps: int = 4
+    slide_grid: Sequence[Sequence[int]] | None = None
+    slide_goal: Sequence[Sequence[int]] | None = None
+    match_grid: Sequence[Sequence[int]] | None = None
+    match_cell_bboxes: Mapping[tuple[int, int], tuple[float, float, float, float]] = field(default_factory=dict)
+    current_deg: float | None = None
+    target_deg: float | None = None
+    step_deg: float | None = None
+    angular_drift_deg: float = 0.0
+    tolerance_deg: float = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +271,52 @@ def _view_available(obs: CPGv3Observation) -> bool:
     return len(obs.viewport_wh) == 2 and all(type(size) is int and size > 0 for size in obs.viewport_wh)
 
 
+def verified_control_entries(
+    verified_controls: Mapping[str, Any], stamp: FrameStamp, *, through_frame: int | None = None,
+) -> dict[str, Mapping[str, Any]]:
+    """Return same-generation witnesses valid through the requested dispatch frame."""
+    if not isinstance(verified_controls, Mapping):
+        return {}
+    field = "verified_controls"
+    envelope = current_record(verified_controls, field, stamp) if "controls" in verified_controls else None
+    controls = verified_controls if envelope is None else envelope.get("controls")
+    entries = {}
+    if isinstance(controls, Mapping):
+        for role, value in controls.items():
+            entry = current_record(value, field, stamp)
+            key = entry.get("key")
+            if (isinstance(role, str) and isinstance(key, str) and key.strip()
+                    and entry.get("verified", True) is True and not entry.get("contradicted")):
+                expiry = entry["valid_until_frame"]
+                if envelope is not None:
+                    expiry = min(expiry, envelope["valid_until_frame"])
+                if through_frame is None or through_frame <= expiry:
+                    entries[role] = entry if expiry == entry["valid_until_frame"] else dict(
+                        entry, valid_until_frame=expiry,
+                    )
+    return entries
+
+
+def _bounded_grid(grid: Sequence[Sequence[int]], side_limit: int) -> bool:
+    if isinstance(grid, Mapping) or not 1 <= len(grid) <= side_limit:
+        return False
+    columns = len(grid[0])
+    return 1 <= columns <= side_limit and all(len(row) == columns for row in grid)
+
+
+def _cell_center(
+    box: tuple[float, float, float, float] | None, viewport: tuple[int, int],
+) -> tuple[int, int] | None:
+    if box is None or len(box) != 4 or not all(_finite_number(coord) for coord in box):
+        return None
+    left, top, right, bottom = box
+    width, height = viewport
+    if not (0 <= left < right <= width and 0 <= top < bottom <= height):
+        return None
+    x, y = int((left + right) / 2), int((top + bottom) / 2)
+    return (x, y) if left <= x < right and top <= y < bottom else None
+
+
 def _mark_entities(obs: CPGv3Observation) -> tuple[CPGv3Entity, ...]:
     if not obs.marks or not _view_available(obs):
         return ()
@@ -275,7 +350,19 @@ class CPGv3Runtime:
         self.attributor = RewardAttributor()
         self.topo_map = WorldTopoMap()
         self.modal_progressor = ModalProgressor()
+        self._gesture_controller: GeneralistGestureController | None = None
+        self._match_planner = MatchSwapPlanner()
+        self._rotation_planner = CyclicRotationPlanner()
         self.reset_game()
+
+    @property
+    def gesture_controller(self) -> GeneralistGestureController:
+        """Expose receipt calibration when the optional GGA gesture support is used."""
+        if self._gesture_controller is None:
+            from .gesture_prober import GeneralistGestureController
+
+            self._gesture_controller = GeneralistGestureController()
+        return self._gesture_controller
 
     @staticmethod
     def _checked_spec(spec: CPGv3GraphSpec) -> CPGv3GraphSpec:
@@ -314,6 +401,7 @@ class CPGv3Runtime:
         self._samples: deque[_SceneSample] = deque()
         self._last_visual_frame: int | None = None
         self.modal_progressor.reset()
+        self._slide_planner.reset()
         self.state = self.spec.initial_node
 
     def on_restart(self, frame: int) -> None:
@@ -324,6 +412,8 @@ class CPGv3Runtime:
         self.topo_map.reset_game()
         for cell, state in static:
             self.topo_map.mark_node(cell, state)
+        if self._gesture_controller is not None:
+            self._gesture_controller.on_restart()
         self._clear_transient(frame)
         if self._renew_graph:
             self._graph_start = frame
@@ -332,6 +422,9 @@ class CPGv3Runtime:
         """Return to the configured initial graph and drop all learned state."""
         self.attributor.reset_game()
         self.topo_map.reset_game()
+        if self._gesture_controller is not None:
+            self._gesture_controller.on_new_game()
+        self._slide_planner = BoundedSlidePlanner()
         self._activate(self._initial_spec, renew=self._renew_default)
         self._clear_transient(0)
 
@@ -520,6 +613,107 @@ class CPGv3Runtime:
         return plan_timed_pulse(obs.frame, obs.cadence, obs.target_hit_frame, key,
                                 obs.pulse_hold_frames, latency, verified_controls=obs.verified_controls)
 
+    def _gesture_proposal(self, node: str, obs: CPGv3Observation,
+                          keys: Mapping[str, str]) -> ActionProposal | None:
+        mouse = _allows_mouse(obs.capabilities)
+        if node == "drag_vector":
+            if not mouse or obs.drag_start_xy is None or obs.drag_end_xy is None:
+                return None
+            return self.gesture_controller.propose_drag_vector(
+                start_xy=obs.drag_start_xy, end_xy=obs.drag_end_xy, viewport=obs.viewport_wh, steps=obs.drag_steps,
+            )
+        if node == "throttle_sustain":
+            throttle = keys.get("throttle")
+            steer = keys.get(obs.steer_role) if obs.steer_role is not None else None
+            if throttle is None or (obs.steer_role is not None and steer is None):
+                return None
+            return self.gesture_controller.propose_throttle_sustain(
+                throttle_key=throttle, steer_key=steer, hold_frames=obs.throttle_hold_frames,
+            )
+        xy = obs.hold_release_xy
+        if xy is not None:
+            if not mouse or obs.hold_release_role is not None:
+                return None
+            key = None
+        else:
+            roles = (obs.hold_release_role,) if obs.hold_release_role is not None else _TIMED_ACTION_ROLES
+            candidates = {keys[role] for role in roles if role in keys}
+            if len(candidates) != 1:
+                return None
+            key = candidates.pop()
+        return self.gesture_controller.propose_hold_release(
+            key=key, mouse_xy=xy, viewport=obs.viewport_wh, target_distance_px=obs.target_distance_px,
+        )
+
+    def _puzzle_proposal(self, obs: CPGv3Observation, keys: Mapping[str, str]) -> ActionProposal | None:
+        if obs.match_grid is not None and obs.slide_grid is None:
+            if (not _allows_mouse(obs.capabilities) or not isinstance(obs.match_cell_bboxes, Mapping)
+                    or not obs.match_cell_bboxes
+                    or not _bounded_grid(obs.match_grid, 8)):
+                return None
+            swap = self._match_planner.best_swap(obs.match_grid)
+            if swap is None:
+                return None
+            first = _cell_center(obs.match_cell_bboxes.get(swap.cell_a), obs.viewport_wh)
+            second = _cell_center(obs.match_cell_bboxes.get(swap.cell_b), obs.viewport_wh)
+            if first is None or second is None or first == second:
+                return None
+            return ActionProposal("sequence", {"steps": [
+                {"keys": [], "buttons": ["left"], "x": first[0], "y": first[1], "duration_frames": 1},
+                {"keys": [], "buttons": [], "duration_frames": 1},
+                {"keys": [], "buttons": ["left"], "x": second[0], "y": second[1], "duration_frames": 1},
+                {"keys": [], "buttons": [], "duration_frames": 0},
+            ]}, 3, "cpg_v3:match_swap")
+
+        if not any(f"move_{name}" in keys for name in _CARDINAL_DIRECTIONS):
+            return None
+        if obs.slide_grid is not None:
+            if (not _bounded_grid(obs.slide_grid, 4)
+                    or (obs.slide_goal is not None and not _bounded_grid(obs.slide_goal, 4))):
+                return None
+            slide = self._slide_planner.next_move(obs.slide_grid, obs.slide_goal)
+            if slide is None:
+                return None
+            name = slide.direction
+        else:
+            if not all(_finite_number(angle) for angle in (obs.current_deg, obs.target_deg, obs.step_deg)):
+                return None
+            turn = self._rotation_planner.plan_turn(
+                current_deg=obs.current_deg, target_deg=obs.target_deg, step_deg=obs.step_deg,
+                angular_drift_deg=obs.angular_drift_deg, tolerance_deg=obs.tolerance_deg,
+            )
+            if not turn.steps:
+                return None
+            name = turn.direction
+        direction = _CARDINAL_DIRECTIONS[name]
+        if obs.safe_directions is not None and not any(
+            option in obs.safe_directions for option in (direction, name, f"move_{name}")
+        ):
+            return None
+        # Re-observe after a single pulse, including when rotation needs several turns.
+        return plan_eight_way_move(keys, direction, (direction,), hold_frames=1)
+
+    def _optional_plan(self, node: str, obs: CPGv3Observation) -> BehaviorPlan:
+        if not _view_available(obs):
+            return _skip("invalid_viewport")
+        stamp = FrameStamp(obs.episode_epoch, obs.scene_epoch, obs.frame)
+        dispatch_frame = (obs.frame // obs.cadence + 1) * obs.cadence
+        keys = {role: entry["key"] for role, entry in verified_control_entries(
+            obs.verified_controls, stamp, through_frame=dispatch_frame,
+        ).items()}
+        try:
+            from gga.protocol import validate
+
+            proposal = (self._puzzle_proposal(obs, keys) if node == "puzzle_step"
+                        else self._gesture_proposal(node, obs, keys))
+            if proposal is None or proposal.abstained:
+                return _skip(f"{node}_unavailable")
+            params = validate(proposal.tool, proposal.action_params(), *obs.viewport_wh)
+        except (ImportError, TypeError, ValueError, OverflowError):
+            return _skip(f"invalid_{node}_input")
+        return BehaviorPlan(proposal.tool, params, proposal.lease_frames, proposal.evidence,
+                            reason=node, hold_frames=proposal.lease_frames)
+
     def _dispatch(self, obs: CPGv3Observation, rewards: list[CPGv3Entity],
                   hazards: list[CPGv3Entity], hazard_imminent: bool,
                   topo_direction: Direction | None, timed_plan: BehaviorPlan | None) -> BehaviorPlan:
@@ -533,6 +727,8 @@ class CPGv3Runtime:
             return _skip(node)
         if hazard_imminent and node != "evade":
             return _skip("imminent_hazard")
+        if node in OPTIONAL_V3_NODES:
+            return self._optional_plan(node, obs)
         if node == "timed_window":
             return timed_plan if timed_plan is not None else self._timed_plan(obs)
         if node == "probe":
@@ -572,6 +768,10 @@ class CPGv3Runtime:
         if self._generation is not None and generation != self._generation:
             if generation < self._generation:
                 return _skip("stale_observation_generation")
+            if generation[0] != self._generation[0]:
+                if self._gesture_controller is not None:
+                    self._gesture_controller.on_new_game()
+                self._slide_planner = BoundedSlidePlanner()
             self.topo_map.reset_game()
             self._clear_transient(obs.frame)
         if self._last_frame is not None and obs.frame <= self._last_frame:

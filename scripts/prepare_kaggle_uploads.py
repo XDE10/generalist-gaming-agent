@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -247,12 +248,40 @@ def stage_bundle(
     return report
 
 
+def _verified_zip_manifest(bundle_zip: Path) -> bytes:
+    try:
+        with zipfile.ZipFile(bundle_zip) as archive:
+            if MANIFEST_NAME not in archive.namelist():
+                raise ValueError(f"Verified ZIP is missing {MANIFEST_NAME}")
+            embedded = archive.read(MANIFEST_NAME)
+            manifest = json.loads(embedded)
+            files = manifest.get("files") if isinstance(manifest, dict) else None
+            if not isinstance(files, dict) or not files:
+                raise ValueError("Verified ZIP manifest must list its member fingerprints")
+            if sorted(archive.namelist()) != sorted([MANIFEST_NAME, *files]):
+                raise ValueError("Verified ZIP members disagree with its manifest")
+            for name, record in files.items():
+                if (
+                    not isinstance(record, dict)
+                    or not isinstance(record.get("sha256"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", record["sha256"])
+                    or record.get("size_bytes") != archive.getinfo(name).file_size
+                ):
+                    raise ValueError(f"Invalid verified ZIP fingerprint for {name}")
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"Invalid or corrupt verified ZIP: {bundle_zip}") from exc
+    return embedded
+
+
 def stage_upload(
     *, out_dir: Path, owner: str, slug: str, title: str, public: bool,
+    verify_isolated: bool = False, gga_root: Path | None = None, verified_zip: Path | None = None,
 ) -> dict[str, Any]:
     """Build and verify the complete upload in scratch space beside its destination."""
     out_dir = out_dir.resolve()
-    if out_dir.is_relative_to((ROOT / "data").resolve()):
+    data_root = (ROOT / "data").resolve()
+    gga_root = (gga_root or data_root).resolve()
+    if out_dir.is_relative_to(data_root) or out_dir.is_relative_to(gga_root):
         raise ValueError("Kaggle upload output cannot be placed inside the official data directory")
     if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
         raise FileExistsError(f"Choose an empty output directory: {out_dir}")
@@ -263,11 +292,26 @@ def stage_upload(
         stage = scratch / "upload"
         bundle_zip = scratch / STAGED_ZIP_NAME
         manifest_path = scratch / MANIFEST_NAME
-        # Use the builder's deterministic ZIP format without its separate artifact directory.
-        payload = bundle_builder._source_payload()
-        manifest = bundle_builder._bundle_manifest(payload)
-        bundle_zip.write_bytes(bundle_builder._zip_payload(payload, manifest))
-        manifest_path.write_bytes(bundle_builder._json_bytes(manifest))
+        if verified_zip is not None:
+            shutil.copyfile(verified_zip, bundle_zip)
+            manifest_path.write_bytes(_verified_zip_manifest(bundle_zip))
+            manifest = _load_json(manifest_path)
+        elif verify_isolated:
+            manifest = bundle_builder.build_bundle(
+                scratch / "bundle", zip_path=bundle_zip, verify_isolated=True, gga_root=gga_root,
+            )
+            manifest_path = scratch / "bundle" / MANIFEST_NAME
+        else:
+            # Use the builder's deterministic ZIP format without its separate artifact directory.
+            payload = bundle_builder._source_payload()
+            manifest = bundle_builder._bundle_manifest(payload)
+            bundle_zip.write_bytes(bundle_builder._zip_payload(payload, manifest))
+            manifest_path.write_bytes(bundle_builder._json_bytes(manifest))
+
+        verification_info = manifest.get("verification")
+        verification = verification_info.get("status") if isinstance(verification_info, dict) else None
+        if (verified_zip is not None or verify_isolated) and verification != "passed":
+            raise ValueError(f"Bundle requires passed isolated verification (status: {verification})")
         report = stage_bundle(
             bundle_zip=bundle_zip, manifest_path=manifest_path, out_dir=stage,
             owner=owner, slug=slug, title=title, public=public,
@@ -278,7 +322,7 @@ def stage_upload(
         sources = [notebook]
         if corpus.is_file():
             sources.append(corpus)
-        expected_hashes = {STAGED_ZIP_NAME: report[ZIP_MANIFEST_KEY]}
+        expected_hashes = {STAGED_ZIP_NAME: report[ZIP_MANIFEST_KEY], MANIFEST_NAME: _sha256_file(manifest_path)}
         for source in sources:
             expected_hashes[source.name] = _sha256_file(source)
             shutil.copy2(source, stage / source.name)
@@ -289,7 +333,7 @@ def stage_upload(
             if path.name in expected_hashes and digest != expected_hashes[path.name]:
                 raise ValueError(f"Staged file SHA-256 mismatch: {path.name}")
             files[path.name] = {"sha256": digest, "size_bytes": path.stat().st_size}
-        upload_manifest = {"format": "ggc_kaggle_upload_v1", "files": files}
+        upload_manifest = {"format": "ggc_kaggle_upload_v1", "verification": verification, "files": files}
         (stage / UPLOAD_MANIFEST_NAME).write_bytes(bundle_builder._json_bytes(upload_manifest))
 
         if out_dir.exists():
@@ -299,6 +343,7 @@ def stage_upload(
     report.update(
         command="stage-upload", out_dir=str(out_dir), bundle_zip=str(out_dir / STAGED_ZIP_NAME),
         manifest_path=str(out_dir / MANIFEST_NAME), staged_files=[*files, UPLOAD_MANIFEST_NAME],
+        verification=verification,
         upload_manifest_path=str(out_dir / UPLOAD_MANIFEST_NAME),
         kaggle=_kaggle_commands(out_dir, version_message=f"Update {slug}"),
     )
@@ -455,6 +500,9 @@ def _build_parser() -> argparse.ArgumentParser:
     upload.add_argument("--slug", default="ggc-blackwell-upload")
     upload.add_argument("--title", default="GGC Blackwell Offline Upload")
     upload.add_argument("--public", action="store_true", help="Create a public dataset (default: private)")
+    upload.add_argument("--verify-isolated", action="store_true", help="Run the isolated loader when building a ZIP")
+    upload.add_argument("--gga-root", type=Path, help="Official Kaggle evaluation dataset (default: repo data/)")
+    upload.add_argument("--verified-zip", type=Path, help="Stage an existing ZIP with passed isolated verification")
     upload.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
 
     return parser
@@ -486,11 +534,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "stage-upload":
             report = stage_upload(
                 out_dir=args.out_dir, owner=args.owner, slug=args.slug,
-                title=args.title, public=args.public,
+                title=args.title, public=args.public, verify_isolated=args.verify_isolated,
+                gga_root=args.gga_root, verified_zip=args.verified_zip,
             )
         else:
             raise ValueError(f"Unknown command: {args.command}")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, zipfile.BadZipFile) as exc:
         if as_json:
             print(json.dumps({"status": "error", "error": str(exc), "command": args.command}))
         else:

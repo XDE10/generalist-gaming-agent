@@ -17,10 +17,10 @@ from . import cpg_v3_prompt, som
 from .compiler import decode_json_output
 from .contracts import ActionProposal, FrameStamp, FrameView
 from .cpg_v3_graph import (
-    SCHEMA_VERSION, CPGv3GraphSpec, CPGv3Observation, CPGv3Runtime, validate_cpg_v3_graph,
+    ALLOWED_V3_FACTS, ALLOWED_V3_NODES, OPTIONAL_V3_NODES, SCHEMA_VERSION,
+    CPGv3GraphSpec, CPGv3Observation, CPGv3Runtime, validate_cpg_v3_graph, verified_control_entries,
 )
 from .dsl import DSLValidationError
-from .evidence import current_record
 from .policy_engine import PolicySpec, validate_policy_spec
 from .safety_shield import ContactTracks, SafetyShield
 
@@ -73,31 +73,6 @@ class CPGv3AdapterStats:
     steps_executed: int = 0  # Calls into the runtime, including runtime abstentions.
     steps_abstained: int = 0  # Step calls yielding no action or a skip.
     shield_vetoes: int = 0
-
-
-def _verified_entries(
-    verified_controls: Mapping[str, Any], stamp: FrameStamp, *, through_frame: int | None = None,
-) -> dict[str, Mapping[str, Any]]:
-    if not isinstance(verified_controls, Mapping):
-        return {}
-    field = "verified_controls"
-    envelope = current_record(verified_controls, field, stamp) if "controls" in verified_controls else None
-    controls = verified_controls if envelope is None else envelope.get("controls")
-    entries = {}
-    if isinstance(controls, Mapping):
-        for role, value in controls.items():
-            entry = current_record(value, field, stamp)
-            key = entry.get("key")
-            if (isinstance(role, str) and isinstance(key, str) and key.strip()
-                    and entry.get("verified", True) is True and not entry.get("contradicted")):
-                expiry = entry["valid_until_frame"]
-                if envelope is not None:
-                    expiry = min(expiry, envelope["valid_until_frame"])
-                if through_frame is None or through_frame <= expiry:
-                    entries[role] = entry if expiry == entry["valid_until_frame"] else dict(
-                        entry, valid_until_frame=expiry,
-                    )
-    return entries
 
 
 def _plain_mark_map(marks: Sequence[som.MarkItem | Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -173,9 +148,9 @@ class CPGv3VLMAdapter:
     def build_prompt_bundle(
         self, *, stamp: FrameStamp, image_bgr: np.ndarray, marks: Sequence[Any],
         facts: Mapping[str, Any], verified_controls: Mapping[str, Any], brief: str = "",
-        use_som: bool = True, few_shot_k: int = 3,
+        use_som: bool = True, few_shot_k: int = 3, graph_output: bool = False,
     ) -> dict[str, Any]:
-        """Return processor messages, BGR pixels, and IDs present in the final user turn."""
+        """Return processor messages, BGR pixels and visible IDs. Opt in to graph JSON for optional nodes."""
         with self._lock:
             session = self._session
         if use_som:
@@ -188,16 +163,29 @@ class CPGv3VLMAdapter:
         if brief:
             world["brief"] = brief
         world["verified_controls"] = {
-            role: entry["key"] for role, entry in _verified_entries(verified_controls, stamp).items()
+            role: entry["key"] for role, entry in verified_control_entries(verified_controls, stamp).items()
         }
         messages = cpg_v3_prompt.build_cpg_v3_messages(world, mark_map, use_som=use_som, few_shot=False)
-        examples = []
-        for example in cpg_v3_prompt.select_few_shot(world, few_shot_k):
-            examples.extend((
-                {"role": "user", "content": [{"type": "text", "text": example.input_text}]},
-                {"role": "assistant", "content": [{"type": "text", "text": example.output_text}]},
-            ))
-        messages[1:1] = examples
+        if graph_output:
+            messages[0]["content"][0]["text"] = (
+                "Choose behavior nodes for the live CPU controller. Return one JSON object with "
+                f'schema_version "{SCHEMA_VERSION}", nodes, initial_node, edges, goal_weights, and ttl_frames. '
+                f"Allowed nodes: {', '.join(sorted(ALLOWED_V3_NODES))}. "
+                "Set initial_node to a listed node. Supply up to 16 edges with src, dst, when_fact, "
+                "when_op (eq or ne), when_value (TRUE, FALSE or UNKNOWN), and integer priority. "
+                f"Allowed facts: {', '.join(sorted(ALLOWED_V3_FACTS))}. "
+                "Use weights in 0..1 for survive, reward, progress or explore, with a positive weight. "
+                "Set ttl_frames to an integer in 60..2400. All keys, coordinates and recognized puzzle "
+                "state come from live observations. Omit them from the graph."
+            )
+        else:
+            examples = []
+            for example in cpg_v3_prompt.select_few_shot(world, few_shot_k):
+                examples.extend((
+                    {"role": "user", "content": [{"type": "text", "text": example.input_text}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": example.output_text}]},
+                ))
+            messages[1:1] = examples
         valid_mark_ids = frozenset(json.loads(messages[-1]["content"][-1]["text"])["marks"])
         with self._lock:
             if session is self._session:
@@ -208,29 +196,33 @@ class CPGv3VLMAdapter:
         self, raw_text: str, *, stamp: FrameStamp, valid_mark_ids: Collection[str],
         verified_controls: Mapping[str, Any],
     ) -> CPGv3CompiledArtifact | None:
-        """Repair the prompt schema and compile its allowlisted rules as graph transitions."""
+        """Accept a strict graph or repair and compile the legacy prompt policy."""
         with self._lock:
             session = self._session
         artifact = None
         dropped = 0
         try:
-            report = cpg_v3_prompt.repair_cpg_v3_json_report(raw_text, valid_mark_ids)
-            dropped = len(report.dropped_mark_ids)
-            if report.parsed and not report.errors:
-                doc = json.loads(report.text)
-                policy, _ = validate_policy_spec(doc["policy"])
-                graph = _compile_graph(policy) if policy is not None else None
-                if graph is not None:
-                    raw_valid = False
-                    if not report.repairs:
+            graph = validate_cpg_v3_graph(raw_text)[0] if isinstance(raw_text, str) else None
+            raw_valid = graph is not None
+            roles = {}
+            if graph is None:
+                report = cpg_v3_prompt.repair_cpg_v3_json_report(raw_text, valid_mark_ids)
+                dropped = len(report.dropped_mark_ids)
+                if report.parsed and not report.errors:
+                    doc = json.loads(report.text)
+                    policy, _ = validate_policy_spec(doc["policy"])
+                    graph = _compile_graph(policy) if policy is not None else None
+                    roles = doc["roles"]
+                    if graph is not None and not report.repairs:
                         try:
                             raw_valid = decode_json_output(raw_text) == doc
                         except DSLValidationError:
                             pass
-                    artifact = CPGv3CompiledArtifact(
-                        stamp, graph.ttl_frames, raw_valid, not raw_valid, dropped, graph, doc["roles"],
-                        _control_records=_verified_entries(verified_controls, stamp), _session=session,
-                    )
+            if graph is not None:
+                artifact = CPGv3CompiledArtifact(
+                    stamp, graph.ttl_frames, raw_valid, not raw_valid, dropped, graph, roles,
+                    _control_records=verified_control_entries(verified_controls, stamp), _session=session,
+                )
         except (ValueError, RecursionError):
             pass
         with self._lock:
@@ -265,7 +257,8 @@ class CPGv3VLMAdapter:
             self._mounted = artifact
             # A usable graph can outlive the key witnesses that it was compiled against.
             self._mounted_keys = {
-                role: entry["key"] for role, entry in _verified_entries(artifact._control_records, current_stamp).items()
+                role: entry["key"]
+                for role, entry in verified_control_entries(artifact._control_records, current_stamp).items()
             }
             self._counts["graphs_mounted"] += 1
             return True
@@ -297,12 +290,16 @@ class CPGv3VLMAdapter:
             cadence = observation.cadence
             dispatch_frame = (stamp.frame // cadence + 1) * cadence
             controls = {
-                role: entry for role, entry in _verified_entries(
+                role: entry for role, entry in verified_control_entries(
                     observation.verified_controls, stamp, through_frame=dispatch_frame,
                 ).items() if self._mounted_keys.get(role) == entry["key"]
             }
             plan = self._runtime.step(replace(observation, verified_controls=controls))
             proposal: ActionProposal | None = plan
+            if (view is not None and plan.skill_id in OPTIONAL_V3_NODES
+                    and (plan.tool == "drag" or any("x" in step for step in plan.params.get("steps", ())))
+                    and (view.viewport != observation.viewport_wh or "mouse" not in view.capabilities)):
+                proposal = None
             press_frame = plan.scheduled_start_frame
             # Timed pulses can press after the grid where their sequence takes effect.
             if press_frame is not None and any(
