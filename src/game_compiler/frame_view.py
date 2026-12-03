@@ -225,6 +225,16 @@ class FrameViewBuilder:
             if "animation_active" in online_facts:
                 self._animation = online_facts["animation_active"]
             targets = (*targets, *online.targets)
+            if hero is None:
+                # Online discovery can lock the actor only after targets are merged.
+                online_hero = next(
+                    (target for target in online.targets if target.kind == "hero" and target.is_current(stamp)),
+                    None,
+                )
+                if online_hero is not None:
+                    hero = online_hero
+                    metrics["hero_cx"] = hero.cx
+                    metrics["hero_cy"] = hero.cy
         nearest = self._nearest_threat(state, targets, hero, metrics) if is_current else None
         if nearest is not None:
             hazard_imminent = TriState.TRUE if nearest <= 0.45 else TriState.FALSE

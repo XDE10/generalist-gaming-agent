@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -14,11 +15,11 @@ import numpy as np
 from PIL import Image
 
 from . import cpg_v3_prompt, som
-from .compiler import decode_json_output
-from .contracts import ActionProposal, FrameStamp, FrameView
+from .compiler import decode_json_output, resolve_semantic_entities, semantic_bindings_from_roles
+from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle
 from .cpg_v3_graph import (
     ALLOWED_V3_FACTS, ALLOWED_V3_NODES, OPTIONAL_V3_NODES, SCHEMA_VERSION,
-    CPGv3GraphSpec, CPGv3Observation, CPGv3Runtime, validate_cpg_v3_graph, verified_control_entries,
+    CPGv3Entity, CPGv3GraphSpec, CPGv3Observation, CPGv3Runtime, validate_cpg_v3_graph, verified_control_entries,
 )
 from .dsl import DSLValidationError
 from .policy_engine import PolicySpec, validate_policy_spec
@@ -47,11 +48,13 @@ class CPGv3CompiledArtifact:
     dropped_fabricated_marks: int
     graph_spec: CPGv3GraphSpec
     role_assignments: Mapping[str, str]
+    role_bindings: Mapping[str, Any] = field(default_factory=dict)
     _control_records: Mapping[str, Mapping[str, Any]] = field(default_factory=dict, repr=False, compare=False)
     _session: object | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "role_assignments", MappingProxyType(dict(self.role_assignments)))
+        object.__setattr__(self, "role_bindings", MappingProxyType(dict(self.role_bindings)))
         object.__setattr__(self, "_control_records", MappingProxyType({
             role: MappingProxyType(dict(witness, provenance=tuple(witness["provenance"])))
             for role, witness in self._control_records.items()
@@ -205,6 +208,13 @@ class CPGv3VLMAdapter:
             graph = validate_cpg_v3_graph(raw_text)[0] if isinstance(raw_text, str) else None
             raw_valid = graph is not None
             roles = {}
+            if graph is not None and isinstance(raw_text, str):
+                try:
+                    parsed = decode_json_output(raw_text)
+                except DSLValidationError:
+                    parsed = None
+                if isinstance(parsed, dict) and isinstance(parsed.get("roles"), dict):
+                    roles = parsed["roles"]
             if graph is None:
                 report = cpg_v3_prompt.repair_cpg_v3_json_report(raw_text, valid_mark_ids)
                 dropped = len(report.dropped_mark_ids)
@@ -219,8 +229,12 @@ class CPGv3VLMAdapter:
                         except DSLValidationError:
                             pass
             if graph is not None:
+                role_bindings = {}
+                if isinstance(roles, dict) and roles:
+                    role_bindings = semantic_bindings_from_roles(roles, stamp, graph.ttl_frames)
                 artifact = CPGv3CompiledArtifact(
                     stamp, graph.ttl_frames, raw_valid, not raw_valid, dropped, graph, roles,
+                    role_bindings=role_bindings,
                     _control_records=verified_control_entries(verified_controls, stamp), _session=session,
                 )
         except (ValueError, RecursionError):
@@ -263,6 +277,77 @@ class CPGv3VLMAdapter:
             self._counts["graphs_mounted"] += 1
             return True
 
+    @staticmethod
+    def _mark_targets(marks: Sequence[Any], stamp: FrameStamp) -> tuple[TargetHandle, ...]:
+        targets = []
+        for item in marks or ():
+            if isinstance(item, som.MarkItem):
+                mark_id, x, y, w, h, vx, vy = item.mark_id, item.x, item.y, item.w, item.h, item.vx, item.vy
+            elif isinstance(item, Mapping):
+                mark_id = item.get("mark_id")
+                x, y, w, h = (item.get(key, default) for key, default in (("x", 0.5), ("y", 0.5), ("w", 0.05), ("h", 0.05)))
+                vx, vy = item.get("vx", 0.0), item.get("vy", 0.0)
+            else:
+                continue
+            if not isinstance(mark_id, str) or not mark_id:
+                continue
+            try:
+                coords = [float(value) for value in (x, y, w, h, vx, vy)]
+            except (TypeError, ValueError):
+                continue
+            if not all(math.isfinite(value) for value in coords):
+                continue
+            px, py, pw, ph, pvx, pvy = coords
+            if not (0 < pw <= 1 and 0 < ph <= 1):
+                continue
+            targets.append(TargetHandle(
+                mark_id, "entity", mark_id, px, py, pw, ph, 1.0, stamp.frame + 1,
+                stamp.scene_epoch, stamp.episode_epoch, source_frame=stamp.frame, vx=pvx, vy=pvy,
+            ))
+        return tuple(targets)
+
+    def _with_semantic_roles(self, artifact: CPGv3CompiledArtifact, observation: CPGv3Observation,
+                             view: FrameView | None) -> CPGv3Observation:
+        bindings = artifact.role_bindings
+        if not bindings:
+            return observation
+        stamp = FrameStamp(observation.episode_epoch, observation.scene_epoch, observation.frame)
+        targets = list(view.targets) if view is not None else []
+        seen = {target.handle_id for target in targets}
+        for target in self._mark_targets(observation.marks, stamp):
+            if target.handle_id not in seen:
+                targets.append(target)
+                seen.add(target.handle_id)
+        if not targets:
+            return observation
+        viewport = view.viewport if view is not None and min(view.viewport) > 0 else observation.viewport_wh
+        entities = resolve_semantic_entities(bindings, stamp, tuple(targets), viewport, 20.0)
+        if not entities:
+            return observation
+        hero = observation.hero_xy
+        if hero is None:
+            heroes = [entity for entity in entities if entity.role == "hero"]
+            if heroes:
+                best = max(heroes, key=lambda entity: (entity.confidence, entity.mark_id))
+                hero = (best.x, best.y)
+        hazard_ids = {entity.handle_id for entity in entities if entity.role == "hazard"}
+        reward_ids = {entity.handle_id for entity in entities if entity.role == "reward"}
+        threats = tuple(item for item in observation.threats if item.track_id not in reward_ids)
+        rewards = tuple(item for item in observation.rewards if item.track_id not in hazard_ids)
+        seen_threats = {item.track_id for item in threats}
+        seen_rewards = {item.track_id for item in rewards}
+        threats += tuple(
+            CPGv3Entity((entity.x, entity.y), velocity=(entity.vx, entity.vy), radius=entity.radius,
+                        track_id=entity.handle_id)
+            for entity in entities if entity.role == "hazard" and entity.handle_id not in seen_threats
+        )
+        rewards += tuple(
+            CPGv3Entity((entity.x, entity.y), velocity=(entity.vx, entity.vy), radius=entity.radius,
+                        track_id=entity.handle_id)
+            for entity in entities if entity.role == "reward" and entity.handle_id not in seen_rewards
+        )
+        return replace(observation, hero_xy=hero, threats=threats, rewards=rewards)
+
     def step(
         self, *, stamp: FrameStamp, observation: CPGv3Observation, shield: SafetyShield | None = None,
         view: FrameView | None = None, shield_state: Any = None, fps: float = 20.0,
@@ -294,7 +379,9 @@ class CPGv3VLMAdapter:
                     observation.verified_controls, stamp, through_frame=dispatch_frame,
                 ).items() if self._mounted_keys.get(role) == entry["key"]
             }
-            plan = self._runtime.step(replace(observation, verified_controls=controls))
+            observed = self._with_semantic_roles(artifact, observation, view)
+            # Causal witnesses stay on `controls`. A role label cannot add a key.
+            plan = self._runtime.step(replace(observed, verified_controls=controls))
             proposal: ActionProposal | None = plan
             if (view is not None and plan.skill_id in OPTIONAL_V3_NODES
                     and (plan.tool == "drag" or any("x" in step for step in plan.params.get("steps", ())))

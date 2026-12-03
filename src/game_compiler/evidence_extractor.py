@@ -616,10 +616,12 @@ class OnlineEvidenceExtractor:
         gray = _thumbnail(small_bgr)
         native_hero = next((target for target in targets if target.kind == "hero" and target.conf >= .75), None)
         hero = native_hero
+        discovered = None
         if self._hero_discovery is not None:
             self._observe_discovery(stamp, state, ledger, small_bgr, cadence)
             if hero is None and self._hero_discovery_mode == "active":
-                hero = self._discovered_actor(stamp, cadence)
+                discovered = self._discovered_actor(stamp, cadence)
+                hero = discovered
         if hero is None and not self._legacy_controls:
             self._reject("low_hero_conf" if any(target.kind == "hero" for target in targets) else "no_hero")
         velocity = state.bg_vx, state.bg_vy
@@ -724,8 +726,12 @@ class OnlineEvidenceExtractor:
                     if self._scrolled.get((hover.handle_id, direction), -100) >= frame - EVIDENCE_TTL["hover_evidence"]:
                         proof.update(scrollable=True, **{f"can_scroll_{direction}": True})
             out.inputs["hover_evidence"] = proof
+        if (discovered is not None and discovered.is_current(stamp)
+                and all(item.handle_id != discovered.handle_id for item in out.targets)):
+            # Same-generation handle. Scene cuts, restarts and expiry stop emitting it.
+            out.targets = (*out.targets, discovered)
         if gray is not None and still:
-            self._target_evidence(out, stamp, nearby, native_hero, current, brief, verified, capabilities, cadence)
+            self._target_evidence(out, stamp, nearby, hero, current, brief, verified, capabilities, cadence)
         if gray is not None and (still or scrolling_probe):
             self._probe_hint(out, current, nearby, verified)
         if still:

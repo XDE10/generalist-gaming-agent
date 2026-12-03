@@ -13,7 +13,7 @@ import numpy as np
 
 from .compiler import (
     AsyncCompilerWorker, CompiledPolicyArtifact, CompileResult, CompilerBackend, HeuristicCompilerBackend,
-    VLMCompilerBackend,
+    SemanticRoleBinding, VLMCompilerBackend, resolve_semantic_entities,
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .evidence import current_record, evidence_record
@@ -168,6 +168,88 @@ def _verified_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
         if isinstance(role, str) and isinstance(witness.get("key"), str) and witness["key"]:
             verified[role] = witness
     return verified
+
+
+def _target_frame_velocity(target: TargetHandle, width: float, height: float, fps: float) -> tuple[float, float]:
+    rate = float(fps) if fps else 20.0
+    if rate <= 0:
+        rate = 20.0
+    vx = 0.0 if target.vx is None else float(target.vx) * width / rate
+    vy = 0.0 if target.vy is None else float(target.vy) * height / rate
+    if not (math.isfinite(vx) and math.isfinite(vy)):
+        return 0.0, 0.0
+    return vx, vy
+
+
+def _tracked_role_targets(view: FrameView, state: Any, stamp: FrameStamp) -> tuple[TargetHandle, ...]:
+    """Add live tracks that the current view listing dropped, without inventing controls."""
+    targets = list(view.targets)
+    seen = {target.handle_id for target in targets}
+    cadence = max(1, int(view.input_state.get("grid_frames", 4) or 4))
+    for entity in getattr(state, "entities", ()) or ():
+        handle = f"track_{getattr(entity, 'eid', '')}"
+        if handle in seen or getattr(entity, "missed", 0):
+            continue
+        coords = [getattr(entity, name, None) for name in ("x", "y", "w", "h")]
+        if not all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+                   for value in coords):
+            continue
+        x, y, width, height = (float(value) for value in coords)
+        if not (0 <= x <= 1 and 0 <= y <= 1 and 0 < width <= 1 and 0 < height <= 1):
+            continue
+        vx, vy = getattr(entity, "vx", None), getattr(entity, "vy", None)
+        targets.append(TargetHandle(
+            handle, "entity", handle, x, y, width, height, 0.75, stamp.frame + 3 * cadence,
+            stamp.scene_epoch, stamp.episode_epoch, source_frame=stamp.frame,
+            vx=float(vx) if isinstance(vx, (int, float)) and not isinstance(vx, bool) and math.isfinite(vx) else None,
+            vy=float(vy) if isinstance(vy, (int, float)) and not isinstance(vy, bool) and math.isfinite(vy) else None,
+        ))
+        seen.add(handle)
+    return tuple(targets)
+
+
+def _without_points(rows: np.ndarray, points: list[tuple[float, float]], tol: float = 1.5) -> np.ndarray:
+    if rows.size == 0 or not points:
+        return rows
+    pts = np.asarray(points, dtype=float)
+    keep = [
+        row for row in rows
+        if not np.any((np.abs(pts[:, 0] - row[0]) <= tol) & (np.abs(pts[:, 1] - row[1]) <= tol))
+    ]
+    width = rows.shape[1]
+    if not keep:
+        return np.empty((0, width))
+    return np.asarray(keep, dtype=float).reshape(-1, width)
+
+
+def _apply_semantic_roles(
+    bindings: Mapping[str, SemanticRoleBinding], view: FrameView, state: Any, stamp: FrameStamp, fps: float,
+    hero_xy: np.ndarray, hero_vel: np.ndarray, threats: np.ndarray, rewards: np.ndarray, *, hero_locked: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    entities = resolve_semantic_entities(
+        bindings, stamp, _tracked_role_targets(view, state, stamp), view.viewport, fps,
+    )
+    if not entities:
+        return hero_xy, hero_vel, threats, rewards
+    if not hero_locked:
+        heroes = [entity for entity in entities if entity.role == "hero"]
+        if heroes:
+            best = max(heroes, key=lambda entity: (entity.confidence, entity.mark_id))
+            hero_xy = np.array([best.x, best.y], dtype=float)
+            hero_vel = np.array([best.vx, best.vy], dtype=float)
+    hazards = [entity for entity in entities if entity.role == "hazard"]
+    picked = [entity for entity in entities if entity.role == "reward"]
+    threats = _without_points(threats, [(entity.x, entity.y) for entity in picked])
+    rewards = _without_points(rewards, [(entity.x, entity.y) for entity in hazards])
+    if hazards:
+        extra = np.array([
+            (entity.x, entity.y, entity.vx, entity.vy, max(entity.radius, 1.0)) for entity in hazards
+        ], dtype=float)
+        threats = extra if threats.size == 0 else np.vstack((threats, extra))
+    if picked:
+        extra = np.array([(entity.x, entity.y, entity.confidence) for entity in picked], dtype=float)
+        rewards = extra if rewards.size == 0 else np.vstack((rewards, extra))
+    return hero_xy, hero_vel, threats, rewards
 
 
 def _brief_policy_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
@@ -562,6 +644,7 @@ class CompilerController:
         self._policy_generation: tuple[int, int] | None = None
         self._vlm_policy: CompiledPolicyArtifact | None = None
         self._vlm_policy_cache: OrderedDict[_LayoutFingerprint, PolicySpec] = OrderedDict()
+        self._vlm_role_cache: OrderedDict[_LayoutFingerprint, Mapping[str, SemanticRoleBinding]] = OrderedDict()
         self._layout_fingerprint: _LayoutFingerprint | None = None
         self._compile_layout: tuple[FrameStamp, _LayoutFingerprint | None] | None = None
         self._last_compile_frame: int | None = None
@@ -681,6 +764,7 @@ class CompilerController:
     def _reset_vlm_game(self) -> None:
         self._vlm_policy = None
         self._vlm_policy_cache.clear()
+        self._vlm_role_cache.clear()
         self._layout_fingerprint = None
         self._compile_layout = None
         self._last_compile_frame = None
@@ -1199,7 +1283,10 @@ class CompilerController:
             self._layout_fingerprint = fingerprint
         if spec is not None:
             self._vlm_policy_cache.move_to_end(fingerprint)
-            self._mount_vlm_policy(CompiledPolicyArtifact(spec, view.stamp))
+            bindings = self._vlm_role_cache.get(fingerprint, {})
+            if fingerprint in self._vlm_role_cache:
+                self._vlm_role_cache.move_to_end(fingerprint)
+            self._mount_vlm_policy(CompiledPolicyArtifact(spec, view.stamp, bindings))
             self._turn_counts["vlm_policy_cache_hits"] += 1
 
     def _mount_vlm_policy(self, artifact: CompiledPolicyArtifact) -> None:
@@ -1220,8 +1307,11 @@ class CompilerController:
             if fingerprint is not None:
                 self._vlm_policy_cache[fingerprint] = artifact.spec
                 self._vlm_policy_cache.move_to_end(fingerprint)
-                if len(self._vlm_policy_cache) > _LAYOUT_CACHE_SIZE:
-                    self._vlm_policy_cache.popitem(last=False)
+                self._vlm_role_cache[fingerprint] = artifact.role_bindings
+                self._vlm_role_cache.move_to_end(fingerprint)
+                while len(self._vlm_policy_cache) > _LAYOUT_CACHE_SIZE:
+                    expired, _ = self._vlm_policy_cache.popitem(last=False)
+                    self._vlm_role_cache.pop(expired, None)
 
     def _observe_clicks(self, stamp: FrameStamp, progress: tuple) -> None:
         generation = stamp.episode_epoch, stamp.scene_epoch
@@ -1433,7 +1523,20 @@ class CompilerController:
         cadence = max(1, int(view.input_state.get("grid_frames", 4) or 4))
         fps = view.metrics.get("fps", 20.0)
         contacts = collect_contact_tracks(state, view.viewport)
-        hero_xy = contacts.hero_xy if contacts.hero_xy is not None else np.zeros(2)
+        tracked_hero = None
+        if contacts.hero_xy is not None:
+            hero_xy = contacts.hero_xy
+            hero_vel = contacts.hero_velocity / fps
+        else:
+            tracked_hero = next(
+                (target for target in view.targets if target.kind == "hero" and target.is_current(stamp)), None,
+            )
+            if tracked_hero is None:
+                hero_xy = np.zeros(2)
+                hero_vel = contacts.hero_velocity / fps
+            else:
+                hero_xy = np.array([tracked_hero.cx * w, tracked_hero.cy * h], dtype=float)
+                hero_vel = np.array(_target_frame_velocity(tracked_hero, w, h, fps), dtype=float)
         threats = contacts.threats.copy()
         threats[:, 2:4] /= fps
         threat_handles = {f"track_{eid}" for eid in contacts.threat_ids}
@@ -1504,12 +1607,18 @@ class CompilerController:
             last_ev = recent_scores[-1]
             span = max(1, last_ev.frame_window[1] - last_ev.frame_window[0])
             hud_slope = (last_ev.after - last_ev.before) / span
+        if vlm_active and artifact.role_bindings:
+            # Role labels may move semantic targets. They never enter verified_controls.
+            hero_xy, hero_vel, threats, rewards = _apply_semantic_roles(
+                artifact.role_bindings, view, state, stamp, fps, hero_xy, hero_vel, threats, rewards,
+                hero_locked=contacts.hero_xy is not None or tracked_hero is not None,
+            )
         ws = PolicyWorldState(
             frame=stamp.frame,
             cadence=float(cadence),
             viewport_wh=(w, h),
             hero_xy=hero_xy,
-            hero_vel=contacts.hero_velocity / fps,
+            hero_vel=hero_vel,
             verified_controls=verified_controls,
             threats=threats,
             rewards=rewards,

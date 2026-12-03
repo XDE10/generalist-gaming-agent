@@ -10,13 +10,13 @@ import re
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Condition, Lock, Thread
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Protocol
 
-from .contracts import CompileRequest, FrameStamp, TriState, VerifiedPlan, _to_wire
+from .contracts import CompileRequest, FrameStamp, TargetHandle, TriState, VerifiedPlan, _to_wire
 from .evidence import current_record, verified_control
 from .dsl import (
     ALLOWED_FACTS, ALLOWED_OPS, MAX_JSON_BYTES, SCHEMA_VERSION, SKILL_ARG_ENUMS, SKILL_ARG_WHITELIST,
@@ -39,7 +39,8 @@ else:
     from ..telemetry_json import dumps as compact_json_dumps
 
 __all__ = [
-    "AsyncCompilerWorker", "BackendOutput", "CompiledPolicyArtifact", "CompileResult", "CompilerBackend", "FrameViewBuilder",
+    "ALLOWED_SEMANTIC_ROLES", "AsyncCompilerWorker", "BackendOutput", "CompiledPolicyArtifact", "CompileResult",
+    "CompilerBackend", "FrameViewBuilder", "SemanticRoleBinding",
     "HeuristicCompilerBackend", "ReplayCompilerBackend", "SubprocessVLMCompilerBackend",
     "SYSTEM_PROMPT_V1", "THREE_SHOT_EXAMPLES",
     "VLMCompilerBackend", "deterministic_repair", "reject_thinking_prefix", "select_controlled_crops",
@@ -92,7 +93,8 @@ SYSTEM_PROMPT_POLICY_V2 = (
     "Inspect the live game frame(s) and state, then compile one verifiable ggc_policy_v2 JSON object only.\n"
     "HARD RULES:\n"
     "1. Output exactly one JSON object starting with '{'. No Markdown, no prose, no code fences, no <think>.\n"
-    "2. Include ONLY these 6 top-level keys: schema_version, ttl_frames, model_class, weights, params, rules.\n"
+    "2. Include these top-level keys: schema_version, ttl_frames, model_class, weights, params, rules. "
+    "Optional roles maps a mark id to hero, hazard, reward, neutral, or ui_button. Any other key is invalid.\n"
     "3. schema_version MUST be \"ggc_policy_v2\"; ttl_frames MUST be an integer in [60, 2400] (use 600).\n"
     f"4. model_class MUST be one of: {', '.join(sorted(POLICY_MODEL_CLASSES))}.\n"
     "5. weights MUST have exact keys survive, reward, progress, explore (floats in [0.0, 2.0]).\n"
@@ -148,10 +150,74 @@ class CompilerBackend(Protocol):
         ...
 
 
+ALLOWED_SEMANTIC_ROLES = frozenset({"hero", "hazard", "reward", "neutral", "ui_button"})
+_POLICY_FIELD_KEYS = frozenset({"schema_version", "ttl_frames", "model_class", "weights", "params", "rules"})
+_ROLE_OBJECT_KEYS = frozenset({"role", "confidence", "episode_epoch", "scene_epoch", "source_frame", "valid_until"})
+_MARK_ID = re.compile(r"\S{1,512}")
+
+
+@dataclass(frozen=True)
+class SemanticRoleBinding:
+    """VLM mark label with an explicit generation and lifetime.
+
+    A binding is a semantic candidate. It never becomes a verified control.
+    """
+
+    mark_id: str
+    role: str
+    episode_epoch: int
+    scene_epoch: int
+    source_frame: int
+    valid_until: int
+    confidence: float
+    handle_id: str | None = None
+
+    def is_active(self, stamp: FrameStamp) -> bool:
+        if self.role not in ALLOWED_SEMANTIC_ROLES or not _MARK_ID.fullmatch(self.mark_id):
+            return False
+        if type(self.confidence) not in (int, float) or isinstance(self.confidence, bool):
+            return False
+        if not math.isfinite(self.confidence) or not 0 < float(self.confidence) <= 1:
+            return False
+        if type(self.episode_epoch) is not int or type(self.scene_epoch) is not int:
+            return False
+        if type(self.source_frame) is not int or type(self.valid_until) is not int:
+            return False
+        return (
+            self.episode_epoch == stamp.episode_epoch
+            and self.scene_epoch == stamp.scene_epoch
+            and 0 <= self.source_frame <= stamp.frame <= self.valid_until
+        )
+
+
+@dataclass(frozen=True)
+class SemanticEntity:
+    """Screen geometry derived from one active role binding."""
+
+    role: str
+    mark_id: str
+    handle_id: str
+    x: float
+    y: float
+    vx: float
+    vy: float
+    radius: float
+    confidence: float
+
+
 @dataclass(frozen=True)
 class CompiledPolicyArtifact:
     spec: PolicySpec
     stamp: FrameStamp
+    role_bindings: Mapping[str, SemanticRoleBinding] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        frozen = {}
+        for mark, binding in dict(self.role_bindings).items():
+            if not isinstance(binding, SemanticRoleBinding):
+                raise TypeError("role_bindings values must be SemanticRoleBinding")
+            frozen[str(mark)] = binding
+        object.__setattr__(self, "role_bindings", MappingProxyType(frozen))
 
     @property
     def expires_at_frame(self) -> int:
@@ -235,32 +301,181 @@ def _declares_policy(raw: str) -> bool:
         document = decode_json_output(raw)
     except (ValueError, RecursionError, DSLValidationError):
         return False
-    return isinstance(document, dict) and POLICY_SCHEMA_VERSION in (document.get("schema"), document.get("schema_version"))
+    if not isinstance(document, dict):
+        return False
+    if POLICY_SCHEMA_VERSION in (document.get("schema"), document.get("schema_version")):
+        return True
+    policy = document.get("policy")
+    return isinstance(policy, dict) and POLICY_SCHEMA_VERSION in (policy.get("schema"), policy.get("schema_version"))
 
 
-def _validate_compiled_policy(raw: str, stamp: FrameStamp) -> CompiledPolicyArtifact:
+def _policy_schema(document: Mapping[str, Any]) -> str | None:
+    schema = document.get("schema", document.get("schema_version"))
+    return schema if isinstance(schema, str) else None
+
+
+def _unwrap_policy_document(document: dict[str, Any]) -> tuple[dict[str, Any], Any]:
+    """Accept a flat policy or a `{policy, roles}` envelope. Unknown keys stay visible."""
+    nested = document.get("policy")
+    top_schema = _policy_schema(document)
+    nested_schema = _policy_schema(nested) if isinstance(nested, Mapping) else None
+    if isinstance(nested, dict) and top_schema != POLICY_SCHEMA_VERSION and nested_schema == POLICY_SCHEMA_VERSION:
+        if set(document) - {"policy", "roles"}:
+            raise DSLValidationError("Unexpected policy fields")
+        return dict(nested), document.get("roles", None) if "roles" in document else None
+    roles = document["roles"] if "roles" in document else None
+    return {key: value for key, value in document.items() if key != "roles"}, roles
+
+
+def _strict_int(value: Any, message: str) -> int:
+    if isinstance(value, bool) or type(value) is not int:
+        raise DSLValidationError(message)
+    return value
+
+
+def _compile_handle(mark: str, targets: tuple[Mapping[str, Any], ...] | Any, stamp: FrameStamp) -> str | None:
+    for target in targets or ():
+        if not isinstance(target, Mapping):
+            continue
+        handle = target.get("handle_id")
+        label = target.get("label")
+        if handle != mark and label != mark:
+            continue
+        if not isinstance(handle, str) or not handle:
+            continue
+        if target.get("visible") is False:
+            continue
+        episode, scene = target.get("episode_epoch"), target.get("scene_epoch")
+        if type(episode) is int and episode != stamp.episode_epoch:
+            continue
+        if type(scene) is int and scene != stamp.scene_epoch:
+            continue
+        expires = target.get("expires_at_frame")
+        if type(expires) is int and expires < stamp.frame:
+            continue
+        return handle
+    return None
+
+
+def semantic_bindings_from_roles(
+    roles: Any, stamp: FrameStamp, ttl_frames: int, targets: Any = (),
+) -> dict[str, SemanticRoleBinding]:
+    """Validate a roles object. Unknown marks are kept so consumers can ignore them."""
+    if not isinstance(roles, dict):
+        raise DSLValidationError("Unexpected policy fields")
+    ttl = _strict_int(ttl_frames, "Invalid semantic role lifetime")
+    if ttl < 1:
+        raise DSLValidationError("Invalid semantic role lifetime")
+    horizon = stamp.frame + ttl
+    bindings = {}
+    for mark, value in roles.items():
+        if type(mark) is not str or _MARK_ID.fullmatch(mark) is None:
+            raise DSLValidationError("Unexpected policy fields")
+        episode, scene = stamp.episode_epoch, stamp.scene_epoch
+        source, valid, confidence = stamp.frame, horizon, 1.0
+        if isinstance(value, str):
+            role = value
+        elif isinstance(value, dict):
+            if set(value) - _ROLE_OBJECT_KEYS or "role" not in value:
+                raise DSLValidationError("Unexpected policy fields")
+            role = value["role"]
+            if "confidence" in value:
+                raw_confidence = value["confidence"]
+                if isinstance(raw_confidence, bool) or not isinstance(raw_confidence, (int, float)):
+                    raise DSLValidationError("Invalid semantic role confidence")
+                if not math.isfinite(float(raw_confidence)) or not 0 <= float(raw_confidence) <= 1:
+                    raise DSLValidationError("Invalid semantic role confidence")
+                confidence = float(raw_confidence)
+            if "episode_epoch" in value:
+                episode = _strict_int(value["episode_epoch"], "Invalid semantic role lifetime")
+            if "scene_epoch" in value:
+                scene = _strict_int(value["scene_epoch"], "Invalid semantic role lifetime")
+            if "source_frame" in value:
+                source = _strict_int(value["source_frame"], "Invalid semantic role lifetime")
+            if "valid_until" in value:
+                valid = min(horizon, _strict_int(value["valid_until"], "Invalid semantic role lifetime"))
+        else:
+            raise DSLValidationError("Unexpected policy fields")
+        if type(role) is not str or role not in ALLOWED_SEMANTIC_ROLES:
+            raise DSLValidationError("Invalid semantic role")
+        bindings[mark] = SemanticRoleBinding(
+            mark, role, episode, scene, source, valid, confidence, _compile_handle(mark, targets, stamp),
+        )
+    return bindings
+
+
+def resolve_semantic_entities(
+    bindings: Mapping[str, SemanticRoleBinding], stamp: FrameStamp, targets: Any,
+    viewport: tuple[Any, Any], fps: float,
+) -> tuple[SemanticEntity, ...]:
+    """Map active bindings onto current targets. Neutral and UI labels add no geometry."""
+    if not bindings or len(viewport) != 2:
+        return ()
+    try:
+        width, height, rate = float(viewport[0]), float(viewport[1]), float(fps)
+    except (TypeError, ValueError):
+        return ()
+    if not (width > 0 and height > 0 and math.isfinite(rate) and rate > 0):
+        return ()
+    chosen: dict[str, tuple[SemanticRoleBinding, TargetHandle]] = {}
+    for binding in bindings.values():
+        if not isinstance(binding, SemanticRoleBinding) or not binding.is_active(stamp):
+            continue
+        if binding.role not in {"hero", "hazard", "reward"}:
+            continue
+        keys = {binding.mark_id}
+        if isinstance(binding.handle_id, str) and binding.handle_id:
+            keys.add(binding.handle_id)
+        target = next((
+            item for item in targets
+            if isinstance(item, TargetHandle) and item.is_current(stamp)
+            and (item.handle_id in keys or item.label in keys)
+        ), None)
+        if target is None:
+            continue
+        current = chosen.get(target.handle_id)
+        rank = (float(binding.confidence), binding.mark_id)
+        if current is None or rank > (float(current[0].confidence), current[0].mark_id):
+            chosen[target.handle_id] = (binding, target)
+    entities = []
+    for binding, target in chosen.values():
+        vx = 0.0 if target.vx is None else float(target.vx) * width / rate
+        vy = 0.0 if target.vy is None else float(target.vy) * height / rate
+        x, y = float(target.cx) * width, float(target.cy) * height
+        radius = math.hypot(float(target.w) * width, float(target.h) * height) / 2
+        if not all(math.isfinite(value) for value in (x, y, vx, vy, radius)) or radius < 0:
+            continue
+        entities.append(SemanticEntity(
+            binding.role, binding.mark_id, target.handle_id, x, y, vx, vy, radius, float(binding.confidence),
+        ))
+    return tuple(entities)
+
+
+def _validate_compiled_policy(raw: str, stamp: FrameStamp, targets: Any = ()) -> CompiledPolicyArtifact:
     document = decode_json_output(raw)
     if len(raw.encode("utf-8")) > MAX_POLICY_BYTES:
         raise DSLValidationError("Policy JSON exceeds 8 KiB limit")
-    if document.pop("schema", POLICY_SCHEMA_VERSION) != POLICY_SCHEMA_VERSION:
+    policy, roles = _unwrap_policy_document(document)
+    if policy.pop("schema", POLICY_SCHEMA_VERSION) != POLICY_SCHEMA_VERSION:
         raise DSLValidationError("Conflicting policy schema tags")
-    document.setdefault("schema_version", POLICY_SCHEMA_VERSION)
-    if set(document) - {"schema_version", "ttl_frames", "model_class", "weights", "params", "rules"}:
+    policy.setdefault("schema_version", POLICY_SCHEMA_VERSION)
+    if set(policy) - _POLICY_FIELD_KEYS:
         raise DSLValidationError("Unexpected policy fields")
     try:
-        spec, errors = validate_policy_spec(document)
+        spec, errors = validate_policy_spec(policy)
     except (TypeError, ValueError, OverflowError) as exc:
         raise DSLValidationError("Invalid policy field values") from exc
     if spec is None:
         raise DSLValidationError(f"Invalid policy: {', '.join(errors)}")
     # The executor resolves semantic roles and targets against live evidence.
     # A policy has no fields for model-supplied key bindings or coordinates.
-    if (set(document["weights"]) != set(spec.weights) or set(document["params"]) != set(spec.params)
+    if (set(policy["weights"]) != set(spec.weights) or set(policy["params"]) != set(spec.params)
             or any(set(rule) != {"id", "when", "action_kind"} or set(rule["when"]) != {"fact", "op", "value"}
-                   for rule in document["rules"])):
+                   for rule in policy["rules"])):
         raise DSLValidationError("Unexpected policy weight, parameter or rule fields")
+    bindings = {} if roles is None else semantic_bindings_from_roles(roles, stamp, spec.ttl_frames, targets)
     spec = replace(spec, weights=MappingProxyType(spec.weights), params=MappingProxyType(spec.params))
-    return CompiledPolicyArtifact(spec, stamp)
+    return CompiledPolicyArtifact(spec, stamp, bindings)
 
 
 class SubprocessVLMCompilerBackend:
@@ -602,7 +817,7 @@ class AsyncCompilerWorker:
             raw = reject_thinking_prefix(output.raw)
             if _declares_policy(raw):
                 output_schema = POLICY_SCHEMA_VERSION
-                compiled_policy = _validate_compiled_policy(raw, request.stamp)
+                compiled_policy = _validate_compiled_policy(raw, request.stamp, request.targets)
                 expires = compiled_policy.expires_at_frame
             else:
                 targets = _current_target_expiries(request)

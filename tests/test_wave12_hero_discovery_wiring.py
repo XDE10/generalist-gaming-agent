@@ -97,7 +97,11 @@ class HeroDiscoveryWiringTests(unittest.TestCase):
         with patch.dict(os.environ, {"GGC_HERO_DISCOVERY": "1"}):
             controller = self.controller()
         views = _Run(controller).discover_both_directions()
-        self.assertTrue(all(view.targets == () for view in views))
+        for view in views:
+            self.assertTrue(all(
+                target.handle_id == "pixel_actor" and target.kind == "hero" and target.is_current(view.stamp)
+                for target in view.targets
+            ))
         self.assertEqual(_verified_controls(views[2]), {})
         self.assertEqual(set(_verified_controls(views[3])), {"move_right"})
         controls = _verified_controls(views[-1])
