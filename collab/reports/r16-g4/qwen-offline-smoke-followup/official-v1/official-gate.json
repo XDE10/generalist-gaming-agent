@@ -1,0 +1,88 @@
+{
+  "status": "passed",
+  "source_commit": "21b22b1abdb7dbef0847f31a7b346bc41fa2f24f",
+  "model_ready_s": 462.455,
+  "submission_status": {
+    "requested_mode": "compiler",
+    "effective_mode": "compiler",
+    "fallback_reason": null,
+    "compiler_backend": "vlm",
+    "effective_budget": {
+      "max_consults": 16,
+      "max_inference_s": 6.0,
+      "emergency_reserve": 0.25,
+      "accounting_mode": "backend_reported"
+    },
+    "consultation_budget_sha256": "50b587a51893827c06685224e8f02f40ea5c925d4e75e2aba4e6505e7fe46389",
+    "runtime_profile": {}
+  },
+  "qwen_compile": {
+    "status": "ready",
+    "schema_valid": true,
+    "output_tokens": 195,
+    "error": null,
+    "error_code": null,
+    "telemetry": {
+      "queue_ms": 0.0021199999764576205,
+      "server_queue_ms": null,
+      "image_encode_ms": 49.05753499997445,
+      "ttft_ms": 338.84237199993095,
+      "ttft_source": "stream",
+      "server_ttft_ms": null,
+      "decode_ms": 1144.848950000096,
+      "decode_source": "stream",
+      "server_decode_ms": null,
+      "validate_ms": 0.15395999992051657,
+      "spec_accept_rate": 0.5333333333333333,
+      "spec_draft_tokens": 225,
+      "spec_accepted_tokens": 120,
+      "finish_reason": "stop",
+      "gpu_time_source": "request_wall",
+      "raw_output_chars": 615,
+      "reasoning_chars": 0,
+      "runtime_profile": {
+        "served_model": "flashnext",
+        "route_config_sha": "8172821ee85673a80acba667a9c2271b893dcb8d25299182c6c13db7d679a625"
+      },
+      "engine_metadata": {
+        "engine": "sglang",
+        "endpoint": "http://127.0.0.1:8001",
+        "model": "flashnext",
+        "transport": "sse"
+      },
+      "request_id": "1:2:60",
+      "request_kind": "compile",
+      "input_contract": {
+        "schema": "ggc_policy_v2",
+        "three_shot": true,
+        "image_count": 3,
+        "max_output_tokens": 384,
+        "temperature": 0,
+        "top_p": 1,
+        "enable_thinking": false
+      },
+      "cost_kind": "request_wall",
+      "charged_inference_s": 1.533256596000001,
+      "request_wall_s": 1.533256596000001,
+      "accounting_mode": "backend_reported",
+      "backend_reported_gpu_seconds": 1.483691322000027,
+      "budget_charge_s": 1.483691322000027
+    }
+  },
+  "official_action": {
+    "tool": "skip",
+    "params": {},
+    "meta": {
+      "reason": "wait_fresh_ocr",
+      "mode": "SYMBOLIC",
+      "hero_id": null,
+      "boot_active": true,
+      "boot_uncertain": false,
+      "picture_frame": 0,
+      "applied_bootstrap_frame": null,
+      "step_ms": 127.57
+    }
+  },
+  "validated_params": {},
+  "gate_elapsed_s": 466.525
+}

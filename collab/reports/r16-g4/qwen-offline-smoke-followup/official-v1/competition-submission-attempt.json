@@ -1,0 +1,9 @@
+{
+  "stage": "submitted",
+  "returncode": 0,
+  "stdout": "Submission ref: 59306034\n4 submissions remaining today.\n",
+  "stderr": "",
+  "competition": "generalist-gaming-agent",
+  "kernel": "xuedinge223/gga-r16-chimera-qwen-official",
+  "version": 1
+}
