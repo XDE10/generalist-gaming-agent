@@ -491,20 +491,81 @@ def _crop_features(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarra
     return gray, structure.reshape(4, 4), vertical.mean(axis=0), horizontal.mean(axis=1)
 
 
-def _grid_span(signal: np.ndarray) -> tuple[float, float] | None:
+def _grid_lines(signal: np.ndarray, *, min_lines: int = 4) -> tuple[np.ndarray, float] | None:
     peaks = np.flatnonzero(signal >= max(.16, float(signal.mean()) * 1.35))
-    if peaks.size < 4:
+    if peaks.size < min_lines:
         return None
     runs = np.split(peaks, np.flatnonzero(np.diff(peaks) > 1) + 1)
     centers = np.array([(r[0] + r[-1]) / 2 for r in runs if len(r) <= 3])
-    if centers.size < 4:
+    if centers.size < min_lines:
         return None
     gaps = np.diff(centers)
     spacing = float(np.median(gaps))
     if spacing < 2 or np.count_nonzero(np.abs(gaps - spacing) <= max(1., spacing * .24)) < .75 * gaps.size:
         return None
+    return centers, spacing
+
+
+def _grid_span(signal: np.ndarray) -> tuple[float, float] | None:
+    lines = _grid_lines(signal)
+    if lines is None:
+        return None
+    centers, spacing = lines
     size = len(signal) + 1
     return (centers[0] - spacing) / size, (centers[-1] + spacing) / size
+
+
+def _grid_cells(signal: np.ndarray) -> tuple[tuple[float, float], ...]:
+    lines = _grid_lines(signal, min_lines=3)
+    if lines is None:
+        return ()
+    centers, spacing = lines
+    size = len(signal) + 1
+    return tuple(((left + right + 1) / (2 * size), (right - left) / size)
+                 for left, right in zip(centers, centers[1:])
+                 if abs(right - left - spacing) <= max(1., spacing * .24))
+
+
+def playfield_click_candidates(
+    view: FrameView, picture: np.ndarray | None, effect_frame: int,
+) -> tuple[TargetHandle, ...]:
+    """Ground exploratory clicks in board cells or current visible objects."""
+    stamp = view.stamp
+    live = tuple(t for t in view.targets if t.is_current(stamp))
+    blocked = tuple(t for t in live if t.kind in {"hero", "hazard", "ocr_button", "ocr_text", "ui_region", "option"})
+    regions = []
+    if (isinstance(picture, np.ndarray) and picture.dtype == np.uint8 and picture.ndim == 3
+            and picture.shape[2] == 3 and min(picture.shape[:2]) >= 3):
+        gray, _, columns, rows = _crop_features(picture)
+        if view.facts.get("animation_active") != TriState.TRUE:
+            regions.extend((x, y, w, h, .8) for y, h in _grid_cells(rows) for x, w in _grid_cells(columns))
+    else:
+        gray = None
+    regions.extend((t.cx, t.cy, t.w, t.h, t.conf) for t in live
+                   if t.kind in {"entity", "pickup"} and t.conf >= .75 and t.source_frame == stamp.frame
+                   and t.expires_at_frame >= effect_frame)
+    if not regions and gray is not None:
+        height, width = gray.shape
+        edges = cv2.Canny(gray, 35, 85)
+        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        boxes = sorted((cv2.boundingRect(contour) for contour in contours), key=lambda box: -box[2] * box[3])
+        regions.extend(((x + w / 2) / width, (y + h / 2) / height, w / width, h / height, .7)
+                       for x, y, w, h in boxes if min(w, h) >= 3 and w * h <= .12 * width * height)
+
+    candidates = {}
+    for x, y, w, h, confidence in regions:
+        if not (.08 <= x <= .92 and .08 <= y <= .92 and 0 < w <= .4 and 0 < h <= .4):
+            continue
+        if any(abs(x - target.cx) <= target.w / 2 + .02 and abs(y - target.cy) <= target.h / 2 + .02
+               for target in blocked):
+            continue
+        # Spatial IDs keep cooldowns stable across small detection jitter and bound per-scene history.
+        handle = f"playfield:{int(16 * x)}:{int(16 * y)}"
+        candidates.setdefault(handle, TargetHandle(
+            handle, "playfield_region", "playfield_region", x, y, w, h, confidence,
+            effect_frame, stamp.scene_epoch, stamp.episode_epoch, source_frame=stamp.frame,
+        ))
+    return tuple(candidates.values())
 
 
 def _candidate_rois(

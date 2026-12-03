@@ -17,16 +17,18 @@ from .compiler import (
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
 from .evidence import current_record, evidence_record
-from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, launch_keys
+from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys
 from .flow_tracker import AsyncFlowWorker, SparseFlowTracker
-from .frame_view import FrameViewBuilder
+from .frame_view import FrameViewBuilder, playfield_click_candidates
 from .macro import MacroRuntime
 from .memory import GameMemory
 from .policy_engine import SCHEMA_VERSION as POLICY_SCHEMA_VERSION
 from .policy_engine import PolicyExecutor, PolicySpec, PolicyWorldState, compile_heuristic_policy
 from .progress import NumericHUDTracker, ProgressLedger, SkillPortfolioBandit
 from .router import UUBRRouter
-from .safety_shield import SafetyShield, click_target, clickable_targets, collect_contact_tracks
+from .safety_shield import (
+    VLM_POLICY_EVIDENCE, SafetyShield, click_target, clickable_targets, collect_contact_tracks,
+)
 from .skill_cards import MechanismSignature, SkillCardStore, SkillOutcome, mechanism_signature
 from .skills import GRID_KEYS, SKILL_CATALOG, SkillExecutor, can_preserve_inputs, next_grid_frame, program_lease, release_inputs
 from .ui_state import UIStateSnapshot, UIStateTracker
@@ -40,7 +42,6 @@ except ImportError:
 _LAYOUT_CACHE_SIZE = 32
 _MAX_VERIFIED_CONTROLS = 32
 _MAX_GRID_EDGES = 512
-_VLM_POLICY_EVIDENCE = "cpg:vlm_policy_v2:"
 _MODALS = {"modal_dialog", "upgrade_choice", "game_over_overlay"}
 _COMMIT_CONTROLS = {"primary_button", "upgrade_card", "dialog_confirm"}
 _UI_CONTROLS = _COMMIT_CONTROLS | {"close_icon"}
@@ -171,28 +172,28 @@ def _verified_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
 
 def _brief_policy_controls(view: FrameView) -> dict[str, Mapping[str, Any]]:
     """Opt-in brief-derived controls for a live mounted VLM policy before causal lock."""
-    controls: dict[str, Mapping[str, Any]] = {}
-    allowed = tuple(view.input_state.get("allowed_move_keys") or ())
-    allowed_set = set(allowed)
-    move_dirs = view.input_state.get("move_key_directions") or {}
-    if isinstance(move_dirs, Mapping):
-        for direction in ("left", "right", "up", "down"):
-            keys = move_dirs.get(direction) or ()
-            key = next((k for k in keys if isinstance(k, str) and k and (not allowed_set or k in allowed_set)), None)
-            if key is not None:
-                controls[f"move_{direction}"] = {
-                    "key": key, "confidence": 0.65, "provenance": ("brief_controls_fallback",),
-                }
-    if not controls and allowed:
-        for role, key in zip(("move_right", "move_down", "move_left", "move_up"), allowed):
-            if isinstance(key, str) and key:
-                controls[role] = {"key": key, "confidence": 0.65, "provenance": ("brief_controls_fallback",)}
+    if view.input_state.get("brief_no_keyboard"):
+        return {}
     brief = str(view.input_state.get("brief_controls") or "")
-    lkeys = launch_keys(brief) if brief else ()
-    primary = next((k for k in lkeys if isinstance(k, str) and k and k not in {v["key"] for v in controls.values()}), None)
+    allowed = tuple(view.input_state.get("allowed_move_keys") or ())
+    candidates = _candidate_keys(brief, allowed, brief_fallback=True)
+    move_dirs = view.input_state.get("move_key_directions", {})
+    for direction in GRID_KEYS:
+        keys = tuple(key for key in move_dirs.get(direction, ()) if key in allowed)
+        if keys:
+            candidates.setdefault(f"move_{direction}", keys)
+    controls = {role: {"key": keys[0], "confidence": .65, "provenance": ("brief_controls_fallback",)}
+                for role, keys in candidates.items()}
+    if "action_btn" in controls:
+        controls["primary_action"] = controls["action_btn"]
+    return controls
+
+
+def _live_policy_controls(view: FrameView, verified: dict[str, Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
+    controls = _brief_policy_controls(view) | verified
+    primary = verified.get("primary_action") or verified.get("action_btn")
     if primary is not None:
-        controls["primary_action"] = {"key": primary, "confidence": 0.65, "provenance": ("brief_controls_fallback",)}
-        controls["action_btn"] = controls["primary_action"]
+        controls["primary_action"] = primary
     return controls
 
 
@@ -940,6 +941,8 @@ class CompilerController:
                 proposal = ActionProposal("sequence", {"steps": steps}, hold, f"evidence_probe:{key}")
         if (proposal is None and not self.macro.active and (self._cpg_enabled or has_vlm_policy)
                 and os.environ.get("GGC_DISABLE_CPG") != "1"):
+            if may_act and has_vlm_policy and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1":
+                view = self._live_policy_view(view, state, small_bgr, str((obs.info or {}).get("controls", ""))[:1024])
             proposal = self._step_cpg_policy(view, state, stamp)
         if proposal is None and not self.macro.active:
             proposal = fallback
@@ -1349,10 +1352,9 @@ class CompilerController:
         controls = _verified_controls(view)
         if controls and self._first_verified_control_frame is None:
             self._first_verified_control_frame = view.stamp.frame
-        if (not controls and proposal is not None
-                and proposal.evidence.startswith(_VLM_POLICY_EVIDENCE)
-                and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1"):
-            controls = _brief_policy_controls(view)
+        if (proposal is not None and proposal.evidence.startswith(VLM_POLICY_EVIDENCE)
+                and "brief_controls" in view.input_state and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1"):
+            controls = _live_policy_controls(view, controls)
         guarded = SafetyShield.filter(view, state, proposal, controls, fps=fps)
         if guarded is not proposal:
             self._turn_counts["safety_shield_interventions"] += 1
@@ -1412,6 +1414,19 @@ class CompilerController:
                         break
         return guarded
 
+    @staticmethod
+    def _live_policy_view(view: FrameView, state: Any, picture: np.ndarray | None, brief: str) -> FrameView:
+        if view.input_state.get("modal_open") or view.input_state.get("awaiting_commit"):
+            return view
+        view = replace(view, input_state={**view.input_state, "brief_controls": brief})
+        effect = next_grid_frame(view)
+        if (effect is None or "mouse" not in view.capabilities or view.facts.get("hazard_imminent") == TriState.TRUE
+                or view.facts.get("scene_changed") != TriState.FALSE or state.picture_frame != view.stamp.frame
+                or state.reused_picture or state.respawn_suspected or clickable_targets(view, effect_frame=effect)):
+            return view
+        candidates = playfield_click_candidates(view, picture, effect)
+        return replace(view, targets=(*view.targets, *candidates)) if candidates else view
+
     def _step_cpg_policy(self, view: FrameView, state: Any, stamp: FrameStamp) -> ActionProposal | None:
         """Offer a CPG action for the shared safety and lease checks."""
         w, h = view.viewport
@@ -1429,10 +1444,14 @@ class CompilerController:
         ], dtype=float).reshape(-1, 3)
         mouse_allowed = "mouse" in view.capabilities
         modal_open = view.input_state.get("modal_open", False)
+        artifact = self._vlm_policy
+        vlm_active = artifact is not None and artifact.is_current(stamp)
+        live_exploration = (vlm_active and "brief_controls" in view.input_state
+                            and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1")
         static_targets = []
         effect_frame = next_grid_frame(view)
         if (mouse_allowed or modal_open) and effect_frame is not None:
-            for tgt in clickable_targets(view, effect_frame=effect_frame):
+            for tgt in clickable_targets(view, effect_frame=effect_frame, allow_playfield=live_exploration):
                 if modal_open and not tgt.handle_id.startswith("ui_state:"):
                     continue
                 trial = self._click_trials.get(tgt.handle_id)
@@ -1449,14 +1468,16 @@ class CompilerController:
                     "samples": trial.samples if trial else 0,
                     "cooldown_until": trial.cooldown_until if trial else 0,
                     "track_trials": True,
+                    "playfield": tgt.kind == "playfield_region",
                     "commit": tgt.label in _COMMIT_CONTROLS or tgt.handle_id == view.input_state.get("launch_probe_target"),
                 })
+        if static_targets and static_targets[0]["playfield"]:
+            static_targets.sort(key=lambda target: (target["cooldown_until"] > stamp.frame, target["samples"]))
         verified_controls = _verified_controls(view)
         if verified_controls and self._first_verified_control_frame is None:
             self._first_verified_control_frame = stamp.frame
-        vlm_active = self._vlm_policy is not None and self._vlm_policy.is_current(stamp)
-        if not verified_controls and vlm_active and os.environ.get("GGC_VLM_BRIEF_CONTROLS") == "1":
-            verified_controls = _brief_policy_controls(view)
+        if live_exploration:
+            verified_controls = _live_policy_controls(view, verified_controls)
         if not verified_controls and not static_targets:
             return None
         alerts = getattr(state, "ttc_alerts", ()) or ()
@@ -1502,11 +1523,11 @@ class CompilerController:
             grid_adjacency=grid_adjacency if isinstance(grid_adjacency, Mapping) else self._grid_edges,
             scene_hash=stamp.scene_epoch,
             facts=view.facts,
+            allow_live_exploration=live_exploration,
         )
-        artifact = self._vlm_policy
-        if artifact is not None and artifact.is_current(stamp):
+        if vlm_active:
             spec = artifact.spec
-            evidence_prefix = _VLM_POLICY_EVIDENCE
+            evidence_prefix = VLM_POLICY_EVIDENCE
         else:
             generation = stamp.episode_epoch, stamp.scene_epoch
             if (self._active_policy is None or self._policy_generation != generation
@@ -1574,7 +1595,7 @@ class CompilerController:
             if exact:
                 self._turn_counts["cpg_dispatched"] += 1
                 self._turn_counts["proposals_dispatched"] += 1
-                if proposal.evidence.startswith(_VLM_POLICY_EVIDENCE):
+                if proposal.evidence.startswith(VLM_POLICY_EVIDENCE):
                     self._turn_counts["vlm_policy_v2_dispatched"] += 1
                 if self._offered_grid is not None and self._last_stamp is not None:
                     offered, origin, direction = self._offered_grid

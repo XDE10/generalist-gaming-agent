@@ -70,6 +70,11 @@ _RESTRICTED_ARROWS = re.compile(
 )
 _GROUP_KEY = _KEY[1:-1]
 _KEY_GROUP = rf"(?:{_GROUP_KEY})(?:{_GROUP_SEPARATOR}(?:{_GROUP_KEY}))*"
+_BRIEF_KEY = rf"(?:{_GROUP_KEY}|{_DIRECTION_NAMES}|Space\s+bar)"
+_BRIEF_KEY_GROUP = rf"{_BRIEF_KEY}(?:{_GROUP_SEPARATOR}{_BRIEF_KEY})*"
+_DECLARED_KEYS = re.compile(rf"\b(?:press|tap|hold)\s+({_BRIEF_KEY_GROUP})\b(?:\s+keys?)?\s*(?=$|to\b|for\b)", re.I)
+_BRIEF_ACTION = r"toggle|flap|dash|boost|brake|accelerate|confirm|select|drop|place|rotate|flip|swap|act"
+_BRIEF_UI = re.compile(r"\b(?:paus(?:e|ing)|unpause|resume|menu|settings|instructions)\b", re.I)
 _LAUNCH = r"launch|serve"
 _SIZE = (96, 72)
 _EDGE_KERNEL = np.ones((3, 3), np.uint8)
@@ -249,23 +254,33 @@ def movement_keys(brief: str, *, gameplay: bool = False) -> tuple[tuple[str, tup
                  for direction in GRID_KEYS if direction in groups or direction in arrows)
 
 
-@lru_cache(maxsize=8)
-def _purpose_patterns(verb: str) -> tuple[re.Pattern, ...]:
+@lru_cache(maxsize=16)
+def _purpose_patterns(verb: str, *, brief_fallback: bool = False) -> tuple[re.Pattern, ...]:
+    keys = _BRIEF_KEY_GROUP if brief_fallback else _KEY_GROUP
     return tuple(re.compile(pattern, re.I) for pattern in (
-        rf"\b({_KEY_GROUP})\b\s+to\s+(?:{verb})\b",
-        rf"\b(?:press|tap|hold|use)\s+({_KEY_GROUP})\b\s+(?:for\s+)?(?:{verb})\b",
-        rf"\b(?:{verb})\b\s*(?:with|using|[:=—–-])\s*({_KEY_GROUP})\b",
-        rf"\b({_KEY_GROUP})\b\s+(?:{verb})\b",
+        rf"\b({keys})\b\s+to\s+(?:{verb})\b",
+        rf"\b(?:press|tap|hold|use)\s+({keys})\b\s+(?:for\s+)?(?:{verb})\b",
+        rf"\b(?:{verb})\b\s*(?:with|using|[:=—–-])\s*({keys})\b",
+        rf"\b({keys})\b\s+(?:{verb})\b",
     ))
 
 
-def _purpose_keys(clause: str, verb: str) -> tuple[str, ...]:
+def _key_names(group: str, *, brief_fallback: bool = False) -> list[str]:
+    token = rf"\b({_BRIEF_KEY})\b" if brief_fallback else _KEY
     keys = []
-    for index, pattern in enumerate(_purpose_patterns(verb)):
+    for key in re.findall(token, group, re.I):
+        name = key.lower().replace(" ", "")
+        keys.append(f"Arrow{name.title()}" if name in _DIRECTIONS else _NORMAL_KEYS.get(name, name))
+    return keys
+
+
+def _purpose_keys(clause: str, verb: str, *, brief_fallback: bool = False) -> tuple[str, ...]:
+    keys = []
+    for index, pattern in enumerate(_purpose_patterns(verb, brief_fallback=brief_fallback)):
         for group in pattern.findall(clause):
             if index == 3 and len(group) == 1 and group.islower():
                 continue
-            keys.extend(_NORMAL_KEYS.get(key.lower(), key.lower()) for key in re.findall(_KEY, group, re.I))
+            keys.extend(_key_names(group, brief_fallback=brief_fallback))
     return tuple(dict.fromkeys(keys))
 
 
@@ -279,9 +294,13 @@ def has_negated_keyboard(brief: str) -> bool:
                for clause in _CLAUSE_BREAK.split(brief))
 
 
-def _candidate_keys(brief: str, move_keys: tuple[str, ...], *, legacy: bool = False) -> dict[str, tuple[str, ...]]:
+def _candidate_keys(
+    brief: str, move_keys: tuple[str, ...], *, legacy: bool = False, brief_fallback: bool = False,
+) -> dict[str, tuple[str, ...]]:
     clauses = ([clause for clause in re.split(r"[.!?;\n]", brief.lower()) if not _MENU.search(clause)]
                if legacy else control_clauses(brief, gameplay=True))
+    if brief_fallback:
+        clauses = tuple(clause for clause in clauses if not _BRIEF_UI.search(clause))
     directions = " ".join(clauses)
     steering = bool(_STEER.search(directions))
     layouts = GRID_KEYS if legacy else dict(movement_keys(brief, gameplay=True))
@@ -296,9 +315,19 @@ def _candidate_keys(brief: str, move_keys: tuple[str, ...], *, legacy: bool = Fa
                         for match in reg.finditer(clause) if index < 2 or len(match.group(1)) > 1]
         else:
             verb = _PURPOSES[control] if control != "action_btn" else _PURPOSES[control] + "|bombs?"
-            mentions = [key for clause in clauses for key in _purpose_keys(clause, verb)]
+            if brief_fallback and control == "action_btn":
+                verb += "|" + _BRIEF_ACTION
+            mentions = [key for clause in clauses for key in _purpose_keys(clause, verb, brief_fallback=brief_fallback)]
         if mentions:
             found[control] = tuple(dict.fromkeys(_NORMAL_KEYS.get(key, key) for key in mentions))
+    if brief_fallback:
+        # A declared key can serve several gameplay roles even before any effect is measured.
+        assigned = {key for keys in found.values() for key in keys}
+        unassigned = tuple(dict.fromkeys(key for clause in clauses for group in _DECLARED_KEYS.findall(clause)
+                                         for key in _key_names(group, brief_fallback=True) if key not in assigned))
+        if unassigned:
+            found["action_btn"] = (*found.get("action_btn", ()), *unassigned)
+        return {role: keys for role, keys in found.items() if keys}
     # A key with conflicting semantics is ambiguous even if one effect looks plausible.
     count = Counter(key for keys in found.values() for key in keys)
     return {control: usable for control, keys in found.items()
@@ -607,7 +636,9 @@ class OnlineEvidenceExtractor:
         camera_speed = math.hypot(*velocity)
         still = camera_speed < _STILL_CAMERA_SPEED and (confidence >= .25 or state.motion_ratio <= .04)
         background = velocity if not still and confidence >= .7 and math.isfinite(camera_speed) else None
-        current = _Sample(frame, hero, still, gray, _ground(gray, hero) if still else None,
+        scrolling_probe = not still and (self._hero_discovery_mode == "active" or self._background_velocity is not None)
+        ground = _ground(gray, hero) if still or (scrolling_probe and background is not None) else None
+        current = _Sample(frame, hero, still, gray, ground,
                           state.motion_ratio, bool(state.reused_picture), state.elapsed_s, background, flow)
         previous = self._prev
         displacement = current.offset(previous)
@@ -623,8 +654,14 @@ class OnlineEvidenceExtractor:
             abs(current.ground[2] - previous.ground[2]) <= 1 and displacement is not None
             and abs(displacement[1]) < .012
         )
+        if scrolling_probe and previous is not None and current.ground is not None and previous.ground is not None:
+            compensated = current.scroll_offset(previous)
+            if compensated is not None:
+                ground_shift = (current.ground[2] - previous.ground[2]) / _SIZE[1]
+                actor_shift = current.actor.cy - previous.actor.cy
+                grounded = abs(compensated[1]) < .012 and abs(ground_shift - actor_shift) <= 1 / _SIZE[1]
         self._grounded = self._grounded + 1 if grounded else 0
-        if self._grounded:
+        if self._grounded and still:
             out.facts["on_ground"] = TriState.TRUE
         self._advance_jump(current)
 
@@ -689,6 +726,7 @@ class OnlineEvidenceExtractor:
             out.inputs["hover_evidence"] = proof
         if gray is not None and still:
             self._target_evidence(out, stamp, nearby, native_hero, current, brief, verified, capabilities, cadence)
+        if gray is not None and (still or scrolling_probe):
             self._probe_hint(out, current, nearby, verified)
         if still:
             self._phase(out, stamp, nearby, metadata, track_frames, cadence)
@@ -871,7 +909,8 @@ class OnlineEvidenceExtractor:
         delta = current.offset(before)
         drift = action.drift
         compensated = False
-        if control.startswith("move_") and delta is None and action.neutral_scroll is not None:
+        scroll_control = control.startswith("move_") or (control == "jump_btn" and before.ground is not None)
+        if scroll_control and delta is None and action.neutral_scroll is not None:
             delta = current.scroll_offset(before)
             if delta is not None:
                 neutral_dx, neutral_dy, neutral_dt = action.neutral_scroll
@@ -898,7 +937,7 @@ class OnlineEvidenceExtractor:
                     effect = abs(turn)
         elif control == "jump_btn" and before.ground is not None and delta is not None:
             if delta[1] < -.014 and abs(delta[0]) <= .012 and (
-                action.drift is not None and abs(action.drift[1]) <= .01
+                drift is not None and abs(drift[1]) <= .01
             ):
                 self._jump = (action, frame, -delta[1])
                 effect = -delta[1]

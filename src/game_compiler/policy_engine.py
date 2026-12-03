@@ -121,6 +121,7 @@ class PolicyWorldState:
     scene_hash: int
     facts: Mapping[str, Any]
     grid_adjacency: Mapping[int, Mapping[str, int]] = field(default_factory=dict)
+    allow_live_exploration: bool = False
 
 
 @dataclass(frozen=True)
@@ -366,6 +367,20 @@ def _sequence_steps(keys: list[str], hold_frames: int = 2) -> dict[str, Any]:
     }
 
 
+def _exploration_pulse(
+    world: PolicyWorldState, spec: PolicySpec, kind: str, rule_id: str | None, *preferred_roles: str,
+) -> PolicyDecision | None:
+    if not world.allow_live_exploration or fact_is_true(world.facts, "hazard_imminent"):
+        return None
+    key = _control_key(world.verified_controls, *preferred_roles, "primary_action", "action_btn", "jump_btn",
+                       "timing_btn", "move_right", "move_left", "move_up", "move_down", "steer_right", "steer_left")
+    if key is None:
+        return None
+    # One active frame leaves a neutral interval between action-grid dispatches.
+    return PolicyDecision("sequence", _sequence_steps([key], 1), rule_id, kind, "explore_key",
+                          float(spec.weights["explore"]))
+
+
 def _click_params(x: float, y: float, button: str = "left") -> dict[str, Any]:
     return {"x": int(round(x)), "y": int(round(y)), "button": button}
 
@@ -536,6 +551,10 @@ def exec_incremental(world: PolicyWorldState, spec: PolicySpec, rule_id: str | N
     if not candidates:
         base = _control_key(world.verified_controls, "primary_action", "action_btn")
         if base is None:
+            if not world.static_targets:
+                pulse = _exploration_pulse(world, spec, "incremental", rule_id)
+                if pulse is not None:
+                    return pulse
             return _skip("incremental", rule_id, "no_verified_action")
         return PolicyDecision(
             tool="sequence",
@@ -645,6 +664,11 @@ def exec_kinematic(world: PolicyWorldState, spec: PolicySpec, rule_id: str | Non
             utility=1.2,
         )
     lateral = _control_key(world.verified_controls, "move_right")
+    decision_slot = world.frame // max(1, int(world.cadence))
+    if not world.rewards.size and (lateral is None or (jump_key is not None and decision_slot % 3 == 2)):
+        pulse = _exploration_pulse(world, spec, "kinematic", rule_id, "jump", "jump_btn")
+        if pulse is not None:
+            return pulse
     if lateral is None:
         return _skip("kinematic", rule_id, "no_verified_action")
     return PolicyDecision(
@@ -709,6 +733,10 @@ def exec_turn_based(
                 reason="commit_turn",
                 utility=1.0,
             )
+    if not world.static_targets:
+        pulse = _exploration_pulse(world, spec, "turn_based", rule_id)
+        if pulse is not None:
+            return pulse
     return _skip("turn_based", rule_id, "no_action")
 
 
@@ -831,8 +859,13 @@ class PolicyExecutor:
             fallback_decision = exec_ui_stack(world_state, spec, self.ui_failed)
         if fallback_decision is not None and fallback_decision.tool != "skip":
             return fallback_decision
+        if world_state.allow_live_exploration and not fact_is_true(world_state.facts, "hazard_imminent"):
+            if _clickable_targets(world_state):
+                return exec_incremental(world_state, spec)
+            pulse = _exploration_pulse(world_state, spec, mc, None)
+            if pulse is not None:
+                return pulse
         return first_skip if first_skip is not None else fallback_decision
-        return exec_constant_velocity(world_state, spec)
 
 
 def _infer_model_class(world: PolicyWorldState, identified: str | None) -> str:

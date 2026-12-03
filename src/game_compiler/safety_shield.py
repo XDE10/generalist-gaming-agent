@@ -94,15 +94,28 @@ def collect_contact_tracks(state: Any, viewport: tuple[int, int]) -> ContactTrac
     return ContactTracks(hero_xy, hero_velocity, threats, threat_ids, untracked_ttc, not np.all(valid))
 
 
-def clickable_targets(view: FrameView, *, effect_frame: int | None = None) -> tuple[TargetHandle, ...]:
-    """Return current OCR buttons, verified UI panels, and handles with explicit pointer evidence."""
+VLM_POLICY_EVIDENCE = "cpg:vlm_policy_v2:"
+
+
+def clickable_targets(
+    view: FrameView, *, effect_frame: int | None = None, allow_playfield: bool = False,
+) -> tuple[TargetHandle, ...]:
+    """Return grounded click targets for the requested action frame."""
     stamp = view.stamp
     if effect_frame is not None:
         stamp = replace(stamp, frame=effect_frame)
     verified = view.input_state.get("verified_click_handles", ())
     aim = current_record(view.input_state.get("aim_evidence"), "aim_evidence", stamp).get("handles", ())
+    playfield = (allow_playfield and "brief_controls" in view.input_state and "mouse" in view.capabilities
+                 and view.facts.get("gameplay_confirmed") == TriState.TRUE
+                 and view.facts.get("scene_changed") == TriState.FALSE
+                 and view.facts.get("hazard_imminent") != TriState.TRUE
+                 and not (view.input_state.get("modal_open") or view.input_state.get("awaiting_commit")))
     return tuple(target for target in view.targets if target.is_current(stamp) and target.conf >= .65 and (
-        target.kind in {"ocr_button", "ui_region"} or target.handle_id in verified or target.handle_id in aim
+        (playfield and target.source_frame == view.stamp.frame and .08 <= target.cx <= .92 and .08 <= target.cy <= .92)
+        if target.kind == "playfield_region" else (
+            target.kind in {"ocr_button", "ui_region"} or target.handle_id in verified or target.handle_id in aim
+        )
     ))
 
 
@@ -113,15 +126,19 @@ def click_target(view: FrameView, proposal: ActionProposal) -> TargetHandle | No
     if type(x) not in (int, float) or type(y) not in (int, float):
         return None
     w, h = view.viewport
-    targets = clickable_targets(view, effect_frame=next_grid_frame(view))
+    allow_playfield = (proposal.evidence.startswith(VLM_POLICY_EVIDENCE) and 0 < proposal.lease_frames <= 3
+                       and proposal.params.get("button", "left") == "left")
+    targets = clickable_targets(view, effect_frame=next_grid_frame(view), allow_playfield=allow_playfield)
     if proposal.skill_id == "ui_escape":
         handle = f"ui_state:{proposal.evidence.rsplit(':', 1)[-1]}"
         targets = tuple(target for target in targets if target.handle_id == handle)
     elif proposal.skill_id == "launch_probe":
         targets = tuple(target for target in targets if target.handle_id == view.input_state.get("launch_probe_target"))
     matched = min(
-        (t for t in targets if abs(x - t.cx * w) <= t.w * w / 2 + 1
-         and abs(y - t.cy * h) <= t.h * h / 2 + 1),
+        (t for t in targets if (
+            (x, y) == (round(t.cx * w), round(t.cy * h)) if t.kind == "playfield_region"
+            else abs(x - t.cx * w) <= t.w * w / 2 + 1 and abs(y - t.cy * h) <= t.h * h / 2 + 1
+        )),
         key=lambda t: (x - t.cx * w) ** 2 + (y - t.cy * h) ** 2,
         default=None,
     )
@@ -331,6 +348,11 @@ class SafetyShield:
                     return proposal
             return fallback
         if click and (target is None or not stable):
+            return SafetyShield.safe_fallback(view, "safety_shield:unverified_click")
+        if target is not None and target.kind == "playfield_region" and (
+            not known_inputs or tracks.unknown_tracks or getattr(state, "reused_picture", False)
+            or getattr(state, "respawn_suspected", False)
+        ):
             return SafetyShield.safe_fallback(view, "safety_shield:unverified_click")
         if is_recovery:
             if view.facts.get("hazard_imminent") == TriState.TRUE or tracks.unknown_tracks:
