@@ -374,7 +374,8 @@ def evaluate_c0_worker(agent, *, source_manifest: str, sources_sha256: str, spli
             return runtime
 
         row = _evaluate_game(agent, row, create_game,
-                             seed=seed, query=urlencode({"seed": seed}), frames=FRAMES, wild=True)
+                             seed=seed, query=urlencode({"seed": seed}), frames=FRAMES, wild=True,
+                             read_score_metadata=True)
         row["actual_terminal_frame"] = created[0]._browser.episode_frame if created else None
         stats_after = agent._compiler.worker.stats()
         fatal_after = stats_after.get("fatal_contract_errors")
