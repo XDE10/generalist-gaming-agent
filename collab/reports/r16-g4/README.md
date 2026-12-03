@@ -23,3 +23,7 @@ Kaggle 私有任务
 ## 开发局计分适配检查
 
 在官方浏览器中打开原有 Game Factory 的四个自研开发局。四局都有真实 score 和正 reference。reference 位于 getMetadata() 返回值，当前 C0 终点读取只接受 getState() 回传的 reference 或直接的 bench.human_reference。这四局都不能给当前 C0 生成有效归一化结果。保留浏览器输出，不代填分数，也不将这些开发局冒充封存集。
+
+## C0 来源绑定缺口
+
+本机历史 POOL_AUDIT_MANIFEST 的 wild_holdout_primary 有 25 个真实野外源，记录都有已校准的历史 scorer，但 25 个均未提供 C0 要求的页内 benchmark 接口。当前 C0 终点评测没有接入这套旧 scorer。16 局严格校准子集也不能直接充当已绑定的 C0 集。须在评测端接入既有校准路径，或取得已有兼容的来源清单、独立划分及计分证明，才能发布分数。这个缺口独立于 GPU 和权重可用性。
