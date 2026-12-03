@@ -108,6 +108,20 @@ def _seed_previous_game(agent, frame):
     compiler._policy_generation = (agent.ledger.episode_epoch, 1)
     compiler._vlm_policy_cache[PROBE_LABEL] = policy
     compiler._vlm_role_cache[PROBE_LABEL] = {}
+    if compiler._coach is not None and compiler._last_stamp is not None:
+        compiler._coach.record_hypothesis("Unverified lifecycle sentinel", compiler._last_stamp,
+                                         document_epoch=agent.ledger.epoch, request_id=PROBE_LABEL)
+    if compiler._program is not None and compiler._last_stamp is not None:
+        from src.game_compiler.program_ir import validate_program_spec
+
+        spec, errors = validate_program_spec({
+            "schema_version": "ggc_program_v1", "ttl_frames": 120, "max_wall_s": 10.,
+            "initial_state": "observe", "registers": {},
+            "states": {"observe": [{"when": True, "intent": {"kind": "release"}}]},
+        })
+        if errors or not compiler._program.install(spec, compiler._last_stamp, compiler._last_stamp,
+                                                   agent.ledger.epoch, PROBE_LABEL):
+            raise RuntimeError("Could not seed program lifecycle sentinel")
     compiler.builder._entity_targets = (TargetHandle(
         PROBE_LABEL, "entity", PROBE_LABEL, .4, .4, .1, .1, .9, frame + 80,
         episode_epoch=agent.ledger.episode_epoch, source_frame=frame,
@@ -155,6 +169,16 @@ def _boundary_checks(agent, parts, action, game_index, game_id):
             not mod._tracks and not mod._suspected_hazard_prototypes
             and len(mod._thumb_history) == 1 and [entry.frame_idx for entry in mod._forensic_ring] == [0]
         ),
+        "r18_state": (
+            (compiler._program is None or not compiler._program.active)
+            and compiler._program_release is None
+            and (compiler._coach is None or compiler._coach.stats()["retained_entries"] == 0)
+            and (compiler._events is None or (
+                compiler._events.stats()["retained_frames"] <= 1
+                and compiler._events.stats()["retained_events"] == 0
+                and compiler._events.stats()["pending_receipts"] == 0))
+            and compiler._control_metrics.stats()["receipt_confirmed_model_frames"] == 0
+        ),
     }
 
 
@@ -189,7 +213,21 @@ def _cache_probes(agent):
         "agent_step_history": agent._step_times_ms, "agent_perception_history": agent._mod_times_ms,
         "orchestrator_boundaries": guard._boundary_reports, "orchestrator_latency": guard._game_latencies,
     }
+    r18 = {}
+    if compiler._events is not None:
+        event = compiler._events.stats()
+        r18.update({"event_frames": (event["retained_frames"], compiler._events.max_frames),
+                    "event_bytes": (event["retained_bytes"], compiler._events.max_bytes),
+                    "event_receipts": (event["pending_receipts"], compiler._events.max_events),
+                    "event_pairs": (event["retained_events"], compiler._events.max_events)})
+    if compiler._coach is not None:
+        memory = compiler._coach.stats()
+        r18.update({"coach_entries": (memory["retained_entries"], compiler._coach.max_entries),
+                    "coach_bytes": (memory["retained_bytes"], compiler._coach.max_bytes)})
+    if compiler._program is not None:
+        r18["program_registers"] = (compiler._program.stats()["register_count"], 8)
     return {
+        **r18,
         # Read replaced per-game containers through their owners.
         **{name: (len(values), values.maxlen) for name, values in bounded_deques.items()},
         "ledger_pre": (len(ledger._pre_by_frame), ledger.max_frames),

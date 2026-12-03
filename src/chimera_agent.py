@@ -33,6 +33,7 @@ try:
     from .game_compiler.identify import OnlineCausalIdentifier
     from .game_compiler.memory import BestScoreRunManager, GameMemory
     from .game_compiler.progress import NumericHUDTracker
+    from .game_compiler.program_runtime import is_release_proposal
     from .game_compiler.skills import release_inputs
     from .neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from .ocr_helper import OCRStamp, OfflineOCRHelper
@@ -45,6 +46,7 @@ except ImportError:
     from game_compiler.identify import OnlineCausalIdentifier
     from game_compiler.memory import BestScoreRunManager, GameMemory
     from game_compiler.progress import NumericHUDTracker
+    from game_compiler.program_runtime import is_release_proposal
     from game_compiler.skills import release_inputs
     from neural_virtual_mod import NeuralVirtualMod, VirtualModState, decode_jpeg_bgr
     from ocr_helper import OCRStamp, OfflineOCRHelper
@@ -553,6 +555,10 @@ class ChimeraAgent:
             if (self._last_state is not None and self._last_state.scene_cut
                     and (vlm_policy is None or self._last_state.frame_idx > vlm_policy.stamp.frame)):
                 scene_shift = True
+        recovery_ready, verified = False, False
+        if (not terminal and not ledger_meta["reloaded"] and not ledger_meta["new_game"]
+                and self._compiler is not None and hasattr(self._compiler, "control_recovery_signals")):
+            recovery_ready, verified = self._compiler.control_recovery_signals(stamp, cadence)
         plan = orchestrator.begin_step(
             frame,
             elapsed_s=elapsed_s,
@@ -563,6 +569,7 @@ class ChimeraAgent:
             harmed=harmed,
             stalled=stalled,
             stamp=stamp, estimated_cost_s=estimate, cost_kind=cost_kind,
+            control_recovery_ready=recovery_ready, controls_verified=verified,
         )
         try:
             self.mod.allow_optical_flow = plan.step_directive.allow_optical_flow
@@ -610,6 +617,8 @@ class ChimeraAgent:
 
         # The controller checks both router limits before preparing any async request.
         router = compiler.router
+        if hasattr(compiler, "_turn_counts"):
+            compiler._turn_counts["orchestrator_phase_suppressed_turns"] += 1
         consult_limits = router.normal_consult_limit, router.max_consults_per_episode
         router.normal_consult_limit = router.max_consults_per_episode = 0
         try:
@@ -632,6 +641,11 @@ class ChimeraAgent:
         ledger_meta = self.ledger.on_observation(obs)
         if ledger_meta["new_game"]:
             self._reset_episode(reset_ledger=False, game_id=game_id)
+        self._program_packet_release = None
+        if self._compiler is not None and hasattr(self._compiler, "program_housekeeping"):
+            self._program_packet_release = self._compiler.program_housekeeping(
+                self.ledger, ledger_meta["frame"], terminal=terminal,
+            )
         if self._orchestrator is not None:
             if not self._orchestrator_game_started:
                 self._start_orchestrator_game(game_id)
@@ -643,6 +657,8 @@ class ChimeraAgent:
         cadence: int, terminal: bool, plan: OrchestratorStepPlan | None = None,
     ) -> Any:
         emergency_skip = plan is not None and plan.step_directive.tier.name == "EMERGENCY_SKIP"
+        packet_release = getattr(self, "_program_packet_release", None)
+        self._program_packet_release = None
         if terminal:
             self.ledger.finish_episode()
             if not self._episode_ended:
@@ -653,6 +669,9 @@ class ChimeraAgent:
                 if self._compiler is not None:
                     self._compiler.finish_episode()
             reason = "orchestrator_emergency_skip" if emergency_skip else "episode_terminal"
+            if packet_release is not None:
+                return self._safe_action(packet_release.tool, packet_release.action_params(), w, h,
+                                         {"reason": packet_release.evidence})
             return self._safe_action("skip", {}, w, h, {"reason": reason})
         if ledger_meta["reloaded"] and (self.mode == "rule" or not ledger_meta["new_game"]):
             self._restarts += 1
@@ -666,6 +685,26 @@ class ChimeraAgent:
 
         if emergency_skip:
             self._compiler.interrupt_macro("orchestrator_emergency_skip")
+        if packet_release is None and self._compiler is not None and hasattr(self._compiler, "take_program_release"):
+            packet_release = self._compiler.take_program_release()
+        if packet_release is not None:
+            # Release deadlines and old-document cancellation remain live even
+            # on a duplicate picture or an emergency scheduler tier.
+            action = self._safe_action(packet_release.tool, packet_release.action_params(), w, h,
+                                       {"reason": packet_release.evidence})
+            frame = ledger_meta["frame"]
+            self.ledger.record_intent(action.tool, action.params, source_frame=frame, decision_id=self._turn)
+            self._compiler.note_selected_action(action, self._turn, frame, cadence, packet_release)
+            self._action_hasher.update(json.dumps(
+                [frame, action.tool, action.params], sort_keys=True, separators=(",", ":"),
+            ).encode())
+            step_ms = (time.perf_counter() - t0) * 1000.0
+            action.meta["step_ms"] = round(step_ms, 2)
+            self._step_times_ms.append(step_ms)
+            self._turn += 1
+            return action
+
+        if emergency_skip:
             held = obs.held or {}
             if (not self._emergency_release_sent and not ledger_meta["duplicate_frame"]
                     and (held.get("keys") or held.get("buttons"))):
@@ -676,6 +715,8 @@ class ChimeraAgent:
                     self._emergency_release_sent = True
                     frame = ledger_meta["frame"]
                     self.ledger.record_intent(action.tool, action.params, source_frame=frame, decision_id=self._turn)
+                    if hasattr(self._compiler, "note_selected_action"):
+                        self._compiler.note_selected_action(action, self._turn, frame, cadence, release)
                     self._action_hasher.update(
                         json.dumps([frame, action.tool, action.params], sort_keys=True, separators=(",", ":")).encode()
                     )
@@ -850,9 +891,17 @@ class ChimeraAgent:
                     self._bootstrap_done_frame = curr_frame
                     self._bootstrap_done_elapsed_s = round(float(obs.elapsed_s), 2)
                     self._reset_gameplay_tracking(curr_frame)
-            if self.mode != "shadow" and compiler_proposal is not None and boot_cmd is None:
+            if (self.mode != "shadow" and compiler_proposal is not None
+                    and (boot_cmd is None or is_release_proposal(compiler_proposal))):
                 tool_name, params, reason = (compiler_proposal.tool, compiler_proposal.action_params(),
                                              compiler_proposal.evidence)
+
+        if (self.mode != "shadow" and self._compiler is not None
+                and hasattr(self._compiler, "prepare_selected_action")):
+            handoff = self._compiler.prepare_selected_action(tool_name, reason)
+            if handoff is not None:
+                compiler_proposal = handoff
+                tool_name, params, reason = handoff.tool, handoff.action_params(), handoff.evidence
 
         # Protocol-validate BEFORE recording ledger intent so refused/fallback actions are recorded truthfully!
         action = self._safe_action(
@@ -870,13 +919,16 @@ class ChimeraAgent:
                 "applied_bootstrap_frame": self.bootstrap._action_applied_frame,
             },
         )
-        if not duplicate:
+        if not duplicate or (compiler_proposal is not None and is_release_proposal(compiler_proposal)):
             self.ledger.record_intent(action.tool, action.params, source_frame=curr_frame, decision_id=self._turn)
             self._action_hasher.update(
                 json.dumps([curr_frame, action.tool, action.params], sort_keys=True, separators=(",", ":")).encode("utf-8")
             )
             if compiler_proposal is not None:
                 self._compiler.record_action(compiler_proposal, action, self._turn, shadow=self.mode == "shadow")
+            if self._compiler is not None and hasattr(self._compiler, "note_selected_action"):
+                self._compiler.note_selected_action(action, self._turn, curr_frame, cadence,
+                                                    compiler_proposal, shadow=self.mode == "shadow")
         step_ms = (time.perf_counter() - t0) * 1000.0
         action.meta["step_ms"] = round(step_ms, 2)
         self._step_times_ms.append(step_ms)

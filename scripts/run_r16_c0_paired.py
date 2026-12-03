@@ -43,6 +43,17 @@ INPUT_CONTRACT = {"schema": "ggc_policy_v2", "three_shot": True, "image_count": 
                   "max_output_tokens": 384, "temperature": 0., "top_p": 1., "enable_thinking": False}
 PROVENANCE = ("model_revision", "processor_sha", "engine_binary_sha", "wheel_lock_sha")
 SOURCE_ARTIFACTS = ("adapter_sha256", "clock_contract_sha256", "normalization_sha256")
+# Explicit cumulative counters only. Queue depth and cost estimates are gauges,
+# so subtracting every numeric field would manufacture episode event counts.
+WORKER_COUNTERS = (
+    "offered", "accepted", "started", "finished", "schema_valid", "schema_invalid", "errors",
+    "cache_misses", "replaced_pending", "superseded_results", "discarded_pending", "stale_results",
+    "expired_results", "consumed", "lock_contention", "gpu_seconds", "latency_ms_total",
+    "discarded_policy_v2_results", "unsupported_request_kind", "duplicate_requests",
+    "request_identity_backpressure", "result_identity_mismatch", "fatal_contract_errors",
+    "event_backpressure", "active_result_backpressure", "refresh_rejected", "program_outputs",
+    "visual_token_cap_exceeded", "visual_token_count_unavailable",
+)
 FRAMES, CADENCE, FPS = 12000, 4, 20
 
 
@@ -264,7 +275,14 @@ def load_arm(path: str | Path, arm: str) -> dict:
         _digest(route.get("asset_manifest_sha256"), "Qwen manifest digest")
         _require(_sha(Path(route["asset_manifest"]).read_bytes()) == route["asset_manifest_sha256"],
                  "Qwen asset manifest bytes changed")
-        assets = verify_qwen_manifest(route["asset_manifest"], route["asset_manifest_sha256"])
+        snapshot = route.get("readonly_snapshot")
+        snapshot_sha = route.get("readonly_snapshot_sha256")
+        # Existing C0 callers with no snapshot retain the CPU full verification.
+        # A supplied snapshot is authoritative and never falls back to rereading
+        # weights if it is missing, stale, or no longer on a readonly mount.
+        snapshot_args = ({"readonly_snapshot_path": snapshot, "readonly_snapshot_sha256": snapshot_sha}
+                         if snapshot is not None or snapshot_sha is not None else {})
+        assets = verify_qwen_manifest(route["asset_manifest"], route["asset_manifest_sha256"], **snapshot_args)
         _require(spec.model == assets.verified_metadata["served_model"]
                  and provenance["model_revision"] == assets.verified_metadata["model_revision"],
                  "Qwen served alias/model revision differs from verified assets")
@@ -326,7 +344,7 @@ def _effective_budget(agent: Any) -> dict:
 
 
 def evaluate_c0_worker(agent, *, source_manifest: str, sources_sha256: str, split: str, seed: int,
-                       warmup: dict, run_context=None) -> dict:
+                       warmup: dict, run_context=None, episode_budget: dict | None = None) -> dict:
     """Trusted evaluator callback; privileged source/score data never enters the agent."""
     from scripts.run_wave16_g4_ab_suite import _evaluate_game, _import_forge_harness
     from gga.lockstep import CADENCE as official_cadence, FPS as official_fps
@@ -336,6 +354,7 @@ def evaluate_c0_worker(agent, *, source_manifest: str, sources_sha256: str, spli
     _import_forge_harness()
     from src.game_forge.wild_js13k_runner import WildGame, _official_game
 
+    episode_budget = BUDGET if episode_budget is None else episode_budget
     sources = load_sources(source_manifest, split)
     _require(sources["sources_sha256"] == sources_sha256, "Source catalog changed after the plan was frozen")
     observed_warmup = load_warmup(warmup["path"], sources)
@@ -373,6 +392,7 @@ def evaluate_c0_worker(agent, *, source_manifest: str, sources_sha256: str, spli
             created.append(runtime)
             return runtime
 
+        game_started = time.perf_counter()
         row = _evaluate_game(agent, row, create_game,
                              seed=seed, query=urlencode({"seed": seed}), frames=FRAMES, wild=True,
                              read_score_metadata=True)
@@ -382,6 +402,17 @@ def evaluate_c0_worker(agent, *, source_manifest: str, sources_sha256: str, spli
         row["fatal_contract_errors"] = (fatal_after - fatal_before
                                         if type(fatal_before) is int and type(fatal_after) is int else None)
         row["effective_budget"] = _effective_budget(agent)
+        row["game_wall_s"] = time.perf_counter() - game_started
+        row["compiler_diagnostics"] = agent._compiler.stats()
+        # Worker counters span all games. Subtract the pre-game snapshot after
+        # final drain; lifetime rejected/stale counts are not per-game events.
+        row["worker_episode_delta"] = {}
+        for key in WORKER_COUNTERS:
+            before, after = stats_before.get(key, 0), stats_after.get(key, 0)
+            _require(_number(before) and _number(after) and after >= before,
+                     f"Worker counter decreased or became invalid: {key}")
+            row["worker_episode_delta"][key] = after - before
+        row["diagnostic_scope"] = "compiler snapshot includes lifetime worker counters; worker_episode_delta is per game after drain"
         charged = (stats_after["gpu_s"] - stats_before["gpu_s"]
                    if _number(stats_after.get("gpu_s")) and _number(stats_before.get("gpu_s")) else None)
         accepted = (stats_after["accepted"] - stats_before["accepted"]
@@ -389,7 +420,7 @@ def evaluate_c0_worker(agent, *, source_manifest: str, sources_sha256: str, spli
         row["actual_budget"] = {"accepted_consults": accepted,
                                 "router_consults": agent._compiler.router.consult_count,
                                 "charged_inference_s": charged,
-                                "overshoot_s": max(0., charged - BUDGET["max_inference_s"]) if charged is not None else None}
+                                "overshoot_s": max(0., charged - episode_budget["max_inference_s"]) if charged is not None else None}
         row["submission_status"] = agent.telemetry_summary().get("submission", {})
         rows.append(row)
     if all(row["ok"] for row in rows):
@@ -433,12 +464,23 @@ def run_task(plan: dict, task_id: str, source_manifest: Path, *, timeout_s: floa
             "discarded_ambient_flag_names": discarded, "live_executed": True}
 
 
-def _audit_completion(event: dict, arm: dict) -> bool:
+def _audit_completion(event: dict, arm: dict, *, contract: dict | None = None) -> bool:
+    """Shared output identity audit; the C0 defaults stay frozen.
+
+    R18 supplies its separately validated, explicit treatment contract. It
+    cannot relax the serving identity, reasoning, fatal-error or token checks.
+    """
+    contract = {} if contract is None else contract
     telemetry = event.get("telemetry") or {}
     _require(not event.get("error_code") and not telemetry.get("fatal_contract_error"),
              "Fatal model/serving contract error blocks C0 even when another request succeeded")
-    _require(telemetry.get("request_kind") == "compile", "C0 contains a coach/actor or unidentified request")
-    _require(telemetry.get("accounting_mode") == "request_wall", "Inference accounting changed")
+    _require(telemetry.get("request_kind") == contract.get("request_kind", "compile"), "Unexpected or unidentified request kind")
+    _require(telemetry.get("accounting_mode") == contract.get("accounting_mode", "request_wall"), "Inference accounting changed")
+    if "request_features" in contract:
+        _require(telemetry.get("request_features") == contract["request_features"],
+                 "Requested ablation features did not reach the model request")
+        context_bytes = telemetry.get("coach_context_bytes")
+        _require(type(context_bytes) is int and context_bytes >= 0, "Missing actual context size")
     has_output = type(telemetry.get("raw_output_chars")) is int and telemetry["raw_output_chars"] > 0
     ready = event.get("status") == "ready" and event.get("schema_valid") is True
     if not has_output and not ready:
@@ -446,7 +488,23 @@ def _audit_completion(event: dict, arm: dict) -> bool:
     runtime = telemetry.get("runtime_profile") or {}
     _require(runtime.get("profile_id") == arm["profile_id"] and runtime.get("served_model") == arm["model"],
              "Observed model/profile mismatch")
-    _require(telemetry.get("input_contract") == INPUT_CONTRACT, "Observed input/schema/sampling mismatch")
+    observed_input = telemetry.get("input_contract")
+    if contract.get("temporal_images"):
+        _require(isinstance(observed_input, dict) and type(observed_input.get("image_count")) is int
+                 and 1 <= observed_input["image_count"] <= 3
+                 and {**observed_input, "image_count": 3} == INPUT_CONTRACT,
+                 "Observed temporal image/schema/sampling mismatch")
+        _require(telemetry.get("event_image_count") == observed_input["image_count"], "Missing actual event image count")
+        roles = telemetry.get("event_frame_roles")
+        _require(isinstance(roles, list) and len(roles) == observed_input["image_count"]
+                 and all(isinstance(role, str) for role in roles)
+                 and roles[0] == "current" and len(set(roles)) == len(roles)
+                 and set(roles[1:]) <= {"before", "after"},
+                 "Temporal images must start with the current real frame and have distinct evidence roles")
+        _require(type(telemetry.get("document_epoch")) is int and telemetry["document_epoch"] >= 0,
+                 "Missing temporal document epoch")
+    else:
+        _require(observed_input == INPUT_CONTRACT, "Observed input/schema/sampling mismatch")
     _require(has_output and type(event.get("output_tokens")) is int and 0 < event["output_tokens"] <= 384,
              "No real nonempty bounded completion output")
     if arm["arm"] == "qwen":
@@ -461,8 +519,11 @@ def _audit_completion(event: dict, arm: dict) -> bool:
     return ready
 
 
-def audit_task(artifact: dict, plan: dict) -> dict[tuple[str, int], dict]:
-    _require(artifact.get("schema") == "r16_c0_task_v1" and artifact.get("live_executed") is True,
+def audit_task(artifact: dict, plan: dict, *, contract: dict | None = None) -> dict[tuple[str, int], dict]:
+    contract = {} if contract is None else contract
+    budget_contract = contract.get("budget", BUDGET)
+    require_valid_output = contract.get("require_valid_game_output", True)
+    _require(artifact.get("schema") == contract.get("task_schema", "r16_c0_task_v1") and artifact.get("live_executed") is True,
              "Expected an actual live C0 task artifact")
     task = artifact.get("task")
     _require(task in plan["tasks"], "Unexpected arm/seed task")
@@ -471,7 +532,8 @@ def audit_task(artifact: dict, plan: dict) -> dict[tuple[str, int], dict]:
     arm = plan["arms"][task["arm"]]
     _require(artifact.get("arm_contract_sha256") == arm["arm_contract_sha256"], "Arm contract mismatch")
     _require(artifact.get("warmup_sha256") == plan["warmup"]["warmup_sha256"], "Common warmup input mismatch")
-    _require(_audit_completion(artifact.get("warmup_output", {}), arm), "Missing actual valid common warmup output")
+    _require(_audit_completion(artifact.get("warmup_output", {}), arm, contract=contract.get("warmup_completion")),
+             "Missing actual valid common warmup output")
     resources = artifact.get("resources", {})
     _require(all(_number(resources.get(key)) and resources[key] > 0 for key in ("peak_vram_gib", "host_ram_peak_gib"))
              and _number(artifact.get("evaluation_wall_s")) and artifact["evaluation_wall_s"] > 0,
@@ -484,7 +546,7 @@ def audit_task(artifact: dict, plan: dict) -> dict[tuple[str, int], dict]:
              and identity.get("cadence_evidence") == "official_lockstep_checked"
              and identity.get("seed_evidence") == "agent_rng_seeded; official_browser_seed_checked",
              "Missing actual paired seed or official cadence evidence")
-    _require(identity.get("flags") == arm_environment(arm), "Unexpected or missing runtime feature flag")
+    _require(identity.get("flags") == contract.get("environment", arm_environment(arm)), "Unexpected or missing runtime feature flag")
     _require(identity.get("bundle_sha256") == identity.get("zip_sha256") == plan["bundle"]["sha256"]
              and identity.get("bundle_source_commit") == plan["bundle"]["source_commit"]
              and identity.get("runtime_files_sha256") == plan["bundle"]["runtime_files_sha256"],
@@ -514,22 +576,26 @@ def audit_task(artifact: dict, plan: dict) -> dict[tuple[str, int], dict]:
                  and _number(row.get("score_reference")) and row["score_reference"] > 0,
                  "Missing actual score; null is not zero")
         budget = row.get("effective_budget", {})
-        _require(all(budget.get(field) == expected for field, expected in BUDGET.items())
-                 and budget.get("normal_consult_limit") == 24, "Actual budget differs between arms or from C0")
+        normal_limit = budget_contract["max_consults"] - int(budget_contract["max_consults"] * budget_contract["emergency_reserve"])
+        _require(all(budget.get(field) == expected for field, expected in budget_contract.items())
+                 and budget.get("normal_consult_limit") == normal_limit, "Actual budget differs from the frozen arm")
         usage = row.get("actual_budget", {})
-        _require(type(usage.get("accepted_consults")) is int and 0 < usage["accepted_consults"] <= BUDGET["max_consults"]
-                 and _number(usage.get("charged_inference_s")) and usage["charged_inference_s"] > 0
-                 and usage.get("overshoot_s") == max(0., usage["charged_inference_s"] - BUDGET["max_inference_s"]),
+        minimum_consults = 1 if require_valid_output else 0
+        _require(type(usage.get("accepted_consults")) is int
+                 and minimum_consults <= usage["accepted_consults"] <= budget_contract["max_consults"]
+                 and _number(usage.get("charged_inference_s")) and usage["charged_inference_s"] >= 0
+                 and (not require_valid_output or usage["charged_inference_s"] > 0)
+                 and usage.get("overshoot_s") == max(0., usage["charged_inference_s"] - budget_contract["max_inference_s"]),
                  "Missing/inconsistent measured consult and wall-time budget usage")
-        _require(usage["charged_inference_s"] <= BUDGET["max_inference_s"] + 1e-6,
-                 "Actual inference charge exceeds the frozen 180-second comparison budget")
+        _require(usage["charged_inference_s"] <= budget_contract["max_inference_s"] + 1e-6,
+                 "Actual inference charge exceeds the frozen comparison budget")
         completions = row.get("recent_completions")
-        _require(isinstance(completions, list) and bool(completions), "No actual model output for this game")
-        _require(type(row.get("generation_attempts")) is int and row["generation_attempts"] > 0
+        _require(isinstance(completions, list) and (bool(completions) or not require_valid_output), "No actual model output for this game")
+        _require(type(row.get("generation_attempts")) is int and row["generation_attempts"] >= minimum_consults
                  and type(row.get("generation_errors")) is int and row["generation_errors"] >= 0,
                  "Missing measured generation attempts/errors")
-        ready = sum(_audit_completion(event, arm) for event in completions)
-        _require(ready > 0, "No valid real model output for this game")
+        ready = sum(_audit_completion(event, arm, contract=contract.get("completion")) for event in completions)
+        _require(ready > 0 or not require_valid_output, "No valid real model output for this game")
         _require(ready <= row["generation_attempts"], "Completion evidence exceeds measured generation attempts")
         indexed[key] = row
     return indexed

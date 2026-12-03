@@ -166,12 +166,36 @@ class CompileRequest:
     evidence: Mapping[str, Any] = field(default_factory=dict)
     option_preferences: Mapping[str, float] = field(default_factory=dict)
     request_kind: str = "compile"
+    document_epoch: int = 0
+    temporal_evidence_enabled: bool = False
+    event_frames: tuple[Mapping[str, Any], ...] = ()
+    event_evidence: Mapping[str, Any] = field(default_factory=dict)
+    coach_context: Mapping[str, Any] = field(default_factory=dict)
+    memory_enabled: bool = False
+    program_enabled: bool = False
 
     def __post_init__(self) -> None:
         if type(self.request_id) is not str or not 1 <= len(self.request_id) <= MAX_REQUEST_ID_CHARS:
             raise ValueError(f"CompileRequest.request_id must be a string of 1..{MAX_REQUEST_ID_CHARS} characters")
         if type(self.request_kind) is not str or self.request_kind not in REQUEST_KINDS:
             raise ValueError("CompileRequest.request_kind must be compile, coach, or actor")
+        if type(self.document_epoch) is not int or self.document_epoch < 0:
+            raise ValueError("document_epoch must be a non-negative integer")
+        if any(type(flag) is not bool for flag in (
+            self.temporal_evidence_enabled, self.program_enabled, self.memory_enabled,
+        )):
+            raise TypeError("request feature switches must be booleans")
+        if len(self.event_frames) > 3:
+            raise ValueError("event evidence has at most three real frames")
+        if not self.temporal_evidence_enabled and (self.event_frames or self.event_evidence):
+            raise ValueError("temporal evidence requires its explicit request feature switch")
+        if not self.memory_enabled and self.coach_context:
+            raise ValueError("episode memory requires its explicit request feature switch")
+        if any(not isinstance(frame, Mapping) or not isinstance(frame.get("image_jpeg"), bytes)
+               for frame in self.event_frames):
+            raise TypeError("event frames require immutable JPEG bytes")
+        if sum(len(frame["image_jpeg"]) for frame in self.event_frames) > 4 * 1024 * 1024:
+            raise ValueError("event frame byte budget exceeded")
         object.__setattr__(self, "viewport", tuple(self.viewport))
         object.__setattr__(self, "facts", _freeze(self.facts))
         object.__setattr__(self, "targets", _freeze(self.targets))
@@ -183,6 +207,9 @@ class CompileRequest:
         object.__setattr__(self, "crop_witnesses", _freeze(self.crop_witnesses))
         object.__setattr__(self, "evidence", _freeze(self.evidence))
         object.__setattr__(self, "option_preferences", _freeze(self.option_preferences))
+        object.__setattr__(self, "event_frames", _freeze(self.event_frames))
+        object.__setattr__(self, "event_evidence", _freeze(self.event_evidence))
+        object.__setattr__(self, "coach_context", _freeze(self.coach_context))
         if self.image_jpeg is not None and not isinstance(self.image_jpeg, bytes):
             raise TypeError("CompileRequest.image_jpeg must be immutable bytes")
 

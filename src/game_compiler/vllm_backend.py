@@ -119,6 +119,8 @@ class BackendRouteSpec:
     asset_manifest: str | None = None
     asset_manifest_sha256: str | None = None
     runtime_proof: str | None = None
+    readonly_snapshot: str | None = None
+    readonly_snapshot_sha256: str | None = None
     strict_model_identity: bool = False
 
     def __post_init__(self) -> None:
@@ -132,8 +134,15 @@ class BackendRouteSpec:
         if any(type(x) is not bool for x in (self.three_shot, self.policy_v2, self.stream, self.strict_model_identity)):
             raise ValueError("route switches must be boolean")
         profile_fields = (self.asset_manifest, self.asset_manifest_sha256, self.runtime_proof)
+        if (self.readonly_snapshot is None) != (self.readonly_snapshot_sha256 is None):
+            raise ValueError("Readonly snapshot path and SHA256 must be provided together")
+        if self.readonly_snapshot is not None:
+            if (not isinstance(self.readonly_snapshot, str) or not Path(self.readonly_snapshot).is_absolute()
+                    or not isinstance(self.readonly_snapshot_sha256, str)
+                    or re.fullmatch(r"[0-9a-f]{64}", self.readonly_snapshot_sha256) is None):
+                raise ValueError("Readonly snapshot requires an absolute local path and pinned SHA256")
         if self.profile_id is None:
-            if any(value is not None for value in profile_fields):
+            if any(value is not None for value in profile_fields) or self.readonly_snapshot is not None:
                 raise ValueError("Asset attestation requires an explicit runtime profile")
         else:
             from .qwen_profile import PROFILE_ID
@@ -183,7 +192,9 @@ class BackendRouteSpec:
             for env_name, field_name in (("GGC_VLM_PROFILE", "profile_id"),
                                          ("GGC_QWEN_MANIFEST", "asset_manifest"),
                                          ("GGC_QWEN_MANIFEST_SHA256", "asset_manifest_sha256"),
-                                         ("GGC_QWEN_RUNTIME_PROOF", "runtime_proof")):
+                                         ("GGC_QWEN_RUNTIME_PROOF", "runtime_proof"),
+                                         ("GGC_QWEN_READONLY_SNAPSHOT", "readonly_snapshot"),
+                                         ("GGC_QWEN_READONLY_SNAPSHOT_SHA256", "readonly_snapshot_sha256")):
                 if env_name in environ and environ[env_name].strip() != getattr(spec, field_name):
                     raise ValueError(f"Environment {env_name} disagrees with route spec")
             return spec
@@ -200,6 +211,8 @@ class BackendRouteSpec:
                    asset_manifest=environ.get("GGC_QWEN_MANIFEST", "").strip() or None,
                    asset_manifest_sha256=environ.get("GGC_QWEN_MANIFEST_SHA256", "").strip() or None,
                    runtime_proof=environ.get("GGC_QWEN_RUNTIME_PROOF", "").strip() or None,
+                   readonly_snapshot=environ.get("GGC_QWEN_READONLY_SNAPSHOT", "").strip() or None,
+                   readonly_snapshot_sha256=environ.get("GGC_QWEN_READONLY_SNAPSHOT_SHA256", "").strip() or None,
                    strict_model_identity=profile is not None)
 
     def to_dict(self) -> dict[str, Any]:
@@ -219,14 +232,18 @@ class BackendRouteSpec:
 
     def build(self, *, require_ready: bool = True) -> "LocalServerVLMCompilerBackend":
         options = self.to_dict()
-        for key in ("profile_id", "asset_manifest", "asset_manifest_sha256", "runtime_proof"):
+        for key in ("profile_id", "asset_manifest", "asset_manifest_sha256", "runtime_proof",
+                    "readonly_snapshot", "readonly_snapshot_sha256"):
             options.pop(key, None)
         runtime_profile = {}
         assets = proof = None
         if self.profile_id is not None:
             from .qwen_profile import verify_qwen_manifest, verify_runtime_proof
 
-            assets = verify_qwen_manifest(self.asset_manifest, self.asset_manifest_sha256)
+            verification_options = ({"readonly_snapshot_path": self.readonly_snapshot,
+                                     "readonly_snapshot_sha256": self.readonly_snapshot_sha256}
+                                    if self.readonly_snapshot is not None else {})
+            assets = verify_qwen_manifest(self.asset_manifest, self.asset_manifest_sha256, **verification_options)
             proof = verify_runtime_proof(self.runtime_proof, assets, endpoint=self.endpoint, served_model=self.model)
             if proof.get("effective", {}).get("speculative_algorithm") != "NEXTN":
                 raise ValueError("Frozen Qwen C0 requires the verified NEXTN/MTP path")

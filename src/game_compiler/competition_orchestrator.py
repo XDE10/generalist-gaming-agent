@@ -8,6 +8,7 @@ stall may grant a cooldown-limited refresh.
 from __future__ import annotations
 
 import math
+import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -24,6 +25,10 @@ _VLM_PHASES = frozenset((Phase.DISCOVERY, Phase.POLICY_SEARCH))
 # Expected-best integration is useful on the scale of seconds. Space full
 # evaluations apart while continuing to observe scores every step.
 _RESTART_EVALUATION_INTERVAL_S = 2.0
+# Early assistance shares the existing router's ordinary budget. It never
+# grants control authority or spends the EXPLOIT/emergency refresh reserve.
+_CONTROL_RECOVERY_MAX_CONSULTS = 2
+_HOST_REQUEST_KIND = object()
 # One refresh reason per grant, in this priority order.
 _REFRESH_REASONS = (
     "policy_expired",
@@ -135,6 +140,9 @@ class CompetitionOrchestrator:
         vram_provider: Callable[[], float | None] | None = None,
     ) -> None:
         self.config = OrchestratorConfig() if config is None else config
+        self._control_recovery_enabled = os.environ.get("GGC_CONTROL_RECOVERY", "0") == "1"
+        self._compile_request_kind = ("coach" if any(os.environ.get(name, "0") == "1" for name in
+                                      ("GGC_EPISODE_MEMORY", "GGC_PROGRAM_RUNTIME")) else "compile")
         self._guard = RuntimeGuard(
             self.config.runtime_guard, clock=clock, rss_provider=rss_provider, vram_provider=vram_provider,
         )
@@ -171,6 +179,8 @@ class CompetitionOrchestrator:
         self._policy_installs = 0
         self._covered_s = 0.0
         self._coverage_mark_s = 0.0
+        self._control_recovery_ready = False
+        self._control_recovery_accepted_start: int | None = None
 
     def register_cache_probe(self, name: str, size_fn: Callable[[], int]) -> None:
         self._guard.register_cache_probe(name, size_fn)
@@ -318,6 +328,21 @@ class CompetitionOrchestrator:
 
     def bind_compile_worker(self, worker: Any) -> None:
         self._compile_worker = worker
+        if self._control_recovery_accepted_start is None and hasattr(worker, "stats"):
+            accepted = worker.stats().get("accepted")
+            if type(accepted) is int and accepted >= 0:
+                self._control_recovery_accepted_start = accepted
+
+    def _control_recovery_consults(self) -> int | None:
+        """Count only worker-accepted requests, never failed offers or grants."""
+        worker = getattr(self, "_compile_worker", None)
+        baseline = self._control_recovery_accepted_start
+        if worker is None or baseline is None or not hasattr(worker, "stats"):
+            return None
+        accepted = worker.stats().get("accepted")
+        if type(accepted) is not int or accepted < baseline:
+            return None
+        return accepted - baseline
 
     def _drain_compile_events(self) -> None:
         worker = getattr(self, "_compile_worker", None)
@@ -358,14 +383,18 @@ class CompetitionOrchestrator:
 
     def note_compile_event(self, grant_id: str, request_id: str | None, event: str, *,
                            charged_inference_s: float | None = None, measurement_kind: str | None = None,
-                           reason: str | None = None, request_kind: str = "compile") -> bool:
+                           reason: str | None = None, request_kind: str | object = _HOST_REQUEST_KIND) -> bool:
         """Apply an idempotent event after validating its entire transition.
 
         A reservation spends no quota. Acceptance reserves a slot; an unstarted
         terminal refunds it. Actual starts are liabilities until a measured
         terminal event settles them once, in their own measurement currency.
         """
-        if type(request_kind) is not str or request_kind != "compile":
+        # Worker events carry an explicit channel. Host-only reservation
+        # cancellation has no request yet and uses the configured channel.
+        if request_kind is _HOST_REQUEST_KIND:
+            request_kind = self._compile_request_kind
+        if type(request_kind) is not str or request_kind != self._compile_request_kind:
             return False
         if event not in _COMPILE_EVENTS:
             raise ValueError("Unknown compile event")
@@ -520,6 +549,15 @@ class CompetitionOrchestrator:
         outside EXPLOIT so a router does not apply the exploit cap during search.
         """
         if phase is not Phase.EXPLOIT:
+            if (self._control_recovery_enabled and phase is Phase.BOOTSTRAP
+                    and advanced and allow_vlm_dispatch and self._control_recovery_ready
+                    and not self._scheduler.controls_verified
+                    and elapsed >= self._scheduler.config.min_bootstrap_s):
+                accepted = self._control_recovery_consults()
+                if accepted is not None and accepted < _CONTROL_RECOVERY_MAX_CONSULTS:
+                    # A normal compile, not a refresh grant: router urgency,
+                    # in-flight, cooldown and ordinary reserve gates still apply.
+                    return True, "control_recovery", None, None
             if advanced and allow_vlm_dispatch and phase in _VLM_PHASES:
                 return True, "broad", None, None
             return False, "none", None, None
@@ -564,7 +602,11 @@ class CompetitionOrchestrator:
         stalled: bool = False,
         stamp: FrameStamp | None = None,
         estimated_cost_s: float = 0.25, cost_kind: str = "request_wall",
+        control_recovery_ready: bool = False,
+        controls_verified: bool | None = None,
     ) -> OrchestratorStepPlan:
+        if type(control_recovery_ready) is not bool or (controls_verified is not None and type(controls_verified) is not bool):
+            raise ValueError("Control recovery signals must be booleans")
         self._drain_compile_events()
         self._current_grant = None
         self._step_stamp = stamp or FrameStamp(self._game_generation, 0, frame)
@@ -572,6 +614,11 @@ class CompetitionOrchestrator:
         directive = self._guard.begin_step(frame)
         advanced = directive.tier <= DegradeTier.FAST_NO_FLOW
         scheduler = self._scheduler
+        self._control_recovery_ready = control_recovery_ready
+        if self._control_recovery_enabled and controls_verified is not None:
+            # Only the caller's existing receipt-backed evidence can activate
+            # the scheduler's already-defined system-identification early exit.
+            scheduler.controls_verified = controls_verified
         scheduler.observe_score(self._game_time(frame, elapsed_s), score)
         elapsed = scheduler.elapsed_s
         self._sample_coverage(elapsed)
@@ -614,4 +661,8 @@ class CompetitionOrchestrator:
             "runtime_guard": self._guard.summary(),
             "meta_scheduler": self._scheduler.snapshot(),
             "policy_coverage": self.coverage_snapshot(),
+            "control_recovery": {"enabled": self._control_recovery_enabled,
+                                 "compile_request_kind": self._compile_request_kind,
+                                 "accepted_since_game_start": self._control_recovery_consults(),
+                                 "bootstrap_consult_cap": _CONTROL_RECOVERY_MAX_CONSULTS},
         }

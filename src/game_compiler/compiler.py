@@ -22,7 +22,6 @@ from .dsl import (
     ALLOWED_FACTS, ALLOWED_OPS, MAX_JSON_BYTES, SCHEMA_VERSION, SKILL_ARG_ENUMS, SKILL_ARG_WHITELIST,
     DSLValidationError, _no_duplicate_keys_hook, _reject_constant, parse_validate,
 )
-from .frame_view import FrameViewBuilder, select_controlled_crops
 from .policy_engine import (
     ALLOWED_ACTION_KINDS as POLICY_ACTION_KINDS,
     ALLOWED_FACTS as POLICY_ALLOWED_FACTS,
@@ -46,6 +45,18 @@ __all__ = [
     "VLMCompilerBackend", "deterministic_repair", "reject_thinking_prefix", "select_controlled_crops",
     "serialize_compact_state",
 ]
+
+def __getattr__(name: str) -> Any:
+    # Retain historical re-exports without importing OpenCV into a compiler-only
+    # worker/test process. The real frame builder still requires its real decoder.
+    if name in {"FrameViewBuilder", "select_controlled_crops"}:
+        from . import frame_view
+
+        value = getattr(frame_view, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(name)
+
 
 MAX_OUTPUT_TOKENS = 384
 DEFAULT_MAX_VISUAL_TOKENS = 4096
@@ -461,7 +472,8 @@ def resolve_semantic_entities(
     return tuple(entities)
 
 
-def _validate_compiled_policy(raw: str, stamp: FrameStamp, targets: Any = ()) -> CompiledPolicyArtifact:
+def _validate_compiled_policy(raw: str, stamp: FrameStamp, targets: Any = (), *,
+                              program_enabled: bool = False) -> CompiledPolicyArtifact:
     document = decode_json_output(raw)
     if len(raw.encode("utf-8")) > MAX_POLICY_BYTES:
         raise DSLValidationError("Policy JSON exceeds 8 KiB limit")
@@ -472,11 +484,13 @@ def _validate_compiled_policy(raw: str, stamp: FrameStamp, targets: Any = ()) ->
     if set(policy) - _POLICY_FIELD_KEYS:
         raise DSLValidationError("Unexpected policy fields")
     try:
-        spec, errors = validate_policy_spec(policy)
+        spec, errors = validate_policy_spec(policy, program_runtime_enabled=program_enabled)
     except (TypeError, ValueError, OverflowError) as exc:
         raise DSLValidationError("Invalid policy field values") from exc
     if spec is None:
         raise DSLValidationError(f"Invalid policy: {', '.join(errors)}")
+    if "program_v1" in spec.params and spec.params["program_v1"].ttl_frames > spec.ttl_frames:
+        raise DSLValidationError("Program TTL exceeds its enclosing source policy TTL")
     # The executor resolves semantic roles and targets against live evidence.
     # A policy has no fields for model-supplied key bindings or coordinates.
     if (set(policy["weights"]) != set(spec.weights) or set(policy["params"]) != set(spec.params)
@@ -597,11 +611,14 @@ def _subprocess_model_factory() -> Callable[[dict[str, Any]], str]:
 class AsyncCompilerWorker:
     """Own one backend thread, one running request and one replaceable queued request."""
 
-    def __init__(self, backend: CompilerBackend, *, accounting_mode: str = "backend_reported") -> None:
+    def __init__(self, backend: CompilerBackend, *, accounting_mode: str = "backend_reported",
+                 preserve_active: bool = False, allow_coach: bool = False) -> None:
         if accounting_mode not in ("backend_reported", "request_wall"):
             raise ValueError("accounting_mode must be backend_reported or request_wall")
         self._backend = backend
         self._accounting_mode = accounting_mode
+        self._preserve_active = bool(preserve_active)
+        self._allowed_request_kinds = frozenset({"compile", "coach"} if allow_coach else {"compile"})
         self._lock = Lock()
         self._condition = Condition(self._lock)
         self._epoch: tuple[int, FrameStamp | None] = (0, None)
@@ -626,6 +643,7 @@ class AsyncCompilerWorker:
             "expired_results", "consumed", "lock_contention", "gpu_seconds", "latency_ms_total",
             "discarded_policy_v2_results", "unsupported_request_kind", "duplicate_requests",
             "request_identity_backpressure", "result_identity_mismatch", "fatal_contract_errors",
+            "program_outputs", "active_result_backpressure",
         ), 0))
         self._thread = Thread(target=self._run, name="ggc-compiler", daemon=True)
         self._thread.start()
@@ -687,7 +705,7 @@ class AsyncCompilerWorker:
                 return False
             if self._closed or not isinstance(request, CompileRequest):
                 return False
-            if request.request_kind != "compile":
+            if request.request_kind not in self._allowed_request_kinds:
                 self._counts["unsupported_request_kind"] += 1
                 return False
             stamp = request.stamp
@@ -701,6 +719,15 @@ class AsyncCompilerWorker:
                     return False
             epoch, barrier = self._epoch
             if barrier is not None and (not barrier.same_generation(stamp) or stamp.frame < barrier.frame):
+                return False
+            # Recovery mode gives an accepted request one opportunity to be used.
+            # A newer observation is not a cancellation of work already paid for.
+            # Actual epoch changes and source TTL still invalidate it normally.
+            if self._preserve_active and (
+                self._active is not None and self._active.epoch == epoch
+                or self._result is not None and self._result[0].epoch == epoch
+            ):
+                self._counts["active_result_backpressure"] += 1
                 return False
             last_offer = self._last_offer
             if last_offer is not None and last_offer[0] == epoch and _stamp_key(stamp) < _stamp_key(last_offer[1]):
@@ -814,6 +841,8 @@ class AsyncCompilerWorker:
             "estimated_next_cost_s": self._last_cost[0],
             "estimated_cost_kind": self._last_cost[1],
             "accounting_mode": self._accounting_mode,
+            "preserve_active": self._preserve_active,
+            "allowed_request_kinds": sorted(self._allowed_request_kinds),
         }
 
     def drain(self, timeout: float | None = None) -> bool:
@@ -868,6 +897,7 @@ class AsyncCompilerWorker:
                 if result.error_code is not None:
                     self._counts["fatal_contract_errors"] += 1
                 details = result.telemetry or {}
+                self._counts["program_outputs"] += int(details.get("program_output") is True)
                 kind = details.get("cost_kind", "request_wall")
                 cost = float(details.get("charged_inference_s", result.latency_ms / 1000))
                 self._last_cost = (cost, kind)
@@ -945,7 +975,9 @@ class AsyncCompilerWorker:
             raw = reject_thinking_prefix(output.raw)
             if _declares_policy(raw):
                 output_schema = POLICY_SCHEMA_VERSION
-                compiled_policy = _validate_compiled_policy(raw, request.stamp, request.targets)
+                compiled_policy = _validate_compiled_policy(
+                    raw, request.stamp, request.targets, program_enabled=request.program_enabled,
+                )
                 expires = compiled_policy.expires_at_frame
             else:
                 targets = _current_target_expiries(request)
@@ -1003,6 +1035,19 @@ class AsyncCompilerWorker:
                          backend_reported_gpu_seconds=output.gpu_seconds,
                          budget_charge_s=charged_seconds, request_id=request.request_id,
                          request_kind=request.request_kind)
+        telemetry.update(
+            request_features={"control_recovery": self._preserve_active,
+                              "temporal_evidence": request.temporal_evidence_enabled,
+                              "episode_memory": request.memory_enabled,
+                              "program_runtime": request.program_enabled},
+            event_image_count=len(request.event_frames),
+            event_frame_roles=[frame["role"] for frame in request.event_frames],
+            document_epoch=request.document_epoch,
+            coach_context_bytes=len(compact_json_dumps(
+                _to_wire(request.coach_context), ensure_ascii=False, separators=(",", ":"),
+            ).encode("utf-8")),
+            program_output=bool(compiled_policy is not None and "program_v1" in compiled_policy.spec.params),
+        )
         telemetry.pop("fatal_contract_error", None)
         if error_code is not None:
             telemetry["fatal_contract_error"] = error_code
@@ -1320,6 +1365,53 @@ def _area_of_overlap(a: tuple[float, ...], b: tuple[float, ...]) -> float:
 def _visual_inputs(request: CompileRequest) -> tuple[list[Any], int]:
     from PIL import Image
 
+    if request.temporal_evidence_enabled:
+        frames = request.event_frames
+        if not frames:
+            raise ValueError("Temporal request lacks fresh, source-stamped evidence frames")
+        images, seen, roles, timeline = [], set(), set(), []
+        for index, frame in enumerate(frames):
+            stamp = frame.get("stamp", {})
+            source = stamp.get("frame")
+            role = frame.get("role")
+            if (stamp.get("episode_epoch") != request.stamp.episode_epoch
+                    or stamp.get("scene_epoch") != request.stamp.scene_epoch
+                    or frame.get("document_epoch") != request.document_epoch
+                    or type(source) is not int or not 0 <= source <= request.stamp.frame
+                    or source in seen
+                    or type(frame.get("source_frame")) is not int or frame.get("source_frame") != source
+                    or type(frame.get("observed_frame")) is not int or frame.get("observed_frame") != source
+                    or role not in {"current", "before_action", "after_action"} or role in roles
+                    or (role == "current") != (index == 0)
+                    or index == 0 and source != request.stamp.frame
+                    or tuple(frame.get("viewport", ())) != request.viewport):
+                raise ValueError("Temporal evidence source/generation/order mismatch")
+            timestamp = frame.get("source_timestamp_s")
+            if (type(timestamp) not in (float, int) or not math.isfinite(timestamp) or timestamp < 0
+                    or type(request.source_timestamp_s) not in (float, int)
+                    or not math.isfinite(request.source_timestamp_s)
+                    or timestamp > request.source_timestamp_s + 1e-6
+                    or index == 0 and abs(timestamp - request.source_timestamp_s) > 1e-6):
+                raise ValueError("Temporal evidence time is invalid or from the future")
+            timeline.append((source, timestamp, role))
+            with Image.open(io.BytesIO(frame["image_jpeg"])) as decoded:
+                if (decoded.format != "JPEG" or decoded.size != request.viewport
+                        or decoded.width * decoded.height > 16_000_000):
+                    raise ValueError("Temporal JPEG format or viewport mismatch")
+                picture = decoded.convert("RGB")
+            picture.thumbnail((640, 640), Image.Resampling.LANCZOS)
+            images.append(picture)
+            seen.add(source)
+            roles.add(role)
+        timeline.sort()
+        if any(later[1] <= earlier[1] for earlier, later in zip(timeline, timeline[1:])):
+            raise ValueError("Temporal source time must advance with source frame")
+        by_role = {role: source for source, _, role in timeline}
+        if ("before_action" in by_role and "after_action" in by_role
+                and by_role["before_action"] >= by_role["after_action"]):
+            raise ValueError("Temporal before/after roles disagree with source order")
+        return images, 0
+
     if request.image_jpeg is not None:
         source = io.BytesIO(request.image_jpeg)
     elif request.image_path:
@@ -1466,6 +1558,14 @@ def serialize_compact_state(request: CompileRequest) -> str:
             affordances[kind] = {key: proof[key] for key in keys if key in proof}
     if affordances:
         data["affordances"] = affordances
+    if request.temporal_evidence_enabled:
+        data["source_time_s"] = request.source_timestamp_s
+        data["scene_epoch"] = request.stamp.scene_epoch
+        data["document_epoch"] = request.document_epoch
+        data["actual_input_ledger"] = _to_wire(request.ledger)
+        data["event_evidence"] = _to_wire(request.event_evidence)
+    if request.program_enabled:
+        data["program_extension"] = "params.program_v1:ggc_program_v1"
     return compact_json_dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -1491,12 +1591,32 @@ def compiler_messages(
     request: CompileRequest, image_count: int, *, three_shot: bool, policy_v2: bool = False,
 ) -> list[dict[str, Any]]:
     system_prompt = SYSTEM_PROMPT_POLICY_V2 if policy_v2 else SYSTEM_PROMPT_V1
+    if request.temporal_evidence_enabled:
+        system_prompt += (
+            "\nImages are labeled real source frames: current, before, after when available. "
+            "Use event_evidence times and actual input segments, never equate a planned action "
+            "or an accepted receipt with a verified outcome. Missing history remains unknown."
+        )
+    if request.coach_context:
+        system_prompt += (
+            "\nEpisode memory is host evidence, with inactive rules and model hypotheses explicitly labeled. "
+            "A historical rule requires current control witnesses; counterexamples do not prove a cause."
+        )
+    if policy_v2 and request.program_enabled:
+        from .program_ir import PROGRAM_PROMPT
+
+        system_prompt += "\n" + PROGRAM_PROMPT
     examples = POLICY_V2_THREE_SHOT_EXAMPLES if policy_v2 else THREE_SHOT_EXAMPLES
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     if three_shot:
         for example_input, example_output in examples:
             messages.append({"role": "user", "content": [{"type": "text", "text": example_input}]})
             messages.append({"role": "assistant", "content": example_output})
+    if request.coach_context:
+        messages.append({"role": "user", "content": [{"type": "text", "text":
+            "Bounded episode memory: " + compact_json_dumps(
+                _to_wire(request.coach_context), ensure_ascii=False, separators=(",", ":"),
+            )}]})
     messages.append({
         "role": "user",
         "content": [

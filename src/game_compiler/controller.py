@@ -16,6 +16,10 @@ from .compiler import (
     SemanticRoleBinding, VLMCompilerBackend, resolve_semantic_entities,
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
+from .control_metrics import ControlMetrics
+from .event_evidence import EventEvidenceBuffer
+from .coach_context import CoachContext
+from .program_runtime import ProgramRuntime, is_release_proposal
 from .competition_orchestrator import CompileGrant, PolicyAvailability
 from .evidence import current_record, evidence_record
 from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys, launch_keys
@@ -690,6 +694,16 @@ class CompilerController:
                                 if option_executor_enabled is None else option_executor_enabled)
         self._learned_shadow_enabled = (os.environ.get("GGC_LEARNED_EVIDENCE_SHADOW") == "1"
                                         if learned_evidence_shadow is None else learned_evidence_shadow)
+        self._control_recovery = os.environ.get("GGC_CONTROL_RECOVERY") == "1"
+        self._temporal_enabled = os.environ.get("GGC_TEMPORAL_EVIDENCE") == "1"
+        self._memory_enabled = os.environ.get("GGC_EPISODE_MEMORY") == "1"
+        self._program_enabled = os.environ.get("GGC_PROGRAM_RUNTIME") == "1" and not shadow
+        self._events = EventEvidenceBuffer() if self._temporal_enabled else None
+        self._coach = CoachContext() if self._memory_enabled else None
+        self._program = ProgramRuntime() if self._program_enabled else None
+        self._program_release: ActionProposal | None = None
+        self._document_epoch = 0
+        self._control_metrics = ControlMetrics()
         self._option: OptionExecutor | PointerTransaction | None = None
         self._option_dispatch: _OptionDispatch | None = None
         self._option_deadline: int | None = None
@@ -721,7 +735,8 @@ class CompilerController:
                 )
             self._learned_worker = learned_evidence_worker
         self.worker = (_OptionCompilerWorker if self._option_enabled else AsyncCompilerWorker)(
-            backend, accounting_mode=inference_accounting_mode,
+            backend, accounting_mode=inference_accounting_mode, preserve_active=self._control_recovery,
+            allow_coach=self._memory_enabled or self._program_enabled,
         )
         self._effective_budget = {
             "max_consults": max_consults_per_episode, "max_inference_s": max_gpu_seconds_per_episode,
@@ -765,6 +780,14 @@ class CompilerController:
         self.reset_for_new_game()
 
     def reset_for_new_game(self, game_epoch: int | None = None) -> None:
+        if self._program is not None:
+            self._program.reset()
+        if self._events is not None:
+            self._events.reset()
+        if self._coach is not None:
+            self._coach.reset()
+        self._program_release = None
+        self._control_metrics.reset()
         self._reset_option("episode_reset")
         self._reset_learned_shadow()
         self._finish_pending_card(failure_mode="interrupted")
@@ -809,6 +832,7 @@ class CompilerController:
         self._reset_recovery()
 
     def on_restart(self, frame: int) -> None:
+        self._revoke_program("same_game_restart")
         self._reset_option("same_game_restart")
         self._reset_learned_shadow()
         self._game_memory.on_restart(frame)
@@ -874,6 +898,7 @@ class CompilerController:
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
+        self._revoke_program("episode_terminal")
         self._reset_option("episode_terminal")
         self._reset_learned_shadow()
         self.worker.invalidate_epoch()
@@ -886,6 +911,7 @@ class CompilerController:
         self._finish_pending_card(failure_mode="interrupted")
 
     def close(self) -> None:
+        self._revoke_program("controller_closed")
         self._reset_option("controller_closed")
         try:
             learned, self._learned_worker = self._learned_worker, None
@@ -921,6 +947,104 @@ class CompilerController:
         if self._perception is not None:
             self._perception.set_optical_flow_allowed(allowed)
 
+    def _revoke_program(self, reason: str) -> None:
+        if self._program is not None and self._program.active:
+            self._program_release = self._program.revoke(reason).proposal
+            self._retire_program_policy()
+
+    def _retire_program_policy(self) -> None:
+        """A stopped program cannot keep its enclosing policy available for reuse."""
+        if self._vlm_policy is not None and "program_v1" in self._vlm_policy.spec.params:
+            self._vlm_policy = None
+        self._policy_executable_stamp = None
+        self._plan_failed = True
+
+    def _take_program_release(self) -> ActionProposal | None:
+        proposal, self._program_release = self._program_release, None
+        return proposal
+
+    def take_program_release(self) -> ActionProposal | None:
+        """Drain cancellation generated after packet housekeeping, before arbitration."""
+        return self._take_program_release()
+
+    def prepare_selected_action(self, tool: str, reason: str) -> ActionProposal | None:
+        """Neutralize the outgoing owner before a different owner takes input."""
+        if (self._program is not None and self._program.active
+                and tool != "skip" and not reason.startswith("program:")):
+            self._revoke_program("ownership_changed")
+        return self._take_program_release()
+
+    def program_housekeeping(self, ledger: Any, frame: int, *, terminal: bool = False) -> ActionProposal | None:
+        """Process receipt/expiry independently of image freshness and planning.
+
+        Called for every packet, including repeated images, terminal packets and
+        orchestrator emergency tiers. It never evaluates new visual decisions.
+        """
+        self._document_epoch = ledger.epoch
+        self._control_metrics.observe(ledger, frame)
+        if terminal:
+            self._revoke_program("episode_terminal")
+        view = getattr(self, "_policy_availability_view", None)
+        if view is not None and (self._program is not None or self._events is not None or self._coach is not None):
+            maintenance = replace(
+                view, stamp=FrameStamp(ledger.episode_epoch, view.stamp.scene_epoch, frame),
+                input_state={**view.input_state, "observation_freshness": {
+                    "source_advanced": False, "observed_frame": frame,
+                    "picture_source_frame": view.stamp.frame,
+                }},
+            )
+            bundle = None
+            if self._events is not None:
+                self._events.observe(maintenance, None, ledger, document_epoch=ledger.epoch, elapsed_s=None)
+                bundle = self._events.build(maintenance.stamp, document_epoch=ledger.epoch)
+            if self._coach is not None:
+                self._coach.observe(maintenance, document_epoch=ledger.epoch,
+                                    receipt=ledger.last_receipt, event_bundle=bundle)
+            if self._program is not None and self._program.active:
+                tick = self._program.tick(maintenance, ledger.epoch, receipt=ledger.last_receipt)
+                if not self._program.active:
+                    self._retire_program_policy()
+                if tick.release_requested:
+                    self._program_release = tick.proposal
+        return self._take_program_release()
+
+    def note_selected_action(self, action: Any, decision_id: int, frame: int, cadence: int,
+                             proposal: ActionProposal | None = None, *, shadow: bool = False) -> None:
+        """Observe the final arbiter output, including actions from other owners."""
+        if shadow:
+            return
+        reason = str(action.meta.get("reason", ""))
+        exact = proposal is not None and proposal.tool == action.tool and proposal.action_params() == action.params
+        if not exact and proposal is not None and proposal.tool == action.tool:
+            try:
+                from gga.protocol import validate
+
+                exact = (self._last_viewport is not None
+                         and validate(proposal.tool, proposal.action_params(), *self._last_viewport) == action.params)
+            except (ImportError, TypeError, ValueError):
+                exact = False
+        owned = (proposal is not None and reason == proposal.evidence
+                 and exact
+                 and action.tool != "skip" and not is_release_proposal(proposal)
+                 and not action.meta.get("validated_fallback")
+                 and (reason.startswith(VLM_POLICY_EVIDENCE) or reason.startswith("program:")))
+        if (self._program is not None and self._program.active
+                and action.tool != "skip" and not reason.startswith("program:")):
+            # A caller outside Chimera may already have committed a replacement.
+            # It now owns input; a delayed release must not erase its next action.
+            self._program.revoke("ownership_changed_after_dispatch")
+            self._retire_program_policy()
+        self._control_metrics.dispatched(action, decision_id, frame, cadence, model_owned=owned,
+                                         lease_frames=proposal.lease_frames if owned else 0)
+
+    def control_recovery_signals(self, stamp: FrameStamp, cadence: int) -> tuple[bool, bool]:
+        view = getattr(self, "_policy_availability_view", None)
+        valid = (view is not None and view.stamp.same_generation(stamp)
+                 and 0 <= stamp.frame - view.stamp.frame <= max(1, cadence)
+                 and view.facts.get("gameplay_confirmed") == TriState.TRUE
+                 and view.facts.get("scene_changed") == TriState.FALSE)
+        return bool(valid), bool(valid and _verified_controls(view, through_frame=stamp.frame))
+
     def tick(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
@@ -934,6 +1058,7 @@ class CompilerController:
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
+        self._document_epoch = ledger.epoch
         # These ephemeral values are refreshed before every exit from tick;
         # their stamp also prevents a previous episode from being counted.
         self._policy_availability_view = view
@@ -951,6 +1076,7 @@ class CompilerController:
         self._offered_grid = None
         cancelled, self._restart_release = self._restart_release, None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
+            self._revoke_program("scene_changed")
             self._reset_option("scene_changed")
             self._reset_learned_shadow()
             self._vlm_policy = None
@@ -976,9 +1102,22 @@ class CompilerController:
         self._last_stamp = stamp
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
+        if _verified_controls(view) and self._first_verified_control_frame is None:
+            self._first_verified_control_frame = stamp.frame
+        event_bundle = None
+        if self._events is not None:
+            self._events.observe(view, getattr(obs, "image", None), ledger,
+                                 document_epoch=ledger.epoch, elapsed_s=getattr(obs, "elapsed_s", None))
+            event_bundle = self._events.build(stamp, document_epoch=ledger.epoch)
+        if self._coach is not None:
+            self._coach.observe(view, document_epoch=ledger.epoch, receipt=receipt, event_bundle=event_bundle)
+        if self._program_release is not None:
+            return self._guard_proposal(view, state, self._take_program_release(), fps)
         if self._learned_worker is not None:
             self._observe_learned_shadow(view, ledger, small_bgr)
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        if self._coach is not None:
+            self._coach.observe_progress(view, progress, document_epoch=ledger.epoch)
         if self._ui_tracker is not None:
             view = self._observe_recovery(view, state, small_bgr, ledger, bootstrap, ocr_result, progress)
         self._observe_perception(view, state, small_bgr, ledger, source_fps, can_control=can_control)
@@ -1022,6 +1161,7 @@ class CompilerController:
         plan = None
         acquisition_deadline = None
         if completed is not None:
+            self._control_metrics.completion(completed, stamp.frame)
             self._completions.append({
                 "request_id": completed.request_id, "issued_frame": completed.stamp.frame,
                 "request_kind": completed.request_kind,
@@ -1116,6 +1256,17 @@ class CompilerController:
             )))
             request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered,
                                            option_preferences=preferences, include_crops=not self._heuristic)
+            if request is not None:
+                request = replace(
+                    request, document_epoch=ledger.epoch,
+                    request_kind="coach" if self._memory_enabled or self._program_enabled else "compile",
+                    temporal_evidence_enabled=self._temporal_enabled,
+                    event_frames=event_bundle.request_frames() if event_bundle is not None else (),
+                    event_evidence=event_bundle.metadata() if event_bundle is not None else {},
+                    memory_enabled=self._memory_enabled,
+                    coach_context=self._coach.snapshot(stamp, document_epoch=ledger.epoch) if self._coach else {},
+                    program_enabled=self._program_enabled,
+                )
             if request is not None and compile_grant is not None and compile_event_sink is not None:
                 compile_event_sink(compile_grant.grant_id, request.request_id, "offered")
             accepted_offer = (request is not None and self.worker.offer(request, compile_grant=compile_grant))
@@ -1133,9 +1284,33 @@ class CompilerController:
                     if cancelled is not None and not can_preserve_inputs(view):
                         return cancelled
         if not may_act:
+            self._revoke_program("control_unavailable")
+            if self._program_release is not None:
+                return self._guard_proposal(view, state, self._take_program_release(), fps)
             cancelled = self.macro.invalidate("control_unavailable") if self.macro.active else None
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
+
+        if self._program is not None and self._program.active:
+            if os.environ.get("GGC_DISABLE_CPG") == "1" or state.respawn_suspected:
+                self._revoke_program("policy_disabled_or_respawn")
+                return self._guard_proposal(view, state, self._take_program_release(), fps)
+            result = self._program.tick(view, ledger.epoch, receipt=receipt,
+                                        elapsed_s=getattr(obs, "elapsed_s", None))
+            if not self._program.active:
+                self._retire_program_policy()
+            if result.request_consult:
+                self._plan_failed = True
+            proposal = result.proposal
+            if proposal is None and result.reason in {"await_receipt", "no_new_observation"}:
+                proposal = ActionProposal("skip", {}, 1, f"program:{self._program.spec.program_hash}:hold", "program")
+            if proposal is not None:
+                guarded = self._guard_proposal(view, state, proposal, fps)
+                if guarded is not proposal and self._program.active:
+                    self._revoke_program("guard_rejected")
+                    guarded = self._guard_proposal(view, state, self._take_program_release(), fps)
+                self._turn_counts["program_proposed"] += 1
+                return guarded
 
         if (self._option_enabled and not harmed and not paused and not self.macro.active
                 and (self._cpg_enabled or has_vlm_policy) and os.environ.get("GGC_DISABLE_CPG") != "1"):
@@ -1520,11 +1695,28 @@ class CompilerController:
             return
         if not self._allow_vlm_policy:
             return
+        program = artifact.spec.params.get("program_v1")
+        if program is not None:
+            source_doc = (result.telemetry or {}).get("document_epoch")
+            if (self._program is None or source_doc != self._document_epoch
+                    or not self._program.install(program, artifact.stamp, stamp, self._document_epoch,
+                                                 result.request_id, source_document_epoch=source_doc)):
+                self._turn_counts["program_install_rejected"] += 1
+                return
+            self._turn_counts["program_mounted"] += 1
+            self.macro.invalidate("program_installed")
+            self._reset_option("program_installed")
+            self._option_release = None
+            self._inbox.clear()
+            self._program.require_handoff_release()
+            self._finish_pending_card(failure_mode="interrupted")
+        elif self._program is not None and self._program.active:
+            self._revoke_program("policy_replaced")
         self._is_vlm = self._cpg_enabled = True
         self._mount_vlm_policy(artifact)
         if self._compile_layout is not None and self._compile_layout[0] == artifact.stamp:
             fingerprint = self._compile_layout[1]
-            if fingerprint is not None:
+            if fingerprint is not None and program is None:
                 self._vlm_policy_cache[fingerprint] = artifact.spec
                 self._vlm_policy_cache.move_to_end(fingerprint)
                 self._vlm_role_cache[fingerprint] = artifact.role_bindings
@@ -1649,9 +1841,10 @@ class CompilerController:
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr)
         source_fps = float((obs.info or {}).get("fps", 20) or 20)
         self._observe_perception(view, state, small_bgr, ledger, source_fps, can_control=True)
-        return self._guard_proposal(view, state, proposal, max(1.0, source_fps))
+        return self._guard_proposal(view, state, self._take_program_release() or proposal, max(1.0, source_fps))
 
     def interrupt_macro(self, reason: str) -> None:
+        self._revoke_program(reason)
         if self.macro.active:
             self.macro.invalidate(reason)
             self._finish_pending_card(failure_mode="interrupted")
@@ -1659,6 +1852,11 @@ class CompilerController:
     def _guard_proposal(
         self, view: FrameView, state: Any, proposal: ActionProposal | None, fps: float,
     ) -> ActionProposal | None:
+        # The canonical empty-input replacement is safe without current visual
+        # or control witnesses. All other program outputs use the same shield,
+        # lease compilation, witnesses and final official validation as policies.
+        if proposal is not None and is_release_proposal(proposal):
+            return proposal
         controls = _verified_controls(view)
         if controls and self._first_verified_control_frame is None:
             self._first_verified_control_frame = view.stamp.frame
@@ -2208,6 +2406,16 @@ class CompilerController:
             self._turn_counts["shadow_only_proposals"] += 1
             self._turn_counts["shadow_agreements"] += int(exact)
             return
+        if proposal.evidence.startswith("program:") and self._program is not None:
+            dispatched = self._program.mark_dispatched(
+                proposal, decision_id, accepted_exact=exact and selected, dispatched_params=action.params,
+            )
+            if dispatched:
+                self._turn_counts["program_dispatched"] += 1
+                self._turn_counts["proposals_dispatched"] += 1
+                if proposal.tool != "skip" and not is_release_proposal(proposal):
+                    self._turn_counts["vlm_policy_v2_dispatched"] += 1
+                    self._policy_executable_stamp = self._last_stamp
         dispatch = self._option_dispatch
         if dispatch is not None and dispatch.output.proposal is proposal and dispatch.decision_id is None:
             if exact and selected:
@@ -2318,6 +2526,18 @@ class CompilerController:
                 "router_rejections": self.router.rejection_counts(),
                 "router_cost_by_kind": dict(self.router.cost_by_kind),
                 "effective_budget": dict(self._effective_budget),
+                "r18_features": {"control_recovery": self._control_recovery,
+                                 "temporal_evidence": self._temporal_enabled,
+                                 "episode_memory": self._memory_enabled,
+                                 "program_runtime": self._program_enabled},
+                "control_metrics": self._control_metrics.stats(),
+                "event_evidence_stats": self._events.stats() if self._events is not None else {},
+                "coach_context_stats": self._coach.stats() if self._coach is not None else {},
+                "program_runtime_stats": self._program.stats() if self._program is not None else {},
+                "program_mounted": self._turn_counts["program_mounted"],
+                "program_proposed": self._turn_counts["program_proposed"],
+                "program_dispatched": self._turn_counts["program_dispatched"],
+                "program_install_rejected": self._turn_counts["program_install_rejected"],
                 "policy_availability": (
                     {"source": {"episode_epoch": available.source.episode_epoch,
                                 "scene_epoch": available.source.scene_epoch, "frame": available.source.frame},

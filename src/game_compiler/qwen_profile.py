@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import time
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
@@ -36,6 +36,7 @@ EXPERT_TARGET = r"re:^mtp\.layers\.0\.mlp\.experts\.[0-9]+\.(gate_proj|up_proj|d
 DENSE_IGNORE = r"re:^(?!mtp\.layers\.0\.mlp\.experts(?:\.|$)).*"
 ASSET_SCHEMA = "ggc_qwen_assets_v1"
 PROOF_SCHEMA = "ggc_qwen_startup_v1"
+READONLY_SNAPSHOT_SCHEMA = "ggc_qwen_readonly_snapshot_v1"
 # Audited da-fr/arc-agi-3-solution/serving/build_bundle_pennyroyal.sh,
 # Git blob 8c8e3a835d2804c3f5b1d2b97a93d153bcb8d742, final patch chain.
 PATCHED_SOURCES = {
@@ -143,7 +144,86 @@ def _file_record(path: Path) -> tuple[str, int, int, int, int]:
     return str(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev
 
 
-def _verify_files(root: Path, files: Any, *, sized: bool) -> list[tuple[str, int, int, int, int]]:
+def _readonly_mount(path: Path) -> bool:
+    """OS mount state, never a manifest field or Unix permission-bit guess."""
+    try:
+        return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+    except (AttributeError, OSError):
+        return False
+
+
+def _readonly_weight_record(root: Path, path: Path) -> tuple[str, int, int, int, int]:
+    resolved = path.resolve()
+    _require(root != Path("/") and resolved.is_relative_to(root), "Readonly weight escapes its model root")
+    _require(_readonly_mount(root) and _readonly_mount(resolved),
+             "Readonly snapshot requires OS ST_RDONLY on model roots and weight files")
+    return _file_record(path)
+
+
+def _weight_entries(document: dict[str, Any]) -> dict[str, tuple[Path, Path, dict[str, Any]]]:
+    """Inventory keys cannot be chosen by the snapshot itself."""
+    entries = {}
+    for kind in ("model", "draft"):
+        spec = document.get(kind)
+        _require(isinstance(spec, dict) and isinstance(spec.get("files"), dict), "Missing pinned weight inventory")
+        root = _root(spec.get("path"))
+        _require(root != Path("/"), "A model root cannot be the filesystem root")
+        for name, record in spec["files"].items():
+            _relative(name)
+            if name.endswith(".safetensors"):
+                _require(isinstance(record, dict) and set(record) == {"size", "sha256"}, "Invalid pinned weight record")
+                entries[f"{kind}/{name}"] = root, _under(root, name), record
+    _require(entries and any(key.startswith("model/") for key in entries)
+             and any(key.startswith("draft/") for key in entries), "Readonly snapshot requires target and draft weights")
+    return entries
+
+
+def _load_readonly_snapshot(
+    path: str | Path, expected_sha256: str, document: dict[str, Any], manifest_sha256: str,
+) -> dict[str, tuple[str, int, int, int, int]]:
+    snapshot_path = Path(path)
+    _require(snapshot_path.is_absolute(), "Readonly snapshot path must be absolute")
+    _require(isinstance(expected_sha256, str) and _SHA.fullmatch(expected_sha256) is not None,
+             "An independently pinned readonly snapshot SHA256 is required")
+    _require(snapshot_path.is_file(), "Missing readonly snapshot")
+    before = _file_record(snapshot_path)
+    with snapshot_path.open("rb") as stream:
+        raw = stream.read(4 * 1024 * 1024 + 1)
+    _require(len(raw) <= 4 * 1024 * 1024, "Oversized readonly snapshot")
+    _require(hashlib.sha256(raw).hexdigest() == expected_sha256, "Readonly snapshot checksum mismatch")
+    try:
+        snapshot = json.loads(raw, object_pairs_hook=_pairs,
+                              parse_constant=lambda token: (_ for _ in ()).throw(QwenProfileError(token)))
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise QwenProfileError("Invalid readonly snapshot JSON") from exc
+    _require(before == _file_record(snapshot_path), "Readonly snapshot changed while reading")
+    _require(isinstance(snapshot, dict)
+             and set(snapshot) == {"schema_version", "profile_id", "asset_manifest_sha256", "roots", "weights"}
+             and snapshot["schema_version"] == READONLY_SNAPSHOT_SCHEMA and snapshot["profile_id"] == PROFILE_ID
+             and snapshot["asset_manifest_sha256"] == manifest_sha256, "Readonly snapshot manifest binding mismatch")
+    roots = {kind: str(_root(document[kind]["path"])) for kind in ("model", "draft")}
+    _require(snapshot["roots"] == roots, "Readonly snapshot model roots mismatch")
+    entries = _weight_entries(document)
+    weights = snapshot["weights"]
+    _require(isinstance(weights, dict) and set(weights) == set(entries), "Readonly snapshot weight inventory mismatch")
+    records = {}
+    for key, (root, weight, spec) in entries.items():
+        saved = weights[key]
+        _require(isinstance(saved, dict) and set(saved) == {"resolved_path", "record", "sha256"},
+                 "Invalid readonly snapshot weight entry")
+        record = saved["record"]
+        _require(isinstance(record, list) and len(record) == 5 and record[0] == str(weight)
+                 and all(type(value) is int and value >= 0 for value in record[1:])
+                 and record[1] == spec["size"] and saved["sha256"] == spec["sha256"],
+                 "Readonly snapshot weight metadata/content binding mismatch")
+        _require(saved["resolved_path"] == str(weight.resolve()), "Readonly snapshot resolved path changed")
+        _require(tuple(record) == _readonly_weight_record(root, weight), "Readonly snapshot weight metadata changed")
+        records[str(weight)] = tuple(record)
+    return records
+
+
+def _verify_files(root: Path, files: Any, *, sized: bool,
+                  readonly_weights: dict[str, tuple] | None = None) -> list[tuple[str, int, int, int, int]]:
     _require(isinstance(files, dict) and bool(files), f"Empty file inventory: {root}")
     records = []
     for name, spec in sorted(files.items()):
@@ -158,7 +238,12 @@ def _verify_files(root: Path, files: Any, *, sized: bool) -> list[tuple[str, int
         _require(isinstance(expected, str) and _SHA.fullmatch(expected) is not None,
                  f"Invalid asset SHA256: {name}")
         before = _file_record(path)
-        _require(sha256_file(path) == expected, f"Asset checksum mismatch: {name}")
+        if readonly_weights is not None and name.endswith(".safetensors"):
+            _require(sized and str(path) in readonly_weights and readonly_weights[str(path)] == before,
+                     f"Weight missing from verified readonly snapshot: {name}")
+            _require(before == _readonly_weight_record(root, path), f"Readonly weight metadata changed: {name}")
+        else:
+            _require(sha256_file(path) == expected, f"Asset checksum mismatch: {name}")
         _require(before == _file_record(path), f"Asset changed while hashing: {name}")
         records.append(before)
     return records
@@ -238,12 +323,13 @@ def _index(root: Path, files: dict[str, Any], *, draft: bool) -> dict[str, str]:
     return weights
 
 
-def _model(root: Path, spec: dict[str, Any], *, draft: bool) -> tuple[dict[str, Any], list]:
+def _model(root: Path, spec: dict[str, Any], *, draft: bool,
+           readonly_weights: dict[str, tuple] | None = None) -> tuple[dict[str, Any], list]:
     wanted = DRAFT_ID if draft else MODEL_ID
     _require(spec.get("repo_id") == wanted and _REV.fullmatch(str(spec.get("revision", ""))) is not None,
              f"Pin a full source revision for {wanted}")
     files = spec.get("files")
-    records = _verify_files(root, files, sized=True)
+    records = _verify_files(root, files, sized=True, readonly_weights=readonly_weights)
     required = {"config.json", "model.safetensors.index.json"}
     if not draft:
         required.update(_PROCESSOR_FILES)
@@ -362,6 +448,7 @@ class VerifiedQwenAssets:
     _bundle_json: str
     _metadata_json: str
     _records: tuple[tuple[str, int, int, int, int], ...]
+    _full_verified_readonly: bool = field(default=False, init=False, repr=False, compare=False)
 
     @property
     def model_id(self) -> str:
@@ -377,8 +464,18 @@ class VerifiedQwenAssets:
         return json.loads(self._metadata_json)
 
 
-def verify_qwen_manifest(path: str | Path, expected_sha256: str) -> VerifiedQwenAssets:
-    """Fully hash mounted assets against an external trust root; never download."""
+def verify_qwen_manifest(
+    path: str | Path, expected_sha256: str, *, readonly_snapshot_path: str | Path | None = None,
+    readonly_snapshot_sha256: str | None = None,
+) -> VerifiedQwenAssets:
+    """Verify offline assets; an explicit pinned readonly snapshot avoids rehashing weights.
+
+    The default remains full SHA256 verification.  The opt-in path still hashes
+    every non-weight asset and validates every safetensors header/index.  Missing
+    or invalid snapshot evidence is an error, never a fallback to a GPU-time hash.
+    """
+    _require((readonly_snapshot_path is None) == (readonly_snapshot_sha256 is None),
+             "Readonly snapshot path and SHA256 must be supplied together")
     path = Path(path).absolute()
     _require(isinstance(expected_sha256, str) and _SHA.fullmatch(expected_sha256) is not None,
              "An independently trusted deployment manifest SHA256 is required")
@@ -387,6 +484,14 @@ def verify_qwen_manifest(path: str | Path, expected_sha256: str) -> VerifiedQwen
     _require(set(document) == {"schema_version", "profile_id", "model", "draft", "wheelhouse", "python"}
              and document["schema_version"] == ASSET_SCHEMA and document["profile_id"] == PROFILE_ID,
              "Unexpected deployment manifest schema/profile")
+    weight_entries = _weight_entries(document)
+    full_readonly = readonly_snapshot_path is None and all(
+        _readonly_mount(root) and _readonly_mount(weight.resolve())
+        for root, weight, _ in weight_entries.values()
+    )
+    readonly_weights = (_load_readonly_snapshot(readonly_snapshot_path, readonly_snapshot_sha256,
+                                               document, expected_sha256)
+                        if readonly_snapshot_path is not None else None)
     roots = {}
     records = [_file_record(path)]
     for key in ("model", "draft"):
@@ -394,7 +499,7 @@ def verify_qwen_manifest(path: str | Path, expected_sha256: str) -> VerifiedQwen
         _require(isinstance(spec, dict) and set(spec) == {"path", "repo_id", "revision", "files"},
                  f"Unexpected {key} manifest fields")
         roots[key] = _root(spec["path"])
-        _, model_records = _model(roots[key], spec, draft=(key == "draft"))
+        _, model_records = _model(roots[key], spec, draft=(key == "draft"), readonly_weights=readonly_weights)
         records.extend(model_records)
     bundle_spec = document["wheelhouse"]
     _require(isinstance(bundle_spec, dict) and set(bundle_spec) == {"path", "manifest_sha256"},
@@ -423,16 +528,60 @@ def verify_qwen_manifest(path: str | Path, expected_sha256: str) -> VerifiedQwen
         "quantization": "auto-round", "ple_dtype": "bfloat16", "ple_offload": "cpu",
         "draft_quantization": "compressed-tensors:int4:g32:symmetric",
         "served_model": PROFILE_ID + "-" + expected_sha256[:12], "c0": True,
+        "asset_verification_mode": "readonly_snapshot" if readonly_weights is not None else "full_sha256",
     }
-    return VerifiedQwenAssets(str(path), expected_sha256, roots["model"], roots["draft"], roots["wheelhouse"],
-                              Path(py["executable"]), json.dumps(document), json.dumps(bundle),
-                              json.dumps(metadata), tuple(records))
+    if readonly_weights is not None:
+        metadata["readonly_snapshot_sha256"] = readonly_snapshot_sha256
+    assets = VerifiedQwenAssets(str(path), expected_sha256, roots["model"], roots["draft"], roots["wheelhouse"],
+                                Path(py["executable"]), json.dumps(document), json.dumps(bundle),
+                                json.dumps(metadata), tuple(records))
+    if full_readonly:
+        _require(all(_readonly_mount(root) and _readonly_mount(weight.resolve())
+                     for root, weight, _ in weight_entries.values()), "Weight mount changed during full verification")
+        object.__setattr__(assets, "_full_verified_readonly", True)
+    _unchanged(assets)
+    return assets
+
+
+def write_readonly_snapshot(assets: VerifiedQwenAssets, output: str | Path) -> dict[str, Any]:
+    """CPU preparation only: attest a successful full hash on the same readonly mount.
+
+    Reusing inode/device metadata across a different mount is deliberately
+    rejected.  Pin the returned small snapshot SHA256 in the deployment route;
+    the GPU startup path cannot create or refresh this file.
+    """
+    _require(isinstance(assets, VerifiedQwenAssets) and assets._full_verified_readonly,
+             "Snapshot creation requires this process's full SHA256 verification on readonly mounts")
+    _unchanged(assets)
+    document = json.loads(assets._document_json)
+    weights = {}
+    for key, (root, weight, spec) in _weight_entries(document).items():
+        record = _readonly_weight_record(root, weight)
+        _require(record in assets._records, "Weight changed since CPU full verification")
+        weights[key] = {"resolved_path": str(weight.resolve()), "record": list(record), "sha256": spec["sha256"]}
+    snapshot = {"schema_version": READONLY_SNAPSHOT_SCHEMA, "profile_id": PROFILE_ID,
+                "asset_manifest_sha256": assets.manifest_sha256,
+                "roots": {"model": str(assets.model_dir), "draft": str(assets.draft_dir)}, "weights": weights}
+    destination = Path(output).absolute()
+    _require(not any(destination.resolve().is_relative_to(root) for root in (
+        assets.model_dir, assets.draft_dir, assets.wheelhouse_dir)), "Snapshot output must be outside asset roots")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    raw = _canonical(snapshot) + b"\n"
+    # Do not overwrite a pinned attestation used by another task.
+    with destination.open("xb") as stream:
+        stream.write(raw)
+    return {"readonly_snapshot": str(destination), "readonly_snapshot_sha256": hashlib.sha256(raw).hexdigest(),
+            "asset_manifest_sha256": assets.manifest_sha256, "weight_files": len(weights),
+            "weight_bytes": sum(row["record"][1] for row in weights.values())}
 
 
 def _unchanged(assets: VerifiedQwenAssets) -> None:
     for record in assets._records:
         _require(Path(record[0]).is_file() and _file_record(Path(record[0])) == record,
                  f"Verified asset changed; repeat full verification: {record[0]}")
+    if assets.verified_metadata.get("asset_verification_mode") == "readonly_snapshot" or assets._full_verified_readonly:
+        for root, weight, _ in _weight_entries(json.loads(assets._document_json)).values():
+            _readonly_weight_record(root, weight)
 
 
 def _work_root(assets: VerifiedQwenAssets, work_dir: str | Path) -> Path:

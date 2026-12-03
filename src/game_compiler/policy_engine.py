@@ -180,6 +180,7 @@ def _in_range(val: Any, lo: float, hi: float) -> bool:
 
 def validate_policy_spec(
     raw: bytes | str | dict[str, Any], *, option_executor_enabled: bool | None = None,
+    program_runtime_enabled: bool = False,
 ) -> tuple[PolicySpec | None, list[str]]:
     parsed, errors = _coerce_json_bytes(raw)
     if parsed is None:
@@ -257,6 +258,17 @@ def validate_policy_spec(
             errors.extend(plan_errors)
             if nested and option_plan is not None:
                 params["option_plan_v1"] = option_plan
+
+    if isinstance(params_raw, dict) and "program_v1" in params_raw:
+        if not program_runtime_enabled:
+            errors.append("program_runtime_disabled")
+        else:
+            from .program_ir import validate_program_spec
+
+            program, program_errors = validate_program_spec(params_raw["program_v1"])
+            errors.extend(program_errors)
+            if program is not None:
+                params["program_v1"] = program
 
     rules_raw = parsed.get("rules")
     rules_list: list[PolicyRule] = []

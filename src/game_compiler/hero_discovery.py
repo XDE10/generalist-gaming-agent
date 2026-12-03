@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, replace
 from math import ceil, floor, hypot, isfinite
 from typing import TYPE_CHECKING
@@ -148,7 +149,12 @@ class ActionHeroDiscoverer:
     The hero is the last verified observation in this generation.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, fine_grid: bool | None = None) -> None:
+        # The handoff's refinement stays enabled by default. Frozen ablations
+        # can reproduce the prior detector without changing receipt gates.
+        self.fine_grid = os.environ.get("GGC_HERO_FINE_GRID", "1") == "1" if fine_grid is None else fine_grid
+        if type(self.fine_grid) is not bool:
+            raise ValueError("fine_grid must be a bool")
         self.on_new_game()
 
     @property
@@ -255,7 +261,7 @@ class ActionHeroDiscoverer:
                                        bg_dx_norm, bg_dy_norm)
         # Nearby but unrelated effects can merge after coarse-grid dilation.
         # Retry only failed single proposals, and still require one valid actor.
-        if len(candidates) == 1 and not trials:
+        if self.fine_grid and len(candidates) == 1 and not trials:
             candidates = self._candidate_bounds(changes, grid_h=2 * _GRID_H, grid_w=2 * _GRID_W)
             if len(candidates) > 1:
                 trials = self._candidate_trials(previous, current, changes, candidates, x0, y0, stamp,

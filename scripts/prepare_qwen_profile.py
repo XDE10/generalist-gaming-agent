@@ -165,20 +165,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--expected-manifest-sha256", required=True,
                         help="External, reviewed trust root; do not auto-read it from the asset directory")
+    parser.add_argument("--readonly-snapshot", type=Path,
+                        help="CPU-prepared proof for the same immutable weight mount; required for launch")
+    parser.add_argument("--readonly-snapshot-sha256",
+                        help="Independently pinned SHA256 of the readonly snapshot")
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--port", type=int, default=8001)
     parser.add_argument("--no-mtp", action="store_true",
                         help="Diagnostic MTP-off control; production frozen C0 routes require NEXTN")
     parser.add_argument("--startup-budget-s", type=float, default=840,
-                        help="Total time from CLI entry, including full hashes/install (max 900)")
+                        help="Total time from CLI entry, including required verification/install (max 900)")
     args = parser.parse_args(argv)
     started = time.monotonic()
     if not 0 < args.startup_budget_s <= 900:
         parser.error("--startup-budget-s must be within (0, 900]")
     if args.command != "verify" and args.work_dir is None:
         parser.error("--work-dir is required for prepare/install/launch")
+    if (args.readonly_snapshot is None) != (args.readonly_snapshot_sha256 is None):
+        parser.error("--readonly-snapshot and --readonly-snapshot-sha256 must be provided together")
+    if args.command == "launch" and args.readonly_snapshot is None:
+        parser.error("launch requires a CPU-prepared readonly snapshot; full weight hashing is forbidden at GPU startup")
     try:
-        assets = verify_qwen_manifest(args.manifest, args.expected_manifest_sha256)
+        verification_options = ({"readonly_snapshot_path": args.readonly_snapshot,
+                                 "readonly_snapshot_sha256": args.readonly_snapshot_sha256}
+                                if args.readonly_snapshot is not None else {})
+        assets = verify_qwen_manifest(args.manifest, args.expected_manifest_sha256, **verification_options)
         result = {"status": "assets_verified", **assets.verified_metadata}
         if args.command != "verify":
             work = args.work_dir.absolute()
