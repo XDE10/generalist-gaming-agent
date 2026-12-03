@@ -1,0 +1,180 @@
+Loading safetensors checkpoint shards:  34% Completed | 13/38 [01:17<03:11,  7.64s/it]
+Loading safetensors checkpoint shards:  37% Completed | 14/38 [01:25<03:05,  7.74s/it]
+Loading safetensors checkpoint shards:  39% Completed | 15/38 [01:26<02:11,  5.71s/it]
+Loading safetensors checkpoint shards:  42% Completed | 16/38 [01:33<02:14,  6.12s/it]
+Loading safetensors checkpoint shards:  45% Completed | 17/38 [01:40<02:14,  6.39s/it]
+Loading safetensors checkpoint shards:  47% Completed | 18/38 [01:47<02:11,  6.59s/it]
+Loading safetensors checkpoint shards:  50% Completed | 19/38 [01:55<02:10,  6.86s/it]
+Loading safetensors checkpoint shards:  53% Completed | 20/38 [02:02<02:07,  7.06s/it]
+Loading safetensors checkpoint shards:  55% Completed | 21/38 [02:09<01:59,  7.03s/it]
+rs checkpoint shards:  26% Completed | 10/38 [00:54<03:24,  7.32s/it]
+Loading safetensors checkpoint shards:  29% Completed | 11/38 [01:02<03:22,  7.50s/it]
+Loading safetensors checkpoint shards:  32% Completed | 12/38 [01:10<03:18,  7.65s/it]
+Loading safetensors checkpoint shards:  34% Completed | 13/38 [01:17<03:11,  7.64s/it]
+Loading safetensors checkpoint shards:  37% Completed | 14/38 [01:25<03:05,  7.74s/it]
+Loading safetensors checkpoint shards:  39% Completed | 15/38 [01:26<02:11,  5.71s/it]
+Loading safetensors checkpoint shards:  42% Completed | 16/38 [01:33<02:14,  6.12s/it]
+Loading safetensors checkpoint shards:  45% Completed | 17/38 [01:40<02:14,  6.39s/it]
+Loading safetensors checkpoint shards:  47% Completed | 18/38 [01:47<02:11,  6.59s/it]
+Loading safetensors checkpoint shards:  50% Completed | 19/38 [01:55<02:10,  6.86s/it]
+Loading safetensors checkpoint shards:  53% Completed | 20/38 [02:02<02:07,  7.06s/it]
+Loading safetensors checkpoint shards:  55% Completed | 21/38 [02:09<01:59,  7.03s/it]
+Loading safetensors checkpoint shards:  58% Completed | 22/38 [02:16<01:52,  7.06s/it]
+Loading safetensors checkpoint shards:  61% Completed | 23/38 [02:24<01:47,  7.15s/it]
+rs checkpoint shards:  34% Completed | 13/38 [01:17<03:11,  7.64s/it]
+Loading safetensors checkpoint shards:  37% Completed | 14/38 [01:25<03:05,  7.74s/it]
+Loading safetensors checkpoint shards:  39% Completed | 15/38 [01:26<02:11,  5.71s/it]
+Loading safetensors checkpoint shards:  42% Completed | 16/38 [01:33<02:14,  6.12s/it]
+Loading safetensors checkpoint shards:  45% Completed | 17/38 [01:40<02:14,  6.39s/it]
+Loading safetensors checkpoint shards:  47% Completed | 18/38 [01:47<02:11,  6.59s/it]
+Loading safetensors checkpoint shards:  50% Completed | 19/38 [01:55<02:10,  6.86s/it]
+Loading safetensors checkpoint shards:  53% Completed | 20/38 [02:02<02:07,  7.06s/it]
+Loading safetensors checkpoint shards:  55% Completed | 21/38 [02:09<01:59,  7.03s/it]
+Loading safetensors checkpoint shards:  58% Completed | 22/38 [02:16<01:52,  7.06s/it]
+Loading safetensors checkpoint shards:  61% Completed | 23/38 [02:24<01:47,  7.15s/it]
+Loading safetensors checkpoint shards:  63% Completed | 24/38 [02:31<01:39,  7.09s/it]
+Loading safetensors checkpoint shards:  66% Completed | 25/38 [02:38<01:31,  7.04s/it]
+Loading safetensors checkpoint shards:  68% Completed | 26/38 [02:45<01:26,  7.20s/it]
+rs checkpoint shards:  42% Completed | 16/38 [01:33<02:14,  6.12s/it]
+Loading safetensors checkpoint shards:  45% Completed | 17/38 [01:40<02:14,  6.39s/it]
+Loading safetensors checkpoint shards:  47% Completed | 18/38 [01:47<02:11,  6.59s/it]
+Loading safetensors checkpoint shards:  50% Completed | 19/38 [01:55<02:10,  6.86s/it]
+Loading safetensors checkpoint shards:  53% Completed | 20/38 [02:02<02:07,  7.06s/it]
+Loading safetensors checkpoint shards:  55% Completed | 21/38 [02:09<01:59,  7.03s/it]
+Loading safetensors checkpoint shards:  58% Completed | 22/38 [02:16<01:52,  7.06s/it]
+Loading safetensors checkpoint shards:  61% Completed | 23/38 [02:24<01:47,  7.15s/it]
+Loading safetensors checkpoint shards:  63% Completed | 24/38 [02:31<01:39,  7.09s/it]
+Loading safetensors checkpoint shards:  66% Completed | 25/38 [02:38<01:31,  7.04s/it]
+Loading safetensors checkpoint shards:  68% Completed | 26/38 [02:45<01:26,  7.20s/it]
+Loading safetensors checkpoint shards:  71% Completed | 27/38 [02:52<01:18,  7.17s/it]
+Loading safetensors checkpoint shards:  74% Completed | 28/38 [02:59<01:11,  7.11s/it]
+Loading safetensors checkpoint shards:  76% Completed | 29/38 [03:07<01:04,  7.18s/it]
+rs checkpoint shards:  50% Completed | 19/38 [01:55<02:10,  6.86s/it]
+Loading safetensors checkpoint shards:  53% Completed | 20/38 [02:02<02:07,  7.06s/it]
+Loading safetensors checkpoint shards:  55% Completed | 21/38 [02:09<01:59,  7.03s/it]
+Loading safetensors checkpoint shards:  58% Completed | 22/38 [02:16<01:52,  7.06s/it]
+Loading safetensors checkpoint shards:  61% Completed | 23/38 [02:24<01:47,  7.15s/it]
+Loading safetensors checkpoint shards:  63% Completed | 24/38 [02:31<01:39,  7.09s/it]
+Loading safetensors checkpoint shards:  66% Completed | 25/38 [02:38<01:31,  7.04s/it]
+Loading safetensors checkpoint shards:  68% Completed | 26/38 [02:45<01:26,  7.20s/it]
+Loading safetensors checkpoint shards:  71% Completed | 27/38 [02:52<01:18,  7.17s/it]
+Loading safetensors checkpoint shards:  74% Completed | 28/38 [02:59<01:11,  7.11s/it]
+Loading safetensors checkpoint shards:  76% Completed | 29/38 [03:07<01:04,  7.18s/it]
+Loading safetensors checkpoint shards:  79% Completed | 30/38 [03:14<00:56,  7.07s/it]
+Loading safetensors checkpoint shards:  82% Completed | 31/38 [03:20<00:49,  7.01s/it]
+Loading safetensors checkpoint shards:  84% Completed | 32/38 [03:28<00:43,  7.17s/it]
+rs checkpoint shards:  58% Completed | 22/38 [02:16<01:52,  7.06s/it]
+Loading safetensors checkpoint shards:  61% Completed | 23/38 [02:24<01:47,  7.15s/it]
+Loading safetensors checkpoint shards:  63% Completed | 24/38 [02:31<01:39,  7.09s/it]
+Loading safetensors checkpoint shards:  66% Completed | 25/38 [02:38<01:31,  7.04s/it]
+Loading safetensors checkpoint shards:  68% Completed | 26/38 [02:45<01:26,  7.20s/it]
+Loading safetensors checkpoint shards:  71% Completed | 27/38 [02:52<01:18,  7.17s/it]
+Loading safetensors checkpoint shards:  74% Completed | 28/38 [02:59<01:11,  7.11s/it]
+Loading safetensors checkpoint shards:  76% Completed | 29/38 [03:07<01:04,  7.18s/it]
+Loading safetensors checkpoint shards:  79% Completed | 30/38 [03:14<00:56,  7.07s/it]
+Loading safetensors checkpoint shards:  82% Completed | 31/38 [03:20<00:49,  7.01s/it]
+Loading safetensors checkpoint shards:  84% Completed | 32/38 [03:28<00:43,  7.17s/it]
+Loading safetensors checkpoint shards:  87% Completed | 33/38 [03:36<00:36,  7.40s/it]
+Loading safetensors checkpoint shards:  89% Completed | 34/38 [03:43<00:28,  7.20s/it]
+Loading safetensors checkpoint shards:  92% Completed | 35/38 [03:50<00:21,  7.15s/it]
+ted | 32/38 [03:28<00:43,  7.17s/it]
+Loading safetensors checkpoint shards:  87% Completed | 33/38 [03:36<00:36,  7.40s/it]
+Loading safetensors checkpoint shards:  89% Completed | 34/38 [03:43<00:28,  7.20s/it]
+Loading safetensors checkpoint shards:  92% Completed | 35/38 [03:50<00:21,  7.15s/it]
+Loading safetensors checkpoint shards:  95% Completed | 36/38 [03:57<00:14,  7.33s/it]
+Loading safetensors checkpoint shards:  97% Completed | 37/38 [04:00<00:05,  5.77s/it]
+Loading safetensors checkpoint shards: 100% Completed | 38/38 [04:07<00:00,  6.33s/it]
+Loading safetensors checkpoint shards: 100% Completed | 38/38 [04:07<00:00,  6.52s/it]
+[2026-12-03 13:42:07] Using FP8 KV cache but no scaling factors provided. Defaulting to scaling factors of 1.0. This may lead to less accurate results!
+[2026-12-03 13:42:07] Load weight end. elapsed=261.85 s, type=Qwen4ExpForConditionalGeneration, quant=auto-round, bits=4, avail mem=24.32 GB, mem usage=69.85 GB.
+[transformers] Unrecognized keys in `rope_parameters` for 'rope_type'='default': {'mrope_section', 'mrope_interleaved'}
+[transformers] Unrecognized keys in `rope_parameters` for 'rope_type'='default': {'mrope_section', 'mrope_interleaved'}
+
+Precaching: loaded 62 files (185.40 GB) in 285.96 seconds.
+
+ = 0
+If you believe this is a false positive, pass `PassKey.TL_DISABLE_DATA_RACE_CHECK` to pass key to disable this check.
+
+                                                                                 
+
+Capturing batches (bs=3 avail_mem=7.34 GB):   0%|          | 0/3 [00:07<?, ?it/s]2026-12-03 13:42:17  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:129): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-03 13:42:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang completes to compile kernel `kernel`
+
+Capturing batches (bs=3 avail_mem=7.34 GB):  33%|ââââ      | 1/3 [00:07<00:15,  7.98s/it]
+Capturing batches (bs=2 avail_mem=7.10 GB):  33%|ââââ      | 1/3 [00:07<00:15,  7.98s/it]
+Capturing batches (bs=2 avail_mem=7.10 GB):  67%|âââââââ   | 2/3 [00:08<00:03,  3.40s/it]
+Capturing batches (bs=1 avail_mem=7.09 GB):  67%|âââââââ   | 2/3 [00:08<00:03,  3.40s/it]
+Capturing batches (bs=1 avail_mem=7.09 GB): 100%|ââââââââââ| 3/3 [00:08<00:00,  2.01s/it]
+Capturing batches (bs=1 avail_mem=7.09 GB): 100%|ââââââââââ| 3/3 [00:08<00:00,  2.84s/it]
+[2026-12-03 13:42:22] Capture target verify CUDA graph end. elapsed=9.35 s, mem usage=0.26 GB, avail mem=7.08 GB.
+
+Model ready 373.417
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import sys;import papermill as pm;pm.execute_notebook("__notebook__.ipynb","__notebook__.ipynb",progress_bar=False,log_output=True,stdout_file=sys.stdout,stderr_file=sys.stderr,allow_errors=False,timeout=900)
+                                      ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/papermill/execute.py", line 131, in execute_notebook
+    raise_for_execution_errors(nb, output_path)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/papermill/execute.py", line 251, in raise_for_execution_errors
+    raise error
+papermill.exceptions.PapermillExecutionError: 
+---------------------------------------------------------------------------
+Exception encountered at "In [3]":
+---------------------------------------------------------------------------
+UnsupportedOperation                      Traceback (most recent call last)
+/usr/local/lib/python3.13/dist-packages/PIL/ImageFile.py in _save(im, fp, tile, bufsize)
+    668     try:
+--> 669         fh = fp.fileno()
+    670         fp.flush()
+
+UnsupportedOperation: fileno
+
+During handling of the above exception, another exception occurred:
+
+ValueError                                Traceback (most recent call last)
+/tmp/ipykernel_65/2637189880.py in <cell line: 0>()
+     48     for item in images:
+     49         with io.BytesIO() as buf:
+---> 50             item.save(buf,format="JPEG",quality=90)
+     51             parts.append({"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+
+     52                           base64.b64encode(buf.getvalue()).decode()}})
+
+/usr/local/lib/python3.13/dist-packages/PIL/Image.py in save(self, fp, format, **params)
+   2710 
+   2711         try:
+-> 2712             save_handler(self, fp, filename)
+   2713         except Exception:
+   2714             if open_fp:
+
+/usr/local/lib/python3.13/dist-packages/PIL/JpegImagePlugin.py in _save(im, fp, filename)
+    869         bufsize = max(len(exif) + 5, len(extra), len(comment or b"") + 5)
+    870 
+--> 871     ImageFile._save(
+    872         im, fp, [ImageFile._Tile("jpeg", (0, 0, *im.size), 0, rawmode)], bufsize
+    873     )
+
+/usr/local/lib/python3.13/dist-packages/PIL/ImageFile.py in _save(im, fp, tile, bufsize)
+    671         _encode_tile(im, fp, tile, bufsize, fh)
+    672     except (AttributeError, io.UnsupportedOperation) as exc:
+--> 673         _encode_tile(im, fp, tile, bufsize, None, exc)
+    674     if hasattr(fp, "flush"):
+    675         fp.flush()
+
+/usr/local/lib/python3.13/dist-packages/PIL/ImageFile.py in _encode_tile(im, fp, tile, bufsize, fh, exc)
+    689         encoder = Image._getencoder(im.mode, encoder_name, args, im.encoderconfig)
+    690         try:
+--> 691             encoder.setimage(im.im, extents)
+    692             if encoder.pushes_fd:
+    693                 encoder.setfd(fp)
+
+ValueError: cannot write empty image
+
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+[NbConvertApp] Writing 88734 bytes to __notebook__.ipynb
+[NbConvertApp] Converting notebook __notebook__.ipynb to html
+[NbConvertApp] Writing 481891 bytes to __results__.html
