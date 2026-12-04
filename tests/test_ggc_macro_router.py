@@ -284,6 +284,21 @@ class OfficialMacroTests(unittest.TestCase):
 
 
 class ProgressAndRouterTests(unittest.TestCase):
+    def test_confirmed_pointer_board_can_consult_when_hazard_is_unknown(self):
+        board = _view(facts={"hazard_imminent": TriState.UNKNOWN, "scene_changed": TriState.FALSE},
+                      capabilities=frozenset({"mouse"}), input_state={"allowed_move_keys": []})
+        router = UUBRRouter(policy="uubr", cooldown_frames=8)
+        self.assertEqual(router.route(board, (), has_valid_macro=False).reason, "pointer_board_consult")
+        self.assertNotEqual(router.route(board, (), has_valid_macro=True).mode, "REQUEST_COMPILE")
+        for changed in (
+            replace(board, facts={**board.facts, "hazard_imminent": TriState.TRUE}),
+            replace(board, facts={**board.facts, "gameplay_confirmed": TriState.UNKNOWN}),
+            replace(board, input_state={**board.input_state, "allowed_move_keys": ["w"]}),
+            replace(board, input_state={**board.input_state, "modal_open": True}),
+        ):
+            with self.subTest(changed=changed):
+                self.assertNotEqual(router.route(changed, (), has_valid_macro=False).mode, "REQUEST_COMPILE")
+
     def test_skip_receipt_and_scene_or_natural_motion_never_count_as_effect(self):
         ledger = ProgressLedger()
         ledger.observe(_view(metrics={"motion_ratio": 0.01, "elapsed_s": 1}), {})

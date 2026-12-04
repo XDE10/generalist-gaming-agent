@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import time
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -16,6 +17,12 @@ from .compiler import (
     SemanticRoleBinding, VLMCompilerBackend, resolve_semantic_entities,
 )
 from .contracts import ActionProposal, FrameStamp, FrameView, TargetHandle, TriState
+from .control_metrics import ControlMetrics
+from .event_evidence import EventEvidenceBuffer
+from .tracking import CameraCompensatedTracker
+from .queue_context import CommittedQueueContext
+from .coach_context import CoachContext
+from .program_runtime import ProgramRuntime, is_release_proposal
 from .competition_orchestrator import CompileGrant, PolicyAvailability
 from .evidence import current_record, evidence_record
 from .evidence_extractor import BackgroundFlow, OnlineEvidenceExtractor, _Calibration, _candidate_keys, launch_keys
@@ -690,6 +697,31 @@ class CompilerController:
                                 if option_executor_enabled is None else option_executor_enabled)
         self._learned_shadow_enabled = (os.environ.get("GGC_LEARNED_EVIDENCE_SHADOW") == "1"
                                         if learned_evidence_shadow is None else learned_evidence_shadow)
+        self._control_recovery = os.environ.get("GGC_CONTROL_RECOVERY") == "1"
+        self._temporal_enabled = os.environ.get("GGC_TEMPORAL_EVIDENCE") == "1"
+        self._memory_enabled = os.environ.get("GGC_EPISODE_MEMORY") == "1"
+        self._program_enabled = os.environ.get("GGC_PROGRAM_RUNTIME") == "1" and not shadow
+        self._effect_audit = os.environ.get("GGC_CONSULT_EFFECT_AUDIT") == "1"
+        self._queue_enabled = os.environ.get("GGC_QUEUE_CONTEXT") == "1"
+        self._temporal_motion = os.environ.get("GGC_TEMPORAL_MOTION") == "1"
+        self._typed_facts = os.environ.get("GGC_TYPED_FACT_MEMORY") == "1"
+        self._causal_tracking = os.environ.get("GGC_CAUSAL_TRACKING") == "1"
+        if self._temporal_motion and not self._temporal_enabled:
+            raise ValueError("GGC_TEMPORAL_MOTION requires GGC_TEMPORAL_EVIDENCE")
+        if self._typed_facts and not self._memory_enabled:
+            raise ValueError("GGC_TYPED_FACT_MEMORY requires GGC_EPISODE_MEMORY")
+        self._events = EventEvidenceBuffer(causal_timing=self._temporal_motion) if self._temporal_enabled else None
+        self._coach = CoachContext(typed_facts=self._typed_facts) if self._memory_enabled else None
+        self._tracking = (CameraCompensatedTracker(enabled=True)
+                          if self._temporal_motion or self._causal_tracking else None)
+        self._queue_context = CommittedQueueContext() if self._queue_enabled else None
+        self._queue_snapshot: dict = {}
+        self._deferred_policy: CompileResult | None = None
+        self._policy_request_id: str | None = None
+        self._program = ProgramRuntime() if self._program_enabled else None
+        self._program_release: ActionProposal | None = None
+        self._document_epoch = 0
+        self._control_metrics = ControlMetrics(audit_enabled=self._effect_audit)
         self._option: OptionExecutor | PointerTransaction | None = None
         self._option_dispatch: _OptionDispatch | None = None
         self._option_deadline: int | None = None
@@ -721,7 +753,8 @@ class CompilerController:
                 )
             self._learned_worker = learned_evidence_worker
         self.worker = (_OptionCompilerWorker if self._option_enabled else AsyncCompilerWorker)(
-            backend, accounting_mode=inference_accounting_mode,
+            backend, accounting_mode=inference_accounting_mode, preserve_active=self._control_recovery,
+            allow_coach=self._memory_enabled or self._program_enabled,
         )
         self._effective_budget = {
             "max_consults": max_consults_per_episode, "max_inference_s": max_gpu_seconds_per_episode,
@@ -765,6 +798,21 @@ class CompilerController:
         self.reset_for_new_game()
 
     def reset_for_new_game(self, game_epoch: int | None = None) -> None:
+        if self._program is not None:
+            self._program.reset()
+        if self._events is not None:
+            self._events.reset()
+        if self._coach is not None:
+            self._coach.reset()
+        if self._tracking is not None:
+            self._tracking.reset()
+        if self._queue_context is not None:
+            self._queue_context.reset()
+        self._queue_snapshot = {}
+        self._deferred_policy = None
+        self._policy_request_id = None
+        self._program_release = None
+        self._control_metrics.reset()
         self._reset_option("episode_reset")
         self._reset_learned_shadow()
         self._finish_pending_card(failure_mode="interrupted")
@@ -809,6 +857,7 @@ class CompilerController:
         self._reset_recovery()
 
     def on_restart(self, frame: int) -> None:
+        self._revoke_program("same_game_restart")
         self._reset_option("same_game_restart")
         self._reset_learned_shadow()
         self._game_memory.on_restart(frame)
@@ -862,6 +911,8 @@ class CompilerController:
         self._launch_available_frame = 0
         self._quiet_launch_grids = 0
         self._uncertain_live_grids = 0
+        self._static_hud = {}
+        self._static_board_text = None
         self._previous_ui_hero: TargetHandle | None = None
 
     def _reset_vlm_game(self) -> None:
@@ -874,6 +925,7 @@ class CompilerController:
 
     def finish_episode(self) -> None:
         """Cancel action authority and pending inference at a terminal observation."""
+        self._revoke_program("episode_terminal")
         self._reset_option("episode_terminal")
         self._reset_learned_shadow()
         self.worker.invalidate_epoch()
@@ -886,6 +938,7 @@ class CompilerController:
         self._finish_pending_card(failure_mode="interrupted")
 
     def close(self) -> None:
+        self._revoke_program("controller_closed")
         self._reset_option("controller_closed")
         try:
             learned, self._learned_worker = self._learned_worker, None
@@ -921,6 +974,136 @@ class CompilerController:
         if self._perception is not None:
             self._perception.set_optical_flow_allowed(allowed)
 
+    def _revoke_program(self, reason: str) -> None:
+        if self._program is not None and self._program.active:
+            self._program_release = self._program.revoke(reason).proposal
+            self._retire_program_policy()
+
+    def _retire_program_policy(self) -> None:
+        """A stopped program cannot keep its enclosing policy available for reuse."""
+        if self._vlm_policy is not None and "program_v1" in self._vlm_policy.spec.params:
+            self._vlm_policy = None
+            self._policy_request_id = None
+        self._policy_executable_stamp = None
+        self._plan_failed = True
+
+    def _take_program_release(self) -> ActionProposal | None:
+        proposal, self._program_release = self._program_release, None
+        return proposal
+
+    def take_program_release(self) -> ActionProposal | None:
+        """Drain cancellation generated after packet housekeeping, before arbitration."""
+        return self._take_program_release()
+
+    def prepare_selected_action(self, tool: str, reason: str) -> ActionProposal | None:
+        """Neutralize the outgoing owner before a different owner takes input."""
+        if (self._program is not None and self._program.active
+                and tool != "skip" and not reason.startswith("program:")):
+            self._revoke_program("ownership_changed")
+        return self._take_program_release()
+
+    def program_housekeeping(self, ledger: Any, frame: int, *, terminal: bool = False) -> ActionProposal | None:
+        """Process receipt/expiry independently of image freshness and planning.
+
+        Called for every packet, including repeated images, terminal packets and
+        orchestrator emergency tiers. It never evaluates new visual decisions.
+        """
+        self._document_epoch = ledger.epoch
+        self._control_metrics.observe(ledger, frame)
+        if terminal:
+            self._revoke_program("episode_terminal")
+            self._discard_deferred("EPISODE_TERMINAL", frame)
+        view = getattr(self, "_policy_availability_view", None)
+        if view is not None and (self._program is not None or self._events is not None or self._coach is not None):
+            maintenance = replace(
+                view, stamp=FrameStamp(ledger.episode_epoch, view.stamp.scene_epoch, frame),
+                input_state={**view.input_state, "observation_freshness": {
+                    "source_advanced": False, "observed_frame": frame,
+                    "picture_source_frame": view.stamp.frame,
+                }},
+            )
+            bundle = None
+            if self._events is not None:
+                self._events.observe(maintenance, None, ledger, document_epoch=ledger.epoch, elapsed_s=None)
+                bundle = self._events.build(maintenance.stamp, document_epoch=ledger.epoch)
+            if self._coach is not None:
+                self._coach.observe(maintenance, document_epoch=ledger.epoch,
+                                    receipt=ledger.last_receipt, event_bundle=bundle)
+            if self._program is not None and self._program.active:
+                tick = self._program.tick(maintenance, ledger.epoch, receipt=ledger.last_receipt)
+                if not self._program.active:
+                    self._retire_program_policy()
+                if tick.release_requested:
+                    self._program_release = tick.proposal
+        return self._take_program_release()
+
+    def note_selected_action(self, action: Any, decision_id: int, frame: int, cadence: int,
+                             proposal: ActionProposal | None = None, *, shadow: bool = False) -> None:
+        """Observe the final arbiter output, including actions from other owners."""
+        if shadow:
+            return
+        reason = str(action.meta.get("reason", ""))
+        exact = proposal is not None and proposal.tool == action.tool and proposal.action_params() == action.params
+        if not exact and proposal is not None and proposal.tool == action.tool:
+            try:
+                from gga.protocol import validate
+
+                exact = (self._last_viewport is not None
+                         and validate(proposal.tool, proposal.action_params(), *self._last_viewport) == action.params)
+            except (ImportError, TypeError, ValueError):
+                exact = False
+        owned = (proposal is not None and reason == proposal.evidence
+                 and exact
+                 and action.tool != "skip" and not is_release_proposal(proposal)
+                 and not action.meta.get("validated_fallback")
+                 and (reason.startswith(VLM_POLICY_EVIDENCE) or reason.startswith("program:")))
+        if (self._program is not None and self._program.active
+                and action.tool != "skip" and not reason.startswith("program:")):
+            # A caller outside Chimera may already have committed a replacement.
+            # It now owns input; a delayed release must not erase its next action.
+            self._program.revoke("ownership_changed_after_dispatch")
+            self._retire_program_policy()
+        self._control_metrics.dispatched(action, decision_id, frame, cadence, model_owned=owned,
+                                         lease_frames=proposal.lease_frames if owned else 0,
+                                         request_id=self._policy_request_id if owned else None)
+
+    def note_compile_lifecycle(self, event: Mapping[str, Any]) -> None:
+        self._control_metrics.worker_event(event)
+
+    def _discard_deferred(self, reason: str, frame: int) -> None:
+        pending, self._deferred_policy = self._deferred_policy, None
+        if pending is not None:
+            self._control_metrics.policy(pending.request_id, reason, frame, reason=reason)
+            self._turn_counts["queue_policy_rejected:" + reason] += 1
+
+    def _advance_deferred(self, stamp: FrameStamp) -> None:
+        pending = self._deferred_policy
+        if pending is None:
+            return
+        artifact = pending.compiled_policy
+        if artifact is None or not artifact.is_current(stamp):
+            self._discard_deferred("STALE_SCENE" if not pending.stamp.same_generation(stamp) else "STALE_OBS", stamp.frame)
+            return
+        status, reason = self._queue_context.evaluate(
+            (pending.telemetry or {}).get("queue_context", {}), self._queue_snapshot,
+        )
+        if status == "wait":
+            return
+        self._deferred_policy = None
+        if status == "reject":
+            self._control_metrics.policy(pending.request_id, "QUEUE_REJECTED", stamp.frame, reason=reason)
+            self._turn_counts["queue_policy_rejected:" + reason] += 1
+            return
+        self._accept_policy_result(pending, stamp, queue_ready=True)
+
+    def control_recovery_signals(self, stamp: FrameStamp, cadence: int) -> tuple[bool, bool]:
+        view = getattr(self, "_policy_availability_view", None)
+        valid = (view is not None and view.stamp.same_generation(stamp)
+                 and 0 <= stamp.frame - view.stamp.frame <= max(1, cadence)
+                 and view.facts.get("gameplay_confirmed") == TriState.TRUE
+                 and view.facts.get("scene_changed") == TriState.FALSE)
+        return bool(valid), bool(valid and _verified_controls(view, through_frame=stamp.frame))
+
     def tick(
         self, obs: Any, ledger: Any, state: Any, ocr_result: Any, bootstrap: Any,
         small_bgr: Any, *, can_control: bool, track_frames: tuple = (),
@@ -931,9 +1114,13 @@ class CompilerController:
     ) -> ActionProposal | None:
         if self._last_stamp is not None and self._last_stamp.episode_epoch != ledger.episode_epoch:
             self.reset_for_new_game()
+        if self._effect_audit and isinstance(self.worker, AsyncCompilerWorker):
+            for event in self.worker.poll_events(only_ungranted=True):
+                self._control_metrics.worker_event(event)
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr,
                                   plan_failed=self._plan_failed, track_frames=track_frames)
         stamp = view.stamp
+        self._document_epoch = ledger.epoch
         # These ephemeral values are refreshed before every exit from tick;
         # their stamp also prevents a previous episode from being counted.
         self._policy_availability_view = view
@@ -951,6 +1138,9 @@ class CompilerController:
         self._offered_grid = None
         cancelled, self._restart_release = self._restart_release, None
         if self._last_stamp is not None and not self._last_stamp.same_generation(stamp):
+            self._discard_deferred("STALE_SCENE", stamp.frame)
+            self._policy_request_id = None
+            self._revoke_program("scene_changed")
             self._reset_option("scene_changed")
             self._reset_learned_shadow()
             self._vlm_policy = None
@@ -976,9 +1166,44 @@ class CompilerController:
         self._last_stamp = stamp
         self._bandit_context = "+".join(sorted(view.capabilities)) or "unmapped"
         receipt = ledger.last_receipt
+        if self._queue_context is not None:
+            self._queue_snapshot = self._queue_context.observe(view, document_epoch=ledger.epoch, receipt=receipt)
+        motion_context = {}
+        if self._tracking is not None:
+            if self._causal_tracking:
+                # The generic motion detector's hero guess is not a causal
+                # anchor. Only the discovery path's fresh, verified actor is.
+                controls = _verified_controls(view)
+                causal_anchor = any("action_hero_discovery" in row.get("provenance", ())
+                                    for row in controls.values())
+                anchor = next((target for target in view.targets if causal_anchor
+                               and target.handle_id == "pixel_actor" and target.source_frame == stamp.frame
+                               and target.is_current(stamp)), None)
+                tracking = self._tracking.observe(view, small_bgr, document_epoch=ledger.epoch, hero_anchor=anchor)
+            else:
+                tracking = self._tracking.measure_camera(view, small_bgr, document_epoch=ledger.epoch)
+            if tracking is not None:
+                motion_context = tracking.to_wire()
+                view = replace(view, input_state={**view.input_state, "advisory_tracking": motion_context})
+                self._policy_availability_view = view
+        if _verified_controls(view) and self._first_verified_control_frame is None:
+            self._first_verified_control_frame = stamp.frame
+        event_bundle = None
+        if self._events is not None:
+            self._events.observe(view, getattr(obs, "image", None), ledger,
+                                 document_epoch=ledger.epoch, elapsed_s=getattr(obs, "elapsed_s", None),
+                                 motion_context=motion_context)
+            event_bundle = self._events.build(stamp, document_epoch=ledger.epoch)
+        if self._coach is not None:
+            self._coach.observe(view, document_epoch=ledger.epoch, receipt=receipt, event_bundle=event_bundle)
+        if self._program_release is not None:
+            return self._guard_proposal(view, state, self._take_program_release(), fps)
         if self._learned_worker is not None:
             self._observe_learned_shadow(view, ledger, small_bgr)
         progress = self.progress.observe(view, receipt, effect=self.builder.observed_effect, ocr_result=ocr_result)
+        self._control_metrics.observe_view(view, ledger, progress, controls_verified=bool(_verified_controls(view)))
+        if self._coach is not None:
+            self._coach.observe_progress(view, progress, document_epoch=ledger.epoch)
         if self._ui_tracker is not None:
             view = self._observe_recovery(view, state, small_bgr, ledger, bootstrap, ocr_result, progress)
         self._observe_perception(view, state, small_bgr, ledger, source_fps, can_control=can_control)
@@ -1019,9 +1244,12 @@ class CompilerController:
                 and state.picture_frame == stamp.frame and fresh_source):
             self._identify_layout(obs, view, state, small_bgr)
         completed = self.worker.poll_result(stamp)
+        if self._queue_context is not None:
+            self._advance_deferred(stamp)
         plan = None
         acquisition_deadline = None
         if completed is not None:
+            self._control_metrics.completion(completed, stamp.frame)
             self._completions.append({
                 "request_id": completed.request_id, "issued_frame": completed.stamp.frame,
                 "request_kind": completed.request_kind,
@@ -1053,7 +1281,7 @@ class CompilerController:
                     scene_epoch=stamp.scene_epoch,
                     received_frame=stamp.frame,
                 )
-        has_queued_plan = self._inbox.plan is not None and may_act
+        has_queued_plan = (self._inbox.plan is not None or self._deferred_policy is not None) and may_act
         has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
         estimate, cost_kind = self.worker.estimate_cost()
         route = self.router.route(view, progress,
@@ -1095,6 +1323,7 @@ class CompilerController:
                 self._finish_pending_card(failure_mode="interrupted")
                 return self._guard_proposal(view, state, recovery, fps)
         wants_compile = (self._local_backend is None and route.mode == "REQUEST_COMPILE"
+                         and self._deferred_policy is None
                          and state.picture_frame == stamp.frame
                          and (not isinstance(freshness, Mapping) or fresh_source)
                          and (not has_vlm_policy or compile_grant is not None))
@@ -1114,11 +1343,30 @@ class CompilerController:
             ordered = tuple(sorted(SKILL_CATALOG, key=lambda skill: -(
                 priors.get(skill, 0.) + preferences.get(skill, 0.)
             )))
+            request_created_at = time.perf_counter()
             request = self.builder.request(obs, view, small_bgr, progress_context, allowed_skills=ordered,
                                            option_preferences=preferences, include_crops=not self._heuristic)
+            if request is not None:
+                request = replace(
+                    request, document_epoch=ledger.epoch,
+                    request_kind="coach" if self._memory_enabled or self._program_enabled else "compile",
+                    temporal_evidence_enabled=self._temporal_enabled,
+                    event_frames=event_bundle.request_frames() if event_bundle is not None else (),
+                    event_evidence=event_bundle.metadata() if event_bundle is not None else {},
+                    memory_enabled=self._memory_enabled,
+                    coach_context=self._coach.snapshot(stamp, document_epoch=ledger.epoch) if self._coach else {},
+                    program_enabled=self._program_enabled,
+                    consult_effect_audit=self._effect_audit,
+                    queue_context_enabled=self._queue_enabled, queue_context=self._queue_snapshot,
+                    temporal_motion_enabled=self._temporal_motion,
+                    typed_fact_memory_enabled=self._typed_facts,
+                    causal_tracking_enabled=self._causal_tracking, motion_context=motion_context,
+                )
             if request is not None and compile_grant is not None and compile_event_sink is not None:
                 compile_event_sink(compile_grant.grant_id, request.request_id, "offered")
             accepted_offer = (request is not None and self.worker.offer(request, compile_grant=compile_grant))
+            if request is not None:
+                self._control_metrics.request(request, accepted_offer, created_at=request_created_at)
             if request is not None and compile_grant is not None and compile_event_sink is not None:
                 compile_event_sink(compile_grant.grant_id, request.request_id,
                                    "accepted" if accepted_offer else "rejected", reason=None if accepted_offer else "worker_busy_or_stale")
@@ -1133,9 +1381,45 @@ class CompilerController:
                     if cancelled is not None and not can_preserve_inputs(view):
                         return cancelled
         if not may_act:
+            self._discard_deferred("CONTROL_UNAVAILABLE", stamp.frame)
+            self._revoke_program("control_unavailable")
+            if self._program_release is not None:
+                return self._guard_proposal(view, state, self._take_program_release(), fps)
             cancelled = self.macro.invalidate("control_unavailable") if self.macro.active else None
             self._finish_pending_card(failure_mode="interrupted")
             return cancelled if not can_preserve_inputs(view) else None
+
+        if self._deferred_policy is not None:
+            self._turn_counts["queue_deferred_turns"] += 1
+            hold = ActionProposal("skip", {}, 1, "queue_context:await_committed_tail", "queue_context")
+            guarded = self._guard_proposal(view, state, hold, fps)
+            if guarded is not hold:
+                self._discard_deferred("QUEUE_GUARD_ABORT", stamp.frame)
+            return guarded
+        if (not has_vlm_policy and not has_queued_plan and not self.macro.active and self._option is None
+                and route.urgency == "LOW" and self._keep_quiet_consult_queue(view)):
+            self._turn_counts["quiet_consult_queue_preserved"] += 1
+            return self._guard_proposal(view, state, ActionProposal("skip", {}, 1, "quiet_consult:preserve_queue"), fps)
+        if self._program is not None and self._program.active:
+            if os.environ.get("GGC_DISABLE_CPG") == "1" or state.respawn_suspected:
+                self._revoke_program("policy_disabled_or_respawn")
+                return self._guard_proposal(view, state, self._take_program_release(), fps)
+            result = self._program.tick(view, ledger.epoch, receipt=receipt,
+                                        elapsed_s=getattr(obs, "elapsed_s", None))
+            if not self._program.active:
+                self._retire_program_policy()
+            if result.request_consult:
+                self._plan_failed = True
+            proposal = result.proposal
+            if proposal is None and result.reason in {"await_receipt", "no_new_observation"}:
+                proposal = ActionProposal("skip", {}, 1, f"program:{self._program.spec.program_hash}:hold", "program")
+            if proposal is not None:
+                guarded = self._guard_proposal(view, state, proposal, fps)
+                if guarded is not proposal and self._program.active:
+                    self._revoke_program("guard_rejected")
+                    guarded = self._guard_proposal(view, state, self._take_program_release(), fps)
+                self._turn_counts["program_proposed"] += 1
+                return guarded
 
         if (self._option_enabled and not harmed and not paused and not self.macro.active
                 and (self._cpg_enabled or has_vlm_policy) and os.environ.get("GGC_DISABLE_CPG") != "1"):
@@ -1225,6 +1509,19 @@ class CompilerController:
             self._plan_failed = True
         return proposal
 
+    def _keep_quiet_consult_queue(self, view: FrameView) -> bool:
+        """Keep a short existing tail without replacing the coach's input context."""
+        return (
+            self._queue_context is not None and self.worker.inflight and self._last_compile_frame is not None
+            and 0 <= view.stamp.frame - self._last_compile_frame < 40
+            and view.facts.get("gameplay_confirmed") == TriState.TRUE
+            and view.facts.get("animation_active") == TriState.FALSE
+            and view.facts.get("scene_changed") == TriState.FALSE
+            and view.facts.get("hazard_imminent") == TriState.FALSE
+            and not (view.input_state.get("modal_open") or view.input_state.get("awaiting_commit"))
+            and can_preserve_inputs(view)
+        )
+
     def recovery_ocr_min_frame(self, ledger: Any, menu_generation: int, frame: int, cadence: int) -> int | None:
         handoff = self._ui_handoff
         if (
@@ -1313,8 +1610,15 @@ class CompilerController:
         if bootstrap.bootstrap_uncertain:
             self._confirm_recovery_picture(state, ledger, menu_generation, stamp.frame, cadence, ocr_result)
             self._confirm_live_gameplay(snapshot, state, menu_generation, stamp.frame, ocr_result)
+            if not (state.death_suspected or state.respawn_suspected):
+                self._confirm_static_gameplay(snapshot, view, bootstrap, cadence, ocr_result)
+            else:
+                self._static_hud.clear()
+                self._static_board_text = None
         else:
             self._uncertain_live_grids = 0
+            self._static_hud.clear()
+            self._static_board_text = None
 
         effect_frame = next_grid_frame(view)
         targets = ()
@@ -1447,6 +1751,70 @@ class CompilerController:
         }
         self._turn_counts["ui_live_gameplay_handoffs"] += 1
 
+    def _confirm_static_gameplay(self, snapshot: Any, view: FrameView, bootstrap: Any,
+                                 cadence: int, ocr_result: Any) -> None:
+        """Complete a witnessed opening after two fresh HUD samples of a quiet board."""
+        if self._ui_handoff_confirmation is not None:
+            return
+        trace = getattr(bootstrap, "handoff_trace", ())
+        opening = trace[-1] if trace else {}
+        frame = view.stamp.frame
+        issued, applied = opening.get("issued_frame"), opening.get("applied_frame")
+        transition = opening.get("frame")
+        if (opening.get("reason") != "unverified_scene_change"
+                or opening.get("menu_gen") != bootstrap.menu_generation
+                or opening.get("control_exit") is not True
+                or any(opening.get(flag) for flag in ("menu_visible", "seen_menu_after_apply",
+                                                      "centered_submenu", "dialogue_continuation"))
+                or not all(type(value) is int for value in (issued, applied, transition))
+                or not issued < applied <= transition <= frame <= transition + 20 * cadence
+                or snapshot.is_blocking_ui or snapshot.state not in {"unknown", "gameplay"}
+                or view.facts.get("scene_changed") != TriState.FALSE
+                or view.input_state.get("observation_freshness", {}).get("source_advanced") is not True):
+            self._static_hud.clear()
+            self._static_board_text = None
+            return
+        if ocr_result is None:
+            return
+        source = ocr_result.stamp
+        if (source.episode_epoch != view.stamp.episode_epoch or source.menu_epoch != bootstrap.menu_generation
+                or not max(applied + 1, frame - 8 * cadence) <= source.source_frame <= frame):
+            return
+        boxes = ocr_result.boxes[:48]
+        hud = NumericHUDTracker._locate(boxes, source.source_frame)
+        if (_submenu_visible(boxes) or _dialogue_controls(boxes)[0]
+                or any(box.conf >= .65 and (TERMINAL_UI.search(box.text.lower())
+                       or _UI_HANDOFF_MENU_LABEL.fullmatch(box.text.strip().rstrip("!."))) for box in boxes)
+                or any(hud[name].value <= 0 for name in ("health_delta", "lives_delta") if name in hud)):
+            self._static_hud.clear()
+            self._static_board_text = None
+            return
+        corroborated = any(
+            0 < reading.frame - prior.frame <= 8 * cadence and reading.same_region(prior)
+            for name, reading in hud.items() if name != "best_score_delta"
+            and (prior := self._static_hud.get(name)) is not None
+        )
+        self._static_hud = hud
+        # Some boards expose a turn control or step count instead of numeric score HUD.
+        board_text = tuple((box.text.strip().casefold(), box.cx, box.cy) for box in boxes
+                           if box.conf >= .82 and re.fullmatch(
+                               r"(?:end\s+turn|(?:steps?|moves?)\s*[:=]?\s*\d+)",
+                               box.text.strip(), re.I))
+        prior = self._static_board_text
+        self._static_board_text = (source.source_frame, board_text)
+        same_board_text = (prior is not None and 0 < source.source_frame - prior[0] <= 8 * cadence
+                           and any(label == previous and abs(x - ox) < .03 and abs(y - oy) < .03
+                                   for label, x, y in board_text for previous, ox, oy in prior[1]))
+        if not (corroborated or same_board_text):
+            return
+        self._ui_handoff = None
+        self._ui_handoff_confirmation = {
+            "frame": frame, "menu_gen": bootstrap.menu_generation, "state": "CONFIRMED",
+            "reason": "static_gameplay_handoff", "issued_frame": issued, "applied_frame": applied,
+            "ocr_src_frame": source.source_frame, "gameplay_signal": "repeated_post_opening_hud",
+        }
+        self._turn_counts["ui_static_gameplay_handoffs"] += 1
+
     @staticmethod
     def _recovery_click(view: FrameView, target: TargetHandle, evidence: str, skill: str) -> ActionProposal:
         width, height = view.viewport
@@ -1509,22 +1877,60 @@ class CompilerController:
             self._mount_vlm_policy(CompiledPolicyArtifact(spec, view.stamp, bindings))
             self._turn_counts["vlm_policy_cache_hits"] += 1
 
-    def _mount_vlm_policy(self, artifact: CompiledPolicyArtifact) -> None:
+    def _mount_vlm_policy(self, artifact: CompiledPolicyArtifact, *, request_id: str | None = None) -> None:
         self._vlm_policy = artifact
+        self._policy_request_id = request_id
         self._turn_counts["vlm_policy_v2_mounted"] += 1
 
-    def _accept_policy_result(self, result: CompileResult, stamp: FrameStamp) -> None:
+    def _accept_policy_result(self, result: CompileResult, stamp: FrameStamp, *, queue_ready: bool = False) -> None:
         artifact = result.compiled_policy
         if result.status != "ready" or not result.schema_valid or artifact is None or not artifact.is_current(stamp):
             self._turn_counts["vlm_policy_v2_rejected"] += 1
+            rejection = ("STALE_SCENE" if not result.stamp.same_generation(stamp)
+                         else "STALE_OBS" if result.status == "expired" or artifact is not None and not artifact.is_current(stamp)
+                         else "POLICY_REJECTED")
+            self._control_metrics.policy(result.request_id, rejection, stamp.frame, reason=result.status)
             return
         if not self._allow_vlm_policy:
+            self._control_metrics.policy(result.request_id, "POLICY_DISABLED", stamp.frame, reason="policy_disabled")
             return
+        if self._queue_context is not None and not queue_ready:
+            status, reason = self._queue_context.evaluate(
+                (result.telemetry or {}).get("queue_context", {}), self._queue_snapshot,
+            )
+            if status == "reject":
+                self._control_metrics.policy(result.request_id, "QUEUE_REJECTED", stamp.frame, reason=reason)
+                self._turn_counts["queue_policy_rejected:" + reason] += 1
+                return
+            if status == "wait":
+                self._discard_deferred("SUPERSEDED_DEFERRED", stamp.frame)
+                self._deferred_policy = result
+                self._control_metrics.policy(result.request_id, "QUEUE_DEFERRED", stamp.frame, reason=reason)
+                return
+        program = artifact.spec.params.get("program_v1")
+        if program is not None:
+            source_doc = (result.telemetry or {}).get("document_epoch")
+            if (self._program is None or source_doc != self._document_epoch
+                    or not self._program.install(program, artifact.stamp, stamp, self._document_epoch,
+                                                 result.request_id, source_document_epoch=source_doc)):
+                self._turn_counts["program_install_rejected"] += 1
+                self._control_metrics.policy(result.request_id, "PROGRAM_REJECTED", stamp.frame, reason="stale_or_invalid_program")
+                return
+            self._turn_counts["program_mounted"] += 1
+            self.macro.invalidate("program_installed")
+            self._reset_option("program_installed")
+            self._option_release = None
+            self._inbox.clear()
+            self._program.require_handoff_release()
+            self._finish_pending_card(failure_mode="interrupted")
+        elif self._program is not None and self._program.active:
+            self._revoke_program("policy_replaced")
         self._is_vlm = self._cpg_enabled = True
-        self._mount_vlm_policy(artifact)
+        self._mount_vlm_policy(artifact, request_id=result.request_id)
+        self._control_metrics.policy(result.request_id, "POLICY_ACCEPTED", stamp.frame)
         if self._compile_layout is not None and self._compile_layout[0] == artifact.stamp:
             fingerprint = self._compile_layout[1]
-            if fingerprint is not None:
+            if fingerprint is not None and program is None:
                 self._vlm_policy_cache[fingerprint] = artifact.spec
                 self._vlm_policy_cache.move_to_end(fingerprint)
                 self._vlm_role_cache[fingerprint] = artifact.role_bindings
@@ -1649,9 +2055,10 @@ class CompilerController:
         view = self.builder.build(obs, ledger, state, ocr_result, bootstrap, small_bgr)
         source_fps = float((obs.info or {}).get("fps", 20) or 20)
         self._observe_perception(view, state, small_bgr, ledger, source_fps, can_control=True)
-        return self._guard_proposal(view, state, proposal, max(1.0, source_fps))
+        return self._guard_proposal(view, state, self._take_program_release() or proposal, max(1.0, source_fps))
 
     def interrupt_macro(self, reason: str) -> None:
+        self._revoke_program(reason)
         if self.macro.active:
             self.macro.invalidate(reason)
             self._finish_pending_card(failure_mode="interrupted")
@@ -1659,6 +2066,11 @@ class CompilerController:
     def _guard_proposal(
         self, view: FrameView, state: Any, proposal: ActionProposal | None, fps: float,
     ) -> ActionProposal | None:
+        # The canonical empty-input replacement is safe without current visual
+        # or control witnesses. All other program outputs use the same shield,
+        # lease compilation, witnesses and final official validation as policies.
+        if proposal is not None and is_release_proposal(proposal):
+            return proposal
         controls = _verified_controls(view)
         if controls and self._first_verified_control_frame is None:
             self._first_verified_control_frame = view.stamp.frame
@@ -2208,6 +2620,16 @@ class CompilerController:
             self._turn_counts["shadow_only_proposals"] += 1
             self._turn_counts["shadow_agreements"] += int(exact)
             return
+        if proposal.evidence.startswith("program:") and self._program is not None:
+            dispatched = self._program.mark_dispatched(
+                proposal, decision_id, accepted_exact=exact and selected, dispatched_params=action.params,
+            )
+            if dispatched:
+                self._turn_counts["program_dispatched"] += 1
+                self._turn_counts["proposals_dispatched"] += 1
+                if proposal.tool != "skip" and not is_release_proposal(proposal):
+                    self._turn_counts["vlm_policy_v2_dispatched"] += 1
+                    self._policy_executable_stamp = self._last_stamp
         dispatch = self._option_dispatch
         if dispatch is not None and dispatch.output.proposal is proposal and dispatch.decision_id is None:
             if exact and selected:
@@ -2318,6 +2740,25 @@ class CompilerController:
                 "router_rejections": self.router.rejection_counts(),
                 "router_cost_by_kind": dict(self.router.cost_by_kind),
                 "effective_budget": dict(self._effective_budget),
+                "r18_features": {"control_recovery": self._control_recovery,
+                                 "temporal_evidence": self._temporal_enabled,
+                                 "episode_memory": self._memory_enabled,
+                                 "program_runtime": self._program_enabled},
+                "r19_features": {"consult_effect_audit": self._effect_audit, "queue_context": self._queue_enabled,
+                                 "temporal_motion": self._temporal_motion, "typed_fact_memory": self._typed_facts,
+                                 "causal_tracking": self._causal_tracking},
+                "tracking_stats": self._tracking.stats() if self._tracking is not None else {},
+                "queue_deferred_turns": self._turn_counts["queue_deferred_turns"],
+                "queue_policy_reject_reasons": {key.split(":", 1)[1]: value for key, value in self._turn_counts.items()
+                                                if key.startswith("queue_policy_rejected:")},
+                "control_metrics": self._control_metrics.stats(),
+                "event_evidence_stats": self._events.stats() if self._events is not None else {},
+                "coach_context_stats": self._coach.stats() if self._coach is not None else {},
+                "program_runtime_stats": self._program.stats() if self._program is not None else {},
+                "program_mounted": self._turn_counts["program_mounted"],
+                "program_proposed": self._turn_counts["program_proposed"],
+                "program_dispatched": self._turn_counts["program_dispatched"],
+                "program_install_rejected": self._turn_counts["program_install_rejected"],
                 "policy_availability": (
                     {"source": {"episode_epoch": available.source.episode_epoch,
                                 "scene_epoch": available.source.scene_epoch, "frame": available.source.frame},

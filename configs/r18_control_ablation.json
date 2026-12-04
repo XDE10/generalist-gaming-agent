@@ -1,0 +1,163 @@
+{
+  "schema": "r18_control_ablation_config_v1",
+  "episode_seconds": 600,
+  "fps": 20,
+  "cadence": 4,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "evaluation_split": "val_unseen_family",
+  "warmup_requests": 1,
+  "variants": {
+    "Q0": {
+      "model_arm": "qwen",
+      "hero_fine_grid": false,
+      "budget": {
+        "max_consults": 16,
+        "max_inference_s": 6.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "backend_reported"
+      },
+      "features": {
+        "control_recovery": false,
+        "temporal_evidence": false,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    },
+    "QH": {
+      "model_arm": "qwen",
+      "hero_fine_grid": true,
+      "budget": {
+        "max_consults": 16,
+        "max_inference_s": 6.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "backend_reported"
+      },
+      "features": {
+        "control_recovery": false,
+        "temporal_evidence": false,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    },
+    "QB": {
+      "model_arm": "qwen",
+      "hero_fine_grid": false,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": false,
+        "temporal_evidence": false,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    },
+    "QHB": {
+      "model_arm": "qwen",
+      "hero_fine_grid": true,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": false,
+        "temporal_evidence": false,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    },
+    "QC": {
+      "model_arm": "qwen",
+      "hero_fine_grid": true,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": true,
+        "temporal_evidence": false,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    },
+    "QT": {
+      "model_arm": "qwen",
+      "hero_fine_grid": true,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": true,
+        "temporal_evidence": true,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    },
+    "QM": {
+      "model_arm": "qwen",
+      "hero_fine_grid": true,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": true,
+        "temporal_evidence": true,
+        "episode_memory": true,
+        "program_runtime": false
+      }
+    },
+    "QP": {
+      "model_arm": "qwen",
+      "hero_fine_grid": true,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": true,
+        "temporal_evidence": true,
+        "episode_memory": true,
+        "program_runtime": true
+      }
+    },
+    "GEMMA_C0": {
+      "model_arm": "gemma",
+      "hero_fine_grid": false,
+      "budget": {
+        "max_consults": 32,
+        "max_inference_s": 180.0,
+        "emergency_reserve": 0.25,
+        "accounting_mode": "request_wall"
+      },
+      "features": {
+        "control_recovery": false,
+        "temporal_evidence": false,
+        "episode_memory": false,
+        "program_runtime": false
+      }
+    }
+  },
+  "bootstrap_seed": 1801,
+  "bootstrap_draws": 2000,
+  "comparison": "development_selection_only",
+  "official_target": 0.4
+}

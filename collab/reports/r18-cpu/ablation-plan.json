@@ -1,0 +1,362 @@
+{
+  "schema": "r18_control_ablation_plan_v1",
+  "status": "PLAN_ONLY_INPUTS_UNBOUND",
+  "live_executed": false,
+  "config": {
+    "schema": "r18_control_ablation_config_v1",
+    "episode_seconds": 600,
+    "fps": 20,
+    "cadence": 4,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "evaluation_split": "val_unseen_family",
+    "warmup_requests": 1,
+    "variants": {
+      "Q0": {
+        "model_arm": "qwen",
+        "hero_fine_grid": false,
+        "budget": {
+          "max_consults": 16,
+          "max_inference_s": 6.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "backend_reported"
+        },
+        "features": {
+          "control_recovery": false,
+          "temporal_evidence": false,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      },
+      "QH": {
+        "model_arm": "qwen",
+        "hero_fine_grid": true,
+        "budget": {
+          "max_consults": 16,
+          "max_inference_s": 6.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "backend_reported"
+        },
+        "features": {
+          "control_recovery": false,
+          "temporal_evidence": false,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      },
+      "QB": {
+        "model_arm": "qwen",
+        "hero_fine_grid": false,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": false,
+          "temporal_evidence": false,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      },
+      "QHB": {
+        "model_arm": "qwen",
+        "hero_fine_grid": true,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": false,
+          "temporal_evidence": false,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      },
+      "QC": {
+        "model_arm": "qwen",
+        "hero_fine_grid": true,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": true,
+          "temporal_evidence": false,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      },
+      "QT": {
+        "model_arm": "qwen",
+        "hero_fine_grid": true,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": true,
+          "temporal_evidence": true,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      },
+      "QM": {
+        "model_arm": "qwen",
+        "hero_fine_grid": true,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": true,
+          "temporal_evidence": true,
+          "episode_memory": true,
+          "program_runtime": false
+        }
+      },
+      "QP": {
+        "model_arm": "qwen",
+        "hero_fine_grid": true,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": true,
+          "temporal_evidence": true,
+          "episode_memory": true,
+          "program_runtime": true
+        }
+      },
+      "GEMMA_C0": {
+        "model_arm": "gemma",
+        "hero_fine_grid": false,
+        "budget": {
+          "max_consults": 32,
+          "max_inference_s": 180.0,
+          "emergency_reserve": 0.25,
+          "accounting_mode": "request_wall"
+        },
+        "features": {
+          "control_recovery": false,
+          "temporal_evidence": false,
+          "episode_memory": false,
+          "program_runtime": false
+        }
+      }
+    },
+    "bootstrap_seed": 1801,
+    "bootstrap_draws": 2000,
+    "comparison": "development_selection_only",
+    "official_target": 0.4
+  },
+  "config_sha256": "e3a8a38ce3153b8c983baf3b6343c0860f030a10ae1c26bea52f4fe5f363fd79",
+  "episode_frames": 12000,
+  "sources_sha256": null,
+  "selected": null,
+  "bundle": null,
+  "arms": null,
+  "warmup": null,
+  "normalization": null,
+  "tasks": [
+    {
+      "task_id": "seed-0-Q0",
+      "arm": "Q0",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QH",
+      "arm": "QH",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QB",
+      "arm": "QB",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QHB",
+      "arm": "QHB",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QC",
+      "arm": "QC",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QT",
+      "arm": "QT",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QM",
+      "arm": "QM",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-QP",
+      "arm": "QP",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-0-GEMMA_C0",
+      "arm": "GEMMA_C0",
+      "seed": 0
+    },
+    {
+      "task_id": "seed-1-GEMMA_C0",
+      "arm": "GEMMA_C0",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QP",
+      "arm": "QP",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QM",
+      "arm": "QM",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QT",
+      "arm": "QT",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QC",
+      "arm": "QC",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QHB",
+      "arm": "QHB",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QB",
+      "arm": "QB",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-QH",
+      "arm": "QH",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-1-Q0",
+      "arm": "Q0",
+      "seed": 1
+    },
+    {
+      "task_id": "seed-2-Q0",
+      "arm": "Q0",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QH",
+      "arm": "QH",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QB",
+      "arm": "QB",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QHB",
+      "arm": "QHB",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QC",
+      "arm": "QC",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QT",
+      "arm": "QT",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QM",
+      "arm": "QM",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-QP",
+      "arm": "QP",
+      "seed": 2
+    },
+    {
+      "task_id": "seed-2-GEMMA_C0",
+      "arm": "GEMMA_C0",
+      "seed": 2
+    }
+  ],
+  "contrasts": [
+    [
+      "Q0",
+      "QH"
+    ],
+    [
+      "Q0",
+      "QB"
+    ],
+    [
+      "QH",
+      "QHB"
+    ],
+    [
+      "QB",
+      "QHB"
+    ],
+    [
+      "QHB",
+      "QC"
+    ],
+    [
+      "QC",
+      "QT"
+    ],
+    [
+      "QT",
+      "QM"
+    ],
+    [
+      "QM",
+      "QP"
+    ],
+    [
+      "GEMMA_C0",
+      "QB"
+    ]
+  ],
+  "baseline_behavior_commit": "21b22b1abdb7dbef0847f31a7b346bc41fa2f24f",
+  "handoff_commit": "06dc4b19913cee8c4124206934d8050a4a7806cc",
+  "budget_treatment": "limits and accounting mode change together; not a pure extra-seconds effect",
+  "required_before_live": [
+    "five passing real preflight gates",
+    "official API 1.3 and browser",
+    "frozen source graph and 600-second calibration",
+    "real model/route/process proof"
+  ],
+  "official_result": "Kaggle only; no local result is an official public score",
+  "plan_sha256": "33e1bf517b641c976345f662b1adba7237d53911b1530610ad1db8499d265054"
+}

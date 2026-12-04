@@ -1,0 +1,19 @@
+{
+  "nvidia_smi": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.178.04, 12.0",
+  "smi_returncode": 0,
+  "visible_devices": null,
+  "attempts": [
+    {
+      "candidate": "libcuda.so.1",
+      "status": 0,
+      "count": 1,
+      "count_status": 0,
+      "version": 13000,
+      "version_status": 0,
+      "libraries": [
+        "/usr/local/nvidia/lib64/libcuda.so.580.178.04"
+      ]
+    }
+  ],
+  "selected": "/usr/local/nvidia/lib64/libcuda.so.580.178.04"
+}

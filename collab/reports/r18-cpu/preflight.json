@@ -1,0 +1,39 @@
+{
+  "passed": false,
+  "checks": [
+    {
+      "name": "Game hardcoding",
+      "summary": "68 Python files, 0 catalog IDs and titles",
+      "issues": [
+        "Cannot load game catalogs: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json'"
+      ],
+      "passed": false
+    },
+    {
+      "name": "Offline runtime",
+      "summary": "70 Python files scanned",
+      "issues": [],
+      "passed": true
+    },
+    {
+      "name": "Tracked data integrity",
+      "summary": "No tracked data/ changes",
+      "issues": [],
+      "passed": true
+    },
+    {
+      "name": "Blackwell artifacts",
+      "summary": "Archive or notebook check failed",
+      "issues": [
+        "runs/cpg_eval_48.tar.gz: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/runs/cpg_eval_48.tar.gz'"
+      ],
+      "passed": false
+    },
+    {
+      "name": "Submission runtime",
+      "summary": "56 Python files compiled",
+      "issues": [],
+      "passed": true
+    }
+  ]
+}

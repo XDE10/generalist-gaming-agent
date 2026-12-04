@@ -124,7 +124,7 @@ def _import_forge_harness() -> None:
     spec.loader.exec_module(module)
 
 
-def _terminal_truth(stack, game, frames: int, *, wild: bool) -> dict:
+def _terminal_truth(stack, game, frames: int, *, wild: bool, read_score_metadata: bool = False) -> dict:
     from src.game_forge.lockstep_adapter import _TRUTH_JS, _scoped_attribute
 
     browser = game._browser
@@ -139,6 +139,22 @@ def _terminal_truth(stack, game, frames: int, *, wild: bool) -> dict:
             best_score: bench.getBestScore?.(), human_reference: bench.human_reference,
           }) ?? null;
         }"""
+        if read_score_metadata:
+            script = """() => {
+              const bench = window.__GGA_BENCH__;
+              if (!bench) return null;
+              const state = bench.getState?.() ?? {};
+              const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
+              const reference = [state.human_reference, bench.human_reference]
+                .find(positive) ?? bench.getMetadata?.()?.human_reference;
+              return {
+                ...state,
+                phase: state.phase ?? bench.getPhase?.(),
+                score: state.score ?? bench.getScore?.(),
+                best_score: state.best_score ?? bench.getBestScore?.(),
+                human_reference: reference,
+              };
+            }"""
 
     async def pictured_frame():
         result = await original()
@@ -224,7 +240,8 @@ def _runtime_telemetry(agent) -> dict:
     }
 
 
-def _evaluate_game(agent, row: dict, create_game, *, seed: int, query: str, frames: int, wild: bool) -> dict:
+def _evaluate_game(agent, row: dict, create_game, *, seed: int, query: str, frames: int, wild: bool,
+                   read_score_metadata: bool = False) -> dict:
     from src.game_forge.lockstep_adapter import _episode_environment
 
     controller = getattr(agent, "_compiler", None)
@@ -239,7 +256,7 @@ def _evaluate_game(agent, row: dict, create_game, *, seed: int, query: str, fram
             stack.callback(game.stop)
             if game._browser.seed != seed:
                 raise RuntimeError("Official browser did not use the paired seed")
-            truth = _terminal_truth(stack, game, frames, wild=wild)
+            truth = _terminal_truth(stack, game, frames, wild=wild, read_score_metadata=read_score_metadata)
             _drive(agent, game, frames, row, stats)
         if not controller.worker.drain(timeout=120):
             raise TimeoutError("Episode compiler work did not drain")

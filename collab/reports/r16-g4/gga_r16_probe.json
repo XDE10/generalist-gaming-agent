@@ -1,0 +1,20 @@
+{
+  "gpu_status": 0,
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, 12.0, 580.178.04",
+  "gpu_error": "",
+  "ram": "MemTotal:       185472736 kB",
+  "disk_free": 20940488704,
+  "asset_paths": [
+    "/kaggle/input/competitions/generalist-gaming-agent/dataset_provenance.json",
+    "/kaggle/input/competitions/generalist-gaming-agent/games.json",
+    "/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/MEIPreload/manifest.json",
+    "/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/PrivacySandboxAttestationsPreloaded/manifest.json",
+    "/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/WidevineCdm/manifest.json",
+    "/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/hyphen-data/manifest.json",
+    "/kaggle/input/datasets/dfranzen/pennyroyal-v253/requirements.lock",
+    "/kaggle/input/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1/config.json",
+    "/kaggle/input/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1/model.safetensors.index.json",
+    "/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1/config.json",
+    "/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1/model.safetensors.index.json"
+  ]
+}

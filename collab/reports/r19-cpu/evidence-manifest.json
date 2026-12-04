@@ -1,0 +1,415 @@
+{
+  "base_before_r19": "5afb5bcc7d40df1faaf3c35ca4262f3465ea93b9",
+  "code_files_sha256": "2dbf9c623bb0a1e4c86d9e85873628d00c220c1398e86677447bd54b24860877",
+  "data_unchanged": true,
+  "files": {
+    "README.md": {
+      "sha256": "429690010822d76a9cba6970061e68ae8f41920b6bb9aabf2f04d01723aa49e2",
+      "size_bytes": 5884
+    },
+    "committed-validation/environment.json": {
+      "sha256": "de1d47a66463e1e6cdf2c02eb47748f7e4c6219da5fde73b5f7a7759af74d8fe",
+      "size_bytes": 1738
+    },
+    "committed-validation/fault-report.json": {
+      "sha256": "3b99406021194411ed0155b810e698826b43e0198f5e32bfa3932847c60fc26a",
+      "size_bytes": 6243
+    },
+    "committed-validation/network-isolation.json": {
+      "sha256": "05005e018ffe783962253c96a4b4408334390e50c3f9f417dd9627c5cd9aa08b",
+      "size_bytes": 265
+    },
+    "committed-validation/official-entry.json": {
+      "sha256": "0d3517de926e42ec31e29759cf725cf761db4bedb9b40b80f6d8e015eda35297",
+      "size_bytes": 651
+    },
+    "committed-validation/preflight.json": {
+      "sha256": "b88d717d1b5e25e0769c0c2bcee758716b4537ec50b051d0251984e837dabc64",
+      "size_bytes": 1056
+    },
+    "committed-validation/preflight.log": {
+      "sha256": "7d39bd6b05e6ce57ef11740758907ce60725ea4b820c874a8cb0c136875ec724",
+      "size_bytes": 640
+    },
+    "committed-validation/soak.json": {
+      "sha256": "d8447466d493887d694d44fbb506aa2cb6d299ec7b9149bfbfbed0f9a5008ced",
+      "size_bytes": 1079
+    },
+    "committed-validation/source-files.json": {
+      "sha256": "df40b6675ea2cf91346f73306d17fc7200b8b31efee950f42577bddfdf454a4e",
+      "size_bytes": 36001
+    },
+    "committed-validation/summary.json": {
+      "sha256": "1bf1fbcae3f842dac505a2b8b1a771c52d5a09044d06bcb7f7f01b56b6003f7f",
+      "size_bytes": 9559
+    },
+    "committed-validation/unit-tests.json": {
+      "sha256": "2e6b2be646d815e4b81de2770661ddcd836285b58bab75b41c9d33c54170917e",
+      "size_bytes": 73849
+    },
+    "committed-validation/unit-tests.log": {
+      "sha256": "fa9b29e0aafae2d7343ac93ebc8462617e90d79ceb1de634d84bba302dcf0bf7",
+      "size_bytes": 76039
+    },
+    "direct-soak-preflight.json": {
+      "sha256": "a4cf6fb1aa1a5915787e1920a042952476c7c0d9e9126e83f5b3d4f2b825485d",
+      "size_bytes": 1963
+    },
+    "f5bc-runtime-validation/environment.json": {
+      "sha256": "de1d47a66463e1e6cdf2c02eb47748f7e4c6219da5fde73b5f7a7759af74d8fe",
+      "size_bytes": 1738
+    },
+    "f5bc-runtime-validation/fault-report.json": {
+      "sha256": "d9acd4f7b93d4923cc9937baf899e864a006837af2e41400e183cef1f7bedf94",
+      "size_bytes": 6210
+    },
+    "f5bc-runtime-validation/network-isolation.json": {
+      "sha256": "b2400e6a9b2c18dffae11ab2fc9ed4b1b41eaf33b263cc22e5e81c018f7222fd",
+      "size_bytes": 265
+    },
+    "f5bc-runtime-validation/official-entry.json": {
+      "sha256": "0d3517de926e42ec31e29759cf725cf761db4bedb9b40b80f6d8e015eda35297",
+      "size_bytes": 651
+    },
+    "f5bc-runtime-validation/preflight.json": {
+      "sha256": "b88d717d1b5e25e0769c0c2bcee758716b4537ec50b051d0251984e837dabc64",
+      "size_bytes": 1056
+    },
+    "f5bc-runtime-validation/preflight.log": {
+      "sha256": "7d39bd6b05e6ce57ef11740758907ce60725ea4b820c874a8cb0c136875ec724",
+      "size_bytes": 640
+    },
+    "f5bc-runtime-validation/soak.json": {
+      "sha256": "d8447466d493887d694d44fbb506aa2cb6d299ec7b9149bfbfbed0f9a5008ced",
+      "size_bytes": 1079
+    },
+    "f5bc-runtime-validation/source-files.json": {
+      "sha256": "6671430b0fddfdb4c8b271206d61e9f01031b11bf0874af581ad73135bbfc944",
+      "size_bytes": 36001
+    },
+    "f5bc-runtime-validation/summary.json": {
+      "sha256": "11a7ac8383e4f7daf5be8ea1e7077ca274ca53083505d4ae35bc1fda59c89bc1",
+      "size_bytes": 9556
+    },
+    "f5bc-runtime-validation/unit-tests.json": {
+      "sha256": "7b9d5661289f39ef67d08fcf0b5864ac02a9f8b1cc795f053f5d6cb406b5eb97",
+      "size_bytes": 73851
+    },
+    "f5bc-runtime-validation/unit-tests.log": {
+      "sha256": "c54123d45f7571bad1b429022fa3264bbe2e1dcc41cfd145cb4eb306602b3bcf",
+      "size_bytes": 76039
+    },
+    "fault-gate-audit.json": {
+      "sha256": "e12d0d7cba7d14a2d07b5d20ef75b73e2f2f7f4035862652fc48e5a54642b259",
+      "size_bytes": 6742
+    },
+    "initial-integration/environment.json": {
+      "sha256": "de1d47a66463e1e6cdf2c02eb47748f7e4c6219da5fde73b5f7a7759af74d8fe",
+      "size_bytes": 1738
+    },
+    "initial-integration/fault-report.json": {
+      "sha256": "619d45e504567e28d1cbcafe5860714ebad283801ed108cfe513c1314635b781",
+      "size_bytes": 6211
+    },
+    "initial-integration/network-isolation.json": {
+      "sha256": "b82a5b3851aecda4722f03724d3233aeaf04f5058bfeafd8eac18eb32a561707",
+      "size_bytes": 265
+    },
+    "initial-integration/official-entry.json": {
+      "sha256": "67323297e31541cd22b752241bc0c362aa2e18108e08d0a5a4e68747bed0182d",
+      "size_bytes": 559
+    },
+    "initial-integration/preflight.json": {
+      "sha256": "b88d717d1b5e25e0769c0c2bcee758716b4537ec50b051d0251984e837dabc64",
+      "size_bytes": 1056
+    },
+    "initial-integration/preflight.log": {
+      "sha256": "7d39bd6b05e6ce57ef11740758907ce60725ea4b820c874a8cb0c136875ec724",
+      "size_bytes": 640
+    },
+    "initial-integration/soak.json": {
+      "sha256": "bc3f5eda23796d4e2721519d26c51cfed3b71500af648219b3c88bcc9d4ee90b",
+      "size_bytes": 1033
+    },
+    "initial-integration/source-files.json": {
+      "sha256": "0e58be9ab013c44464f321392977b06e7dd24bfb092128d9822434a66aa570db",
+      "size_bytes": 35680
+    },
+    "initial-integration/summary.json": {
+      "sha256": "b64400b5d23c157010698b72448c887b5e002f4ac05353ceb62d17c1f85e77db",
+      "size_bytes": 9031
+    },
+    "initial-integration/unit-tests.json": {
+      "sha256": "2d374a7582bd7959586237d88017ff1efa11d297a0f13e53c6bef653e58f3b99",
+      "size_bytes": 64238
+    },
+    "initial-integration/unit-tests.log": {
+      "sha256": "fc764bb8ec9e0972a83412aa1fd306e679cbae0978fae50e3ee1786335db9b88",
+      "size_bytes": 65483
+    },
+    "precommit-verification/environment.json": {
+      "sha256": "de1d47a66463e1e6cdf2c02eb47748f7e4c6219da5fde73b5f7a7759af74d8fe",
+      "size_bytes": 1738
+    },
+    "precommit-verification/fault-report.json": {
+      "sha256": "d9a9aabfeb12d8696c1bf5fbc76aafb942915cee69aed50a1636f1e46419961f",
+      "size_bytes": 6212
+    },
+    "precommit-verification/network-isolation.json": {
+      "sha256": "b2400e6a9b2c18dffae11ab2fc9ed4b1b41eaf33b263cc22e5e81c018f7222fd",
+      "size_bytes": 265
+    },
+    "precommit-verification/official-entry.json": {
+      "sha256": "0d3517de926e42ec31e29759cf725cf761db4bedb9b40b80f6d8e015eda35297",
+      "size_bytes": 651
+    },
+    "precommit-verification/preflight.json": {
+      "sha256": "b88d717d1b5e25e0769c0c2bcee758716b4537ec50b051d0251984e837dabc64",
+      "size_bytes": 1056
+    },
+    "precommit-verification/preflight.log": {
+      "sha256": "7d39bd6b05e6ce57ef11740758907ce60725ea4b820c874a8cb0c136875ec724",
+      "size_bytes": 640
+    },
+    "precommit-verification/soak.json": {
+      "sha256": "d8447466d493887d694d44fbb506aa2cb6d299ec7b9149bfbfbed0f9a5008ced",
+      "size_bytes": 1079
+    },
+    "precommit-verification/source-files.json": {
+      "sha256": "945493519af1eaf37092ed61d510a73a4344b7d67e7b37f1d10d2f3078bb7a81",
+      "size_bytes": 36000
+    },
+    "precommit-verification/summary.json": {
+      "sha256": "2d9126c9c5104b511440b5eb3ad55fd9fa3d8dbd4cd40a5121a9c8c03213febb",
+      "size_bytes": 9559
+    },
+    "precommit-verification/unit-tests.json": {
+      "sha256": "db12e9ae6a24ce79c690251095294d4676099f53db7d1960ad98709913715df5",
+      "size_bytes": 73854
+    },
+    "precommit-verification/unit-tests.log": {
+      "sha256": "5b83ce69564d469c1028835598a3d343f7310e16a326f11e51ed2d227c3de975",
+      "size_bytes": 76039
+    },
+    "preparation.json": {
+      "sha256": "68b5652ed90a8e556634f6e6d8f793c8bb2aca6f0765985e32a7177228ce48e6",
+      "size_bytes": 607
+    },
+    "screen-plan-unbound.json": {
+      "sha256": "0904a651e4a46822e7a0b844496495d19177c0e27a7a5fef339595811c08874e",
+      "size_bytes": 5477
+    },
+    "second-integration/environment.json": {
+      "sha256": "de1d47a66463e1e6cdf2c02eb47748f7e4c6219da5fde73b5f7a7759af74d8fe",
+      "size_bytes": 1738
+    },
+    "second-integration/fault-report.json": {
+      "sha256": "76f1b93cf0d39a77d2ed3d8b353d06cb3dbf4adf8f1cb3aac27d8c79ca3074a8",
+      "size_bytes": 6213
+    },
+    "second-integration/network-isolation.json": {
+      "sha256": "b82a5b3851aecda4722f03724d3233aeaf04f5058bfeafd8eac18eb32a561707",
+      "size_bytes": 265
+    },
+    "second-integration/official-entry.json": {
+      "sha256": "9ea1bb61ec9c93e2e18553bf8d5d4231fe092f2a8aada2a5c12878848f45d815",
+      "size_bytes": 561
+    },
+    "second-integration/preflight.json": {
+      "sha256": "b88d717d1b5e25e0769c0c2bcee758716b4537ec50b051d0251984e837dabc64",
+      "size_bytes": 1056
+    },
+    "second-integration/preflight.log": {
+      "sha256": "7d39bd6b05e6ce57ef11740758907ce60725ea4b820c874a8cb0c136875ec724",
+      "size_bytes": 640
+    },
+    "second-integration/soak.json": {
+      "sha256": "b64926e3fa5c65af322ae3333519b092b86bb563a7c341859aab3c05b0128512",
+      "size_bytes": 1034
+    },
+    "second-integration/source-files.json": {
+      "sha256": "139ccb601fc8faf4d84b60b5e710c48344cd6c945ef34bc8132fa3d1dde50ab5",
+      "size_bytes": 36000
+    },
+    "second-integration/summary.json": {
+      "sha256": "43ccec0d5f18548fefe266f9e933c8d1235bcf0ccfd77d8a5937d8210408e97b",
+      "size_bytes": 9140
+    },
+    "second-integration/unit-tests.json": {
+      "sha256": "5e0780e3bca8c8e68ec9d47330d7f91de76b8e10dd671058edb43bc6b8da27a2",
+      "size_bytes": 74393
+    },
+    "second-integration/unit-tests.log": {
+      "sha256": "4db9151b5fe52b67ca11fb750b636d853778f75cf172426f1a0fa4c1e00e7748",
+      "size_bytes": 76817
+    }
+  },
+  "final_validation": {
+    "official_entry": {
+      "command": [
+        "/workspace/scratch/7dd9e43cab10/r19-test-env/bin/python",
+        "-B",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/build_submission_bundle.py",
+        "--out",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r19-cpu/committed-validation/submission-bundle",
+        "--zip",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r19-cpu/committed-validation/submission.zip",
+        "--verify-isolated"
+      ],
+      "executed": false,
+      "reason": "Real preflight did not pass all five gates; no official loader or browser game was started",
+      "status": "BLOCKED_PREFLIGHT"
+    },
+    "preflight": {
+      "checks": [
+        {
+          "issues": [
+            "Cannot load game catalogs: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/data/games.json'"
+          ],
+          "name": "Game hardcoding",
+          "passed": false,
+          "summary": "71 Python files, 0 catalog IDs and titles"
+        },
+        {
+          "issues": [],
+          "name": "Offline runtime",
+          "passed": true,
+          "summary": "73 Python files scanned"
+        },
+        {
+          "issues": [],
+          "name": "Tracked data integrity",
+          "passed": true,
+          "summary": "No tracked data/ changes"
+        },
+        {
+          "issues": [
+            "runs/cpg_eval_48.tar.gz: [Errno 2] No such file or directory: '/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/runs/cpg_eval_48.tar.gz'"
+          ],
+          "name": "Blackwell artifacts",
+          "passed": false,
+          "summary": "Archive or notebook check failed"
+        },
+        {
+          "issues": [],
+          "name": "Submission runtime",
+          "passed": true,
+          "summary": "59 Python files compiled"
+        }
+      ],
+      "execution": {
+        "command": [
+          "/workspace/scratch/7dd9e43cab10/r19-test-env/bin/python",
+          "-B",
+          "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/verify_blackwell_preflight.py",
+          "--json-out",
+          "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r19-cpu/committed-validation/preflight.json"
+        ],
+        "log": "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r19-cpu/committed-validation/preflight.log",
+        "returncode": 1,
+        "timed_out": false,
+        "wall_s": 1.6195631450000292
+      },
+      "passed": false
+    },
+    "short_soak": {
+      "command": [
+        "/workspace/scratch/7dd9e43cab10/r19-test-env/bin/python",
+        "-B",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/scripts/run_32game_soak_check.py",
+        "--games",
+        "32",
+        "--steps-per-game",
+        "120",
+        "--json-out",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r19-cpu/committed-validation/soak-details.json"
+      ],
+      "executed": false,
+      "features": {
+        "GGC_CAUSAL_TRACKING": "1",
+        "GGC_CONSULT_EFFECT_AUDIT": "1",
+        "GGC_CONTROL_RECOVERY": "1",
+        "GGC_EARLY_BLOCK_AUDIT": "1",
+        "GGC_EPISODE_MEMORY": "1",
+        "GGC_PROGRAM_RUNTIME": "1",
+        "GGC_QUEUE_CONTEXT": "1",
+        "GGC_TEMPORAL_EVIDENCE": "1",
+        "GGC_TEMPORAL_MOTION": "1",
+        "GGC_TYPED_FACT_MEMORY": "1"
+      },
+      "games": 32,
+      "reason": "Real preflight did not pass all five gates; no official loader or browser game was started",
+      "scope": "synthetic CPU lifecycle/latency/isolation check; no learned-model or contribution score",
+      "status": "BLOCKED_PREFLIGHT",
+      "steps_per_game": 120,
+      "virtual_seconds_per_game": 24
+    },
+    "status": "BLOCKED_PREFLIGHT",
+    "unit_tests": {
+      "all_tests_executed_without_skips": false,
+      "blocked_modules": [],
+      "discovery_note": "blocked full-suite integration modules count as one skip each; no passing claim for them",
+      "error": 0,
+      "expectedFailure": 0,
+      "fail": 0,
+      "pass": 424,
+      "passed": true,
+      "schema": "r18_cpu_unittest_v1",
+      "selected_modules": [
+        "test_ggc_compiler_worker.py",
+        "test_r16_c0_paired.py",
+        "test_r16_profile_integration.py",
+        "test_r16_qwen_profile.py",
+        "test_r16_request_identity.py",
+        "test_r18_coach_context.py",
+        "test_r18_control_ablation.py",
+        "test_r18_control_metrics.py",
+        "test_r18_control_recovery.py",
+        "test_r18_controller_lifecycle.py",
+        "test_r18_event_evidence.py",
+        "test_r18_program_runtime.py",
+        "test_r18_readonly_assets.py",
+        "test_r18_request_pipeline.py",
+        "test_r19_causal_ledger.py",
+        "test_r19_evidence_ablation.py",
+        "test_r19_fact_memory.py",
+        "test_r19_integration_review.py",
+        "test_r19_queue_context.py",
+        "test_r19_soak_contract.py",
+        "test_r19_streaming_audit.py",
+        "test_r19_temporal_timing.py",
+        "test_r19_tracking.py",
+        "test_wave12_hero_discovery.py",
+        "test_wave12_hero_discovery_wiring.py",
+        "test_wave12_kaggle_packaging.py",
+        "test_wave14_vllm_mtp_and_challengers.py",
+        "test_wave15_budget_aware_schedule.py"
+      ],
+      "skip": 8,
+      "suite": "focused",
+      "testsRun": 432,
+      "unexpectedSuccess": 0,
+      "wall_s": 53.99679486800051
+    },
+    "wall_s": 57.09079022900005
+  },
+  "frozen_anchors": {
+    "configs/r16_c0.json": "fdd7c861b75bb91acaa31322817a4d16f925fcf1909539bb113f7cc755dccf9b",
+    "configs/r18_control_ablation.json": "6d5a3cde94aa5d0a75f6388451b66f37d172d58069c6ca48af106e5b9d08ae0c",
+    "src/game_compiler/qwen_profile.py": "353d4478fa0cf3ca5e7cbbed0b658144baae9e33559e15ad8528b3e755d920b2",
+    "submission/agent.py": "d9e6ac6559c82edecfedfc3b9684e4e808a6c871eb3532c68346d85b1333e54a"
+  },
+  "gpu_executed": false,
+  "kaggle_public_score": null,
+  "performance_claim": "NO_GAMEPLAY_OR_MODEL_GAIN_MEASURED",
+  "report": {
+    "path": "collab/reviews/R19_6pro_causal_control_implementation.md",
+    "sha256": "ea8ecb7bc869ecf6fc861b240d6a5feb0d472c053d9503ef8dad76f574c83c3a"
+  },
+  "runtime_implementation_commit": "f5bcf41df827755f391ad1f02e71e5e799189d19",
+  "schema": "r19_delivery_evidence_v1",
+  "source_dirty": false,
+  "source_unchanged_during_run": true,
+  "tested_code_commit": "845956420da1daba38cf5f73277488cd89536fa2",
+  "top_ten_verified": false
+}

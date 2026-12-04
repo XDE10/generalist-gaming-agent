@@ -1,6 +1,7 @@
 """Receipt-backed pixel discovery without any native entity tracks."""
 
 import os
+import importlib.util
 import unittest
 from unittest.mock import patch
 
@@ -117,12 +118,21 @@ class HeroDiscoveryWiringTests(unittest.TestCase):
         self.assertEqual(stats["hero_discovery_controls_promoted"], 2)
         self.assertEqual(stats["first_verified_control_emitted_frame"], 12)
         self.assertLess(stats["evidence_reject:no_hero"], 6)
+        controller._step_cpg_policy(views[-1], perception(20), views[-1].stamp)
+        self.assertEqual(controller.stats()["cpg_compiles"], 1)
+        # Two independent receipted rightward trials establish the binding at
+        # f12. A later explicit guard invocation at f20 must not restamp it.
+        self.assertEqual(controller.stats()["first_verified_control_frame"], 12)
+
+    @unittest.skipUnless(importlib.util.find_spec("gga") is not None,
+                         "requires the real official gga scheduler; discovery is checked separately")
+    def test_discovered_controls_pass_official_schedule_guard(self):
+        controller = self.controller(hero_discovery=True)
+        views = _Run(controller).discover_both_directions()
         pulse = ActionProposal("sequence", {"steps": [{"keys": ["ArrowRight"], "duration_frames": 1},
                                                        {"keys": [], "duration_frames": 0}]}, 1, "cpg:test")
         controller._step_cpg_policy(views[-1], perception(20), views[-1].stamp)
-        self.assertEqual(controller.stats()["cpg_compiles"], 1)
         self.assertIs(controller._guard_proposal(views[-1], perception(20), pulse, 20.), pulse)
-        self.assertEqual(controller.stats()["first_verified_control_frame"], 20)
 
     def test_scrolling_background_is_compensated_across_the_receipt_pair(self):
         controller = self.controller(hero_discovery=True)

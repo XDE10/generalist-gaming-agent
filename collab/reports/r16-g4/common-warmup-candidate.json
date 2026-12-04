@@ -1,0 +1,171 @@
+{
+  "schema": "r16_c0_warmup_v1",
+  "source_entry_id": "s01_cinder_wake",
+  "image_path": "common-warmup-candidate.jpg",
+  "image_sha256": "da1c30333a0b3f74aded393a97fbb53d321bdd6aee2c31768e0d37a305d3f418",
+  "request": {
+    "request_id": "1:2:60",
+    "brief_description": "Hold a lane through a lawless starfield, shooting drones and rocks before they close. Score is the value of everything you destroy; maximize it.",
+    "brief_controls": "Click PLAY. WASD moves, the mouse aims, and holding the left button fires. Shield and double-rate pickups drop from wrecks. When the last life is lost, click RETRY or press R.",
+    "viewport": [
+      1280,
+      720
+    ],
+    "facts": {
+      "gameplay_confirmed": "TRUE",
+      "hazard_imminent": "FALSE",
+      "plan_failed": "FALSE",
+      "target_resolved": "UNKNOWN",
+      "target_visible": "TRUE",
+      "scene_changed": "FALSE",
+      "running_program_safe": "TRUE",
+      "hero_locked": "UNKNOWN",
+      "bought": "UNKNOWN",
+      "done": "UNKNOWN",
+      "animation_active": "FALSE",
+      "on_ground": "UNKNOWN",
+      "lane_aligned": "UNKNOWN",
+      "landed": "UNKNOWN",
+      "phase_window_ready": "UNKNOWN",
+      "phase_hit": "UNKNOWN",
+      "tooltip_visible": "UNKNOWN",
+      "highlight_visible": "UNKNOWN",
+      "content_changed": "UNKNOWN",
+      "input_effect_seen": "UNKNOWN"
+    },
+    "targets": [
+      {
+        "handle_id": "ocr_e42b765076",
+        "kind": "ocr_text",
+        "label": "AAA",
+        "cx": 0.0390625,
+        "cy": 0.07361111111111111,
+        "w": 0.046875,
+        "h": 0.04722222222222222,
+        "conf": 0.97109,
+        "expires_at_frame": 60,
+        "scene_epoch": 2,
+        "episode_epoch": 1,
+        "visible": true,
+        "vx": null,
+        "vy": null,
+        "source_frame": 52,
+        "label_hash": "66297aa862"
+      },
+      {
+        "handle_id": "track_5",
+        "kind": "entity",
+        "label": "entity",
+        "cx": 0.5002380952380953,
+        "cy": 0.5987301587301587,
+        "w": 0.03333333333333333,
+        "h": 0.05185185185185185,
+        "conf": 0.95,
+        "expires_at_frame": 72,
+        "scene_epoch": 2,
+        "episode_epoch": 1,
+        "visible": true,
+        "vx": -0.02228995200328526,
+        "vy": 0.09056468565953361,
+        "source_frame": 60,
+        "label_hash": "5bfde5fbd5"
+      },
+      {
+        "handle_id": "track_8",
+        "kind": "entity",
+        "label": "entity",
+        "cx": 0.36518817204301074,
+        "cy": 0.12043010752688171,
+        "w": 0.025,
+        "h": 0.05925925925925926,
+        "conf": 0.95,
+        "expires_at_frame": 72,
+        "scene_epoch": 2,
+        "episode_epoch": 1,
+        "visible": true,
+        "vx": 0.047514282126271346,
+        "vy": 0.14912693895351797,
+        "source_frame": 60,
+        "label_hash": "5bfde5fbd5"
+      },
+      {
+        "handle_id": "track_9",
+        "kind": "entity",
+        "label": "entity",
+        "cx": 0.042708333333333334,
+        "cy": 0.06455026455026454,
+        "w": 0.06666666666666667,
+        "h": 0.0962962962962963,
+        "conf": 0.95,
+        "expires_at_frame": 72,
+        "scene_epoch": 2,
+        "episode_epoch": 1,
+        "visible": true,
+        "vx": 0.019642625167841585,
+        "vy": -0.017141058341622935,
+        "source_frame": 60,
+        "label_hash": "5bfde5fbd5"
+      },
+      {
+        "handle_id": "track_10",
+        "kind": "entity",
+        "label": "entity",
+        "cx": 0.15,
+        "cy": 0.9703703703703703,
+        "w": 0.020833333333333332,
+        "h": 0.037037037037037035,
+        "conf": 0.9299999999999999,
+        "expires_at_frame": 72,
+        "scene_epoch": 2,
+        "episode_epoch": 1,
+        "visible": true,
+        "vx": -0.001978066406250004,
+        "vy": 0.0,
+        "source_frame": 60,
+        "label_hash": "5bfde5fbd5"
+      }
+    ],
+    "recent_progress": [],
+    "allowed_skills": [
+      "observe",
+      "activate_target",
+      "reactive_move",
+      "aim_and_fire",
+      "grid_step",
+      "drag_throw",
+      "steer_drive",
+      "platform_jump",
+      "phase_timing",
+      "hover_and_scroll"
+    ],
+    "category": "static_board",
+    "capabilities": [
+      "mouse",
+      "keyboard"
+    ],
+    "scene_hash": "349aa29ac96d8587f17d3556",
+    "evidence": {
+      "verified_controls": {},
+      "grid_frames": 4
+    },
+    "stamp": {
+      "episode_epoch": 1,
+      "scene_epoch": 2,
+      "frame": 60
+    },
+    "crop_boxes": [
+      [
+        0.23,
+        0.0,
+        0.52,
+        0.29
+      ],
+      [
+        0.23,
+        0.48,
+        0.52,
+        0.77
+      ]
+    ]
+  }
+}

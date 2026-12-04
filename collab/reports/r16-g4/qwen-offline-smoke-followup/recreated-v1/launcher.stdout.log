@@ -1,0 +1,520 @@
+PHASE prepare-enter budget=3600.0
+CHECK chat_template.jinja size=8952
+CHECK config.json size=266426
+CHECK generation_config.json size=214
+CHECK model-00001-of-00017.safetensors size=2899311784
+CHECK model-00003-of-00017.safetensors size=5370548192
+CHECK model-00004-of-00017.safetensors size=5370910416
+CHECK model-00005-of-00017.safetensors size=5370140704
+CHECK model-00006-of-00017.safetensors size=5370205184
+CHECK model-00007-of-00017.safetensors size=5370927288
+CHECK model-00008-of-00017.safetensors size=5344445352
+CHECK model-00009-of-00017.safetensors size=5370355648
+CHECK model-00010-of-00017.safetensors size=5370927288
+CHECK model-00011-of-00017.safetensors size=5324173744
+CHECK model-00012-of-00017.safetensors size=5370438520
+CHECK model-00013-of-00017.safetensors size=5370927288
+CHECK model-00014-of-00017.safetensors size=5342689856
+CHECK model-00015-of-00017.safetensors size=5050474736
+CHECK model-00017-of-00017.safetensors size=1284526608
+CHECK model-ple-00001-of-00022.safetensors size=4800023992
+CHECK model-ple-00002-of-00022.safetensors size=4800024000
+CHECK model-ple-00003-of-00022.safetensors size=4800024000
+CHECK model-ple-00004-of-00022.safetensors size=4800024000
+CHECK model-ple-00005-of-00022.safetensors size=4800024000
+CHECK model-ple-00006-of-00022.safetensors size=4800024000
+CHECK model-ple-00007-of-00022.safetensors size=4800024000
+CHECK model-ple-00008-of-00022.safetensors size=4800024000
+CHECK model-ple-00009-of-00022.safetensors size=4800024000
+CHECK model-ple-00010-of-00022.safetensors size=4800024000
+CHECK model-ple-00011-of-00022.safetensors size=4800024000
+CHECK model-ple-00012-of-00022.safetensors size=4800024000
+CHECK model-ple-00013-of-00022.safetensors size=4800024000
+CHECK model-ple-00014-of-00022.safetensors size=4800024000
+CHECK model-ple-00015-of-00022.safetensors size=4800024000
+CHECK model-ple-00016-of-00022.safetensors size=4800024000
+CHECK model-ple-00017-of-00022.safetensors size=4800024000
+CHECK model-ple-00018-of-00022.safetensors size=4800024008
+CHECK model-ple-00019-of-00022.safetensors size=4800024008
+CHECK model-ple-00020-of-00022.safetensors size=4800024008
+CHECK model-ple-00021-of-00022.safetensors size=4800024008
+CHECK model-ple-00022-of-00022.safetensors size=1600008000
+CHECK model.safetensors.index.json size=23794973
+CHECK model_extra_tensors.safetensors size=5214492152
+CHECK ple_reshard_manifest.json size=16582
+CHECK preprocessor_config.json size=443
+CHECK processor_config.json size=1220
+CHECK quantization_config.json size=94026
+CHECK tokenizer.json size=19989325
+CHECK tokenizer_config.json size=1165
+CHECK chat_template.jinja size=8952
+CHECK compact_sources.json size=563
+CHECK config.json size=4915
+CHECK generation_config.json size=202
+CHECK model.safetensors.index.json size=451501
+CHECK mtp-dense.safetensors size=2723937440
+CHECK mtp-routed-experts-int4.safetensors size=1416156712
+CHECK preprocessor_config.json size=390
+CHECK tokenizer.json size=12809320
+CHECK tokenizer_config.json size=17928
+CHECK video_preprocessor_config.json size=385
+CHECK vocab.json size=6722759
+CHECK README.txt size=9754
+CHECK configs/upstream-build-env.sh size=1205
+CHECK constraints.txt size=432
+CHECK dependencies.lock size=4178
+CHECK hot_tokens_64k.pt size=201873
+CHECK install_offline.sh size=2218
+CHECK make_cuda_overlay.py size=2157
+CHECK packages.json size=5673
+CHECK patches/01-lowm.patch size=10607
+CHECK patches/01-lowm.py size=14691
+CHECK patches/02-kv-budget.patch size=2504
+CHECK patches/02-kv-budget.py size=5931
+CHECK patches/03-marlin-dtype.py size=1867
+CHECK patches/04-prefill-v22.patch size=7983
+CHECK patches/04-prefill-v22.py size=14604
+CHECK patches/05-prefetch-lookahead.patch size=12847
+CHECK patches/05-prefetch-lookahead.py size=17475
+CHECK requirements.lock size=4207
+CHECK runtime_env.sh size=2282
+CHECK tracked-source.patch size=29969
+CHECK verify_bundle.py size=5900
+CHECK wheels/aiohappyeyeballs-2.7.1-py3-none-any.whl size=15038
+CHECK wheels/aiohttp-3.14.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=1919630
+CHECK wheels/aiosignal-1.4.0-py3-none-any.whl size=7490
+CHECK wheels/airportsdata-20261126-py3-none-any.whl size=937930
+CHECK wheels/annotated_doc-0.0.7-py3-none-any.whl size=5286
+CHECK wheels/annotated_types-0.8.0-py3-none-any.whl size=13427
+CHECK wheels/anthropic-2.16.0-py3-none-any.whl size=2873549
+CHECK wheels/anyio-4.16.0-py3-none-any.whl size=134521
+CHECK wheels/apache_tvm_ffi-0.1.11-cp312-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=2697683
+CHECK wheels/asttokens-3.0.2-py3-none-any.whl size=28702
+CHECK wheels/attrs-26.1.0-py3-none-any.whl size=67548
+CHECK wheels/blobfile-3.0.0-py3-none-any.whl size=75413
+CHECK wheels/build-1.6.1-py3-none-any.whl size=31179
+CHECK wheels/certifi-2026.11.20-py3-none-any.whl size=127913
+CHECK wheels/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=221822
+CHECK wheels/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl size=257134
+CHECK wheels/click-8.5.1-py3-none-any.whl size=126163
+CHECK wheels/cloudpickle-3.1.3-py3-none-any.whl size=22399
+CHECK wheels/compressed_tensors-0.20.2a20261130-py3-none-any.whl size=270851
+CHECK wheels/cryptography-51.0.0-cp311-abi3-manylinux_2_34_x86_64.whl size=4923465
+CHECK wheels/cuda_bindings-13.5.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=8378158
+CHECK wheels/cuda_core-1.2.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=6610599
+CHECK wheels/cuda_pathfinder-1.9.1-py3-none-any.whl size=63462
+CHECK wheels/cuda_python-13.5.0-py3-none-any.whl size=7595
+CHECK wheels/cuda_tile-1.6.0rc5-cp312-cp312-manylinux2014_x86_64.whl size=353300
+CHECK wheels/cuda_toolkit-13.0.3.0-py2.py3-none-any.whl size=2512
+CHECK wheels/datasets-5.2.0-py3-none-any.whl size=608276
+CHECK wheels/dill-0.4.1-py3-none-any.whl size=120019
+CHECK wheels/diskcache-5.6.3-py3-none-any.whl size=45550
+CHECK wheels/distro-1.9.0-py3-none-any.whl size=20277
+CHECK wheels/docstring_parser-0.18.0-py3-none-any.whl size=22484
+CHECK wheels/easydict-1.15-py3-none-any.whl size=7040
+CHECK wheels/einops-0.9.0.dev0-py3-none-any.whl size=67308
+CHECK wheels/executing-2.3.0-py3-none-any.whl size=29393
+CHECK wheels/fastapi-0.165.0-py3-none-any.whl size=159475
+CHECK wheels/filelock-4.3.2-py3-none-any.whl size=244905
+CHECK wheels/flash_attn_4-4.0.0b42-py3-none-any.whl size=577205
+CHECK wheels/flashinfer_cubin-0.6.17-py3-none-any.whl size=1062693193
+CHECK wheels/flashinfer_jit_cache-0.6.17+cu130-cp39-abi3-manylinux_2_28_x86_64.whl size=1510844687
+CHECK wheels/flashinfer_python-0.6.17-py3-none-any.whl size=16025081
+CHECK wheels/frozenlist-1.8.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl size=242411
+CHECK wheels/fsspec-2026.9.0-py3-none-any.whl size=221738
+CHECK wheels/gguf-0.19.0-py3-none-any.whl size=118475
+CHECK wheels/grpcio-1.86.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=7390409
+CHECK wheels/grpcio_health_checking-1.82.0rc2-py3-none-any.whl size=19155
+CHECK wheels/grpcio_reflection-1.82.0rc2-py3-none-any.whl size=22944
+CHECK wheels/h11-0.16.0-py3-none-any.whl size=37515
+CHECK wheels/hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=4292483
+CHECK wheels/httpcore-1.0.9-py3-none-any.whl size=78784
+CHECK wheels/httpcore2-2.17.0-py3-none-any.whl size=86100
+CHECK wheels/httpx-0.29.0-py3-none-any.whl size=73532
+CHECK wheels/httpx2-2.17.0-py3-none-any.whl size=100259
+CHECK wheels/huggingface_hub-1.33.0-py3-none-any.whl size=846435
+CHECK wheels/humming_kernels-0.1.12-py3-none-manylinux_2_28_x86_64.whl size=322656
+CHECK wheels/idna-3.20-py3-none-any.whl size=69583
+CHECK wheels/interegular-0.3.3-py37-none-any.whl size=23635
+CHECK wheels/ipython-9.19.1-py3-none-any.whl size=649865
+CHECK wheels/ipython_pygments_lexers-1.1.1-py3-none-any.whl size=8074
+CHECK wheels/jedi-0.20.1-py2.py3-none-any.whl size=4885980
+CHECK wheels/jinja2-3.1.6-py3-none-any.whl size=134899
+CHECK wheels/jiter-0.19.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=338071
+CHECK wheels/jsonschema-4.26.0-py3-none-any.whl size=90630
+CHECK wheels/jsonschema_specifications-2025.9.1-py3-none-any.whl size=18437
+CHECK wheels/kernels-0.14.1-py3-none-any.whl size=57977
+CHECK wheels/kernels_data-0.16.2-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=1284019
+CHECK wheels/lark-1.3.1-py3-none-any.whl size=113151
+CHECK wheels/llguidance-1.9.1-cp39-abi3-manylinux_2_31_x86_64.whl size=3071973
+CHECK wheels/llvmlite-0.47.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=56275178
+CHECK wheels/loguru-0.8.0-py3-none-any.whl size=69409
+CHECK wheels/lxml-7.0.0b1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl size=5298306
+CHECK wheels/markdown_it_py-4.3.0-py3-none-any.whl size=96951
+CHECK wheels/markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=22985
+CHECK wheels/matplotlib_inline-0.2.2-py3-none-any.whl size=9534
+CHECK wheels/mdurl-0.1.2-py3-none-any.whl size=9979
+CHECK wheels/mistral_common-1.13.1-py3-none-any.whl size=6589302
+CHECK wheels/ml_dtypes-0.7.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=463670
+CHECK wheels/modelscope-1.40.3-py3-none-any.whl size=6062711
+CHECK wheels/modelscope_hub-0.7.2-py3-none-any.whl size=311693
+CHECK wheels/mpmath-1.4.1-py3-none-any.whl size=567787
+CHECK wheels/msgspec-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=236624
+CHECK wheels/multidict-7.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=516796
+CHECK wheels/multiprocess-0.70.19-py312-none-any.whl size=150281
+CHECK wheels/nccl4py-0.7.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=3696367
+CHECK wheels/nest_asyncio-1.6.0-py3-none-any.whl size=5195
+CHECK wheels/networkx-3.7-py3-none-any.whl size=2142205
+CHECK wheels/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=183365
+CHECK wheels/numba-0.65.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=3802467
+CHECK wheels/numpy-2.3.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=16606086
+CHECK wheels/nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_x86_64.whl size=423138758
+CHECK wheels/nvidia_cuda_cccl-13.0.85-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=3120526
+CHECK wheels/nvidia_cuda_crt-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=134086
+CHECK wheels/nvidia_cuda_cupti-13.0.85-py3-none-manylinux_2_25_x86_64.whl size=10715597
+CHECK wheels/nvidia_cuda_nvcc-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=37384532
+CHECK wheels/nvidia_cuda_nvdisasm-13.5.37-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=5170654
+CHECK wheels/nvidia_cuda_nvrtc-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl size=90215200
+CHECK wheels/nvidia_cuda_runtime-13.0.96-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=2243632
+CHECK wheels/nvidia_cudnn_cu13-9.20.0.48-py3-none-manylinux_2_27_x86_64.whl size=366173588
+CHECK wheels/nvidia_cudnn_frontend-1.31.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=10159344
+CHECK wheels/nvidia_cufft-12.0.0.61-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=214085489
+CHECK wheels/nvidia_cufile-1.15.1.6-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=1223672
+CHECK wheels/nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl size=59544258
+CHECK wheels/nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_x86_64.whl size=200941980
+CHECK wheels/nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=145942937
+CHECK wheels/nvidia_cusparselt_cu13-0.8.1-py3-none-manylinux2014_x86_64.whl size=170148586
+CHECK wheels/nvidia_cutlass_dsl-4.6.2-py3-none-any.whl size=10460
+CHECK wheels/nvidia_cutlass_dsl_libs_base-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl size=2824987
+CHECK wheels/nvidia_cutlass_dsl_libs_core-4.6.2-py3-none-any.whl size=772393
+CHECK wheels/nvidia_cutlass_dsl_libs_cu12-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl size=88454261
+CHECK wheels/nvidia_cutlass_dsl_libs_cu13-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl size=88036030
+CHECK wheels/nvidia_mathdx-25.6.0-py3-none-any.whl size=23013087
+CHECK wheels/nvidia_ml_py-13.615.71-py3-none-any.whl size=58132
+CHECK wheels/nvidia_nccl_cu13-2.29.7-py3-none-manylinux_2_18_x86_64.whl size=205976000
+CHECK wheels/nvidia_nvjitlink-13.5.37-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl size=46642491
+CHECK wheels/nvidia_nvshmem_cu13-3.4.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=60412546
+CHECK wheels/nvidia_nvtx-13.0.85-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl size=148047
+CHECK wheels/nvidia_nvvm-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl size=61601415
+CHECK wheels/openai-2.6.1-py3-none-any.whl size=1005551
+CHECK wheels/openai_harmony-0.0.4-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=3049306
+CHECK wheels/opentelemetry_api-1.45.3-py3-none-any.whl size=60336
+CHECK wheels/orjson-3.13.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=130612
+CHECK wheels/outlines-0.1.11-py3-none-any.whl size=87623
+CHECK wheels/outlines_core-0.1.26-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=343201
+CHECK wheels/packaging-26.4-py3-none-any.whl size=140049
+CHECK wheels/pandas-3.1.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=12029019
+CHECK wheels/parso-0.8.7-py2.py3-none-any.whl size=107025
+CHECK wheels/partial_json_parser-0.2.1.1.post7-py3-none-any.whl size=10877
+CHECK wheels/pexpect-4.9.0-py2.py3-none-any.whl size=63772
+CHECK wheels/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=7144542
+CHECK wheels/pip-26.3-py3-none-any.whl size=1950951
+CHECK wheels/prometheus_client-0.26.0-py3-none-any.whl size=64494
+CHECK wheels/prompt_toolkit-3.0.53-py3-none-any.whl size=392288
+CHECK wheels/propcache-0.5.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=250424
+CHECK wheels/protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl size=323436
+CHECK wheels/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl size=155560
+CHECK wheels/ptyprocess-0.7.0-py2.py3-none-any.whl size=13993
+CHECK wheels/pure_eval-0.2.4-py3-none-any.whl size=11893
+CHECK wheels/py_spy-0.4.4-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl size=2985738
+CHECK wheels/pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl size=55043763
+CHECK wheels/pybase64-1.5.2-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl size=95149
+CHECK wheels/pycountry-26.2.16-py3-none-any.whl size=8044600
+CHECK wheels/pycparser-3.12-py3-none-any.whl size=62600
+CHECK wheels/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=2280278
+CHECK wheels/pydantic-2.14.4-py3-none-any.whl size=494865
+CHECK wheels/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=2264846
+CHECK wheels/pydantic_extra_types-2.11.1-py3-none-any.whl size=79526
+CHECK wheels/pygments-2.21.0-py3-none-any.whl size=1250147
+CHECK wheels/pyproject_hooks-1.3.3-py3-none-any.whl size=10724
+CHECK wheels/python_dateutil-4.0.0-py3-none-any.whl size=92853
+CHECK wheels/python_multipart-0.0.34-py3-none-any.whl size=32585
+CHECK wheels/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=849249
+CHECK wheels/pyzmq-27.3.0-cp312-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl size=855178
+CHECK wheels/quack_kernels-0.6.4-py3-none-any.whl size=728458
+CHECK wheels/referencing-0.37.0-py3-none-any.whl size=26766
+CHECK wheels/regex-2026.12.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=821896
+CHECK wheels/requests-2.34.2-py3-none-any.whl size=73075
+CHECK wheels/rich-15.0.0-py3-none-any.whl size=310654
+CHECK wheels/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=371261
+CHECK wheels/safetensors-0.9.0rc1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=594109
+CHECK wheels/scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=35344199
+CHECK wheels/sentencepiece-0.2.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=1716727
+CHECK wheels/setproctitle-1.3.8-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl size=32929
+CHECK wheels/setuptools-84.2.1-py3-none-any.whl size=876263
+CHECK wheels/sgl_deep_ep-0.1.2+cu130-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=15332339
+CHECK wheels/sgl_deep_gemm-0.1.5.post3+cu130-py3-none-manylinux2014_x86_64.whl size=4819641
+CHECK wheels/sglang-0.5.19+gd00d88efc8d6-cp312-cp312-linux_x86_64.whl size=24854805
+CHECK wheels/sglang_kernel-0.4.6.post1+cu130-cp310-abi3-manylinux2014_x86_64.whl size=377094796
+CHECK wheels/shellingham-1.5.4-py2.py3-none-any.whl size=9755
+CHECK wheels/smg_grpc_proto-0.5.0-py3-none-any.whl size=114925
+CHECK wheels/smg_grpc_servicer-0.16.0-py3-none-any.whl size=445834
+CHECK wheels/sniffio-1.3.1-py3-none-any.whl size=10235
+CHECK wheels/soundfile-0.13.1-py2.py3-none-manylinux_2_28_x86_64.whl size=1313646
+CHECK wheels/stack_data-0.6.3-py3-none-any.whl size=24521
+CHECK wheels/starlette-1.10.0-py3-none-any.whl size=80571
+CHECK wheels/sympy-1.15.0rc3-py3-none-any.whl size=6740199
+CHECK wheels/tabulate-0.10.0-py3-none-any.whl size=39814
+CHECK wheels/tiktoken-0.14.0-cp312-cp312-manylinux_2_28_x86_64.whl size=1204197
+CHECK wheels/tilelang-0.1.12-cp38-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=50501074
+CHECK wheels/timm-1.0.16-py3-none-any.whl size=2485733
+CHECK wheels/tokenizers-0.22.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=3274982
+CHECK wheels/tokenspeed_mla-0.1.8-py3-none-manylinux_2_28_x86_64.whl size=755827
+CHECK wheels/tokenspeed_triton-3.9.10.post20261028-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=94857970
+CHECK wheels/tomlkit-0.15.3-py3-none-any.whl size=55467
+CHECK wheels/torch-2.13.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=526482318
+CHECK wheels/torch_c_dlpack_ext-0.1.5-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl size=897846
+CHECK wheels/torch_memory_saver-0.0.10-cp39-abi3-manylinux2014_x86_64.whl size=2600103
+CHECK wheels/torchaudio-2.11.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=1728401
+CHECK wheels/torchcodec-0.15.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=2962510
+CHECK wheels/torchvision-0.28.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl size=7675105
+CHECK wheels/tqdm-4.70.1-py3-none-any.whl size=80199
+CHECK wheels/traitlets-5.16.1-py3-none-any.whl size=86211
+CHECK wheels/transformers-5.12.1-py3-none-any.whl size=11150587
+CHECK wheels/triton-3.7.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=197149381
+CHECK wheels/truststore-0.10.5-py3-none-any.whl size=19017
+CHECK wheels/typer-0.29.3-py3-none-any.whl size=121082
+CHECK wheels/typing_extensions-4.16.0-py3-none-any.whl size=45571
+CHECK wheels/typing_inspection-0.4.5-py3-none-any.whl size=14874
+CHECK wheels/tzdata-2026.6-py2.py3-none-any.whl size=348210
+CHECK wheels/urllib3-2.8.0-py3-none-any.whl size=135717
+CHECK wheels/uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=17871043
+CHECK wheels/uvicorn-0.55.0-py3-none-any.whl size=87457
+CHECK wheels/uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=4532597
+CHECK wheels/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=458353
+CHECK wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=822732
+CHECK wheels/wheel-0.48.0-py3-none-any.whl size=33320
+CHECK wheels/xgrammar-0.2.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl size=44678489
+CHECK wheels/xxhash-4.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=472238
+CHECK wheels/yarl-1.25.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl size=117050
+CHECK wheels/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl size=29268352
+CHECK wheels/zstandard-0.25.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl size=5546993
+WHEEL wheels/aiohappyeyeballs-2.7.1-py3-none-any.whl
+WHEEL wheels/aiohttp-3.14.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/aiosignal-1.4.0-py3-none-any.whl
+WHEEL wheels/airportsdata-20261126-py3-none-any.whl
+WHEEL wheels/annotated_doc-0.0.7-py3-none-any.whl
+WHEEL wheels/annotated_types-0.8.0-py3-none-any.whl
+WHEEL wheels/anthropic-2.16.0-py3-none-any.whl
+WHEEL wheels/anyio-4.16.0-py3-none-any.whl
+WHEEL wheels/apache_tvm_ffi-0.1.11-cp312-abi3-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/asttokens-3.0.2-py3-none-any.whl
+WHEEL wheels/attrs-26.1.0-py3-none-any.whl
+WHEEL wheels/blobfile-3.0.0-py3-none-any.whl
+WHEEL wheels/build-1.6.1-py3-none-any.whl
+WHEEL wheels/certifi-2026.11.20-py3-none-any.whl
+WHEEL wheels/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
+WHEEL wheels/click-8.5.1-py3-none-any.whl
+WHEEL wheels/cloudpickle-3.1.3-py3-none-any.whl
+WHEEL wheels/compressed_tensors-0.20.2a20261130-py3-none-any.whl
+WHEEL wheels/cryptography-51.0.0-cp311-abi3-manylinux_2_34_x86_64.whl
+WHEEL wheels/cuda_bindings-13.5.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/cuda_core-1.2.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/cuda_pathfinder-1.9.1-py3-none-any.whl
+WHEEL wheels/cuda_python-13.5.0-py3-none-any.whl
+WHEEL wheels/cuda_tile-1.6.0rc5-cp312-cp312-manylinux2014_x86_64.whl
+WHEEL wheels/cuda_toolkit-13.0.3.0-py2.py3-none-any.whl
+WHEEL wheels/datasets-5.2.0-py3-none-any.whl
+WHEEL wheels/dill-0.4.1-py3-none-any.whl
+WHEEL wheels/diskcache-5.6.3-py3-none-any.whl
+WHEEL wheels/distro-1.9.0-py3-none-any.whl
+WHEEL wheels/docstring_parser-0.18.0-py3-none-any.whl
+WHEEL wheels/easydict-1.15-py3-none-any.whl
+WHEEL wheels/einops-0.9.0.dev0-py3-none-any.whl
+WHEEL wheels/executing-2.3.0-py3-none-any.whl
+WHEEL wheels/fastapi-0.165.0-py3-none-any.whl
+WHEEL wheels/filelock-4.3.2-py3-none-any.whl
+WHEEL wheels/flash_attn_4-4.0.0b42-py3-none-any.whl
+WHEEL wheels/flashinfer_cubin-0.6.17-py3-none-any.whl
+WHEEL wheels/flashinfer_jit_cache-0.6.17+cu130-cp39-abi3-manylinux_2_28_x86_64.whl
+WHEEL wheels/flashinfer_python-0.6.17-py3-none-any.whl
+WHEEL wheels/frozenlist-1.8.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
+WHEEL wheels/fsspec-2026.9.0-py3-none-any.whl
+WHEEL wheels/gguf-0.19.0-py3-none-any.whl
+WHEEL wheels/grpcio-1.86.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/grpcio_health_checking-1.82.0rc2-py3-none-any.whl
+WHEEL wheels/grpcio_reflection-1.82.0rc2-py3-none-any.whl
+WHEEL wheels/h11-0.16.0-py3-none-any.whl
+WHEEL wheels/hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/httpcore-1.0.9-py3-none-any.whl
+WHEEL wheels/httpcore2-2.17.0-py3-none-any.whl
+WHEEL wheels/httpx-0.29.0-py3-none-any.whl
+WHEEL wheels/httpx2-2.17.0-py3-none-any.whl
+WHEEL wheels/huggingface_hub-1.33.0-py3-none-any.whl
+WHEEL wheels/humming_kernels-0.1.12-py3-none-manylinux_2_28_x86_64.whl
+WHEEL wheels/idna-3.20-py3-none-any.whl
+WHEEL wheels/interegular-0.3.3-py37-none-any.whl
+WHEEL wheels/ipython-9.19.1-py3-none-any.whl
+WHEEL wheels/ipython_pygments_lexers-1.1.1-py3-none-any.whl
+WHEEL wheels/jedi-0.20.1-py2.py3-none-any.whl
+WHEEL wheels/jinja2-3.1.6-py3-none-any.whl
+WHEEL wheels/jiter-0.19.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/jsonschema-4.26.0-py3-none-any.whl
+WHEEL wheels/jsonschema_specifications-2025.9.1-py3-none-any.whl
+WHEEL wheels/kernels-0.14.1-py3-none-any.whl
+WHEEL wheels/kernels_data-0.16.2-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/lark-1.3.1-py3-none-any.whl
+WHEEL wheels/llguidance-1.9.1-cp39-abi3-manylinux_2_31_x86_64.whl
+WHEEL wheels/llvmlite-0.47.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/loguru-0.8.0-py3-none-any.whl
+WHEEL wheels/lxml-7.0.0b1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/markdown_it_py-4.3.0-py3-none-any.whl
+WHEEL wheels/markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/matplotlib_inline-0.2.2-py3-none-any.whl
+WHEEL wheels/mdurl-0.1.2-py3-none-any.whl
+WHEEL wheels/mistral_common-1.13.1-py3-none-any.whl
+WHEEL wheels/ml_dtypes-0.7.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/modelscope-1.40.3-py3-none-any.whl
+WHEEL wheels/modelscope_hub-0.7.2-py3-none-any.whl
+WHEEL wheels/mpmath-1.4.1-py3-none-any.whl
+WHEEL wheels/msgspec-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/multidict-7.2.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/multiprocess-0.70.19-py312-none-any.whl
+WHEEL wheels/nccl4py-0.7.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/nest_asyncio-1.6.0-py3-none-any.whl
+WHEEL wheels/networkx-3.7-py3-none-any.whl
+WHEEL wheels/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/numba-0.65.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/numpy-2.3.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_x86_64.whl
+WHEEL wheels/nvidia_cuda_cccl-13.0.85-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cuda_crt-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cuda_cupti-13.0.85-py3-none-manylinux_2_25_x86_64.whl
+WHEEL wheels/nvidia_cuda_nvcc-13.0.88-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cuda_nvdisasm-13.5.37-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cuda_nvrtc-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl
+WHEEL wheels/nvidia_cuda_runtime-13.0.96-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cudnn_cu13-9.20.0.48-py3-none-manylinux_2_27_x86_64.whl
+WHEEL wheels/nvidia_cudnn_frontend-1.31.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/nvidia_cufft-12.0.0.61-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cufile-1.15.1.6-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_curand-10.4.0.35-py3-none-manylinux_2_27_x86_64.whl
+WHEEL wheels/nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_x86_64.whl
+WHEEL wheels/nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_cusparselt_cu13-0.8.1-py3-none-manylinux2014_x86_64.whl
+WHEEL wheels/nvidia_cutlass_dsl-4.6.2-py3-none-any.whl
+WHEEL wheels/nvidia_cutlass_dsl_libs_base-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/nvidia_cutlass_dsl_libs_core-4.6.2-py3-none-any.whl
+WHEEL wheels/nvidia_cutlass_dsl_libs_cu12-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/nvidia_cutlass_dsl_libs_cu13-4.6.2-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/nvidia_mathdx-25.6.0-py3-none-any.whl
+WHEEL wheels/nvidia_ml_py-13.615.71-py3-none-any.whl
+WHEEL wheels/nvidia_nccl_cu13-2.29.7-py3-none-manylinux_2_18_x86_64.whl
+WHEEL wheels/nvidia_nvjitlink-13.5.37-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl
+WHEEL wheels/nvidia_nvshmem_cu13-3.4.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/nvidia_nvtx-13.0.85-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl
+WHEEL wheels/nvidia_nvvm-13.0.88-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl
+WHEEL wheels/openai-2.6.1-py3-none-any.whl
+WHEEL wheels/openai_harmony-0.0.4-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/opentelemetry_api-1.45.3-py3-none-any.whl
+WHEEL wheels/orjson-3.13.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/outlines-0.1.11-py3-none-any.whl
+WHEEL wheels/outlines_core-0.1.26-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/packaging-26.4-py3-none-any.whl
+WHEEL wheels/pandas-3.1.2-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/parso-0.8.7-py2.py3-none-any.whl
+WHEEL wheels/partial_json_parser-0.2.1.1.post7-py3-none-any.whl
+WHEEL wheels/pexpect-4.9.0-py2.py3-none-any.whl
+WHEEL wheels/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/pip-26.3-py3-none-any.whl
+WHEEL wheels/prometheus_client-0.26.0-py3-none-any.whl
+WHEEL wheels/prompt_toolkit-3.0.53-py3-none-any.whl
+WHEEL wheels/propcache-0.5.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl
+WHEEL wheels/psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/ptyprocess-0.7.0-py2.py3-none-any.whl
+WHEEL wheels/pure_eval-0.2.4-py3-none-any.whl
+WHEEL wheels/py_spy-0.4.4-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl
+WHEEL wheels/pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/pybase64-1.5.2-cp312-cp312-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl
+WHEEL wheels/pycountry-26.2.16-py3-none-any.whl
+WHEEL wheels/pycparser-3.12-py3-none-any.whl
+WHEEL wheels/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/pydantic-2.14.4-py3-none-any.whl
+WHEEL wheels/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/pydantic_extra_types-2.11.1-py3-none-any.whl
+WHEEL wheels/pygments-2.21.0-py3-none-any.whl
+WHEEL wheels/pyproject_hooks-1.3.3-py3-none-any.whl
+WHEEL wheels/python_dateutil-4.0.0-py3-none-any.whl
+WHEEL wheels/python_multipart-0.0.34-py3-none-any.whl
+WHEEL wheels/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/pyzmq-27.3.0-cp312-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/quack_kernels-0.6.4-py3-none-any.whl
+WHEEL wheels/referencing-0.37.0-py3-none-any.whl
+WHEEL wheels/regex-2026.12.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/requests-2.34.2-py3-none-any.whl
+WHEEL wheels/rich-15.0.0-py3-none-any.whl
+WHEEL wheels/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/safetensors-0.9.0rc1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/sentencepiece-0.2.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/setproctitle-1.3.8-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
+WHEEL wheels/setuptools-84.2.1-py3-none-any.whl
+WHEEL wheels/sgl_deep_ep-0.1.2+cu130-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/sgl_deep_gemm-0.1.5.post3+cu130-py3-none-manylinux2014_x86_64.whl
+WHEEL wheels/sglang-0.5.19+gd00d88efc8d6-cp312-cp312-linux_x86_64.whl
+WHEEL wheels/sglang_kernel-0.4.6.post1+cu130-cp310-abi3-manylinux2014_x86_64.whl
+WHEEL wheels/shellingham-1.5.4-py2.py3-none-any.whl
+WHEEL wheels/smg_grpc_proto-0.5.0-py3-none-any.whl
+WHEEL wheels/smg_grpc_servicer-0.16.0-py3-none-any.whl
+WHEEL wheels/sniffio-1.3.1-py3-none-any.whl
+WHEEL wheels/soundfile-0.13.1-py2.py3-none-manylinux_2_28_x86_64.whl
+WHEEL wheels/stack_data-0.6.3-py3-none-any.whl
+WHEEL wheels/starlette-1.10.0-py3-none-any.whl
+WHEEL wheels/sympy-1.15.0rc3-py3-none-any.whl
+WHEEL wheels/tabulate-0.10.0-py3-none-any.whl
+WHEEL wheels/tiktoken-0.14.0-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/tilelang-0.1.12-cp38-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/timm-1.0.16-py3-none-any.whl
+WHEEL wheels/tokenizers-0.22.2-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/tokenspeed_mla-0.1.8-py3-none-manylinux_2_28_x86_64.whl
+WHEEL wheels/tokenspeed_triton-3.9.10.post20261028-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/tomlkit-0.15.3-py3-none-any.whl
+WHEEL wheels/torch-2.13.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/torch_c_dlpack_ext-0.1.5-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/torch_memory_saver-0.0.10-cp39-abi3-manylinux2014_x86_64.whl
+WHEEL wheels/torchaudio-2.11.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/torchcodec-0.15.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/torchvision-0.28.0+cu130-cp312-cp312-manylinux_2_28_x86_64.whl
+WHEEL wheels/tqdm-4.70.1-py3-none-any.whl
+WHEEL wheels/traitlets-5.16.1-py3-none-any.whl
+WHEEL wheels/transformers-5.12.1-py3-none-any.whl
+WHEEL wheels/triton-3.7.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/truststore-0.10.5-py3-none-any.whl
+WHEEL wheels/typer-0.29.3-py3-none-any.whl
+WHEEL wheels/typing_extensions-4.16.0-py3-none-any.whl
+WHEEL wheels/typing_inspection-0.4.5-py3-none-any.whl
+WHEEL wheels/tzdata-2026.6-py2.py3-none-any.whl
+WHEEL wheels/urllib3-2.8.0-py3-none-any.whl
+WHEEL wheels/uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/uvicorn-0.55.0-py3-none-any.whl
+WHEEL wheels/uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+WHEEL wheels/wheel-0.48.0-py3-none-any.whl
+WHEEL wheels/xgrammar-0.2.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/xxhash-4.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/yarl-1.25.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+WHEEL wheels/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+WHEEL wheels/zstandard-0.25.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+PHASE assets-verified
+PHASE draft-view ready /tmp/smoke-run/runtime/draft-view-8b3ba4b2f438298b
+PHASE runtime-install start
+RUN /usr/bin/python3.12 -I -c import json,sys,sysconfig,platform,pathlib;print(json.dumps({'implementation':platform.python_implementation(),'version':platform.python_version(),'soabi':sysconfig.get_config_var('SOABI'),'machine':platform.machine(),'libc':platform.libc_ver(),'prefix':sys.prefix,'header':str(pathlib.Path(sysconfig.get_paths()['include'])/'Python.h')}))
+{"implementation": "CPython", "version": "3.12.3", "soabi": "cpython-312-x86_64-linux-gnu", "machine": "x86_64", "libc": ["glibc", "2.39"], "prefix": "/usr", "header": "/usr/include/python3.12/Python.h"}
+RUN /tmp/smoke-run/runtime/uv-8b3ba4b2f438298b venv --python /usr/bin/python3.12 /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b
+Using CPython 3.12.3 interpreter at: /usr/bin/python3.12
+Creating virtual environment at: /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b
+Activate with: source /tmp/smoke-run/runtime/venv-8b3ba4b2f438298b/bin/activate
+PHASE pip-install start
+Traceback (most recent call last):
+  File "/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py", line 212, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/tmp/ggc-r16-exact/scripts/prepare_qwen_profile.py", line 197, in main
+    python = install_qwen_runtime(assets, work, timeout_s=remaining)
+  File "/tmp/ggc-r16-exact/src/game_compiler/qwen_profile.py", line 618, in install_qwen_runtime
+    env=offline_environment(), timeout=remaining, check=False, stdout=sys.stderr, stderr=sys.stderr)
+                                                                      ^^^
+NameError: name 'sys' is not defined. Did you forget to import 'sys'?

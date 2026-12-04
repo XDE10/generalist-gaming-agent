@@ -1,0 +1,11 @@
+{
+  "external_routes": false,
+  "interfaces": [
+    "lo"
+  ],
+  "loopback_enabled": true,
+  "method": "unshare_user_and_network_namespace",
+  "offline_network_verified": true,
+  "parent_namespace": "net:[4026532395]",
+  "validation_namespace": "net:[4026532315]"
+}

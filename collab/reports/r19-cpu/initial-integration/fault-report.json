@@ -1,0 +1,177 @@
+{
+  "cases": [
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 500.79111800005194,
+      "delay_s": 0.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "ready",
+      "scenario": "camera_only",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_camera_only_0500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 1502.5805570003286,
+      "delay_s": 1.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "camera_only",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_camera_only_1500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 3005.3774719999637,
+      "delay_s": 3.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "camera_only",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_camera_only_3000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 6001.017730000058,
+      "delay_s": 6.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "camera_only",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_camera_only_6000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 501.4931140003682,
+      "delay_s": 0.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "ready",
+      "scenario": "held_input",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_held_input_0500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 1500.4255109997757,
+      "delay_s": 1.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "held_input",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_held_input_1500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 3000.6328669996947,
+      "delay_s": 3.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "held_input",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_held_input_3000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 6001.914346000376,
+      "delay_s": 6.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "held_input",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_held_input_6000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 500.51060100031464,
+      "delay_s": 0.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "ready",
+      "scenario": "receipt_loss",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_receipt_loss_0500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 1501.4834110006632,
+      "delay_s": 1.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "receipt_loss",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_receipt_loss_1500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 3001.3229120004326,
+      "delay_s": 3.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "receipt_loss",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_receipt_loss_3000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 6002.051096000287,
+      "delay_s": 6.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "expired",
+      "scenario": "receipt_loss",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_receipt_loss_6000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 503.4630529999049,
+      "delay_s": 0.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "stale",
+      "scenario": "scene_switch",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_scene_switch_0500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 1515.92583799993,
+      "delay_s": 1.5,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "stale",
+      "scenario": "scene_switch",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_scene_switch_1500ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 3005.0048110006173,
+      "delay_s": 3.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "stale",
+      "scenario": "scene_switch",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_scene_switch_3000ms"
+    },
+    {
+      "actual_input_execution": false,
+      "actual_worker_ms": 6007.182135000221,
+      "delay_s": 6.0,
+      "model_inference": false,
+      "passed": true,
+      "reply_disposition": "stale",
+      "scenario": "scene_switch",
+      "test_id": "test_r19_causal_ledger.CausalFaultMatrixTests.test_fault_scene_switch_6000ms"
+    }
+  ],
+  "code_commit": "5afb5bcc7d40df1faaf3c35ca4262f3465ea93b9",
+  "code_files_sha256": "59a47e6b46d3ec38a49eebe1484e70492bcbc344c33c393409738772599dc6ea",
+  "gpu_used": false,
+  "official_preflight_passed": false,
+  "offline_network_verified": true,
+  "passed": true,
+  "schema": "r19_cpu_fault_report_v1",
+  "scope": "cpu_fault_injection",
+  "scope_note": "Artificial CPU backend delay through real AsyncCompilerWorker and host ledgers; canonical release proposal only, not official input actuation or model performance",
+  "source_dirty": true,
+  "source_files_sha256": "0e58be9ab013c44464f321392977b06e7dd24bfb092128d9822434a66aa570db",
+  "source_unchanged_during_run": true,
+  "test_log_sha256": "fc764bb8ec9e0972a83412aa1fd306e679cbae0978fae50e3ee1786335db9b88"
+}

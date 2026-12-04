@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "Game hardcoding",
+      "summary": "63 Python files, 173 catalog IDs and titles",
+      "issues": [],
+      "passed": true
+    },
+    {
+      "name": "Offline runtime",
+      "summary": "65 Python files scanned",
+      "issues": [],
+      "passed": true
+    },
+    {
+      "name": "Tracked data integrity",
+      "summary": "No tracked data/ changes",
+      "issues": [],
+      "passed": true
+    },
+    {
+      "name": "Blackwell artifacts",
+      "summary": "48 paired samples; 5 Python cells compiled",
+      "issues": [],
+      "passed": true
+    },
+    {
+      "name": "Submission runtime",
+      "summary": "51 Python files compiled",
+      "issues": [],
+      "passed": true
+    }
+  ]
+}

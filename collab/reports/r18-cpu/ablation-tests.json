@@ -1,0 +1,61 @@
+{
+  "schema": "r18_cpu_ablation_validation_v1",
+  "recorded_at_utc": "2026-12-03T15:54:08.161225+00:00",
+  "baseline_commit": "06dc4b19913cee8c4124206934d8050a4a7806cc",
+  "tested_worktree_files": {
+    "scripts/run_r18_control_ablation.py": "28c9a5d2425c53ef374f1629baa365c6824fa48895b41972dafdb6b3610b8e22",
+    "scripts/run_r16_c0_paired.py": "ff6125f218dfed8283bade8c061fb3d3f43e8c0b56ee2a5c08216b19c2eb4eb5",
+    "src/game_compiler/competition_orchestrator.py": "a895e4a51f8956535550a6b15c7dd5a7481c9c4facb2bdb2caaf3dfdf88e8dda",
+    "src/game_compiler/hero_discovery.py": "296177b3a27c9aeb7a27ead593038a6ea8011f7c95e51493c52116772e8006e7",
+    "configs/r18_control_ablation.json": "6d5a3cde94aa5d0a75f6388451b66f37d172d58069c6ca48af106e5b9d08ae0c",
+    "tests/test_r18_control_ablation.py": "8ad3ae5ac596679f63986acb17d53c744160328c3d690749f21bdd6c3bef9452",
+    "tests/test_r18_control_recovery.py": "05694d0764774a92ed47e98eb899b2586f46f67f355e88c25c8f46980529348c"
+  },
+  "commands": [
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-m",
+        "unittest",
+        "-v",
+        "tests.test_r18_control_ablation",
+        "tests.test_r18_control_recovery",
+        "tests.test_r16_c0_paired",
+        "tests.test_wave12_hero_discovery",
+        "tests.test_wave12_competition_orchestrator"
+      ],
+      "returncode": 0,
+      "wall_s": 6.538138054000228,
+      "scope": "CPU deterministic contract/regression tests; fixture scores are not gameplay results"
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "scripts/run_r18_control_ablation.py",
+        "--plan",
+        "--output",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/ablation-plan.json"
+      ],
+      "returncode": 0,
+      "wall_s": 0.08984680899993691,
+      "scope": "Unbound plan/audit only; no model or game execution"
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "scripts/run_r18_control_ablation.py",
+        "--compare",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/ablation-plan.json",
+        "--frozen-plan",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/ablation-plan.json",
+        "--output",
+        "/workspace/scratch/7dd9e43cab10/generalist-gaming-agent/collab/reports/r18-cpu/ablation-audit-blocked.json"
+      ],
+      "returncode": 2,
+      "wall_s": 0.08029983200003699,
+      "scope": "Unbound plan/audit only; no model or game execution"
+    }
+  ],
+  "live_executed": false,
+  "kaggle_public_score": null
+}

@@ -1,0 +1,2 @@
+2026-12-03T20:47:04 xuedinge223/gga-r16-qwen-offline-smoke has status "KernelWorkerStatus.QUEUED"
+2026-12-03T20:47:36 xuedinge223/gga-r16-qwen-offline-smoke has status "KernelWorkerStatus.CANCEL_ACKNOWLEDGED"

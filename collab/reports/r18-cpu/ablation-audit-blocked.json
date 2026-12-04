@@ -1,0 +1,7 @@
+{
+  "schema": "r18_control_failure_v1",
+  "status": "BLOCKED_INCOMPLETE_EVIDENCE",
+  "error": "C0Error: Incomplete paired matrix",
+  "live_executed": false,
+  "actual_task": null
+}

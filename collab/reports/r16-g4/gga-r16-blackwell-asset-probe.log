@@ -1,0 +1,27 @@
+[{"stream_name":"stdout","time":1.185552557,"data":"{\n"}
+,{"stream_name":"stdout","time":1.185568347,"data":"  \"gpu_status\": 0,\n"}
+,{"stream_name":"stdout","time":1.185570537,"data":"  \"gpu\": \"NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, 12.0, 580.178.04\",\n"}
+,{"stream_name":"stdout","time":1.1855716570000001,"data":"  \"gpu_error\": \"\",\n"}
+,{"stream_name":"stdout","time":1.185572637,"data":"  \"ram\": \"MemTotal:       185472736 kB\",\n"}
+,{"stream_name":"stdout","time":1.185573437,"data":"  \"disk_free\": 20940488704,\n"}
+,{"stream_name":"stdout","time":1.185574347,"data":"  \"asset_paths\": [\n"}
+,{"stream_name":"stdout","time":1.185575157,"data":"    \"/kaggle/input/competitions/generalist-gaming-agent/dataset_provenance.json\",\n"}
+,{"stream_name":"stdout","time":1.185576057,"data":"    \"/kaggle/input/competitions/generalist-gaming-agent/games.json\",\n"}
+,{"stream_name":"stdout","time":1.185576827,"data":"    \"/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/MEIPreload/manifest.json\",\n"}
+,{"stream_name":"stdout","time":1.1855776470000001,"data":"    \"/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/PrivacySandboxAttestationsPreloaded/manifest.json\",\n"}
+,{"stream_name":"stdout","time":1.185578467,"data":"    \"/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/WidevineCdm/manifest.json\",\n"}
+,{"stream_name":"stdout","time":1.185579267,"data":"    \"/kaggle/input/competitions/generalist-gaming-agent/kit/browsers/chromium-1223/chrome-linux64/hyphen-data/manifest.json\",\n"}
+,{"stream_name":"stdout","time":1.185580057,"data":"    \"/kaggle/input/datasets/dfranzen/pennyroyal-v253/requirements.lock\",\n"}
+,{"stream_name":"stdout","time":1.185580807,"data":"    \"/kaggle/input/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1/config.json\",\n"}
+,{"stream_name":"stdout","time":1.185581597,"data":"    \"/kaggle/input/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1/model.safetensors.index.json\",\n"}
+,{"stream_name":"stdout","time":1.185582367,"data":"    \"/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1/config.json\",\n"}
+,{"stream_name":"stdout","time":1.185583147,"data":"    \"/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1/model.safetensors.index.json\"\n"}
+,{"stream_name":"stdout","time":1.185583957,"data":"  ]\n"}
+,{"stream_name":"stdout","time":1.185584657,"data":"}\n"}
+,{"stream_name":"stderr","time":2.537360062,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":2.537377862,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":2.799990497,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":2.800005097,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":3.988593013,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":4.638376975,"data":"[NbConvertApp] Writing 277742 bytes to __results__.html\n"}
+]

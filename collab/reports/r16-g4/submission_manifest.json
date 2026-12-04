@@ -1,0 +1,254 @@
+{
+  "bundle_sha256": "b02f6180566ebd7ef52ecc0d9837634ff5d1927de275f0aec114460ec953fc40",
+  "file_count": 51,
+  "files": {
+    "agent.py": {
+      "sha256": "d9e6ac6559c82edecfedfc3b9684e4e808a6c871eb3532c68346d85b1333e54a",
+      "size_bytes": 8736
+    },
+    "src/action_ledger.py": {
+      "sha256": "f6901dd17a890c05963f707ff8fb714599fa674095e061e8e5305583b26b3800",
+      "size_bytes": 22683
+    },
+    "src/chimera_agent.py": {
+      "sha256": "57d72251b30d95f10f4b951b3f286c1c3fb64655cf67729e3f4f606b888014d1",
+      "size_bytes": 48893
+    },
+    "src/dynamics_identifier.py": {
+      "sha256": "a0ffcb20772522bc59cadbb640d520a32d06f47997067d56e4cc373fd11841e4",
+      "size_bytes": 5494
+    },
+    "src/game_compiler/__init__.py": {
+      "sha256": "7240a940020c5160ff16e7eea53003d6258b38b9dfeaaa91aae24c9bd743f0ad",
+      "size_bytes": 1497
+    },
+    "src/game_compiler/attribution.py": {
+      "sha256": "38ab68e0dc4aa030f2db090ea979cb34c1ee92d9d79871202b6802d84ad4aeb1",
+      "size_bytes": 13461
+    },
+    "src/game_compiler/behaviors_v3.py": {
+      "sha256": "96330fd21e42093a902cfded84df71ccb4ef544c36d69542e986dfcaeaac410b",
+      "size_bytes": 17241
+    },
+    "src/game_compiler/capability_registry.py": {
+      "sha256": "044f48f2c3dc56c66800fb9f19ce3f752d92b3c4ef2a97a2e3cfcaa57f5f79ae",
+      "size_bytes": 11722
+    },
+    "src/game_compiler/competition_orchestrator.py": {
+      "sha256": "8642668a02a401af7f6068b406bfcd2b9c1802340306ef7a0f5eb5757ffb3a00",
+      "size_bytes": 28422
+    },
+    "src/game_compiler/compiler.py": {
+      "sha256": "a2e31a68621eae30f39fd9cfcb1d2f97a5382d0e0171ade6bdbe74760c7bc4c5",
+      "size_bytes": 99520
+    },
+    "src/game_compiler/consultation_budget.py": {
+      "sha256": "ab08acab10b96fb59b141717b71d34e6919a7969d15f95c46eb8602a257ed488",
+      "size_bytes": 3045
+    },
+    "src/game_compiler/contracts.py": {
+      "sha256": "eb4098c8c68264ff6eb4377a37b084565f4454e829963e1b7a5381731216c4be",
+      "size_bytes": 8406
+    },
+    "src/game_compiler/controller.py": {
+      "sha256": "207ec2836f8ebe167f5d82319526e65438fc07a3dbb5b601c68502f19e241e59",
+      "size_bytes": 130237
+    },
+    "src/game_compiler/cpg_v3_adapter.py": {
+      "sha256": "bd070ffb3c1933bf9314ddcba82798b25ae4768834ec4c2ead2be0378d3acf39",
+      "size_bytes": 21014
+    },
+    "src/game_compiler/cpg_v3_graph.py": {
+      "sha256": "d934b47e10ea5ba54fa74b14fc343ff807d18b2f79d9647a669bc3136e8c87f1",
+      "size_bytes": 41010
+    },
+    "src/game_compiler/cpg_v3_prompt.py": {
+      "sha256": "4aa0f3b6b9afdc9a122803cdaeae7f805ff37ed24d788d9a51e50c80dcdc417f",
+      "size_bytes": 47998
+    },
+    "src/game_compiler/dsl.py": {
+      "sha256": "4f80f933d273e6ee078cc6b29f098b768539636ac8d1eff06caf665a12156015",
+      "size_bytes": 16492
+    },
+    "src/game_compiler/evidence.py": {
+      "sha256": "96a389e34a0d68b9999a30e0ecf90180c3acdd029ab5e7e9932063ad4647e82e",
+      "size_bytes": 4548
+    },
+    "src/game_compiler/evidence_extractor.py": {
+      "sha256": "7dd2f8bf10ea031237763dd6cf6f177a501590154475d845513403ea1b19ecc3",
+      "size_bytes": 83620
+    },
+    "src/game_compiler/facts.py": {
+      "sha256": "48454fd8b2a3c3bbe26b0e3392f4d939771e90af9934dd772ed2439ddfd637ee",
+      "size_bytes": 2173
+    },
+    "src/game_compiler/flow_tracker.py": {
+      "sha256": "9815f7168d8da753d24567d810800e913d374ab5fa70d0450bc818bf07d1ddf6",
+      "size_bytes": 25632
+    },
+    "src/game_compiler/frame_view.py": {
+      "sha256": "83a595d228f0c3ce1ac1c1a650df4ab59227d000b4e7f77be632c604ca77b4a5",
+      "size_bytes": 39201
+    },
+    "src/game_compiler/gemma_profile.py": {
+      "sha256": "c2683ef54541dfc5856e65c28507e4f3cfd786c8f45c7ec54037ae904b298bbc",
+      "size_bytes": 3692
+    },
+    "src/game_compiler/gesture_prober.py": {
+      "sha256": "d0f5c8c2445eb383aaebcde481281bf65667bf51f2359f17f7623192e8a81f7c",
+      "size_bytes": 8268
+    },
+    "src/game_compiler/grid_puzzle_solver.py": {
+      "sha256": "0c5adeb6ce0983d09a2b9d67b70347c3bbf38806e5afee116bcbaceee714a5d1",
+      "size_bytes": 16196
+    },
+    "src/game_compiler/hero_discovery.py": {
+      "sha256": "afd6a10c768143c1a96c401416a4c5ca3d1a5b751ac6ed91d7f6f7675462e2be",
+      "size_bytes": 20787
+    },
+    "src/game_compiler/identify.py": {
+      "sha256": "1ef72c4205972aa6f8c9bbe33d6ac116024d766508ebf459839d7b7e7e281255",
+      "size_bytes": 9952
+    },
+    "src/game_compiler/learned_evidence.py": {
+      "sha256": "9a71e1853f3662fd398d726329ee941cd39f248b194ba5717d587fa772e7d8b0",
+      "size_bytes": 25423
+    },
+    "src/game_compiler/macro.py": {
+      "sha256": "6b546fed42800d87661fdabaf6f305fa61324e979affc2dd81087ad631f15da6",
+      "size_bytes": 13862
+    },
+    "src/game_compiler/memory.py": {
+      "sha256": "16718f02a673e6bcbd5527597a643fdc6bf321b57a4bae30720440f98ddc5500",
+      "size_bytes": 7505
+    },
+    "src/game_compiler/meta_scheduler.py": {
+      "sha256": "057cd97ef7440ae7cb3213e395b263b3d6fc22e2753ecb7e2938c3f832fd39c9",
+      "size_bytes": 34950
+    },
+    "src/game_compiler/option_executor.py": {
+      "sha256": "7dafeb292cc21079275eec24d9b515b164028f2afdf1959466522ac527187f68",
+      "size_bytes": 33378
+    },
+    "src/game_compiler/policy_engine.py": {
+      "sha256": "695441708e3e57c4f66c7f1663c241bf0a0fdb7d2292db9fccef264df6041432",
+      "size_bytes": 48306
+    },
+    "src/game_compiler/progress.py": {
+      "sha256": "16c9c91d45dd19ad4fefc91077087f4853555da60830735e27677bd5957461a6",
+      "size_bytes": 22850
+    },
+    "src/game_compiler/qwen_profile.py": {
+      "sha256": "b2321b63579b86af1a911008cb18303637b601b361525159a54d56fe17590cb9",
+      "size_bytes": 51167
+    },
+    "src/game_compiler/router.py": {
+      "sha256": "bbccd85e6bae6abf73d861c78ab2f8450e468b1199fc9ebcf1f62f8971ecd40a",
+      "size_bytes": 14343
+    },
+    "src/game_compiler/runtime_guard.py": {
+      "sha256": "e3f5c6a53be260b756efceb89424948ae0740ee6428ffb1d60d19c852e9bba41",
+      "size_bytes": 18674
+    },
+    "src/game_compiler/safety_shield.py": {
+      "sha256": "56653f0ed7b6c1246cb757e9e954668f0573f2454805c540dc9ce5d4b6c88690",
+      "size_bytes": 20740
+    },
+    "src/game_compiler/skill_cards.py": {
+      "sha256": "63b2c1b9e672f97d3092aed30e42027c4aa2b3b7f3ec2cac40d66bd0ef0e8c33",
+      "size_bytes": 20937
+    },
+    "src/game_compiler/skills.py": {
+      "sha256": "83965b40dfa40f466c07340a2578423436cd83f00adb54b4e4631dbb19c91820",
+      "size_bytes": 40018
+    },
+    "src/game_compiler/som.py": {
+      "sha256": "0044627869c16c7234c438abdca5e0d05bc76def289c9f55a6e84804b750cdb8",
+      "size_bytes": 14104
+    },
+    "src/game_compiler/topo_planner.py": {
+      "sha256": "f8c6e161165eaa8425c6cadc61dc1b0e924d169acfeba12eee294531783e3ddc",
+      "size_bytes": 19428
+    },
+    "src/game_compiler/ui_state.py": {
+      "sha256": "72bd7f7071efcf80b1e2dd197d55b12569941a064da94644fcb579ae38e5e342",
+      "size_bytes": 28414
+    },
+    "src/game_compiler/visual_reward.py": {
+      "sha256": "fe65faea3232c07929c13bf331ac3252da3dc0fe9134b24aa949b0adfae7723f",
+      "size_bytes": 20186
+    },
+    "src/game_compiler/vllm_backend.py": {
+      "sha256": "da3945348bd80725f15bf294df1742cc9f7401ae37b36aea9ebeac6692f8ee5e",
+      "size_bytes": 37812
+    },
+    "src/game_compiler/vlm_server.py": {
+      "sha256": "5db2cac0e1be3b41ed7d3c6741843428d799458fe5f7ab1669959623a95a6da4",
+      "size_bytes": 16199
+    },
+    "src/game_lifecycle.py": {
+      "sha256": "0ce5089cf3f685189d53d455ace6a4ec32547b461d39e5b3bacd9f7869fa4454",
+      "size_bytes": 2526
+    },
+    "src/neural_virtual_mod.py": {
+      "sha256": "9a2f3227785f6376ee99885506ec9c6109ac9d50b743c49dbe7d3407410fd154",
+      "size_bytes": 46792
+    },
+    "src/ocr_helper.py": {
+      "sha256": "0453276ad795ce9c992740e5d6d871631609291f9cc1afa9a1ff06dd4fba1c46",
+      "size_bytes": 17905
+    },
+    "src/telemetry_json.py": {
+      "sha256": "b6e7b42179b1710a24e77b55012194936c7ac59dbce8ad5bed99769c49972dab",
+      "size_bytes": 833
+    },
+    "src/ui_bootstrap.py": {
+      "sha256": "6b3c484b1cd3371b10780e5a33523423bb1b5908b04b4608292a64fc450e43a9",
+      "size_bytes": 65535
+    }
+  },
+  "format": "ggc_submission_bundle_v1",
+  "source_commit": "21b22b1abdb7dbef0847f31a7b346bc41fa2f24f",
+  "source_dirty": false,
+  "total_size_bytes": 1361827,
+  "verification": {
+    "api_version": "1.3",
+    "compiler_imports_verified": true,
+    "dependencies": {
+      "PIL": true,
+      "accelerate": false,
+      "bitsandbytes": false,
+      "cv2": true,
+      "grpc": true,
+      "numpy": true,
+      "onnxruntime": true,
+      "openvino": true,
+      "pandas": true,
+      "polars": true,
+      "rapidocr": true,
+      "rapidocr_onnxruntime": true,
+      "safetensors": false,
+      "torch": true,
+      "transformers": false
+    },
+    "entry": "agent.py",
+    "external_copy": true,
+    "mode": "rule",
+    "ocr_backend": "rapidocr_openvino_v2",
+    "ocr_warmup_ok": true,
+    "official_files_sha256": {
+      "gga/protocol.py": "73cb5a7adfc55544d8d6a1e328858a3adc4719aa09b0631ee1a27f59f40d93a6",
+      "kaggle_evaluation/gga/gga_inference_server.py": "e047cc9acb66c1eaa754abddecd95d4c3a5201cf8ebaf61e037f1b7d4af13ef4"
+    },
+    "official_loader": true,
+    "offline_dependencies_ready": true,
+    "python_network_blocked": true,
+    "python_version": "3.12.4",
+    "runtime": "src/chimera_agent.py",
+    "status": "passed",
+    "tool": "skip",
+    "vlm_dependencies_ready": false,
+    "vlm_mount": null,
+    "weights_loaded": false
+  }
+}

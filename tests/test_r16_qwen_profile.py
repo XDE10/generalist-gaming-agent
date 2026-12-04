@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import select
 import struct
 import subprocess
 import sys
@@ -370,9 +371,16 @@ class PinnedProfileTests(unittest.TestCase):
         self.assertEqual(env["UV_PYTHON_DOWNLOADS"], "never")
 
     def test_process_receipt_compares_only_public_expected_environment(self):
-        process = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(15)"],
-                                   env={"HF_HUB_OFFLINE": "1", "UNRELATED_PRIVATE_FIXTURE": "never serialize me"})
+        process = subprocess.Popen([sys.executable, "-I", "-c",
+                                    "import time; print('ready', flush=True); time.sleep(15)"],
+                                   env={"HF_HUB_OFFLINE": "1", "UNRELATED_PRIVATE_FIXTURE": "never serialize me"},
+                                   stdout=subprocess.PIPE, text=True)
         try:
+            # Popen may return while exec is still replacing /proc/cmdline.
+            # Wait for this real child to finish startup; do not weaken the
+            # production identity verifier's fail-closed liveness contract.
+            self.assertTrue(select.select([process.stdout], [], [], 5)[0], "CPU child failed to start")
+            self.assertEqual(process.stdout.readline(), "ready\n")
             identity = qp.process_identity(process.pid, expected_env={"HF_HUB_OFFLINE": "1"})
             self.assertEqual(identity["environment"], {"HF_HUB_OFFLINE": "1"})
             self.assertNotIn("never serialize me", json.dumps(identity))
@@ -381,6 +389,7 @@ class PinnedProfileTests(unittest.TestCase):
         finally:
             process.terminate()
             process.wait(timeout=5)
+            process.stdout.close()
 
     def test_install_is_local_only_and_existing_unattested_venv_fails(self):
         assets, commands = self.verified(), []
