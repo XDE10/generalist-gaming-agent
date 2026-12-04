@@ -22,7 +22,7 @@ BLOCK
 | 授权分支 | `codex/r21-02-6pro-review-fixes` |
 | 分支父提交 | `c45f58fa06a0bb6f09dff8b9c49e41d2da5102eb` |
 
-新候选和所有原文件分开保存；原基线未改字节。源码分支父提交只是 Git 历史承接点，新 Notebook 的基线仍严格为上述附件 SHA。最终候选提交和远端逐文件回读见 [remote-verification.json](remote-verification.json)。[manifest.json](review-fixes/eyes-r4-fix/manifest.json) 绑定新候选、构建器、补丁、逐 cell 和四个本地模块。
+新候选和所有原文件分开保存；原基线未改字节。源码分支父提交只是 Git 历史承接点，新 Notebook 的基线仍严格为上述附件 SHA。候选代码与证据提交为 `2bcc00934bd6720d7f0465fba13cd01cd30c9198`；后续提交仅记录回执和文档身份。最终候选提交和远端逐文件回读见 [remote-verification.json](remote-verification.json)。[manifest.json](review-fixes/eyes-r4-fix/manifest.json) 绑定新候选、构建器、补丁、逐 cell 和四个本地模块。
 
 本次只做 CPU 合成夹具、源码和元数据审计。没有读取/解包封存资产，没有启动、释放或重启 GPU，没有触碰 Colab B 原卡或 Drive 凭据，没有 Kaggle 提交。GitHub 仅在授权独立目录新增交付，既有树保持原样，不修改 main、不合并、不发送协作消息。
 

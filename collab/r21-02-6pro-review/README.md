@@ -17,6 +17,8 @@ BLOCK
 
 源码仅修改 0-based Cell 6、13、19、20。原附件的 20 个 manifest 文件保留原字节；`frozen-source` 只是输入，不能覆盖。外置旧 builder/verifier 仅用于来源和历史复现，新构建不调用可能生成 routed arm 的旧 `build_beta.py`。
 
+候选代码与证据提交：`2bcc00934bd6720d7f0465fba13cd01cd30c9198`。后续回执提交不修改候选源码。
+
 ## 环境和安全的 CPU 复现
 
 本次解释器 Python 3.12.16，NumPy 2.3.5，Pillow 13.0.0，Linux x86_64。命令从本目录执行。Git 仅用于检查/应用补丁。运行结果写新的 `repro-results`，现有证据保持不动。

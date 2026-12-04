@@ -11,7 +11,7 @@
   "repository": "XDE10/generalist-gaming-agent",
   "branch": "codex/r21-02-6pro-review-fixes",
   "base_commit": "c45f58fa06a0bb6f09dff8b9c49e41d2da5102eb",
-  "candidate_commit": null,
+  "candidate_commit": "2bcc00934bd6720d7f0465fba13cd01cd30c9198",
   "remote_receipt": "remote-verification.json",
   "gate_results": [
     {
@@ -39,7 +39,7 @@
       "status": "BLOCK",
       "formal_result": null,
       "supplemental_exceeds_threshold": true,
-      "strict_warm_p95_ms_lt": 2.0,
+      "strict_warm_p95_ms_lt": 2,
       "scope": "supplemental corrected-boundary benchmark; never original frozen release gate evidence",
       "release_evidence_eligible": false,
       "evidence": "inspection/final/full-perception/report.json"
@@ -196,5 +196,10 @@
     "drive_credentials_access": false,
     "kaggle_submission": false
   },
-  "evidence_semantics": "PASS counts concern specified subtests only. Missing values remain null. Synthetic settlement consumers do not prove real action effects."
+  "evidence_semantics": "PASS counts concern specified subtests only. Missing values remain null. Synthetic settlement consumers do not prove real action effects.",
+  "publication": {
+    "verified_candidate_commit": "2bcc00934bd6720d7f0465fba13cd01cd30c9198",
+    "remote_receipt": "remote-verification.json",
+    "followup_changes": "documentation/receipt only; candidate unchanged"
+  }
 }

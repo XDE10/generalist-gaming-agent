@@ -1,6 +1,45 @@
 {
-  "status": "PENDING_REMOTE_PUBLICATION",
-  "candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+  "status": "VERIFIED_CANDIDATE_AND_EVIDENCE_COMMIT",
+  "repository": "XDE10/generalist-gaming-agent",
   "branch": "codex/r21-02-6pro-review-fixes",
-  "note": "This placeholder will be replaced with actual Git data verification before final delivery."
+  "verified_at_utc": "2026-12-04 15:35:52 UTC",
+  "verified_commit": "2bcc00934bd6720d7f0465fba13cd01cd30c9198",
+  "base_tree_sha": "9ebf3763411e8fb54636263ec85763c6756a1b88",
+  "tree_sha": "f12cd8c9b6b9e6ca733055092f064637df6d36cc",
+  "existing_leaf_count": 565,
+  "published_file_count": 133,
+  "all_remote_git_blob_sha1_matched": true,
+  "changed_paths_outside_delivery": [],
+  "task_instruction_document_published": false,
+  "candidate": {
+    "candidate_commit": "2bcc00934bd6720d7f0465fba13cd01cd30c9198",
+    "candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+    "remote_git_blob_sha1": "5386a64bbdc2a33c169e1f77804e76b82996a33c",
+    "remote_byte_count": 357656,
+    "remote_complete_utf8_text_equals_frozen_local_bytes": true,
+    "verification_method": "GitHub fetch returns decoded blob text. Compared every character including CRLF to original UTF-8-decoded frozen local bytes; byte length and Git blob SHA1 also match. Therefore remote SHA256 equals the independently computed local SHA256.",
+    "commit_parent": "c45f58fa06a0bb6f09dff8b9c49e41d2da5102eb",
+    "tree_sha": "f12cd8c9b6b9e6ca733055092f064637df6d36cc"
+  },
+  "authorization": {
+    "authenticated_account_matches_repository_owner": true,
+    "push_permission": true,
+    "repository_visibility": "public",
+    "user_explicit_followup": "可以分批上传，总之我都给你授权"
+  },
+  "publication_review": {
+    "original_task_instruction_document": "omitted; initial automatic review rejected unnecessary task-text publication",
+    "full_source_and_evidence_bundle": "initial automatic review rejected; explicit user follow-up authorized batch upload, account/repository ownership verified, subsequent batches accepted"
+  },
+  "receipt_scope": "This receipt verifies the candidate/evidence commit above. A following documentation-only commit records this receipt and the commit identity; the candidate and source bytes remain the verified ones. Final branch head is separately checked before reporting completion.",
+  "metadata_followup_files": [
+    "AUDIT.md",
+    "README.md",
+    "audit.json",
+    "b-plan.json",
+    "cpu-evidence-incomplete.json",
+    "cpu-preflight-result.json",
+    "remote-verification.json",
+    "package-manifest.json"
+  ]
 }
