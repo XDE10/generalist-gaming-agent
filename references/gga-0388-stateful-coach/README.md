@@ -1,10 +1,8 @@
-# GGA 0.388 upstream baseline
+# GGA 0.388 reference and receipt-aware candidate
 
-This directory mirrors the public Kaggle Notebook by **kindasomethin**, under its original Apache License 2.0. The Notebook itself contains the upstream credits and component notices.
+- Upstream by **kindasomethin**. The unmodified Notebook is preserved in the [baseline commit](https://github.com/XDE10/generalist-gaming-agent/tree/be7b10e28b7a3ad4dc283537bacaf25913b40908/references/gga-0388-stateful-coach), with its original contributor credits.
+- The current Notebook keeps the original Qwen coach, dynamic controller and four public practice-game solvers. It adds a bounded journal of official input receipts to the coach and excludes refused, interrupted or unconfirmed actions from automatic replay and the no-effect cache.
+- Six local receipt-logic tests passed. Kaggle GPU execution and score are pending. The original 0.388 is the author's public result for the upstream Notebook.
+- The candidate remains configured as a private, offline test on Kaggle with the upstream RTX PRO 6000 model/runtime mounts. Model files and competition data remain on Kaggle.
 
-- [Original Kaggle Notebook and license](https://www.kaggle.com/code/kindasomethin/gga-0-388-stateful-thinking-coach-fast-actor)
-- [Apache License 2.0](LICENSE)
-
-The upstream Notebook was imported byte for byte. Its SHA-256 is `d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc`. The original 0.388 is the author's reported public leaderboard result. This repository contains source and configuration. Models and competition data are mounted by Kaggle.
-
-The author version is retained in the first commit of this branch.
+[Original Kaggle Notebook](https://www.kaggle.com/code/kindasomethin/gga-0-388-stateful-thinking-coach-fast-actor) · [Apache License 2.0](LICENSE)
