@@ -2,26 +2,30 @@
   {
     "game": "s21_survivor_draft",
     "arm": "pr18",
-    "scan_error": "TimeoutExpired",
-    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s21_survivor_draft/pr18.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+    "recorded_wall_clock_notes": 572,
+    "controller_error_notes": [],
+    "sha256": "bffac698304b0841cf36485be5cd4fa196f5a6a15cdab863aabf9bdb766ccfbf"
   },
   {
     "game": "s21_survivor_draft",
     "arm": "upstream",
-    "scan_error": "TimeoutExpired",
-    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s21_survivor_draft/upstream.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+    "recorded_wall_clock_notes": 786,
+    "controller_error_notes": [],
+    "sha256": "b02891de115caa361a85212a9725b7e0fd271918ef34ad69f06b24c3be2ff5ab"
   },
   {
     "game": "s22_sigil_deck",
     "arm": "pr18",
-    "scan_error": "TimeoutExpired",
-    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s22_sigil_deck/pr18.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+    "recorded_wall_clock_notes": 339,
+    "controller_error_notes": [],
+    "sha256": "75c70f59534e037b29a5381023b29cc7706dd3b4870e0b4f71fd3c5d9064f3f4"
   },
   {
     "game": "s22_sigil_deck",
     "arm": "upstream",
-    "scan_error": "TimeoutExpired",
-    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s22_sigil_deck/upstream.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+    "recorded_wall_clock_notes": 304,
+    "controller_error_notes": [],
+    "sha256": "237e98db1adb4df211c8ea977f8c1e1e7b960edb16ef52b9894bf72d9a9bb7fe"
   },
   {
     "game": "s23_crate_vault",
