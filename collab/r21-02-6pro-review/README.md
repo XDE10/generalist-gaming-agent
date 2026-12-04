@@ -56,3 +56,7 @@ M6 在 CPU 生产者/消费者链条闭合，新增七组并入 causal-final，�
 M1（官方 SDK/原 59 格 runner）、M2（冻结 68 帧和准入）、M3（142→0 原始轨迹）、M5（生产依赖/实际加载/Cell20）保持 BLOCK/unverified。G4 零语义漂移为已观察 FAIL。没有操作 main、封存资产、GPU、Colab 或 Kaggle。
 
 机器可读状态见 [audit.json](audit.json)、[missing-evidence.json](missing-evidence.json)。当前全部测试见 [inspection/g1g4/final-v2/suite-summary.json](inspection/g1g4/final-v2/suite-summary.json)，全部计时版本见 [performance-attempts.json](inspection/g1g4/performance-attempts.json)。旧 a4dc 完整耗时 small/worst p95 为 17.966688/111.971694 ms，保存在 `inspection/final/full-perception/`；旧 full `<2ms` 仍单独报告，不改写成历史 Eyes-only 门。
+
+## 远端代码与证据提交
+
+代码/证据提交：[e55ab6cccdefc6e6dcf839b780056a976dd98da3](https://github.com/XDE10/generalist-gaming-agent/commit/e55ab6cccdefc6e6dcf839b780056a976dd98da3)。父提交为 `ccd2f0f180211dcb6b6850ccd0b511f99b44556c`。回读 315 个交付文件的 Git blob 身份，范围外 565 个文件保持原值，另有 8 个关键文件内容逐字节回读。详见 [remote-verification.json](remote-verification.json)。后续回执提交仅更新元数据，候选字节不变。

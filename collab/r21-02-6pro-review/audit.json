@@ -7,7 +7,7 @@
   "repository": "XDE10/generalist-gaming-agent",
   "branch": "codex/r21-02-6pro-review-fixes",
   "base_commit": "ccd2f0f180211dcb6b6850ccd0b511f99b44556c",
-  "candidate_commit": null,
+  "candidate_commit": "e55ab6cccdefc6e6dcf839b780056a976dd98da3",
   "revision": "G1-G4",
   "recorded_at_utc": "2026-12-04T16:33:30.655027+00:00",
   "recorded_at_local": "2026-12-05T00:33:30.655027+08:00",
@@ -1727,5 +1727,6 @@
   "no_gpu_colab_kaggle": true,
   "no_sealed_assets": true,
   "main_modified": false,
-  "remote_receipt": "remote-verification.json"
+  "remote_receipt": "remote-verification.json",
+  "remote_verified_at_utc": "2026-12-04T16:40:56.278Z"
 }

@@ -101,3 +101,7 @@ python review-fixes/performance_gate.py repro-performance --output repro-perform
 第一条自动执行全部 CPU 检查，并含两次干净构建。第二条先落盘预登记再采集所有样本，第三条复算并核验源码身份；不达标返回非零。行为测试使用普通 Python（内含断言）；证据校验器分别使用普通模式和 `-O`，其正式门不依赖可优化 assert。
 
 当前冻结输出：`review-fixes/eyes-r4-fix/`。`entry.ipynb.patch` 从原 f0 应用；`from-a4dcf7f5.patch` 从授权父版本应用；旧父版本副本在 `review-fixes/history/a4dcf7f5/`。第一次失败冻结的源码、候选和所有数据分别在 `inspection/g1g4/attempt-1-source/` 与 `inspection/g1g4/final/`，该目录名是历史执行路径，最新选择以 `performance-attempts.json` 的 latest 为准。
+
+## 远端代码与证据提交
+
+代码/证据提交：[e55ab6cccdefc6e6dcf839b780056a976dd98da3](https://github.com/XDE10/generalist-gaming-agent/commit/e55ab6cccdefc6e6dcf839b780056a976dd98da3)。父提交为 `ccd2f0f180211dcb6b6850ccd0b511f99b44556c`。回读 315 个交付文件的 Git blob 身份，范围外 565 个文件保持原值，另有 8 个关键文件内容逐字节回读。详见 [remote-verification.json](remote-verification.json)。后续回执提交仅更新元数据，候选字节不变。
