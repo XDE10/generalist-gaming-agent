@@ -1,0 +1,33 @@
+{
+  "arms": {
+    "upstream": {
+      "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+      "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+    },
+    "pr18": {
+      "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+      "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+    }
+  },
+  "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+  "seed": 42,
+  "frames": 12000,
+  "scope": "Public practice games only; offline; frozen generic PR 18; no sample-specific routes.",
+  "cases": [
+    1,
+    3
+  ],
+  "pins": {
+    "run_public_four.py": "140f23a8c35555f2503d8c714f732d4eaa25180fca3eec37c57a28d87d5d5286",
+    "agent.py": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+    "o1/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+    "o1/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10",
+    "o1/o1_perception.py": "3c568bf7274e4fabe543f273efbb6a2edd13a304d9aedf8608c63c6f15e81ec1",
+    "o1/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c"
+  },
+  "server": {
+    "version": "0.5.19+gd00d88efc8d6",
+    "quantization": "auto-round",
+    "speculative_algorithm": "EAGLE"
+  }
+}
