@@ -120,9 +120,8 @@ def release(account,session):
 def worker(label,account):
     session=f'gga-fullpool-{label}-1204'
     receipt=base/f'{session}.allocated'
-    until=time.monotonic()+1300
     while not receipt.exists():
-        if (base/'no-more-gpu').exists() or time.monotonic()>until:
+        if (base/'no-more-gpu').exists():
             log(label,'no allocation')
             return
         time.sleep(4)
@@ -212,7 +211,7 @@ def publish(rows,failed):
     entries=[dict(path=f'{folder}/{name}.json',mode='100644',type='blob',
                   content=json.dumps(value,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
              for name,value in sorted(files.items())]
-    for name in ('build.py','evaluate.py','bootstrap.py','coordinate.py','allocate.sh'):
+    for name in ('build.py','evaluate.py','bootstrap.py','coordinate.py','allocate.sh','allocation-watch.sh'):
         entries.append(dict(path=f'{folder}/reproduce/{name}',mode='100644',type='blob',
                             content=(base/name).read_text(encoding='utf-8')))
     tree=api('git/trees','POST',dict(base_tree=base_tree,tree=entries))['sha']
