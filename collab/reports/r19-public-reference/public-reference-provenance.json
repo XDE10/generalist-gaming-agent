@@ -1,0 +1,35 @@
+{
+  "notebook": "kindasomethin/gga-0-388-stateful-thinking-coach-fast-actor",
+  "file_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+  "retained_code_cells_sha256": {
+    "8": "0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac",
+    "10": "5e115b14ee048d79376ece332bea12be477de82a38831743cbdf4a4cf2296a3f",
+    "13": "39e8a77b7227cba9d029fe5eab8373087753f8841c2ddc48f2f93f94ddf8ebf1",
+    "14": "ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c",
+    "15": "a3bf1c15b08bea14aef45b8aaa31b00559934f4c6cf660b65b06862b3ce707ca",
+    "16": "2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7",
+    "17": "3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0",
+    "18": "461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f",
+    "19": "61b3ab33588f9c4f777a10000edbfa7b26f966091c31e8978fa5cc6ff3fe5c8e"
+  },
+  "candidate_harness_sha256": "bd11acda46b956fc910ca11825633a3ae6adde3f997241f0ec6ad59460219e68",
+  "removed_cells": [
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33
+  ],
+  "runtime_switch": "FULL_COMMIT=True",
+  "horizon_frames": 12000,
+  "seed": 42
+}
