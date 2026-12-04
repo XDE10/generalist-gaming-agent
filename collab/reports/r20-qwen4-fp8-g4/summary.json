@@ -1,0 +1,1100 @@
+{
+  "scope": "Same G4, frozen PR 18 code, seed 42, 12000 frames per episode",
+  "baseline": {
+    "arms": {
+      "upstream": {
+        "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+        "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+      },
+      "pr18": {
+        "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+        "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+      }
+    },
+    "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+    "seed": 42,
+    "frames": 12000
+  },
+  "original_public_pair_mean_delta": -0.08703703703703702,
+  "mean_score_delta": -0.051957671957671946,
+  "runtime": {
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, 580.82.07",
+    "checkpoint": "7e689cc8aa1658cac9c3186dacd502852f312385",
+    "environment": {
+      "phase": "ready",
+      "commit": "b69214f35e86050e9e7663fefb0836c2b630b323",
+      "python": "/content/gga-qwen4-handoff/venv312/bin/python",
+      "packages": {
+        "sglang": "0.0.0.dev1+gb69214f35",
+        "torch": "2.14.1",
+        "transformers": "5.19.0",
+        "flashinfer-python": "0.7.4",
+        "tiktoken": "0.14.0"
+      }
+    },
+    "quantization_proof": {
+      "model_path": "/content/gga-qwen4-handoff/model",
+      "server_pid": 35581,
+      "config_sha256": "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f",
+      "quantization": "fp8",
+      "runtime_log": "[2026-12-04 05:03:28 PID35765] Load weight end. elapsed=14.86 s, type=Qwen4ExpForConditionalGeneration, quant=fp8, avail mem=57.61 GB, mem usage=36.64 GB."
+    },
+    "launch_args": [
+      "/content/gga-qwen4-handoff/venv312/bin/python",
+      "-m",
+      "sglang.launch_server",
+      "--model-path",
+      "/content/gga-qwen4-handoff/model",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "8001",
+      "--trust-remote-code",
+      "--served-model-name",
+      "flashnext",
+      "--tp",
+      "1",
+      "--context-length",
+      "65536",
+      "--max-running-requests",
+      "2",
+      "--cuda-graph-max-bs-decode",
+      "2",
+      "--mem-fraction-static",
+      "0.80",
+      "--qsa-indexer-dtype",
+      "fp8_e4m3",
+      "--linear-attn-prefill-backend",
+      "flashinfer",
+      "--linear-attn-decode-backend",
+      "flashinfer",
+      "--mamba-ssm-dtype",
+      "bfloat16",
+      "--speculative-algorithm",
+      "NEXTN",
+      "--speculative-num-steps",
+      "3",
+      "--speculative-eagle-topk",
+      "1",
+      "--speculative-num-draft-tokens",
+      "4",
+      "--reasoning-parser",
+      "qwen4",
+      "--tool-call-parser",
+      "qwen4"
+    ],
+    "attached_existing_server": true
+  },
+  "artifacts": {
+    "phase": "complete",
+    "candidates": [
+      "mydrive:gga_game_pool/g4_stage2/r20_qwen4_fp8_20261204/7e689cc8aa1658cac9c3186dacd502852f312385/qwen4-0.json",
+      "mydrive:gga_game_pool/g4_stage2/r20_qwen4_fp8_20261204/7e689cc8aa1658cac9c3186dacd502852f312385/qwen4-1.json",
+      "mydrive:gga_game_pool/g4_stage2/r20_qwen4_fp8_20261204/7e689cc8aa1658cac9c3186dacd502852f312385/qwen4-2.json"
+    ],
+    "probes": {
+      "flashnext": "mydrive:gga_game_pool/g4_stage2/r20_qwen4_fp8_20261204/7e689cc8aa1658cac9c3186dacd502852f312385/probe-flashnext.json",
+      "qwen4": "mydrive:gga_game_pool/g4_stage2/r20_qwen4_fp8_20261204/7e689cc8aa1658cac9c3186dacd502852f312385/probe-qwen4.json"
+    },
+    "runtime": {
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB, 580.82.07",
+      "checkpoint": "7e689cc8aa1658cac9c3186dacd502852f312385",
+      "environment": {
+        "phase": "ready",
+        "commit": "b69214f35e86050e9e7663fefb0836c2b630b323",
+        "python": "/content/gga-qwen4-handoff/venv312/bin/python",
+        "packages": {
+          "sglang": "0.0.0.dev1+gb69214f35",
+          "torch": "2.14.1",
+          "transformers": "5.19.0",
+          "flashinfer-python": "0.7.4",
+          "tiktoken": "0.14.0"
+        }
+      },
+      "quantization_proof": {
+        "model_path": "/content/gga-qwen4-handoff/model",
+        "server_pid": 35581,
+        "config_sha256": "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f",
+        "quantization": "fp8",
+        "runtime_log": "[2026-12-04 05:03:28 PID35765] Load weight end. elapsed=14.86 s, type=Qwen4ExpForConditionalGeneration, quant=fp8, avail mem=57.61 GB, mem usage=36.64 GB."
+      },
+      "launch_args": [
+        "/content/gga-qwen4-handoff/venv312/bin/python",
+        "-m",
+        "sglang.launch_server",
+        "--model-path",
+        "/content/gga-qwen4-handoff/model",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8001",
+        "--trust-remote-code",
+        "--served-model-name",
+        "flashnext",
+        "--tp",
+        "1",
+        "--context-length",
+        "65536",
+        "--max-running-requests",
+        "2",
+        "--cuda-graph-max-bs-decode",
+        "2",
+        "--mem-fraction-static",
+        "0.80",
+        "--qsa-indexer-dtype",
+        "fp8_e4m3",
+        "--linear-attn-prefill-backend",
+        "flashinfer",
+        "--linear-attn-decode-backend",
+        "flashinfer",
+        "--mamba-ssm-dtype",
+        "bfloat16",
+        "--speculative-algorithm",
+        "NEXTN",
+        "--speculative-num-steps",
+        "3",
+        "--speculative-eagle-topk",
+        "1",
+        "--speculative-num-draft-tokens",
+        "4",
+        "--reasoning-parser",
+        "qwen4",
+        "--tool-call-parser",
+        "qwen4"
+      ],
+      "attached_existing_server": true
+    }
+  },
+  "paired_results": [
+    {
+      "case": 0,
+      "identity": {
+        "seed": 42,
+        "game_id": "s21_survivor_draft",
+        "episode_frames": 12000,
+        "viewport": [
+          1280,
+          720
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 1800,
+          "floor": 0
+        },
+        "source_sha256": "e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579"
+      },
+      "game_budget_seconds": 600,
+      "manifest": {
+        "arms": {
+          "upstream": {
+            "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+            "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+          },
+          "pr18": {
+            "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+            "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+          }
+        },
+        "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+        "seed": 42,
+        "frames": 12000
+      },
+      "candidate_frozen_payload_sha256": {
+        "manifest.json": "d51e7f40c339fc290979a32e08636aeee2d8c59d03894cd2d66e2c701de6d03d",
+        "run_pair.py": "bdc4c9bcec2e7cbf2491cbe894c5ba2e878cf40dc8eeaca49baa2e7c977c0235",
+        "pr18/agent.py": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+        "pr18/o1/o1_perception.py": "3c568bf7274e4fabe543f273efbb6a2edd13a304d9aedf8608c63c6f15e81ec1",
+        "pr18/o1/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+        "pr18/o1/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+        "pr18/o1/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"
+      },
+      "baseline_server": {
+        "model": {
+          "model_path": "/content/gga-public-pair/assets/model",
+          "served_model_name": "flashnext",
+          "tokenizer_path": "/content/gga-public-pair/assets/model",
+          "is_generation": true,
+          "preferred_sampling_params": null,
+          "weight_version": "default",
+          "load_format": "safetensors",
+          "reasoning_parser": "qwen3",
+          "tool_call_parser": "qwen3_coder",
+          "has_image_understanding": true,
+          "has_audio_understanding": false,
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ],
+          "embedding": {
+            "family": "none",
+            "task": "none",
+            "execution": "none",
+            "attention": "none",
+            "pooling": "model_defined",
+            "normalize": false,
+            "postprocessor": "none",
+            "tokenizer_special_tokens": "model_default",
+            "supports_dimensions": false,
+            "supports_token_embeddings": false,
+            "supports_multimodal": false,
+            "requires_embedding_flag": false,
+            "auto_enable_embedding": false,
+            "bcg_eligibility": "disabled",
+            "safe_disable_kv_cache": false,
+            "safe_disable_radix_cache": false,
+            "safe_disable_chunked_prefill": false,
+            "enabled": false,
+            "matryoshka_dimensions": [],
+            "bcg": {
+              "prefill_backend": "disabled",
+              "enabled": false,
+              "capture_token_budget": 8192,
+              "capture_batch_sizes": [
+                4,
+                8,
+                12,
+                16,
+                20,
+                24,
+                28,
+                32,
+                48,
+                64,
+                80,
+                96,
+                112,
+                128,
+                144,
+                160,
+                176,
+                192,
+                208,
+                224,
+                240,
+                256,
+                288,
+                320,
+                352,
+                384,
+                416,
+                448,
+                480,
+                512,
+                576,
+                640,
+                704,
+                768,
+                832,
+                896,
+                960,
+                1024,
+                1280,
+                1536,
+                1792,
+                2048,
+                2304,
+                2560,
+                2816,
+                3072,
+                3328,
+                3584,
+                3840,
+                4096,
+                4608,
+                5120,
+                5632,
+                6144,
+                6656,
+                7168,
+                7680,
+                8192
+              ]
+            },
+            "cache": {
+              "kv_cache_disabled": false,
+              "radix_cache_disabled": false,
+              "chunked_prefill_disabled": false
+            }
+          }
+        },
+        "quantization": "auto-round",
+        "speculative_algorithm": "EAGLE",
+        "version": "0.5.19+gd00d88efc8d6"
+      },
+      "challenger_server": {
+        "model": {
+          "model_path": "/content/gga-qwen4-handoff/model",
+          "served_model_name": "flashnext",
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ]
+        },
+        "quantization": "fp8",
+        "quantization_evidence": "checkpoint config SHA256 and live scheduler FP8 load log",
+        "speculative_algorithm": "EAGLE",
+        "version": "0.0.0.dev1+gb69214f35"
+      },
+      "baseline": {
+        "arm": "pr18",
+        "seed": 42,
+        "game_id": "s21_survivor_draft",
+        "episode_frames": 12000,
+        "viewport": [
+          1280,
+          720
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 1800,
+          "floor": 0
+        },
+        "source_sha256": "e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579",
+        "raw_score": 2108,
+        "normalized_score": 1.0,
+        "official_action_receipts": {
+          "accepted_skip": 1390,
+          "accepted_non_skip": 1315,
+          "refused": 0,
+          "reported_drops": 0,
+          "first_accepted_non_skip_frame": 12
+        },
+        "controller_active_grids": 2469,
+        "coach_stats": {
+          "calls": 79,
+          "fallbacks": 0,
+          "think_chars": 67317,
+          "seconds": 355.17288088798523,
+          "prompt_tokens": 2450433,
+          "cached_tokens": 1959680,
+          "trims": 11,
+          "errors": 0,
+          "think_in_content": 0
+        },
+        "wall_seconds": 615.933352218,
+        "ok": true
+      },
+      "challenger": {
+        "arm": "pr18",
+        "seed": 42,
+        "game_id": "s21_survivor_draft",
+        "episode_frames": 12000,
+        "viewport": [
+          1280,
+          720
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 1800,
+          "floor": 0
+        },
+        "source_sha256": "e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579",
+        "raw_score": 1504,
+        "normalized_score": 0.8355555555555556,
+        "official_action_receipts": {
+          "accepted_skip": 1777,
+          "accepted_non_skip": 477,
+          "refused": 0,
+          "reported_drops": 0,
+          "first_accepted_non_skip_frame": 12
+        },
+        "controller_active_grids": 1817,
+        "coach_stats": {
+          "calls": 24,
+          "fallbacks": 24,
+          "think_chars": 202384,
+          "seconds": 584.8760855197906,
+          "prompt_tokens": 754530,
+          "cached_tokens": 0,
+          "trims": 6,
+          "errors": 0,
+          "think_in_content": 0
+        },
+        "wall_seconds": 615.9078105929993,
+        "ok": true
+      },
+      "comparisons": {
+        "raw_score": {
+          "baseline": 2108,
+          "challenger": 1504,
+          "delta": -604,
+          "percent_change": -28.652751423149905
+        },
+        "normalized_score": {
+          "baseline": 1.0,
+          "challenger": 0.8355555555555556,
+          "delta": -0.1644444444444444,
+          "percent_change": -16.44444444444444
+        },
+        "episode_wall_seconds": {
+          "baseline": 615.933352218,
+          "challenger": 615.9078105929993,
+          "delta": -0.025541625000641943,
+          "percent_change": -0.004146816357429835
+        },
+        "coach_seconds_per_recorded_call": {
+          "baseline": 4.495859251746649,
+          "challenger": 24.369836896657944,
+          "delta": 19.873977644911296,
+          "percent_change": 442.05070781942794
+        },
+        "accepted_non_skip_count": {
+          "baseline": 1315,
+          "challenger": 477,
+          "delta": -838,
+          "percent_change": -63.72623574144487
+        },
+        "first_accepted_non_skip_frame": {
+          "baseline": 12,
+          "challenger": 12,
+          "delta": 0,
+          "percent_change": 0.0
+        }
+      },
+      "coach_telemetry": {
+        "baseline": {
+          "calls": 79,
+          "seconds": 355.17288088798523,
+          "seconds_per_recorded_call": 4.495859251746649,
+          "fallbacks": 0,
+          "errors": 0
+        },
+        "challenger": {
+          "calls": 24,
+          "seconds": 584.8760855197906,
+          "seconds_per_recorded_call": 24.369836896657944,
+          "fallbacks": 24,
+          "errors": 0
+        }
+      },
+      "limits": [
+        "Clock and input receipts follow the same official harness; an accepted input is not a verified game effect.",
+        "Coach seconds are the agent's recorded end-to-end time, including fallbacks where completed. The two closed-loop episodes may make different requests; this is not a matched-payload per-request percentile.",
+        "The deployed model, quantization and serving configuration differ. This is a deployment comparison."
+      ]
+    },
+    {
+      "case": 1,
+      "identity": {
+        "seed": 42,
+        "game_id": "s22_sigil_deck",
+        "episode_frames": 12000,
+        "viewport": [
+          1600,
+          900
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 700,
+          "floor": 0
+        },
+        "source_sha256": "9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032"
+      },
+      "game_budget_seconds": 600,
+      "manifest": {
+        "arms": {
+          "upstream": {
+            "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+            "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+          },
+          "pr18": {
+            "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+            "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+          }
+        },
+        "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+        "seed": 42,
+        "frames": 12000
+      },
+      "candidate_frozen_payload_sha256": {
+        "manifest.json": "d51e7f40c339fc290979a32e08636aeee2d8c59d03894cd2d66e2c701de6d03d",
+        "run_pair.py": "bdc4c9bcec2e7cbf2491cbe894c5ba2e878cf40dc8eeaca49baa2e7c977c0235",
+        "pr18/agent.py": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+        "pr18/o1/o1_perception.py": "3c568bf7274e4fabe543f273efbb6a2edd13a304d9aedf8608c63c6f15e81ec1",
+        "pr18/o1/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+        "pr18/o1/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+        "pr18/o1/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"
+      },
+      "baseline_server": {
+        "model": {
+          "model_path": "/content/gga-public-pair/assets/model",
+          "served_model_name": "flashnext",
+          "tokenizer_path": "/content/gga-public-pair/assets/model",
+          "is_generation": true,
+          "preferred_sampling_params": null,
+          "weight_version": "default",
+          "load_format": "safetensors",
+          "reasoning_parser": "qwen3",
+          "tool_call_parser": "qwen3_coder",
+          "has_image_understanding": true,
+          "has_audio_understanding": false,
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ],
+          "embedding": {
+            "family": "none",
+            "task": "none",
+            "execution": "none",
+            "attention": "none",
+            "pooling": "model_defined",
+            "normalize": false,
+            "postprocessor": "none",
+            "tokenizer_special_tokens": "model_default",
+            "supports_dimensions": false,
+            "supports_token_embeddings": false,
+            "supports_multimodal": false,
+            "requires_embedding_flag": false,
+            "auto_enable_embedding": false,
+            "bcg_eligibility": "disabled",
+            "safe_disable_kv_cache": false,
+            "safe_disable_radix_cache": false,
+            "safe_disable_chunked_prefill": false,
+            "enabled": false,
+            "matryoshka_dimensions": [],
+            "bcg": {
+              "prefill_backend": "disabled",
+              "enabled": false,
+              "capture_token_budget": 8192,
+              "capture_batch_sizes": [
+                4,
+                8,
+                12,
+                16,
+                20,
+                24,
+                28,
+                32,
+                48,
+                64,
+                80,
+                96,
+                112,
+                128,
+                144,
+                160,
+                176,
+                192,
+                208,
+                224,
+                240,
+                256,
+                288,
+                320,
+                352,
+                384,
+                416,
+                448,
+                480,
+                512,
+                576,
+                640,
+                704,
+                768,
+                832,
+                896,
+                960,
+                1024,
+                1280,
+                1536,
+                1792,
+                2048,
+                2304,
+                2560,
+                2816,
+                3072,
+                3328,
+                3584,
+                3840,
+                4096,
+                4608,
+                5120,
+                5632,
+                6144,
+                6656,
+                7168,
+                7680,
+                8192
+              ]
+            },
+            "cache": {
+              "kv_cache_disabled": false,
+              "radix_cache_disabled": false,
+              "chunked_prefill_disabled": false
+            }
+          }
+        },
+        "quantization": "auto-round",
+        "speculative_algorithm": "EAGLE",
+        "version": "0.5.19+gd00d88efc8d6"
+      },
+      "challenger_server": {
+        "model": {
+          "model_path": "/content/gga-qwen4-handoff/model",
+          "served_model_name": "flashnext",
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ]
+        },
+        "quantization": "fp8",
+        "quantization_evidence": "checkpoint config SHA256 and live scheduler FP8 load log",
+        "speculative_algorithm": "EAGLE",
+        "version": "0.0.0.dev1+gb69214f35"
+      },
+      "baseline": {
+        "arm": "pr18",
+        "seed": 42,
+        "game_id": "s22_sigil_deck",
+        "episode_frames": 12000,
+        "viewport": [
+          1600,
+          900
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 700,
+          "floor": 0
+        },
+        "source_sha256": "9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032",
+        "raw_score": 12,
+        "normalized_score": 0.017142857142857144,
+        "official_action_receipts": {
+          "accepted_skip": 813,
+          "accepted_non_skip": 702,
+          "refused": 0,
+          "reported_drops": 0,
+          "first_accepted_non_skip_frame": 12
+        },
+        "controller_active_grids": 504,
+        "coach_stats": {
+          "calls": 48,
+          "fallbacks": 0,
+          "think_chars": 107254,
+          "seconds": 450.27547955513,
+          "prompt_tokens": 1427094,
+          "cached_tokens": 971264,
+          "trims": 6,
+          "errors": 0,
+          "think_in_content": 0
+        },
+        "wall_seconds": 616.4210473929998,
+        "ok": true
+      },
+      "challenger": {
+        "arm": "pr18",
+        "seed": 42,
+        "game_id": "s22_sigil_deck",
+        "episode_frames": 12000,
+        "viewport": [
+          1600,
+          900
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 700,
+          "floor": 0
+        },
+        "source_sha256": "9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032",
+        "raw_score": 18,
+        "normalized_score": 0.025714285714285714,
+        "official_action_receipts": {
+          "accepted_skip": 1006,
+          "accepted_non_skip": 719,
+          "refused": 1,
+          "reported_drops": 0,
+          "first_accepted_non_skip_frame": 12
+        },
+        "controller_active_grids": 0,
+        "coach_stats": {
+          "calls": 34,
+          "fallbacks": 14,
+          "think_chars": 259276,
+          "seconds": 561.1129217147827,
+          "prompt_tokens": 1038674,
+          "cached_tokens": 0,
+          "trims": 6,
+          "errors": 0,
+          "think_in_content": 0
+        },
+        "wall_seconds": 616.4120475849995,
+        "ok": true
+      },
+      "comparisons": {
+        "raw_score": {
+          "baseline": 12,
+          "challenger": 18,
+          "delta": 6,
+          "percent_change": 50.0
+        },
+        "normalized_score": {
+          "baseline": 0.017142857142857144,
+          "challenger": 0.025714285714285714,
+          "delta": 0.00857142857142857,
+          "percent_change": 49.999999999999986
+        },
+        "episode_wall_seconds": {
+          "baseline": 616.4210473929998,
+          "challenger": 616.4120475849995,
+          "delta": -0.00899980800022604,
+          "percent_change": -0.001460009848509959
+        },
+        "coach_seconds_per_recorded_call": {
+          "baseline": 9.380739157398542,
+          "challenger": 16.503321226905374,
+          "delta": 7.122582069506832,
+          "percent_change": 75.92772754894573
+        },
+        "accepted_non_skip_count": {
+          "baseline": 702,
+          "challenger": 719,
+          "delta": 17,
+          "percent_change": 2.421652421652422
+        },
+        "first_accepted_non_skip_frame": {
+          "baseline": 12,
+          "challenger": 12,
+          "delta": 0,
+          "percent_change": 0.0
+        }
+      },
+      "coach_telemetry": {
+        "baseline": {
+          "calls": 48,
+          "seconds": 450.27547955513,
+          "seconds_per_recorded_call": 9.380739157398542,
+          "fallbacks": 0,
+          "errors": 0
+        },
+        "challenger": {
+          "calls": 34,
+          "seconds": 561.1129217147827,
+          "seconds_per_recorded_call": 16.503321226905374,
+          "fallbacks": 14,
+          "errors": 0
+        }
+      },
+      "limits": [
+        "Clock and input receipts follow the same official harness; an accepted input is not a verified game effect.",
+        "Coach seconds are the agent's recorded end-to-end time, including fallbacks where completed. The two closed-loop episodes may make different requests; this is not a matched-payload per-request percentile.",
+        "The deployed model, quantization and serving configuration differ. This is a deployment comparison."
+      ]
+    },
+    {
+      "case": 2,
+      "identity": {
+        "seed": 42,
+        "game_id": "s23_crate_vault",
+        "episode_frames": 12000,
+        "viewport": [
+          800,
+          800
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 900,
+          "floor": 0
+        },
+        "source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327"
+      },
+      "game_budget_seconds": 600,
+      "manifest": {
+        "arms": {
+          "upstream": {
+            "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+            "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+          },
+          "pr18": {
+            "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+            "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+          }
+        },
+        "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+        "seed": 42,
+        "frames": 12000
+      },
+      "candidate_frozen_payload_sha256": {
+        "manifest.json": "d51e7f40c339fc290979a32e08636aeee2d8c59d03894cd2d66e2c701de6d03d",
+        "run_pair.py": "bdc4c9bcec2e7cbf2491cbe894c5ba2e878cf40dc8eeaca49baa2e7c977c0235",
+        "pr18/agent.py": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+        "pr18/o1/o1_perception.py": "3c568bf7274e4fabe543f273efbb6a2edd13a304d9aedf8608c63c6f15e81ec1",
+        "pr18/o1/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+        "pr18/o1/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+        "pr18/o1/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"
+      },
+      "baseline_server": {
+        "model": {
+          "model_path": "/content/gga-public-pair/assets/model",
+          "served_model_name": "flashnext",
+          "tokenizer_path": "/content/gga-public-pair/assets/model",
+          "is_generation": true,
+          "preferred_sampling_params": null,
+          "weight_version": "default",
+          "load_format": "safetensors",
+          "reasoning_parser": "qwen3",
+          "tool_call_parser": "qwen3_coder",
+          "has_image_understanding": true,
+          "has_audio_understanding": false,
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ],
+          "embedding": {
+            "family": "none",
+            "task": "none",
+            "execution": "none",
+            "attention": "none",
+            "pooling": "model_defined",
+            "normalize": false,
+            "postprocessor": "none",
+            "tokenizer_special_tokens": "model_default",
+            "supports_dimensions": false,
+            "supports_token_embeddings": false,
+            "supports_multimodal": false,
+            "requires_embedding_flag": false,
+            "auto_enable_embedding": false,
+            "bcg_eligibility": "disabled",
+            "safe_disable_kv_cache": false,
+            "safe_disable_radix_cache": false,
+            "safe_disable_chunked_prefill": false,
+            "enabled": false,
+            "matryoshka_dimensions": [],
+            "bcg": {
+              "prefill_backend": "disabled",
+              "enabled": false,
+              "capture_token_budget": 8192,
+              "capture_batch_sizes": [
+                4,
+                8,
+                12,
+                16,
+                20,
+                24,
+                28,
+                32,
+                48,
+                64,
+                80,
+                96,
+                112,
+                128,
+                144,
+                160,
+                176,
+                192,
+                208,
+                224,
+                240,
+                256,
+                288,
+                320,
+                352,
+                384,
+                416,
+                448,
+                480,
+                512,
+                576,
+                640,
+                704,
+                768,
+                832,
+                896,
+                960,
+                1024,
+                1280,
+                1536,
+                1792,
+                2048,
+                2304,
+                2560,
+                2816,
+                3072,
+                3328,
+                3584,
+                3840,
+                4096,
+                4608,
+                5120,
+                5632,
+                6144,
+                6656,
+                7168,
+                7680,
+                8192
+              ]
+            },
+            "cache": {
+              "kv_cache_disabled": false,
+              "radix_cache_disabled": false,
+              "chunked_prefill_disabled": false
+            }
+          }
+        },
+        "quantization": "auto-round",
+        "speculative_algorithm": "EAGLE",
+        "version": "0.5.19+gd00d88efc8d6"
+      },
+      "challenger_server": {
+        "model": {
+          "model_path": "/content/gga-qwen4-handoff/model",
+          "served_model_name": "flashnext",
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ]
+        },
+        "quantization": "fp8",
+        "quantization_evidence": "checkpoint config SHA256 and live scheduler FP8 load log",
+        "speculative_algorithm": "EAGLE",
+        "version": "0.0.0.dev1+gb69214f35"
+      },
+      "baseline": {
+        "arm": "pr18",
+        "seed": 42,
+        "game_id": "s23_crate_vault",
+        "episode_frames": 12000,
+        "viewport": [
+          800,
+          800
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 900,
+          "floor": 0
+        },
+        "source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327",
+        "raw_score": 344,
+        "normalized_score": 0.38222222222222224,
+        "official_action_receipts": {
+          "accepted_skip": 860,
+          "accepted_non_skip": 631,
+          "refused": 0,
+          "reported_drops": 0,
+          "first_accepted_non_skip_frame": 12
+        },
+        "controller_active_grids": 0,
+        "coach_stats": {
+          "calls": 34,
+          "fallbacks": 12,
+          "think_chars": 165010,
+          "seconds": 549.8358588218689,
+          "prompt_tokens": 1047683,
+          "cached_tokens": 792640,
+          "trims": 5,
+          "errors": 0,
+          "think_in_content": 0
+        },
+        "wall_seconds": 615.8974546730005,
+        "ok": true
+      },
+      "challenger": {
+        "arm": "pr18",
+        "seed": 42,
+        "game_id": "s23_crate_vault",
+        "episode_frames": 12000,
+        "viewport": [
+          800,
+          800
+        ],
+        "scoring": {
+          "metric": "score",
+          "direction": "maximize",
+          "reference": 900,
+          "floor": 0
+        },
+        "source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327",
+        "raw_score": 344,
+        "normalized_score": 0.38222222222222224,
+        "official_action_receipts": {
+          "accepted_skip": 1584,
+          "accepted_non_skip": 522,
+          "refused": 1,
+          "reported_drops": 0,
+          "first_accepted_non_skip_frame": 12
+        },
+        "controller_active_grids": 0,
+        "coach_stats": {
+          "calls": 40,
+          "fallbacks": 11,
+          "think_chars": 231743,
+          "seconds": 531.834853887558,
+          "prompt_tokens": 1229600,
+          "cached_tokens": 0,
+          "trims": 7,
+          "errors": 0,
+          "think_in_content": 0
+        },
+        "wall_seconds": 615.9080876079988,
+        "ok": true
+      },
+      "comparisons": {
+        "raw_score": {
+          "baseline": 344,
+          "challenger": 344,
+          "delta": 0,
+          "percent_change": 0.0
+        },
+        "normalized_score": {
+          "baseline": 0.38222222222222224,
+          "challenger": 0.38222222222222224,
+          "delta": 0.0,
+          "percent_change": 0.0
+        },
+        "episode_wall_seconds": {
+          "baseline": 615.8974546730005,
+          "challenger": 615.9080876079988,
+          "delta": 0.010632934998284327,
+          "percent_change": 0.001726413206875435
+        },
+        "coach_seconds_per_recorded_call": {
+          "baseline": 16.171642906525555,
+          "challenger": 13.29587134718895,
+          "delta": -2.8757715593366058,
+          "percent_change": -17.782803985711183
+        },
+        "accepted_non_skip_count": {
+          "baseline": 631,
+          "challenger": 522,
+          "delta": -109,
+          "percent_change": -17.27416798732171
+        },
+        "first_accepted_non_skip_frame": {
+          "baseline": 12,
+          "challenger": 12,
+          "delta": 0,
+          "percent_change": 0.0
+        }
+      },
+      "coach_telemetry": {
+        "baseline": {
+          "calls": 34,
+          "seconds": 549.8358588218689,
+          "seconds_per_recorded_call": 16.171642906525555,
+          "fallbacks": 12,
+          "errors": 0
+        },
+        "challenger": {
+          "calls": 40,
+          "seconds": 531.834853887558,
+          "seconds_per_recorded_call": 13.29587134718895,
+          "fallbacks": 11,
+          "errors": 0
+        }
+      },
+      "limits": [
+        "Clock and input receipts follow the same official harness; an accepted input is not a verified game effect.",
+        "Coach seconds are the agent's recorded end-to-end time, including fallbacks where completed. The two closed-loop episodes may make different requests; this is not a matched-payload per-request percentile.",
+        "The deployed model, quantization and serving configuration differ. This is a deployment comparison."
+      ]
+    }
+  ]
+}
