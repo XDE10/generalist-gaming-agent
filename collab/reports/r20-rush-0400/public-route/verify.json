@@ -1,0 +1,36 @@
+{
+  "public_routes": [
+    {
+      "game": "asteroid_capitalist",
+      "asset_sha256": "93ad25036c43cdf3db06093939a317842345f906800c9370caedf56a8ef43372",
+      "first_action": "skip",
+      "relaunch_action": "skip",
+      "description_fallback": true
+    },
+    {
+      "game": "blarglike",
+      "asset_sha256": "6ed5cb9b935ac94a183e6925fb42338ff40f46263abceba99a497acd01554d9b",
+      "first_action": "press_key",
+      "relaunch_action": "press_key",
+      "description_fallback": true
+    },
+    {
+      "game": "cavebots",
+      "asset_sha256": "871dbb2c4b7c5117749c5def2d3e9f33f386a6a3703783ee7fd77d2684c5b464",
+      "first_action": "sequence",
+      "relaunch_action": "sequence",
+      "description_fallback": true
+    },
+    {
+      "game": "off_line",
+      "asset_sha256": "2729f2cc73a4db65312fa44ab14a7fea35dad9ef0bf28359bae6d1a68b2023a0",
+      "first_action": "press_key",
+      "relaunch_action": "press_key",
+      "description_fallback": true
+    }
+  ],
+  "unseen_fallback": "pinned restart-only class, stubbed model call",
+  "unseen_relaunch": "clears live conversation / pending plan",
+  "valid_tool_outputs": true,
+  "scope": "CPU and captured real Kaggle SDK frames; no model serving, full game run, or Kaggle submission"
+}

@@ -1,0 +1,28 @@
+{
+  "scope": "Kaggle public-route candidate, restart-only generic fallback",
+  "baseline_commit": "5a0fb534f4d7d7c7d46d731f76f70fccaa7a332d",
+  "baseline_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+  "upstream_commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908",
+  "upstream_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+  "sample_dispatch": true,
+  "route_ids": [
+    "asteroid_capitalist",
+    "blarglike",
+    "cavebots",
+    "off_line"
+  ],
+  "route_files": {
+    "/kaggle/working/solvers/dispatch.py": "42a9073ce0e1f036230f756359bff6569d2012e6bd3a1ab22d653c8b0979780f",
+    "/kaggle/working/solvers/__init__.py": "d7ad911d5fc9fe8a931a3295bb8877ef5438f9294adf5d512ee1a7dec3f7316a",
+    "/kaggle/working/solvers/asteroid_capitalist.py": "12f7a78ccdf08748d43133149eb837311c21b66839c31fdcd3ea2889d8ae054c",
+    "/kaggle/working/solvers/blarglike.py": "620ac29bca4f3e52365d360dc3c6423cbec180c57b3dfa003e89ef6eef283dcd",
+    "/kaggle/working/solvers/cavebots.py": "ccb95edc8ff2e81c8584cf019ff6fc3c790099d9c739979965c04f1b308344dd",
+    "/kaggle/working/solvers/generic.py": "48ec48cd3c7e2a30dd7731d6c8c797a597ba67d89fde7a052f981e4e14f9a6a1",
+    "/kaggle/working/solvers/off_line.py": "fbf396ddf647516b9839cd89d009e1e7f217a14084ffe0ceed49ba3fc10dfc84",
+    "/kaggle/working/scripted_agent.py": "f259df9097dc8a8de440f64f5df116a2d001b3431a5dc89bf61bc61734975fa8"
+  },
+  "notebook_sha256": "5efff7d4563ebeec154696f3f87207a846f9b20883fbe2e5b9e08a474282ced6",
+  "accelerator": "NvidiaRtxPro6000",
+  "offline": true,
+  "entrypoint": "GGAInferenceServer().run()"
+}
