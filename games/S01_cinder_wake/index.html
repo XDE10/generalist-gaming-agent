@@ -9,7 +9,7 @@
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" tabindex="0" aria-label="Cinder Wake 游戏画面"></canvas>
 <script>
 (() => {
   const params = new URLSearchParams(location.search);
@@ -41,6 +41,16 @@
   canvas.height = H;
   const keys = new Set();
   const moveKeys = new Set(Object.values(K));
+  const diagnostic = params.get("controls") === "3";
+  const arrowCodes = diagnostic ? {ArrowUp: K.u, ArrowDown: K.d, ArrowLeft: K.l, ArrowRight: K.r} : {};
+  const movementCode = event => {
+    if (moveKeys.has(event.code)) return event.code;
+    if (Object.hasOwn(arrowCodes, event.code)) return arrowCodes[event.code];
+    const key = event.key.toLowerCase();
+    if (!/^[a-z]$/.test(key)) return event.code;
+    const letterCode = "Key" + key.toUpperCase();
+    return moveKeys.has(letterCode) ? letterCode : event.code;
+  };
   const moveStarted = new Map();
   const moveTaps = new Set();
   const mouse = { x: W * 0.72, y: H * 0.5, down: false };
@@ -176,6 +186,7 @@
 
   canvas.addEventListener("mousemove", pointer);
   canvas.addEventListener("mousedown", (e) => {
+    if (diagnostic) canvas.focus({preventScroll: true});
     pointer(e);
     if (e.button === 0) mouse.down = true;
     const b = hit(mouse.x, mouse.y);
@@ -189,17 +200,27 @@
   window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.down = false; });
   window.addEventListener("keydown", (e) => {
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+    const code = movementCode(e);
+    if (diagnostic) {
+      canvas.dataset.lastKey = e.code || e.key;
+      if (moveKeys.has(code)) canvas.dataset.lastMovement = e.code || e.key;
+    }
     if (e.repeat) return;
-    keys.add(e.code);
-    if (screen === "play" && moveKeys.has(e.code)) moveStarted.set(e.code, e.timeStamp);
-    if ((screen === "over") && (e.code === "KeyR" || e.code === "Space")) { freshRun(); screen = "play"; }
+    keys.add(code);
+    if (screen === "play" && moveKeys.has(code)) moveStarted.set(code, e.timeStamp);
+    if ((screen === "over" && (code === "KeyR" || code === "Space" || code === "Enter"))
+        || (diagnostic && screen === "title" && code === "Enter")) {
+      freshRun();
+      screen = "play";
+    }
   });
   window.addEventListener("keyup", (e) => {
-    keys.delete(e.code);
-    const started = moveStarted.get(e.code);
-    moveStarted.delete(e.code);
+    const code = movementCode(e);
+    keys.delete(code);
+    const started = moveStarted.get(code);
+    moveStarted.delete(code);
     if (screen === "play" && started !== undefined && e.timeStamp - started < 90) {
-      moveTaps.add(e.code);
+      moveTaps.add(code);
     }
   });
   window.addEventListener("blur", () => {
@@ -511,6 +532,10 @@
     last = ts;
     tick(dt);
     draw();
+    if (diagnostic) {
+      canvas.dataset.phase = screen;
+      canvas.dataset.shipY = String(Math.round(py));
+    }
     requestAnimationFrame(frame);
   }
 

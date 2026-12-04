@@ -1,0 +1,38 @@
+{
+  "live_edge_embedded": {
+    "initial_y": 418,
+    "after_w_y": 418,
+    "after_w_last_event": null,
+    "after_arrow_up_y": 361,
+    "after_arrow_last_event": "ArrowUp"
+  },
+  "live_edge_standalone": {
+    "initial_y": 418,
+    "after_w_y": 418,
+    "after_w_last_event": "Enter",
+    "after_arrow_up_y": 379,
+    "after_arrow_last_event": "ArrowUp"
+  },
+  "chromium_regression": {
+    "before": [
+      "play",
+      418,
+      null
+    ],
+    "inner": [
+      "play",
+      408,
+      "KeyW"
+    ],
+    "outer": [
+      "play",
+      396,
+      "KeyW"
+    ],
+    "arrow": [
+      "play",
+      384,
+      "ArrowUp"
+    ]
+  }
+}
