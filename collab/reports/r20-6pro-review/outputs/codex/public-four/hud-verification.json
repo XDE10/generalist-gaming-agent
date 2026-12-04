@@ -1,0 +1,199 @@
+{
+  "source_commit": "20bb76ed269ffd40478c0931dca2c440c665f816",
+  "source_summary_sha256": "1a3b26bc0234de9d45a6db06a29cb2da67c34003aeeae761a401d9eb9c796dad",
+  "scope": "visual reads from timestamped sample frames, separate from SDK scoring",
+  "native_readers_available": 0,
+  "normalized_mean": null,
+  "samples_verified": 124,
+  "games": [
+    {
+      "game_id": "asteroid_capitalist",
+      "case": 0,
+      "hud_sha256_matches": 31,
+      "notebook_output": "https://www.kaggle.com/code/xuedinge223/gga-r20-public-four-generic-a/output",
+      "samples": [
+        {
+          "metric": "highest sampled live dollars",
+          "value": 1050,
+          "kaggle_path": "public-hud-0/frame-01600.jpg",
+          "frame": 1600,
+          "time_s": 80.0,
+          "file": "frame-01600.jpg",
+          "sha256": "4d06e42d8dd7c0a5fce5a9d66dd1463613bf775d2fd28ef710ed325f2012bfe7"
+        },
+        {
+          "metric": "completed attempt dollars",
+          "value": 850,
+          "kaggle_path": "public-hud-0/frame-03200.jpg",
+          "frame": 3200,
+          "time_s": 160.0,
+          "file": "frame-03200.jpg",
+          "sha256": "8c7c039f2bc99009a224998def237b1fa4c93cc20196b99b301dea431d6d1352"
+        },
+        {
+          "metric": "completed attempt dollars",
+          "value": 680,
+          "kaggle_path": "public-hud-0/frame-07612.jpg",
+          "frame": 7612,
+          "time_s": 380.6,
+          "file": "frame-07612.jpg",
+          "sha256": "eb640b85aa25e3ad37b59776751998e8885ffd68aa883169bd2758a8eb7c7715"
+        },
+        {
+          "metric": "terminal live dollars",
+          "value": 410,
+          "kaggle_path": "public-hud-0/frame-12000.jpg",
+          "frame": 12000,
+          "time_s": 600.0,
+          "file": "frame-12000.jpg",
+          "sha256": "0c5202433d9c4e17c173a674dfd6bfdd7cc3405c11922eb5f938b2ff693d3d3e"
+        }
+      ],
+      "official_action_receipts": {
+        "accepted_skip": 442,
+        "accepted_non_skip": 1449,
+        "refused": 0,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "skipped_grid_points": 1108,
+      "nonterminal_grid_points": 2999,
+      "sdk_raw_score": null,
+      "sdk_normalized_score": null
+    },
+    {
+      "game_id": "blarglike",
+      "case": 1,
+      "hud_sha256_matches": 31,
+      "notebook_output": "https://www.kaggle.com/code/xuedinge223/gga-r20-public-four-generic-b/output",
+      "samples": [
+        {
+          "metric": "highest sampled score and high score",
+          "value": 4,
+          "kaggle_path": "public-hud-1/frame-07200.jpg",
+          "frame": 7200,
+          "time_s": 360.0,
+          "file": "frame-07200.jpg",
+          "sha256": "3b71fe7f1890e32842f58425f9f2263e29b8f1cae32a67a4d268e3eacdc371a0"
+        },
+        {
+          "metric": "terminal live score",
+          "value": 1,
+          "kaggle_path": "public-hud-1/frame-12000.jpg",
+          "frame": 12000,
+          "time_s": 600.0,
+          "file": "frame-12000.jpg",
+          "sha256": "550d8badca1afc6e265656ea30626769435578acc12dcbf5e7157e89a3bc61a1"
+        },
+        {
+          "metric": "terminal high score",
+          "value": 4,
+          "kaggle_path": "public-hud-1/frame-12000.jpg",
+          "frame": 12000,
+          "time_s": 600.0,
+          "file": "frame-12000.jpg",
+          "sha256": "550d8badca1afc6e265656ea30626769435578acc12dcbf5e7157e89a3bc61a1"
+        }
+      ],
+      "official_action_receipts": {
+        "accepted_skip": 546,
+        "accepted_non_skip": 1627,
+        "refused": 0,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "skipped_grid_points": 826,
+      "nonterminal_grid_points": 2999,
+      "sdk_raw_score": null,
+      "sdk_normalized_score": null
+    },
+    {
+      "game_id": "cavebots",
+      "case": 2,
+      "hud_sha256_matches": 31,
+      "notebook_output": "https://www.kaggle.com/code/xuedinge223/gga-r20-public-four-generic-a/output",
+      "samples": [
+        {
+          "metric": "displayed duration of one completed Easy defeat in seconds",
+          "value": 133,
+          "kaggle_path": "public-hud-2/frame-08820.jpg",
+          "frame": 8820,
+          "time_s": 441.0,
+          "file": "frame-08820.jpg",
+          "sha256": "0d3db83403fb316c77e6ea7b1c4fbef88e2dd28f99b7c39530c367feb7b3c33b"
+        }
+      ],
+      "official_action_receipts": {
+        "accepted_skip": 305,
+        "accepted_non_skip": 763,
+        "refused": 1,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "skipped_grid_points": 1930,
+      "nonterminal_grid_points": 2999,
+      "sdk_raw_score": null,
+      "sdk_normalized_score": null
+    },
+    {
+      "game_id": "off_line",
+      "case": 3,
+      "hud_sha256_matches": 31,
+      "notebook_output": "https://www.kaggle.com/code/xuedinge223/gga-r20-public-four-generic-b/output",
+      "samples": [
+        {
+          "metric": "highest sampled live HUD units",
+          "value": 77,
+          "kaggle_path": "public-hud-3/frame-09600.jpg",
+          "frame": 9600,
+          "time_s": 480.0,
+          "file": "frame-09600.jpg",
+          "sha256": "ffdf9effb7a4c7724a13b9de517221cf94d092f597e3d2068623a7608a4e4308"
+        },
+        {
+          "metric": "completed attempt score displayed on menu",
+          "value": 6,
+          "kaggle_path": "public-hud-3/frame-03200.jpg",
+          "frame": 3200,
+          "time_s": 160.0,
+          "file": "frame-03200.jpg",
+          "sha256": "b2d5c9a5cad7de10299ccd716bf1b2c2b4c051f1c0d48b19fa4d056c1495beeb"
+        },
+        {
+          "metric": "high score displayed on earlier menu",
+          "value": 36,
+          "kaggle_path": "public-hud-3/frame-03200.jpg",
+          "frame": 3200,
+          "time_s": 160.0,
+          "file": "frame-03200.jpg",
+          "sha256": "b2d5c9a5cad7de10299ccd716bf1b2c2b4c051f1c0d48b19fa4d056c1495beeb"
+        },
+        {
+          "metric": "terminal live HUD units",
+          "value": 32,
+          "kaggle_path": "public-hud-3/frame-12000.jpg",
+          "frame": 12000,
+          "time_s": 600.0,
+          "file": "frame-12000.jpg",
+          "sha256": "6dbfc6d57275f7c1e8facb1a9cf1d5d4b922ae64993f8b19837fa701e24b2411"
+        }
+      ],
+      "official_action_receipts": {
+        "accepted_skip": 1891,
+        "accepted_non_skip": 1020,
+        "refused": 0,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "skipped_grid_points": 88,
+      "nonterminal_grid_points": 2999,
+      "sdk_raw_score": null,
+      "sdk_normalized_score": null
+    }
+  ],
+  "limits": [
+    "Between-sample events can be missed.",
+    "Cavebots duration is for one displayed defeat, not the best attempt.",
+    "Off Line live HUD units are displayed units, not a conversion to native scoring."
+  ]
+}
