@@ -58,7 +58,8 @@ def timed(name,original):
                 events[label].append([began,clock(),overlap])
     return call
 m.MANAGER.flash.generate=timed('generate',m.MANAGER.flash.generate)
-m.MANAGER.flash._converse=timed('coach',m.MANAGER.flash._converse)
+coach_backend=m.BACKGROUND_COACH.client
+coach_backend._converse=timed('coach',coach_backend._converse)
 def async_timed(name,original):
     async def call(*args,**kwargs):
         began=clock()
