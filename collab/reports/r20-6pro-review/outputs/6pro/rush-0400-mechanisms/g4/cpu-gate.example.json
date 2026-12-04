@@ -1,0 +1,49 @@
+{
+  "evidence_state": "提案",
+  "status": "BLOCKED_TEMPLATE",
+  "candidate_notebook_sha256": null,
+  "factor_flags": {
+    "GGA_RTC_PREFETCH": "1",
+    "GGA_BORROWED_EYES_CTL": "1",
+    "GGA_DEFEAT_MODAL_HANDOFF": "1"
+  },
+  "all_independence_tests_passed": null,
+  "unknown_never_penalized": null,
+  "no_midprogram_cut": null,
+  "stale_reply_rejected": null,
+  "rtc_grids": 59,
+  "rtc_injected_actor_ms": 350,
+  "rtc_missed": null,
+  "rtc_non_skip": null,
+  "rtc_fixture_sha256": null,
+  "server_slot_reclaimed": null,
+  "eyes_full_p95_ms": null,
+  "eyes_profile_scope": "full_incremental_host_path",
+  "modal_false_positive_zero": null,
+  "evidence": {
+    "common": {
+      "path": null,
+      "sha256": null
+    },
+    "independence": {
+      "path": null,
+      "sha256": null
+    },
+    "rtc_fixture": {
+      "path": null,
+      "sha256": null
+    },
+    "server_cancel": {
+      "path": null,
+      "sha256": null
+    },
+    "eyes": {
+      "path": null,
+      "sha256": null
+    },
+    "modal": {
+      "path": null,
+      "sha256": null
+    }
+  }
+}

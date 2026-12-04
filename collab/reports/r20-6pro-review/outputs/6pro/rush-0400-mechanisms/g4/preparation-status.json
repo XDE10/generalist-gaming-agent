@@ -1,0 +1,21 @@
+{
+  "evidence_state": "提案",
+  "status": "BLOCKED",
+  "gpu_experiment_started": false,
+  "kaggle_submission_made": false,
+  "runner_integration_validated_on_g4": false,
+  "gate_schema_cpu_tests": {"passed": 14, "total": 14},
+  "audit_binding_cpu_tests": {"passed": 5, "total": 5},
+  "server_preflight_mock_cpu_tests": {"passed": 3, "total": 3},
+  "required_episodes": 24,
+  "required_paired_cases": 12,
+  "preregistered_score_pairs": 10,
+  "cavebots_score_in_denominator": false,
+  "blockers": [
+    "Current final RTC CPU evidence fails missed<=12 AND non_skip>=28",
+    "Earlier complete Eyes profiles exceed 2ms; final UI-center API revision has no new full-path p95 pass receipt",
+    "No completed new 600s G4 pairs exist for these candidate artifacts",
+    "Example manifests retain unknown values; exact runtime/model/score contracts must be completed from actual evidence"
+  ],
+  "official_score": null
+}

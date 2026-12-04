@@ -1,0 +1,159 @@
+{
+  "evidence_state": "提案",
+  "schema_version": 1,
+  "offline": true,
+  "factors": [
+    "rtc",
+    "eyes",
+    "modal"
+  ],
+  "candidate_arm": "combined",
+  "runtime_root": "/content/gga-public-pair",
+  "evidence_root": "/content/gga-evidence",
+  "harness_sha": null,
+  "runtime_files": {
+    "official/gga/game.py": null,
+    "official/gga/protocol.py": null,
+    "official/gga/inputs.py": null,
+    "official/gga/lockstep.py": null,
+    "harness/src/game_forge/lockstep_adapter.py": null,
+    "harness/scripts/run_wave16_g4_ab_suite.py": null
+  },
+  "gpu_uuid": null,
+  "server_url": "http://127.0.0.1:8001",
+  "max_running_requests": 2,
+  "concurrent_games": 1,
+  "coach_think": 2000,
+  "coach_output_tokens": 1000,
+  "coach_max_tokens": 3000,
+  "model_settings": {
+    "family": "Qwen3.8-Flash-Next",
+    "weights": "W4A16",
+    "drafting": "NEXTN"
+  },
+  "sampling_config": {
+    "actor_temperature": 0.0,
+    "coach_temperature": 0.6,
+    "coach_top_p": 0.95,
+    "coach_top_k": 20,
+    "inference_seed": null,
+    "policy": "pinned_backend_unseeded"
+  },
+  "trace_config": {
+    "coach_capture": true,
+    "save_observed_frames": true,
+    "causal_state_capture": true
+  },
+  "cache_policy": "persistent_server_counterbalanced",
+  "normalized_games": [
+    "survivor_draft",
+    "crate_vault",
+    "sigil_deck",
+    "blarglike",
+    "asteroid"
+  ],
+  "denominator_reason": "CaveBots SDK score reader unavailable: excluded a priori from score mean, retained in timing/recovery gates",
+  "model_manifest": {
+    "path": null,
+    "sha256": null
+  },
+  "wheel_manifest": {
+    "path": null,
+    "sha256": null
+  },
+  "trace_extension": {
+    "path": null,
+    "sha256": null
+  },
+  "agents": {
+    "baseline": {
+      "directory": null,
+      "source_sha": null,
+      "source_dirty": false,
+      "agent_sha256": null,
+      "notebook_sha256": null
+    },
+    "combined": {
+      "directory": null,
+      "source_sha": null,
+      "source_dirty": false,
+      "agent_sha256": null,
+      "notebook_sha256": null
+    }
+  },
+  "games": {
+    "survivor_draft": {
+      "source_id": "s21_survivor_draft",
+      "asset_path": null,
+      "source_sha256": null,
+      "score_metric": "score",
+      "score_unit": "raw_game_score",
+      "normalization_spec": {
+        "method": "clipped_linear",
+        "direction": "maximize",
+        "floor": 0,
+        "reference": 1800
+      }
+    },
+    "cavebots": {
+      "source_id": "cavebots",
+      "asset_path": null,
+      "source_sha256": null,
+      "score_metric": null,
+      "score_unit": null,
+      "normalization_spec": null
+    },
+    "crate_vault": {
+      "source_id": "s23_crate_vault",
+      "asset_path": null,
+      "source_sha256": null,
+      "score_metric": "score",
+      "score_unit": "raw_game_score",
+      "normalization_spec": {
+        "method": "clipped_linear",
+        "direction": "maximize",
+        "floor": 0,
+        "reference": 900
+      }
+    },
+    "sigil_deck": {
+      "source_id": "s22_sigil_deck",
+      "asset_path": null,
+      "source_sha256": null,
+      "score_metric": "score",
+      "score_unit": "raw_game_score",
+      "normalization_spec": {
+        "method": "clipped_linear",
+        "direction": "maximize",
+        "floor": 0,
+        "reference": 700
+      }
+    },
+    "blarglike": {
+      "source_id": "blarglike",
+      "asset_path": null,
+      "source_sha256": null,
+      "score_metric": null,
+      "score_unit": null,
+      "normalization_spec": {
+        "method": "clipped_linear",
+        "direction": "maximize",
+        "floor": 0,
+        "reference": null
+      }
+    },
+    "asteroid": {
+      "source_id": "asteroid",
+      "asset_path": null,
+      "source_sha256": null,
+      "score_metric": null,
+      "score_unit": null,
+      "normalization_spec": {
+        "method": "clipped_linear",
+        "direction": "maximize",
+        "floor": 0,
+        "reference": null
+      }
+    }
+  }
+}

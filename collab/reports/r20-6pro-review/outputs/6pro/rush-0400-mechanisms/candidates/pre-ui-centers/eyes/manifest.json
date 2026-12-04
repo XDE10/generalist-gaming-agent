@@ -1,0 +1,23 @@
+{
+  "evidence_state": "\u63d0\u6848",
+  "source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+  "factors": [
+    "eyes"
+  ],
+  "defaults": {
+    "GGA_RTC_PREFETCH": "0",
+    "GGA_BORROWED_EYES_CTL": "0",
+    "GGA_DEFEAT_MODAL_HANDOFF": "0"
+  },
+  "sample_routing": false,
+  "notebook_sha256": "3a43b3703ba233a06808f8b88881f6f4e9dd7aa1390305a4cf9639110f5364a7",
+  "agent_sha256": "4dec2886ba76f3ea2d5b03cb0fcd7a02799e49e6ecd4e2abb93939a302d8118a",
+  "tested_source_sha256": "3299c624ca82e132fc6fa829b1cce42b30c818a5776c7fba1d7052c9c17fe320",
+  "changed_cells": [
+    13,
+    19,
+    20
+  ],
+  "score": null,
+  "passes_gpu_gate": false
+}

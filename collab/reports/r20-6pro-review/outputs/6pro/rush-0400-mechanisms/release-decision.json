@@ -1,0 +1,205 @@
+{
+  "evidence_state": "[提案]",
+  "status": "BLOCKED",
+  "eligible_for_official_packaging": false,
+  "created_at_utc": "2026-12-04T12:01:29.647457+00:00",
+  "frozen_base_commit": "2998f4f17abb966f8686fca17498e76ba1ab1df6",
+  "notebook_source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+  "candidate_artifacts": {
+    "baseline": {
+      "evidence_state": "提案",
+      "source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+      "factors": [],
+      "defaults": {
+        "GGA_RTC_PREFETCH": "0",
+        "GGA_BORROWED_EYES_CTL": "0",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0"
+      },
+      "sample_routing": false,
+      "notebook_sha256": "a350ee1075ecca0f0b8c96dd651c361c07a0a3b12c26245c33fcd561c4bc084f",
+      "agent_sha256": "6b685937edbe3fa4285b5f83d2a137378f3e71d21e0a001c9718b8ab4c5557ed",
+      "tested_source_sha256": "dd2926ee945d5c024ce568871a513ab1362da8376fb2742b22ef7f454735cf0e",
+      "changed_cells": [
+        20
+      ],
+      "score": null,
+      "passes_gpu_gate": false
+    },
+    "rtc": {
+      "evidence_state": "提案",
+      "source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+      "factors": [
+        "rtc"
+      ],
+      "defaults": {
+        "GGA_RTC_PREFETCH": "0",
+        "GGA_BORROWED_EYES_CTL": "0",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0"
+      },
+      "sample_routing": false,
+      "notebook_sha256": "0a8272d420e68106d7294ad3869dbb0290a66c0b6ffbeae336b17da735030ca8",
+      "agent_sha256": "c42bfe7ff26036c0f01fce29f0e7bae8152690b23461e2b2319adf5832cb666e",
+      "tested_source_sha256": "7852700e0177eef322618c18904ac63a031416cc066ea480b67e0cd1f93b5027",
+      "changed_cells": [
+        10,
+        13,
+        19,
+        20
+      ],
+      "score": null,
+      "passes_gpu_gate": false
+    },
+    "eyes": {
+      "evidence_state": "提案",
+      "source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+      "factors": [
+        "eyes"
+      ],
+      "defaults": {
+        "GGA_RTC_PREFETCH": "0",
+        "GGA_BORROWED_EYES_CTL": "0",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0"
+      },
+      "sample_routing": false,
+      "notebook_sha256": "b587e5acfa89a9f6d256e5f5e67509edf8b7bd6d23b442d7a7ab319f4f0296ab",
+      "agent_sha256": "dcdfd660b35bbdd45b8ade31986c5af2b93d0730bfbb7c7e12cbb82aa8951667",
+      "tested_source_sha256": "ea9b94da1e3adcd35ecb6cd9f9ffeb361939a5901857cb8b613e97653a7941de",
+      "changed_cells": [
+        13,
+        19,
+        20
+      ],
+      "score": null,
+      "passes_gpu_gate": false
+    },
+    "modal": {
+      "evidence_state": "提案",
+      "source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+      "factors": [
+        "modal"
+      ],
+      "defaults": {
+        "GGA_RTC_PREFETCH": "0",
+        "GGA_BORROWED_EYES_CTL": "0",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0"
+      },
+      "sample_routing": false,
+      "notebook_sha256": "6e861b6f6375e022f6de73ec46a0016c575e04931193317c36410724d49612a3",
+      "agent_sha256": "5b11e187dd3dcad2e4d411163eb9ceb202d7127841516ee48b56d9ae062500f1",
+      "tested_source_sha256": "4945c4730ae34c1aba5b71ffbb324a93be4f5588cc56ed966c416dd4230c1da7",
+      "changed_cells": [
+        13,
+        19,
+        20
+      ],
+      "score": null,
+      "passes_gpu_gate": false
+    },
+    "combined": {
+      "evidence_state": "提案",
+      "source_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+      "factors": [
+        "eyes",
+        "rtc",
+        "modal"
+      ],
+      "defaults": {
+        "GGA_RTC_PREFETCH": "0",
+        "GGA_BORROWED_EYES_CTL": "0",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0"
+      },
+      "sample_routing": false,
+      "notebook_sha256": "2030b94e092168b6d31221c63f0a2257e2b7da0d37f41ab74f7be1c073689fb8",
+      "agent_sha256": "9c8f289a6926a46b5723514971561fd048607cc7de54d3f3db3e3d8d64d03c53",
+      "tested_source_sha256": "ee9030c9aa8a5a683a01853aa2ea0cfa9242eb96c47a2e200461dc564aea3e1e",
+      "changed_cells": [
+        10,
+        13,
+        19,
+        20
+      ],
+      "score": null,
+      "passes_gpu_gate": false
+    }
+  },
+  "cpu_rtc": {
+    "evidence_state": "[CPU 功能验证]",
+    "eligible_grids": 59,
+    "latency_ms": 350,
+    "missed": 27,
+    "accepted_non_skip": 14,
+    "passes": false,
+    "agent_sha256": "c42bfe7ff26036c0f01fce29f0e7bae8152690b23461e2b2319adf5832cb666e"
+  },
+  "cpu_eyes": {
+    "evidence_state": "[CPU 功能验证]",
+    "ledger_tests_passed": 17,
+    "api_tests_passed": 8,
+    "final_api_revision_p95_ms": null,
+    "performance_gate_passed": false,
+    "older_full_profile_p95_ms": [
+      4.056,
+      4.983,
+      15.244,
+      8.68
+    ]
+  },
+  "cpu_modal": {
+    "evidence_state": "[CPU 功能验证]",
+    "synthetic_tests_passed": 10,
+    "real_game_recoveries": null
+  },
+  "cpu_common": {
+    "evidence_state": "[CPU 功能验证]",
+    "flag_combinations": 8,
+    "rtc_lifecycle_tests": 6,
+    "g4_gate_tests": 14,
+    "review_binding_tests": 5,
+    "server_protocol_mock_tests": 3,
+    "gpu_calls": 0
+  },
+  "snapshot50": {
+    "evidence_state": "[提案]",
+    "status": "PREREGISTERED_WITH_OPEN_GATES",
+    "preregistered": 50,
+    "completed_real_games": 0,
+    "uncovered_mechanisms": [
+      "tower_defense_base"
+    ]
+  },
+  "gpu_90s": {
+    "evidence_state": "[提案]",
+    "started": false,
+    "completed_model_controllers": null
+  },
+  "gpu_600s": {
+    "evidence_state": "[提案]",
+    "started": false,
+    "new_scores": null
+  },
+  "official": {
+    "evidence_state": "[正在跑的实验]",
+    "observed_at_singapore": "2026-12-04 19:43:45–19:43:48 +08:00",
+    "submissions": {
+      "59335053": {
+        "status": "PENDING",
+        "public_score": null
+      },
+      "59335054": {
+        "status": "PENDING",
+        "public_score": null
+      }
+    },
+    "query_file": "crate/official-live-query-final.json",
+    "query_sha256": "b62ec066e82ee03327d7b97ffad2198d1904ffe0bd9b7d82a62be48c280a6cda"
+  },
+  "no_new_submission": true,
+  "server_slot_reclaimed": null,
+  "blockers": [
+    "RTC joint numeric CPU gate failed",
+    "No final Eyes full-path p95<2ms receipt",
+    "No deployed SGLang server-slot cancellation evidence",
+    "No new 600s paired scores or independently verified modal recovery",
+    "Snapshot family/runtime admission and tower mechanism coverage incomplete"
+  ]
+}

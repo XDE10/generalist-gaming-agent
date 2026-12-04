@@ -1,0 +1,19 @@
+test_boolean_score_not_numeric (test_gate.GateTests.test_boolean_score_not_numeric) ... ok
+test_coach_total_budget_is_3000_not_2000 (test_gate.GateTests.test_coach_total_budget_is_3000_not_2000) ... ok
+test_declared_denominator_cannot_change_per_row (test_gate.GateTests.test_declared_denominator_cannot_change_per_row) ... ok
+test_h100_rejected (test_gate.GateTests.test_h100_rejected) ... ok
+test_hash_tampering_rejected (test_gate.GateTests.test_hash_tampering_rejected) ... ok
+test_missing_cave_episode_still_rejected (test_gate.GateTests.test_missing_cave_episode_still_rejected) ... ok
+test_nan_cpu_profile_rejected (test_gate.GateTests.test_nan_cpu_profile_rejected) ... ok
+test_nan_score_rejected (test_gate.GateTests.test_nan_score_rejected) ... ok
+test_pair_gpu_mismatch_rejected (test_gate.GateTests.test_pair_gpu_mismatch_rejected) ... ok
+test_rolling_source_rejected (test_gate.GateTests.test_rolling_source_rejected) ... ok
+test_schedule_is_24_counterbalanced_episodes (test_gate.GateTests.test_schedule_is_24_counterbalanced_episodes) ... ok
+test_single_eyes_factor_does_not_need_rtc_performance_pass (test_gate.GateTests.test_single_eyes_factor_does_not_need_rtc_performance_pass) ... ok
+test_valid_synthetic_contract_and_explicit_five_game_denominator (test_gate.GateTests.test_valid_synthetic_contract_and_explicit_five_game_denominator) ... ok
+test_wrong_cpu_artifact_rejected (test_gate.GateTests.test_wrong_cpu_artifact_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 17.224s
+
+OK

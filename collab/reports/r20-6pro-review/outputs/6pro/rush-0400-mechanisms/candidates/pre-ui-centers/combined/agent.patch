@@ -1,0 +1,1129 @@
+--- a/agent.py
++++ b/agent.py
+@@ -67,7 +67,7 @@
+             return self._think_plan(body, prefill, max_new)
+         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
+                                      headers={'Content-Type': 'application/json'})
+-        with urllib.request.urlopen(req, timeout=15 if mode == 'line' else 60) as r:   # a hung actor call must not freeze a game for a minute
++        with rtc_urlopen(req, timeout=15 if mode == 'line' else 60) as r:   # a hung actor call must not freeze a game for a minute
+             msg = json.loads(r.read())['choices'][0]['message']
+         out = (msg.get('content') or msg.get('reasoning_content') or '').strip()
+         out = re.sub(r'(?s)<think>.*?</think>', '', out).strip()
+@@ -78,7 +78,7 @@
+     def _post(self, body, timeout):
+         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
+                                      headers={'Content-Type': 'application/json'})
+-        with urllib.request.urlopen(req, timeout=timeout) as r:
++        with rtc_urlopen(req, timeout=timeout) as r:
+             return json.loads(r.read())['choices'][0]
+ 
+     def _think_plan(self, body, prefill, max_new):
+@@ -106,7 +106,7 @@
+     def _post_full(self, body, timeout):
+         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
+                                      headers={'Content-Type': 'application/json'})
+-        with urllib.request.urlopen(req, timeout=timeout) as r:
++        with rtc_urlopen(req, timeout=timeout) as r:
+             d = json.loads(r.read())
+         return d['choices'][0], d.get('usage') or {}
+ 
+@@ -238,6 +238,227 @@
+ 
+ if 'MANAGER' not in globals():
+     MANAGER = BackendManager()
++
++
++"""[提案] RTC queue lifecycle. No model, sampling, or controller-policy changes."""
++import contextlib as _rtc_contextlib
++import http.client as _rtc_http
++import json as _rtc_json
++import socket as _rtc_socket
++import select as _rtc_select
++import threading as _rtc_threading
++import time as _rtc_time
++import urllib.error as _rtc_error
++import urllib.parse as _rtc_parse
++import uuid as _rtc_uuid
++from concurrent.futures import ThreadPoolExecutor as _RTCPool
++
++RTC_PREFETCH = os.environ.get('GGA_RTC_PREFETCH', '0') == '1'
++RTC_LEAD_S = 0.35
++RTC_MAX_AGE_S = 1.20
++_RTC_LOCAL = _rtc_threading.local()
++ACTOR_DEADLINE_STATS = dict(submitted=0, prefetched=0, applied=0, stale=0,
++                            cancelled=0, protected=0, errors=0, busy=0)
++
++
++class RTCTransport:
++    """An owned HTTP connection. Socket closure is not a server-abort acknowledgement."""
++    def __init__(self, max_seconds=None):
++        self.rid = 'gga-' + _rtc_uuid.uuid4().hex
++        self.cancelled = _rtc_threading.Event()
++        self.lock = _rtc_threading.Lock()
++        self.connection = None
++        self.response = None
++        self.max_seconds = max_seconds
++        self.server_abort_confirmed = False
++
++    def cancel(self):
++        self.cancelled.set()
++        with self.lock:
++            conn = self.connection
++            response = self.response
++        if conn is not None:
++            sock = conn.sock or getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
++            if sock is not None:
++                with _rtc_contextlib.suppress(OSError):
++                    sock.shutdown(_rtc_socket.SHUT_RDWR)
++            conn.close()
++        if response is not None:
++            response.close()
++
++    @_rtc_contextlib.contextmanager
++    def open(self, req, timeout):
++        if self.cancelled.is_set():
++            raise RuntimeError('RTC request cancelled before HTTP')
++        u = _rtc_parse.urlsplit(req.full_url)
++        cls = _rtc_http.HTTPSConnection if u.scheme == 'https' else _rtc_http.HTTPConnection
++        bound = min(timeout, self.max_seconds) if self.max_seconds else timeout
++        conn = cls(u.hostname, u.port, timeout=bound)
++        headers = dict(req.header_items())
++        headers['X-Request-Id'] = self.rid  # tracing only; NOT assumed to be SGLang's internal rid
++        headers['Connection'] = 'close'
++        with self.lock:
++            self.connection = conn
++        try:
++            if self.cancelled.is_set():
++                raise RuntimeError('RTC request cancelled before connect')
++            conn.request(req.get_method(), u.path + ('?' + u.query if u.query else ''), req.data, headers)
++            # Do not park in getresponse() while the server is still generating.
++            # Short readiness polling makes cancellation portable across socket stacks.
++            deadline = _rtc_time.monotonic() + bound
++            while True:
++                if self.cancelled.is_set():
++                    raise RuntimeError('RTC request cancelled before response')
++                remaining = deadline - _rtc_time.monotonic()
++                if remaining <= 0:
++                    raise TimeoutError('RTC response-header deadline')
++                sock = conn.sock
++                if sock is None:
++                    raise RuntimeError('RTC connection closed')
++                if _rtc_select.select([sock], [], [], min(.05, remaining))[0]:
++                    break
++            response = conn.getresponse()
++            with self.lock:
++                self.response = response
++            if response.status >= 400:
++                raise _rtc_error.HTTPError(req.full_url, response.status, response.reason,
++                                          response.headers, response)
++            yield response
++        finally:
++            conn.close()
++            with self.lock:
++                if self.connection is conn:
++                    self.connection = None
++                self.response = None
++
++
++def rtc_urlopen(req, timeout):
++    token = getattr(_RTC_LOCAL, 'token', None)
++    if not RTC_PREFETCH or token is None:
++        return urllib.request.urlopen(req, timeout=timeout)
++    return token.open(req, timeout)
++
++
++def rtc_owned_call(token, fn, *args):
++    _RTC_LOCAL.token = token
++    try:
++        if token.cancelled.is_set():
++            raise RuntimeError('RTC request cancelled before worker')
++        return fn(*args)
++    finally:
++        _RTC_LOCAL.token = None
++
++
++def rtc_program(obs):
++    left = float(getattr(obs, 'program_left_s', 0) or 0)
++    f = getattr(obs, 'frame', None)
++    if f is None or left <= 0:
++        return None
++    fps = int((getattr(obs, 'info', {}) or {}).get('fps', 20))
++    end = int(f) + round(left * fps)
++    if end <= f:
++        return None
++    states = tuple((int(s['start_frame']), min(end, int(s['end_frame'])),
++                    tuple(s['keys']), tuple(s['buttons']), s.get('x'), s.get('y'))
++                   for s in (getattr(obs, 'program', ()) or ())
++                   if s['end_frame'] > f and s['start_frame'] < end)
++    return (end, states) if states else None
++
++
++class RTCActor:
++    """Exactly one worker and one request slot, retained until a cancelled worker exits."""
++    def __init__(self, clock=_rtc_time.monotonic):
++        self.pool = _RTCPool(max_workers=1, thread_name_prefix='gga-rtc-actor')
++        self.pending = None
++        self.epoch = 0
++        self.sequence = 0
++        self.clock = clock
++
++    def invalidate(self):
++        self.epoch += 1
++        if self.pending is not None:
++            self.pending['token'].cancel()
++            self.pending['future'].cancel()
++            ACTOR_DEADLINE_STATS['cancelled'] += 1
++            # Future.cancel() cannot stop a running thread; never free its slot here.
++
++    def submit(self, request, crop, frame, prefix=None):
++        if self.pending is not None:
++            ACTOR_DEADLINE_STATS['busy'] += 1
++            return False
++        self.sequence += 1
++        token = RTCTransport(RTC_MAX_AGE_S)
++        job = dict(sequence=self.sequence, epoch=self.epoch, issued=self.clock(),
++                   crop=crop, frame=frame, prefix=prefix, token=token)
++        job['future'] = self.pool.submit(rtc_owned_call, token, lambda: MANAGER.generate(*request()))
++        self.pending = job
++        ACTOR_DEADLINE_STATS['submitted'] += 1
++        ACTOR_DEADLINE_STATS['prefetched'] += int(prefix is not None)
++        return True
++
++    def observe(self, obs, crop, changed=False):
++        job = self.pending
++        if job is None:
++            return
++        receipt = getattr(obs, 'last_action', None) or {}
++        bad = (changed or crop != job['crop'] or receipt.get('ok') is False
++               or bool(receipt.get('dropped')) or bool(receipt.get('notice'))
++               or bool(receipt.get('replaced')))
++        prefix = job['prefix']
++        f = getattr(obs, 'frame', None)
++        if prefix is not None and f is not None and f < prefix[0]:
++            expected = (prefix[0], tuple(s for s in prefix[1] if s[1] > f))
++            bad |= rtc_program(obs) != expected
++        if self.clock() - job['issued'] > RTC_MAX_AGE_S:
++            bad = True
++        if bad and not job['token'].cancelled.is_set():
++            self.invalidate()
++
++    def poll(self, obs, crop):
++        job = self.pending
++        if job is None or not job['future'].done():
++            return None
++        # A completed reply stays queued until the committed input is fully consumed.
++        if (float(getattr(obs, 'program_left_s', 0) or 0) > 0
++                and not job['token'].cancelled.is_set()):
++            return None
++        self.pending = None
++        if (job['epoch'] != self.epoch or crop != job['crop']
++                or job['token'].cancelled.is_set() or self.clock()-job['issued'] > RTC_MAX_AGE_S):
++            ACTOR_DEADLINE_STATS['stale'] += 1
++            return None
++        try:
++            result = job['future'].result()
++        except Exception:
++            ACTOR_DEADLINE_STATS['errors'] += 1
++            return None
++        ACTOR_DEADLINE_STATS['applied'] += 1
++        return result
++
++
++def rtc_view(frame, fbox):
++    """Immutable frame/crop snapshot; image work runs on the existing Actor worker."""
++    im = frame.crop(fbox) if fbox else frame.copy()
++    side = max(im.size)
++    if side < UPSCALE_TO:
++        k = min(3, -(-UPSCALE_TO // side))
++        im = im.resize((im.size[0] * k, im.size[1] * k), Image.NEAREST)
++    im.thumbnail((IMG_SIDE, IMG_SIDE))
++    return grid_overlay(im) if GRID_OVERLAY else im
++
++
++def rtc_request(agent, frame, info, el, refused, skey, prefix, obs_frame):
++    image, crop = frame.copy(), agent.fbox
++    prompt = agent._act_prompt(info, el, refused, skey)
++    if prefix is not None:
++        rows = [dict(start_frame=max(0, a-obs_frame), end_frame=b-obs_frame,
++                     keys=k, buttons=m, x=x, y=y) for a,b,k,m,x,y in prefix[1]]
++        prompt += ('\nCommitted inputs (offset frames from this screenshot): '
++                   + _rtc_json.dumps(rows, separators=(',', ':'))
++                   + '\nThese inputs finish before your new commands. Predict that boundary state. '
++                     'Return only the suffix; do not repeat or replace this prefix.')
++    return lambda: (SYSTEM_ACT, [rtc_view(image, crop)], prompt, '', T('ACT_MAX_TOKENS'), 'line')
++
+ 
+ 
+ # From GGA: QwenFN agent by nihilisticneuralnet (Version 4): https://www.kaggle.com/code/nihilisticneuralnet/gga-qwenfn-agent?scriptVersionId=373376666
+@@ -1572,12 +1793,17 @@
+         self.client = client
+         self.pool = ThreadPoolExecutor(max_workers=1)
+         self.current = None
++        self.rtc_token = None
+ 
+     def available(self):
+         return self.current is None or self.current.done()
+ 
+     def start(self, request):
+-        self.current = self.pool.submit(self.client.generate, *request)
++        if RTC_PREFETCH:
++            self.rtc_token = RTCTransport()
++            self.current = self.pool.submit(rtc_owned_call, self.rtc_token, self.client.generate, *request)
++        else:
++            self.current = self.pool.submit(self.client.generate, *request)
+         return self.current
+ 
+ 
+@@ -1632,6 +1858,14 @@
+ 
+     # -- per-game state --------------------------------------------------------------------------------
+     def _new_game(self):
++        if RTC_PREFETCH:
++            if hasattr(self, 'rtc_actor'):
++                self.rtc_actor.invalidate()
++            else:
++                self.rtc_actor = RTCActor()
++            token = getattr(BACKGROUND_COACH, 'rtc_token', None)
++            if token is not None:
++                token.cancel()
+         print('coach thinking so far:', COACH_STATS)
+         self.steps = 0
+         self.notes = ''
+@@ -1679,7 +1913,8 @@
+             print('agent error:', repr(e)[:300])
+             action = Action('skip')
+         self.thought_s = time.time() - t0
+-        time.sleep(max(0.0, pad - self.thought_s))
++        if not RTC_PREFETCH:
++            time.sleep(max(0.0, pad - self.thought_s))
+         return action
+ 
+     # -- core --------------------------------------------------------------------------------------------
+@@ -1744,6 +1979,17 @@
+             print('ctl tracker error:', repr(e)[:160])
+             self.ctl_vnow = None
+         self.steps += 1
++        if hasattr(self, "_be_host"):
++            self._be_observe(obs, frame)
++        if hasattr(self, "_modal_gate"):
++            self._modal_observe(obs, frame)
++
++        if RTC_PREFETCH:
++            self.rtc_actor.observe(obs, self.box, changed=delta > BIG_CHANGE)
++            self.rtc_actor.poll(obs, self.box) if self.rtc_actor.pending is not None and self.rtc_actor.pending['token'].cancelled.is_set() else None
++            if not MANAGER.ready() and float(getattr(obs, 'program_left_s', 0) or 0) > 0:
++                self.mode = 'commit'
++                return Action('skip'), 0.0
+ 
+         if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
+             self.mode = 'no-model'
+@@ -1771,15 +2017,40 @@
+             self.pending_plan = BACKGROUND_COACH.start(self._plan_request(info, el, refused))
+             self.plan_t = el
+ 
++        if RTC_PREFETCH and float(getattr(obs, 'program_left_s', 0) or 0) > 0:
++            prefix = rtc_program(obs)
++            controller_healthy = self.ctl is not None and self.ctl.on and self.ctl.errors < CTL_MAX_ERR
++            if (prefix is not None and not controller_healthy and not refused
++                    and 0 < obs.program_left_s <= RTC_LEAD_S and self.rtc_actor.pending is None):
++                self.rtc_actor.submit(rtc_request(self, frame, info, el, refused, skey, prefix, obs.frame),
++                                      self.box, obs.frame, prefix)
++            self.mode = 'commit'
++            ACTOR_DEADLINE_STATS['protected'] += 1
++            return Action('skip'), 0.0
++
++        if hasattr(self, "_be_host"):
++            if obs.program_left_s > 0 or self._be_host.pending is not None:
++                return Action("skip"), 0.0
++            if self._be_host.handoff:
++                return self._be_release(W,H,el,skey)
++
++        if hasattr(self,"_modal_gate"):
++            if self._modal_gate.eligible(_md_host(self),obs):
++                return Action("skip"), 0.0
++            if obs.program_left_s > 0 or _md_host(self).pending is not None:
++                return Action("skip"), 0.0
++
+         # The coach's controller plays every grid point between model replies (variant C).
+         if self.ctl is not None and self.ctl.on:
+             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
+             if res is not None:
++                if RTC_PREFETCH and res[0].tool != 'skip':
++                    self.rtc_actor.invalidate()
+                 return res
+ 
+         # Let the timed part of the running program finish: a reply now would cut it (the model plans
+         # "move, then jump"; without this only the first ~0.4 s of every program ever ran).
+-        if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
++        if (not RTC_PREFETCH and self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
+                 and delta <= BIG_CHANGE and not refused):
+             self.mode = 'commit'
+             return Action('skip'), 0.0
+@@ -1794,13 +2065,22 @@
+             self.unstick_i += 1
+         else:
+             self.mode = 'act'
+-            img = self._view(frame)
+-            try:
+-                text = MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info, el, refused, skey), '',
+-                                        T('ACT_MAX_TOKENS'), 'line')
+-            except Exception as e:
+-                print('actor error:', repr(e)[:160])
+-                text = ''
++            if RTC_PREFETCH:
++                text = self.rtc_actor.poll(obs, self.box)
++                if text is None:
++                    if self.rtc_actor.pending is None:
++                        self.rtc_actor.submit(rtc_request(self, frame, info, el, refused, skey, None, obs.frame),
++                                              self.box, obs.frame)
++                    self.mode = 'rtc-pending'
++                    return Action('skip'), 0.0
++            else:
++                img = self._view(frame)
++                try:
++                    text = MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info, el, refused, skey), '',
++                                            T('ACT_MAX_TOKENS'), 'line')
++                except Exception as e:
++                    print('actor error:', repr(e)[:160])
++                    text = ''
+ 
+         ops = parse_program(text)
+         if self.mode == 'act' and not ops and self.frozen < 3:
+@@ -1812,6 +2092,8 @@
+     def _send(self, ops, W, H, el, skey):
+         comp = Compiler(W, H, self.table, self.pointer, self.box)
+         action = comp.compile(ops, self.use_sequence)
++        if RTC_PREFETCH and action.tool != 'skip' and self.rtc_actor.pending is not None:
++            self.rtc_actor.invalidate()  # any new non-RTC owner also invalidates its queued suffix
+         self.pointer = (comp.px, comp.py)
+         self.last_tool = action.tool
+         cmd = fmt_program(ops) or 'skip'
+@@ -2039,7 +2321,7 @@
+     def _ctl_step(self, frame, el, delta, refused, W, H, skey):
+         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
+         c = self.ctl
+-        why = ('scene change' if delta > BIG_CHANGE else
++        why = ('scene change' if delta > BIG_CHANGE and not hasattr(self, '_be_host') else
+                'input refused: ' + refused[:60] if refused else
+                'not renewed by the coach' if el - c.renewed > CTL_MAX_S else '')
+         if not why:
+@@ -2047,10 +2329,12 @@
+                                                         else ctl_view(frame, self.fbox))
+             c.still = c.still + 1 if ctl_still(self.ctl_cur, self.ctl_prev) else 0
+             self.frozen, self.win_active = c.still, 0.0
+-            if c.still >= CTL_STILL:
++            if c.still >= CTL_STILL and not hasattr(self, '_be_host'):
+                 why = 'frozen screen'
+         if not why:
+             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
++            if hasattr(self, "_be_host") and self._be_host.handoff:
++                return self._be_release(W,H,el,skey)
+             self.mode = 'ctl'
+             if fail:
+                 if c.errors < CTL_MAX_ERR:
+@@ -2157,6 +2441,604 @@
+                 chosen.append(older[-1])
+         return [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen + [now]]
+ 
++"""[提案] Bounded screen evidence, with explicit unknowns; no game-state access.
++
++NO_EFFECT means zero NET OBSERVABLE change over a completed, uniquely bound
++window, after two independent recent no-input windows. Hidden progress remains
++unknown. This module never reads a title, URL, game source or scoring hook.
++"""
++from collections import deque as _BEDeque
++import numpy as _BENP
++import hashlib as _BEHashlib
++
++
++def be_frame_hashes(obs):
++    """Dense SDK frame evidence; contradictory images for one frame stay missing."""
++    fps = int(obs.info.get('fps',20)); end = int(obs.frame)
++    if fps <= 0: return {}
++    hashes, conflicts = {}, set()
++    previous_raw = previous_digest = None
++    samples = [*getattr(obs,'history',()), *getattr(obs,'frames',()), (end/fps,obs.image)]
++    for timestamp, raw in samples:
++        frame = round(timestamp*fps)
++        if not end-120 <= frame <= end or frame in conflicts: continue
++        if previous_raw is not None and raw == previous_raw:
++            digest = previous_digest
++        else:
++            digest = _BEHashlib.sha256(raw).hexdigest()
++            previous_raw, previous_digest = raw, digest
++        if frame in hashes and hashes[frame] != digest:
++            conflicts.add(frame); hashes[frame] = None
++        else:
++            hashes[frame] = digest
++    return hashes
++
++
++class EvidenceLedger:
++    DIRECTIONS = ("ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft")
++
++    def __init__(self, epoch=0):
++        self.epoch, self.seq, self.grid, self.frame = epoch, 0, 4, -1
++        self.crop = self.previous = self.pending = None
++        self.idle, self.baselines = _BEDeque(maxlen=18), _BEDeque(maxlen=48)
++        self.bad, self.cooling = {}, {}
++        self.dirs, self.buttons = (), ()
++        self.result, self.handoff, self.macro = None, "", None
++        self.explore = 0
++        self._release_bucket = -1
++        self._external_epoch = None
++        self._hashes = {}
++        self._hash_conflicts = set()
++
++    @staticmethod
++    def mask(a, b):
++        delta = _BENP.abs(a.astype(_BENP.int16,copy=False)-b)
++        return _BENP.maximum(_BENP.maximum(delta[:,:,0],delta[:,:,1]),delta[:,:,2]) > 16
++
++    @staticmethod
++    def same(a, b):
++        return a.shape == b.shape and float(_BENP.abs(a.astype(_BENP.int16,copy=False)-b).mean()) <= 2
++
++    @staticmethod
++    def accepted(receipt):
++        # SDK game.py:_resolve omits dropped when empty; normalize that schema.
++        return (receipt.get("ok") is True and receipt.get("dropped", []) == []
++                and not receipt.get("notice") and not receipt.get("replaced"))
++
++    def invalidate(self, reason, *, bump=True):
++        if self.pending:
++            self.finish("INSUFFICIENT_EVIDENCE", reason, False)
++        if bump:
++            self.epoch += 1
++        self.idle.clear(); self.baselines.clear()
++        self.bad.clear(); self.cooling.clear(); self.dirs = ()
++        self.previous = None
++        self._hashes.clear()
++        self._hash_conflicts.clear()
++        if self.macro:
++            self.handoff = "macro interrupted: " + reason
++            self.macro = None
++
++    def begin(self, obs, action, ops, command):
++        if action.tool == "skip":
++            return
++        if self.pending:
++            self.invalidate("overlapping host action")
++        self.seq += 1
++        neutral = bool(ops) and all(o["op"] == "wait" for o in ops)
++        self.pending = dict(seq=self.seq, sent=int(obs.frame), tool=action.tool,
++                            command=command, ops=ops, epoch=self.epoch, crop=self.crop,
++                            start=None, before=None, player=None, shift=[0., 0.], neutral=neutral)
++        if self.macro:
++            self.macro["seq"] = self.seq
++        self.idle.clear()
++
++    def finish(self, state, reason, completed, visual=None, net=None):
++        p = self.pending
++        self.pending = None; self.idle.clear()
++        if p is None:
++            return None
++        self.result = dict(seq=p["seq"], scene_epoch=p["epoch"], crop_box=p["crop"],
++                           sent_frame=p["sent"], effective_frame=p["start"], end_frame=self.frame,
++                           input_accepted=p["start"] is not None, visual_response=visual,
++                           attributable_action_effect=state, score_or_progress_delta=None,
++                           completed=completed, command=p["command"], reason=reason, net_pixels=net)
++        if p['start'] is not None:
++            expected = self.frame-p['start']+1
++            present = sum(f in self._hashes for f in range(p['start'],self.frame+1))
++            self.result['frame_coverage'] = dict(expected=expected,present=present,
++                                                 full=present==expected)
++        else:
++            self.result['frame_coverage'] = None
++        if state != "EFFECT":
++            self.dirs = ()
++        key = p["command"]
++        if state == "NO_EFFECT":
++            self.bad[key] = self.bad.get(key, 0) + 1
++            if self.bad[key] >= 2 and len(p["ops"]) == 1 and p["ops"][0]["op"] == "click":
++                x, y = p["ops"][0]["xy"]
++                self.cooling[(x//35, y//35)] = self.frame + 10*self.grid
++        else:
++            self.bad.pop(key, None)  # unknown is never a negative label
++        if self.macro and self.macro.get("seq") == p["seq"]:
++            if not completed or state == "NO_EFFECT":
++                self.handoff = "macro blocked/uncertain: " + reason
++                self.macro = None
++            else:
++                self.macro["index"] += 1
++                if self.macro["index"] >= len(self.macro["commands"]):
++                    self.handoff = "macro completed"
++                    self.macro = None
++        return self.result
++
++    def _window(self, first, last):
++        hashes = [self._hashes.get(f) for f in range(first,last+1)]
++        return bool(hashes) and all(hashes), bool(hashes) and all(hashes) and len(set(hashes)) == 1
++
++    def observe(self, obs, pixels, crop, player=None, shift=(0., 0., 0.), buttons=(), frame_hashes=None):
++        now = int(obs.frame); self.grid = int(obs.info.get("grid_frames", 4))
++        self.frame = now; old = self.previous; receipt = obs.last_action or {}
++        external_epoch = (obs.info.get('scene_epoch'), obs.info.get('reset_epoch'))
++        if self._external_epoch is not None and external_epoch != self._external_epoch:
++            self.invalidate('explicit epoch boundary'); old = None
++        self._external_epoch = external_epoch
++        bucket = now//(30*self.grid)
++        if bucket != self._release_bucket:
++            self.cooling.clear(); self.bad.clear(); self._release_bucket = bucket
++        self.cooling = {k:v for k,v in self.cooling.items() if v > now}
++        if old and (crop != self.crop or now <= old[0] or now-old[0] != self.grid
++                    or float(self.mask(old[1], pixels).mean()) > .45):
++            self.invalidate("scene/crop/gap boundary")
++            old = None
++        self.crop = crop
++        for f,v in (frame_hashes or {}).items():
++            f = int(f)
++            if not now-30*self.grid <= f <= now: continue
++            if not v or (f in self._hashes and self._hashes[f] != v):
++                self._hash_conflicts.add(f); self._hashes.pop(f,None)
++            elif f not in self._hash_conflicts:
++                self._hashes[f] = str(v)
++        self._hashes = {f:v for f,v in self._hashes.items() if now-30*self.grid <= f <= now}
++        self._hash_conflicts = {f for f in self._hash_conflicts if now-30*self.grid <= f <= now}
++        p = self.pending
++        if p:
++            if p["epoch"] != self.epoch or p["crop"] != crop or not self.accepted(receipt):
++                self.finish("INSUFFICIENT_EVIDENCE", "receipt or view mismatch", False)
++            elif p["start"] is None:
++                received, start = receipt.get("received_frame"), receipt.get("frame")
++                exact = (isinstance(received, int) and isinstance(start, int)
++                         and p["sent"] <= received < start == now
++                         and start == (received//self.grid+1)*self.grid
++                         and receipt.get("tool") == p["tool"])
++                if exact:
++                    p.update(start=start, before=pixels.copy(), player=player)
++                else:
++                    self.finish("INSUFFICIENT_EVIDENCE", "no unique effective-frame receipt", False)
++            else:
++                if receipt.get("tool") != "skip" and receipt.get("frame") != p["start"]:
++                    self.finish("INSUFFICIENT_EVIDENCE", "another input owns the interval", False)
++                elif now > p["start"]:
++                    if shift[2] >= .5:
++                        p["shift"][0] += shift[0]; p["shift"][1] += shift[1]
++                    if obs.program_left_s <= 0:
++                        if obs.held.get("keys") or obs.held.get("buttons"):
++                            self.finish("INSUFFICIENT_EVIDENCE", "input is still held", False)
++                        else:
++                            self._classify(p, pixels, player, now-p["start"])
++        elif (self.accepted(receipt) and receipt.get("tool") in ("skip", "wait")
++              and not obs.held.get("keys") and not obs.held.get("buttons") and obs.program_left_s == 0):
++            for at, a in self.idle:
++                if now-at <= 12*self.grid:
++                    self.baselines.append((at, now, a, pixels.copy(), self.epoch, crop, self._window(at,now)[1]))
++            self.idle.append((now, pixels.copy()))
++        else:
++            self.idle.clear()
++        self.previous = (now, pixels.copy())
++        self.baselines = _BEDeque((b for b in self.baselines if now-b[1] <= 30*self.grid), maxlen=48)
++        if self.macro and now > self.macro["until"]:
++            self.macro = None; self.handoff = "macro TTL expired"
++        self.buttons = tuple(b for b in buttons if not any(
++            max(abs(b[0]//35-k[0]), abs(b[1]//35-k[1])) <= 1 for k in self.cooling))
++        return self.result
++
++    def _classify(self, p, pixels, player, duration):
++        self.dirs = ()
++        visual = int(self.mask(p["before"], pixels).sum())
++        if p.get("neutral"):
++            self.baselines.append((p["start"], self.frame, p["before"], pixels.copy(), self.epoch, self.crop,
++                                   self._window(p["start"],self.frame)[1]))
++            return self.finish("INSUFFICIENT_EVIDENCE", "neutral calibration, not a tested action", True, visual)
++        covered, static_window = self._window(p['start'],self.frame)
++        if not covered:
++            return self.finish("INSUFFICIENT_EVIDENCE", "missing continuous 20FPS window frames", True, visual)
++        candidates = [b for b in self.baselines if b[4:6] == (self.epoch, self.crop) and b[6]
++                      and b[1]-b[0] == duration and self.same(b[2], p["before"])]
++        pair = next(((a,b) for a in candidates for b in candidates if a[1] <= b[0]), None)
++        if pair is None or len(p["ops"]) != 1:
++            return self.finish("INSUFFICIENT_EVIDENCE", "missing independent background or mixed actions",
++                               True, visual)
++        background = self.mask(pair[0][2], pair[0][3]) | self.mask(pair[1][2], pair[1][3])
++        changed = self.mask(p["before"], pixels)
++        net = int((changed & ~background).sum())
++        if background.any():
++            return self.finish("INSUFFICIENT_EVIDENCE", "dynamic baseline cannot mask an action", True, visual, net)
++        op = p["ops"][0]; before_player = p["player"]
++        key = op.get("key") if op["op"] == "tap" else None
++        if key in self.DIRECTIONS and player and before_player and player[2] == before_player[2]:
++            dx = player[0]-before_player[0]-p["shift"][0]
++            dy = player[1]-before_player[1]-p["shift"][1]
++            ux, uy = ((0,-1),(1,0),(0,1),(-1,0))[self.DIRECTIONS.index(key)]
++            if dx*ux+dy*uy >= 6 and abs(dx*uy-dy*ux) <= 3 and net:
++                self.dirs = (key,)
++                return self.finish("EFFECT", "aligned tracked-object displacement above neutral baseline",
++                                   True, visual, net)
++        if net == 0 and static_window:
++            return self.finish("NO_EFFECT", "complete raw-frame window unchanged after two static neutral windows",
++                               True, visual, net)
++        return self.finish("INSUFFICIENT_EVIDENCE", "visual change without attributable state witness",
++                           True, visual, net)
++
++    def blocked(self, command):
++        return self.bad.get(command, 0) >= 2
++
++    def feedback(self):
++        if not self.result:
++            return "No completed attributable-action window yet."
++        r = self.result
++        return (f"Action {r['command']!r}; seq {r['seq']}; epoch {r['scene_epoch']}; "
++                f"receipt {r['effective_frame']}; end {r['end_frame']}; "
++                f"{r['attributable_action_effect']}: {r['reason']}. "
++                "NO_EFFECT concerns observable state only; hidden progress is unknown. "
++                "For repeated verified failure, revise the controller's assumption and next bounded action.")
++
++
++def be_ui_candidates(cur):
++    """Bounded row/column edge pairs; candidates, never asserted buttons."""
++    rgb = cur[::max(1, cur.shape[0]//40), ::max(1, cur.shape[1]//56)].astype(_BENP.int16)
++    edge = _BENP.zeros(rgb.shape[:2], dtype=bool)
++    edge[1:] |= _BENP.max(_BENP.abs(rgb[1:]-rgb[:-1]), axis=2) > 38
++    edge[:,1:] |= _BENP.max(_BENP.abs(rgb[:,1:]-rgb[:,:-1]), axis=2) > 38
++    def centers(indices):
++        if not len(indices): return []
++        groups = _BENP.split(indices,_BENP.flatnonzero(_BENP.diff(indices)>1)+1)
++        return [int((g[0]+g[-1])//2) for g in groups[:20]]
++    h,w = edge.shape; result=[]
++    rows=centers(_BENP.flatnonzero(edge.sum(axis=1)>=max(4,w//14)))
++    for top,bottom in zip(rows,rows[1:]):
++        if not 26 <= (bottom-top)*1000/h <= 480: continue
++        cols=centers(_BENP.flatnonzero(edge[top:bottom+1].sum(axis=0)>=max(3,(bottom-top)*.5)))
++        for left,right in zip(cols,cols[1:]):
++            if (not 38 <= (right-left)*1000/w <= 510 or
++                    not .35 <= ((right-left)/w)/((bottom-top)/h) <= 9): continue
++            if min(edge[top,left:right+1].mean(),edge[bottom,left:right+1].mean()) < .35: continue
++            result.append(((left+right)*999//(2*w),(top+bottom)*999//(2*h),
++                           left*999//w,top*999//h,right*999//w,bottom*999//h))
++            if len(result)==14:return tuple(result)
++    return tuple(result)
++
++"""[提案] Notebook integration; installed only by GGA_BORROWED_EYES_CTL=1."""
++BE_HELP = """
++Host interfaces (screen-derived proposals, never game internals):
++s.ui_buttons: up to 14 (x,y,x0,y0,x1,y1) visual candidate boxes on 0..999.
++s.unblocked_dirs: only directions with a completed, calibrated attributable displacement.
++s.grid_explore_step(): one bounded direction tap; rotates after verified NO_EFFECT.
++s.step_macro(cmds): 3..8 single-command steps, each <=300ms; host advances only after
++the step's receipt and complete interval. It hands back on verified blockage,
++interruption, completion, or an 8-second TTL. Repeated calls retain its cursor.
++s.request_handoff(reason): finish the active program, release inputs, ask Coach.
++Unknown evidence never bans an action. Pixel motion is not a score/progress claim.
++"""
++
++
++def _be_state_init(self, *args, **kwargs):
++    _be_old_state_init(self, *args, **kwargs)
++    h = getattr(self._tracker, '_be_host', None)
++    self._be_host = h
++    self.ui_buttons = h.buttons if h else ()
++    self.unblocked_dirs = h.dirs if h else ()
++
++
++def _be_grid(self):
++    h = self._be_host
++    if h is None:
++        return ''
++    r = h.result
++    if r and r['attributable_action_effect'] == 'NO_EFFECT' and getattr(h, '_rotated_seq', None) != r['seq']:
++        h.explore = (h.explore+1) % 4; h._rotated_seq = r['seq']
++    return 'tap ' + h.DIRECTIONS[h.explore]
++
++
++def _be_macro(self, cmds):
++    h = self._be_host
++    if h is None:
++        return ''
++    if not isinstance(cmds, (list, tuple)) or not 3 <= len(cmds) <= 8:
++        raise ValueError('macro requires 3..8 bounded single commands')
++    normalized = []
++    for cmd in cmds:
++        if not isinstance(cmd, str) or len(cmd) > 90 or any(c in cmd for c in '\n;|'):
++            raise ValueError('single command required')
++        ops = parse_program(cmd)
++        if len(ops) != 1 or ops[0]['op'] not in ('tap','click','wait','hold'):
++            raise ValueError('tap/click/wait/hold only')
++        op = ops[0]
++        if (op['op'] == 'tap' and op['n'] != 1) or ('ms' in op and (op['ms'] is None or not 0 <= op['ms'] <= 300)):
++            raise ValueError('one tap, at most 300ms')
++        normalized.append(fmt_program(ops))
++    if h.handoff or h.pending:
++        return ''
++    if h.macro is None:
++        h.macro = dict(commands=normalized, index=0, seq=None, until=h.frame+40*h.grid)
++    elif h.macro['commands'] != normalized:
++        h.handoff = 'macro changed before completion'
++        return ''
++    return h.macro['commands'][h.macro['index']]
++
++
++def _be_request(self, reason):
++    if not isinstance(reason, str) or not reason.strip():
++        raise ValueError('a nonempty handoff reason is required')
++    if self._be_host:
++        self._be_host.handoff = ' '.join(reason.split())[:180]
++    return ''
++
++
++def _be_new_game(self):
++    epoch = getattr(getattr(self, '_be_host', None), 'epoch', -1)+1
++    _be_old_new_game(self)
++    self._be_host = EvidenceLedger(epoch)
++    self._be_obs = None
++
++
++def _be_observe(self, obs, frame):
++    self._be_obs = obs
++    h = self._be_host
++    self.ctl_track._be_host = h
++    cur = frame.crop(self.fbox) if self.fbox else frame
++    reduced = cur.reduce(max(1,min(cur.size)//80))
++    pixels = _BENP.asarray(reduced.resize((112, 80), Image.Resampling.BILINEAR), dtype=_BENP.int16)
++    tracker = self.ctl_track
++    t = tracker.me_track()
++    player = (t['blob'].x, t['blob'].y, id(t)) if t and t['seen'] == tracker.t else None
++    prior_seq = h.result['seq'] if h.result else None
++    hashes = be_frame_hashes(obs)
++    h.observe(obs, pixels, tuple(self.fbox or (0,0,*frame.size)), player, tracker.shift,
++              be_ui_candidates(self.ctl_vnow) if self.ctl_vnow is not None else (), hashes)
++    if h.result and h.result['seq'] != prior_seq:
++        self.ctl_events.append('evidence ' + json.dumps(h.result, separators=(',',':')))
++
++
++def _be_release(self, W, H, el, skey):
++    h = self._be_host
++    if self._be_obs is not None and self._be_obs.program_left_s > 0:
++        return Action('skip'), 0.0
++    reason, h.handoff = h.handoff or 'controller handoff', ''
++    old = self.ctl.src if self.ctl else ''
++    self._ctl_stop(reason, el, drop=True)
++    self.ctl_note = reason + '\n' + h.feedback() + '\nPrevious controller:\n' + old[:1400]
++    h.macro = None
++    if self.pending_plan is not None:
++        self.pending_plan.cancel()
++        self.pending_plan = None
++        self.convo = CoachConvo()
++    self.plan_t = None
++    self.mode = 'ctl-handoff'
++    self.last_action = '[ctl] handoff: ' + reason
++    # Coach starts on the next standard grid via the existing budgeted planner.
++    if self.table.has('wait') and 'release_inputs' in self.table.props('wait'):
++        return Action('wait', {'duration_ms':50, 'release_inputs':True}), 0.0
++    if self.table.has('sequence'):
++        return Action('sequence', {'steps':[{'keys':[], 'buttons':[], 'duration_frames':0}]}), 0.0
++    self.ctl_note += '\nrelease_unavailable: tool schema has no full release operation'
++    h.handoff = 'release unavailable; retain handoff request'
++    return Action('skip'), 0.0
++
++
++def _be_send(self, ops, W, H, el, skey):
++    h, obs = self._be_host, self._be_obs
++    if obs is not None and (obs.program_left_s > 0 or h.pending):
++        return Action('skip')
++    command = fmt_program(ops)
++    if h.blocked(command):
++        h.handoff = 'two calibrated completed NO_EFFECT trials: ' + command
++        return self._be_release(W,H,el,skey)[0]
++    action = _be_old_send(self,ops,W,H,el,skey)
++    if obs is not None:
++        h.begin(obs,action,ops,command)
++    return action
++
++
++def _be_plan(self, info, el, refused):
++    args = list(_be_old_plan(self,info,el,refused))
++    old = ('Menus, puzzles that need thought, idle / clicker and management games: CODE: none '
++           '(2048-like merge puzzles are the exception: a controller cycling the keys plays them fast).')
++    args[0] = args[0].replace(old,
++        'For puzzles, cards, menus and management, first reason about the next bounded interaction. '
++        'Use a short state machine through the host interfaces when its observations and transitions are defined. '
++        'Request handoff on completion, blocked input or missing evidence. Use CODE: none when no grounded '
++        'controller can yet be written; explain the missing observation.')
++    args[0] = args[0].replace('(fast real-time games only)', '(all mechanisms; bounded and observation-grounded)')
++    args[0] += BE_HELP
++    args[2] += '\nCompleted action evidence:\n' + self._be_host.feedback()
++    return tuple(args)
++
++
++def _be_warnings(self, refused, skey):
++    return ('Input refused: '+refused+'\n' if refused else '') + self._be_host.feedback()
++
++
++if os.environ.get('GGA_BORROWED_EYES_CTL') == '1':
++    _be_old_state_init = CtlState.__init__
++    CtlState.__init__ = _be_state_init
++    CtlState.grid_explore_step, CtlState.step_macro, CtlState.request_handoff = _be_grid, _be_macro, _be_request
++    _be_old_new_game, _be_old_send, _be_old_plan = QwenAgent._new_game, QwenAgent._send, QwenAgent._plan_request
++    QwenAgent._new_game, QwenAgent._send, QwenAgent._plan_request = _be_new_game, _be_send, _be_plan
++    QwenAgent._be_observe, QwenAgent._be_release = _be_observe, _be_release
++    QwenAgent._warnings = _be_warnings
++    QwenAgent._finish = lambda self, entry: None  # uncalibrated pixel thresholds cannot penalize
++
++"""[提案] Independent modal recovery: calibrated outcomes + fresh semantic corroboration.
++
++No pixel-only game classification, no title matching, no reload or budget reset.
++"""
++MODAL_HANDOFF = os.environ.get('GGA_DEFEAT_MODAL_HANDOFF', '0') == '1'
++MODAL_HELP = '''
++Add SCREEN_STATE: PLAYING, MODAL, DEFEAT, or UNKNOWN for the CURRENT screenshot.
++Use DEFEAT only for a visible ended run and MODAL only for a blocking dialog.
++If uncertain use UNKNOWN. This field is a screen-grounded hint, not proof of failure.
++'''
++
++
++class ModalGate:
++    def __init__(self):
++        self.armed_epoch = None
++        self.armed_frame = -1
++        self.count = 0
++        self.last_seq = None
++        self.hint = None
++        self.request = None
++        self.previous = None
++        self.release_sent = None
++        self.cool_until = -1
++        self.open_until = -1
++        self.reason = ''
++        self.request_seq = 0
++        self.release_view = None
++
++    def observe(self, host, obs, pixels, crop):
++        frame = int(obs.frame)
++        if self.previous is not None and self.previous[1] == crop:
++            jump = float(EvidenceLedger.mask(self.previous[0], pixels).mean())
++            if jump > .45:
++                self.armed_epoch, self.armed_frame = host.epoch, frame
++                self.count, self.hint = 0, None
++        self.previous = pixels.copy(), crop
++        if host.epoch != self.armed_epoch or frame-self.armed_frame > 600:
++            self.count = 0
++        result = host.result
++        if result and result['seq'] != self.last_seq:
++            self.last_seq = result['seq']
++            if (result['scene_epoch'] == self.armed_epoch and result['completed']
++                    and result['input_accepted'] and result['attributable_action_effect'] == 'NO_EFFECT'):
++                self.count += 1
++            else:
++                self.count = 0
++
++    def capture_request(self, host, request_elapsed):
++        if self.previous is not None:
++            pixels, crop = self.previous
++            self.request_seq += 1
++            self.request = (host.frame, host.epoch, crop, pixels.copy(), request_elapsed, self.request_seq)
++
++    def advice(self, text, host, request_elapsed):
++        match = re.search(r'(?m)^SCREEN_STATE:\s*(PLAYING|MODAL|DEFEAT|UNKNOWN)\s*$', text)
++        req = self.request
++        self.hint = None
++        if not match or req is None or self.previous is None:
++            return
++        frame, epoch, crop, pixels, elapsed, request_seq = req
++        current, current_crop = self.previous
++        if (match.group(1) in ('MODAL','DEFEAT') and elapsed == request_elapsed and epoch == host.epoch
++                and crop == current_crop and 0 <= host.frame-frame <= 100
++                and EvidenceLedger.same(pixels,current)):
++            self.hint = frame, epoch, match.group(1), crop, pixels, request_seq
++
++    def eligible(self, host, obs):
++        return (self.count >= 6 and self.hint is not None and self.hint[1] == host.epoch
++                and host.epoch == self.armed_epoch and obs.frame >= self.cool_until
++                and 0 <= obs.frame-self.hint[0] <= 100 and self.previous is not None
++                and self.hint[3] == self.previous[1]
++                and EvidenceLedger.same(self.hint[4], self.previous[0])
++                and float(EvidenceLedger.mask(self.hint[4], self.previous[0]).mean()) <= .01
++                and obs.program_left_s <= 0
++                and host.pending is None)
++
++    def released(self, obs):
++        if self.release_sent is None:
++            return False
++        sent, tool = self.release_sent
++        r = obs.last_action or {}
++        received, effective = r.get('received_frame'), r.get('frame')
++        ok = (EvidenceLedger.accepted(r) and r.get('tool') == tool
++              and isinstance(received,int) and isinstance(effective,int)
++              and sent <= received < effective == obs.frame
++              and effective == (received//4+1)*4
++              and not obs.held.get('keys') and not obs.held.get('buttons')
++              and obs.program_left_s <= 0)
++        if not ok:
++            self.release_sent = None
++            self.reason = 'release acknowledgement missing; no restart probe'
++        return ok
++
++
++def _md_host(agent):
++    return getattr(agent, '_be_host', None) or agent._modal_evidence
++
++
++def _md_same_release_view(gate, obs):
++    if gate.release_view is None:
++        return False
++    reference, crop = gate.release_view
++    frame = Image.open(io.BytesIO(obs.image)).convert('RGB')
++    if crop[2] > frame.size[0] or crop[3] > frame.size[1]:
++        return False
++    current = np.asarray(frame.crop(crop).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
++    return (EvidenceLedger.same(reference,current)
++            and float(EvidenceLedger.mask(reference,current).mean()) <= .01)
++
++
++def _md_new_game(self):
++    _md_old_new_game(self)
++    self._modal_evidence = EvidenceLedger()
++    self._modal_gate = ModalGate()
++    self._modal_obs = None
++
++
++def _md_observe(self, obs, frame):
++    self._modal_obs = obs
++    host = _md_host(self)
++    cur = frame.crop(self.fbox) if self.fbox else frame
++    pixels = np.asarray(cur.resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
++    crop = tuple(self.fbox or (0,0,*frame.size))
++    if not hasattr(self, '_be_host'):
++        tracker = self.ctl_track
++        t = tracker.me_track()
++        player = (t['blob'].x,t['blob'].y,id(t)) if t and t['seen']==tracker.t else None
++        host.observe(obs,pixels,crop,player,tracker.shift,frame_hashes=be_frame_hashes(obs))
++    self._modal_gate.observe(host,obs,pixels,crop)
++
++
++def _md_send(self, ops, W, H, el, skey):
++    obs = self._modal_obs
++    host = _md_host(self)
++    if obs is not None and (obs.program_left_s > 0 or host.pending is not None):
++        return Action('skip')
++    action = _md_old_send(self,ops,W,H,el,skey)
++    if not hasattr(self,'_be_host') and obs is not None:
++        host.begin(obs,action,ops,fmt_program(ops))
++    return action
++
++
++def _md_plan(self, info, el, refused):
++    self._modal_gate.capture_request(_md_host(self),el)
++    args = list(_md_old_plan(self,info,el,refused))
++    args[0] += MODAL_HELP
++    return tuple(args)
++
++
++def _md_advice(self, out, el):
++    _md_old_advice(self,out,el)
++    self._modal_gate.advice(out,_md_host(self),el)
++
++
++if MODAL_HANDOFF:
++    _md_old_new_game, _md_old_send = QwenAgent._new_game, QwenAgent._send
++    _md_old_plan, _md_old_advice = QwenAgent._plan_request, QwenAgent._read_advice
++    QwenAgent._new_game, QwenAgent._send = _md_new_game, _md_send
++    QwenAgent._plan_request, QwenAgent._read_advice = _md_plan, _md_advice
++    QwenAgent._modal_observe = _md_observe
++
++
+ 
+ from dataclasses import replace
+ MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s
+@@ -2208,10 +3090,18 @@
+         self.last_scene = scene
+         self._menu_state(menu_obs, scene)
+         ctl = getattr(self.gemma, 'ctl', None)
+-        if (self.on_menu and not (ctl is not None and ctl.on)   # no menu probes while a controller plays
++        if (not (hasattr(self.gemma,'_modal_gate') and getattr(obs,'program_left_s',0)>0)
++                and self.on_menu and not (RTC_PREFETCH and getattr(obs, 'program_left_s', 0) > 0)
++                and not (hasattr(self.gemma, "_be_host") and
++                (obs.program_left_s > 0 or self.gemma._be_host.pending is not None))
++                and not (ctl is not None and ctl.on)   # no menu probes while a controller plays
+                 and (menu_obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
+             option = self._start_candidate(menu_obs)
+             if option is not None:
++                if hasattr(self.gemma, "_be_host"):
++                    self.gemma._be_host.invalidate("external StartStep input")
++                if RTC_PREFETCH:
++                    self.gemma.rtc_actor.invalidate()
+                 self.previous = option.label
+                 self.step_s = time.time() - began
+                 return self.inputs.play(option, obs.info['width'], obs.info['height'], scene, self.world)
+@@ -2226,3 +3116,80 @@
+     # what the Play cell prints
+     last_action = property(lambda self: self.previous)
+     thought_s = property(lambda self: self.step_s)
++
++"""[提案] Reuse the existing StartStep after an acknowledged release, at most three probes."""
++def _md_agent_step(self, obs, tools):
++    g = self.gemma
++    gate = g._modal_gate
++    host = _md_host(g)
++    receipt = obs.last_action or {}
++    if (obs.elapsed_s < self.last_elapsed
++            or any(x.get('code') in ('reload','relaunch') for x in receipt.get('dropped',[]) or [])):
++        return _md_old_agent_step(self,obs,tools)
++    if gate.release_sent is not None:
++        if gate.released(obs) and _md_same_release_view(gate,obs):
++            gate.release_sent = None
++            gate.open_until = obs.frame + 12*4
++            gate.probes = 0
++            self.opening_started_at = obs.elapsed_s
++            self.start_index = 0
++            self.menu_since = 0.0
++            self.inputs = type(self.inputs)()
++        else:
++            gate.release_sent = None
++            return _md_old_agent_step(self,obs,tools)
++    if obs.frame < gate.open_until:
++        if not _md_same_release_view(gate,obs):
++            gate.open_until = -1
++            g.plan_t = None
++            return _md_old_agent_step(self,obs,tools)
++        if obs.program_left_s > 0:
++            return Action('skip')
++        scene = Scene(obs.image)
++        local = replace(obs,elapsed_s=obs.elapsed_s-self.opening_started_at)
++        self.steps += 1
++        option = self._start_candidate(local) if gate.probes < 3 and self.candidates else None
++        if option is not None:
++            gate.probes += 1
++            action = self.inputs.play(option,obs.info['width'],obs.info['height'],scene,self.world)
++            host.invalidate('bounded StartStep modal probe')
++            actor = getattr(g,'rtc_actor',None)
++            if actor is not None: actor.invalidate()
++            return action
++        # Normal planner gets a chance to run between the bounded probes.
++        return _md_old_agent_step(self,obs,tools)
++    action = _md_old_agent_step(self,obs,tools)
++    # The core just observed a completed interval. Replace only this not-yet-sent
++    # proposal, never a program already owned by the SDK.
++    if gate.eligible(host,obs):
++        gate.reason = 'six calibrated completed NO_EFFECT windows after scene jump; fresh '+gate.hint[2]
++        gate.release_view = (gate.previous[0].copy(),gate.previous[1])
++        g._ctl_stop(gate.reason,obs.elapsed_s,drop=True)
++        if g.pending_plan is not None:
++            g.pending_plan.cancel(); g.pending_plan=None
++        token = getattr(BACKGROUND_COACH,'rtc_token',None)
++        if token is not None: token.cancel()
++        g.convo = CoachConvo(); g.plan_t=None
++        actor = getattr(g,'rtc_actor',None)
++        if actor is not None: actor.invalidate()
++        g.ctl_events.append('modal handoff '+gate.reason)
++        host.invalidate('modal release')
++        g.ctl_note = gate.reason
++        if g.table.has('wait') and 'release_inputs' in g.table.props('wait'):
++            release = Action('wait',{'duration_ms':0,'release_inputs':True})
++        elif g.table.has('sequence'):
++            release = Action('sequence',{'steps':[{'keys':[],'buttons':[],'duration_ms':0}]})
++        else:
++            gate.reason = 'release tool unavailable'
++            return Action('skip')
++        gate.release_sent = (obs.frame,release.tool)
++        gate.cool_until=obs.frame+30*4
++        gate.count=0
++        return release
++    return action
++
++
++if MODAL_HANDOFF:
++    _md_old_agent_step = Agent.step
++    Agent.step = _md_agent_step
++

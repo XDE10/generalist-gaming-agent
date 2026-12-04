@@ -1,0 +1,8 @@
+{
+  "evidence_state": "CPU 功能验证",
+  "scope": "pure mocked NEXTN/EAGLE acceptance, raw value retention and unsupported algorithm rejection; no network/GPU/browser",
+  "tests": 3,
+  "failures": 0,
+  "errors": 0,
+  "passed": true
+}
