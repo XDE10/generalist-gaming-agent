@@ -40,6 +40,9 @@
   canvas.width = W;
   canvas.height = H;
   const keys = new Set();
+  const moveKeys = new Set(Object.values(K));
+  const moveStarted = new Map();
+  const moveTaps = new Set();
   const mouse = { x: W * 0.72, y: H * 0.5, down: false };
   let rand = mulberry32(SEED);
   const rnd = () => rand();
@@ -73,6 +76,8 @@
     score = 0;
     lives = MAX_HP;
     px = W * 0.5; py = H * 0.58; vx = 0; vy = 0;
+    moveStarted.clear();
+    moveTaps.clear();
     iframe = 1.2; shield = 0; rateT = 0; fireCd = 0; spawnIn = 1.2; elapsed = 0; shake = 0;
     bullets = []; foes = []; shots = []; picks = []; sparks = [];
   }
@@ -186,10 +191,23 @@
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
+    if (screen === "play" && moveKeys.has(e.code)) moveStarted.set(e.code, e.timeStamp);
     if ((screen === "over") && (e.code === "KeyR" || e.code === "Space")) { freshRun(); screen = "play"; }
   });
-  window.addEventListener("keyup", (e) => keys.delete(e.code));
-  window.addEventListener("blur", () => { keys.clear(); mouse.down = false; });
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    const started = moveStarted.get(e.code);
+    moveStarted.delete(e.code);
+    if (screen === "play" && started !== undefined && e.timeStamp - started < 90) {
+      moveTaps.add(e.code);
+    }
+  });
+  window.addEventListener("blur", () => {
+    keys.clear();
+    moveStarted.clear();
+    moveTaps.clear();
+    mouse.down = false;
+  });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   function tick(dt) {
@@ -204,6 +222,11 @@
     const drag = Math.exp(-6.5 * dt);
     vx += ((keys.has(K.r) ? 1 : 0) - (keys.has(K.l) ? 1 : 0)) * accel * dt;
     vy += ((keys.has(K.d) ? 1 : 0) - (keys.has(K.u) ? 1 : 0)) * accel * dt;
+    // Preserve a visible nudge when a movement key was tapped between animation frames.
+    const tapImpulse = 75;
+    vx += ((moveTaps.has(K.r) ? 1 : 0) - (moveTaps.has(K.l) ? 1 : 0)) * tapImpulse;
+    vy += ((moveTaps.has(K.d) ? 1 : 0) - (moveTaps.has(K.u) ? 1 : 0)) * tapImpulse;
+    moveTaps.clear();
     vx *= drag; vy *= drag;
     const sp = Math.hypot(vx, vy);
     if (sp > 280) { vx = vx / sp * 280; vy = vy / sp * 280; }

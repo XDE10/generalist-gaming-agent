@@ -1,0 +1,9 @@
+{
+  "game": "Cinder Wake",
+  "seed": 42,
+  "initial_y": 0.58,
+  "before_quick_w_y": 0.5794245828037623,
+  "fixed_quick_w_y": 0.569688533716387,
+  "fixed_held_w_y": 0.48960243149945293,
+  "method": "Trusted Chromium keyboard input from local player iframe; read normalized player y via game score hook."
+}
