@@ -1,0 +1,26 @@
+{
+  "scope": "180-second Forge screening, seed 42, both arms no public routes. Confirm at 600 seconds.",
+  "completed": 0,
+  "expected": 6,
+  "split": {
+    "main": {
+      "expected": 0,
+      "complete": 0,
+      "mean_delta": null
+    },
+    "blindspot": {
+      "expected": 6,
+      "complete": 0,
+      "mean_delta": null
+    },
+    "replicated_raw": {
+      "expected": 0,
+      "complete": 0,
+      "wins": 0,
+      "ties": 0,
+      "losses": 0
+    }
+  },
+  "pairs": [],
+  "errors": {}
+}

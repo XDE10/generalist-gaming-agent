@@ -1,0 +1,13 @@
+{
+  "seconds": 180,
+  "seed": 42,
+  "selection": {
+    "s23_crate_vault": "Push puzzle and largest prior regression",
+    "s26_prism_paddle": "Fast visual tracking and reactions",
+    "s21_survivor_draft": "Continuous survival and builds",
+    "s22_sigil_deck": "Discrete planning and cards",
+    "s24_gem_cascade": "Grid reading and matching",
+    "s28_lore_gate": "Tutorial transition, walking and hazards"
+  },
+  "scope": "Screening only; check material changes at full 600 seconds."
+}

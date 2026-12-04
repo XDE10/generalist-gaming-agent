@@ -1,0 +1,38 @@
+[
+  {
+    "split": "blindspot",
+    "game": "s23_crate_vault",
+    "seed": 42,
+    "frames": 3600
+  },
+  {
+    "split": "blindspot",
+    "game": "s26_prism_paddle",
+    "seed": 42,
+    "frames": 3600
+  },
+  {
+    "split": "blindspot",
+    "game": "s21_survivor_draft",
+    "seed": 42,
+    "frames": 3600
+  },
+  {
+    "split": "blindspot",
+    "game": "s22_sigil_deck",
+    "seed": 42,
+    "frames": 3600
+  },
+  {
+    "split": "blindspot",
+    "game": "s24_gem_cascade",
+    "seed": 42,
+    "frames": 3600
+  },
+  {
+    "split": "blindspot",
+    "game": "s28_lore_gate",
+    "seed": 42,
+    "frames": 3600
+  }
+]
