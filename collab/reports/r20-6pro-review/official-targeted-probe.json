@@ -1,0 +1,119 @@
+{
+  "anchor": "official_lockstep_bootstrap_probe",
+  "anchor_frame": 16,
+  "seed": 104,
+  "game": "replicated_autopilot:apollo",
+  "source_sha256": "b2ed04fe7823cdfe3791f95b95076c43843ca0a9927f87f6582f4b1400c7bc0e",
+  "horizons_frames": [
+    4,
+    8,
+    12
+  ],
+  "branches": [
+    {
+      "tool": "skip",
+      "params": {},
+      "receipt": {
+        "tool": "skip",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.0
+      },
+      "repeated_receipt": {
+        "tool": "skip",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.0
+      },
+      "frame_sha256": {
+        "16": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "20": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "24": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "28": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec"
+      },
+      "different_from_no_input": [],
+      "relation_to_game_progress": "unadjudicated"
+    },
+    {
+      "tool": "click",
+      "params": {
+        "x": 320,
+        "y": 275,
+        "button": "left"
+      },
+      "receipt": {
+        "tool": "click",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.016
+      },
+      "repeated_receipt": {
+        "tool": "click",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.0
+      },
+      "frame_sha256": {
+        "16": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "20": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "24": "ac584ff0795e362a71a77956135b918f5bfcf11627d5be48b9f96df30e9eefe4",
+        "28": "028ae651d07a4dd196b8624e3c9b25331c6ab77f738912073cac21709aa7f8fe"
+      },
+      "different_from_no_input": [
+        24,
+        28
+      ],
+      "relation_to_game_progress": "unadjudicated"
+    },
+    {
+      "tool": "press_key",
+      "params": {
+        "key": "ArrowRight"
+      },
+      "receipt": {
+        "tool": "press_key",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.015
+      },
+      "repeated_receipt": {
+        "tool": "press_key",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.0
+      },
+      "frame_sha256": {
+        "16": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "20": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "24": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec",
+        "28": "b553a9ba04a00937d0ca5e170f8265d99217496b12ce204c9cc487f68d262eec"
+      },
+      "different_from_no_input": [],
+      "relation_to_game_progress": "unadjudicated"
+    }
+  ]
+}
