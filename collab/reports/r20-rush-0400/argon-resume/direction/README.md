@@ -1,0 +1,9 @@
+# Direction cooldown and typed controller output prototype
+
+Base is `single-variable/release-artifacts/borrowed/agent.py` at the published Borrowed Eyes factor. The two new flags default to off. This prototype does not modify the running G4 payload.
+
+- `GGA_DIR_COOLDOWN=1` augments Borrowed Eyes. The existing effective-receipt, completed-program and matched-scene rules decide `NO_EFFECT`. Two consecutive same-direction failures within a short same-scene window start a 10-grid cooldown. No cooldown is inferred from insufficient evidence. Only a recently demonstrated direction in a matching scene can replace a single tap; if no such direction exists, the SDK receives `skip`. Chords and macros are left intact or skipped as a unit. Active programs are never replaced by this policy.
+- `GGA_SAFE_CONTROLLER=1` normalizes lists/tuples of up to four simple known key names through the existing command parser and normal SDK compiler. The existing sandbox, resource bounds and controller error path still apply. The existing three-consecutive-error behavior is verified for IndexError, KeyError and AttributeError.
+- CPU verification imports the assembled agent and uses actual SDK types and validation, synthetic visual/receipt fixtures, and archived Crate event JSON. The archived action timeline had 92 and 288 wall events across the two arms, including repeated-direction clusters. That archive was collected with 0 controller-active grids for the relevant Crate development comparison. This controller-only prototype does not imply the same reduction for Actor-generated wall actions. No sealed game source was opened and no modified Crate score was measured.
+
+Run `python -B build.py` and the workspace Python environment's `python -B verify.py` from this folder. The resulting unified patch does not include the unchanged base code.

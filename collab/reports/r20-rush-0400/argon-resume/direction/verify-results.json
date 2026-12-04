@@ -1,0 +1,17 @@
+{
+  "visibility": "CPU synthetic SDK receipts and archived Crate event JSON only",
+  "completed_two_aligned_failures": 2,
+  "cooldown_grids": 10,
+  "scene_change_expires": true,
+  "verified_alternate": "ArrowRight",
+  "unknown_alternate": "skip",
+  "active_program": "skip",
+  "compressed_type_adapter": true,
+  "guard_failure_threshold": 3,
+  "success_resets_threshold": true,
+  "historical_wall_counts": {
+    "pr18": 92,
+    "without_receipt_text": 288
+  },
+  "actual_crate_paired_scores": null
+}

@@ -1,0 +1,25 @@
+{
+  "agents": {
+    "baseline": [
+      "rush-0400 restart-only",
+      "1d9c5e715f71470e17e05ff71d702bdd69d05422b2b1ea80c256779e8974e4a6"
+    ],
+    "rtc": [
+      "7892e38a1f279618623d86603ba290d4a29b1f0f",
+      "62610ee84f9faeffe678dbbf128d3a013d467014ac0cac400e6a8c2588aac4b9"
+    ],
+    "control_eyes_off": [
+      "2998f4f17abb966f8686fca17498e76ba1ab1df6",
+      "6e4b4a90615372bb73c1a75e349757e6f3aeee962ca7ef0e965dfba0a74d96b2"
+    ],
+    "borrowed_eyes": [
+      "2998f4f17abb966f8686fca17498e76ba1ab1df6",
+      "6e4b4a90615372bb73c1a75e349757e6f3aeee962ca7ef0e965dfba0a74d96b2"
+    ]
+  },
+  "seed": 42,
+  "episode_frames": 12000,
+  "coach_think": 2000,
+  "archive_remote": "mydrive:gga_game_pool/g4_stage2/rush_argon_20261204",
+  "original_cpu_gate_sha256": "b03bcfa548c12e54bd4790aff95b76312abf812915407b787700586edbe8d0c3"
+}

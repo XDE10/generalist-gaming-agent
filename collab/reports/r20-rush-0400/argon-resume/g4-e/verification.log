@@ -1,0 +1,17 @@
+ARGON_ARM_START e s23_crate_vault control_eyes_off
+ARGON_ARM_START e s23_crate_vault borrowed_eyes
+ARGON_PAIR_ARCHIVED e s23_crate_vault mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/s23_crate_vault/pair.json
+ARGON_ARM_START e s22_sigil_deck borrowed_eyes
+ARGON_ARM_START e s22_sigil_deck control_eyes_off
+ARGON_PAIR_ARCHIVED e s22_sigil_deck mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/s22_sigil_deck/pair.json
+ARGON_ARM_START e s24_gem_cascade control_eyes_off
+ARGON_ARM_START e s24_gem_cascade borrowed_eyes
+ARGON_PAIR_ARCHIVED e s24_gem_cascade mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/s24_gem_cascade/pair.json
+ARGON_LANE_ARCHIVED e mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/metadata/lane-e.json
+ARGON_PAIR_ARCHIVED e s23_crate_vault mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/s23_crate_vault/pair.json
+ARGON_PAIR_ARCHIVED e s22_sigil_deck mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/s22_sigil_deck/pair.json
+ARGON_PAIR_ARCHIVED e s24_gem_cascade mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/s24_gem_cascade/pair.json
+ARGON_LANE_ARCHIVED e mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/e/metadata/lane-e.json
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+PASS exact E arm flags and actual on/off, no SafeController normalization, symmetric audit, six synthetic dispatches, resume, readback, and rejection of incorrect runtime reports. Legacy ZIP unchanged.

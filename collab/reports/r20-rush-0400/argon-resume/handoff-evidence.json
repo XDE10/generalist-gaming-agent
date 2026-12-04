@@ -1,0 +1,58 @@
+{
+  "scope": "CPU implementation and user-authorized G4 evaluation handoff",
+  "cpu_rtc": {
+    "missed": 9,
+    "accepted_non_skip": 24,
+    "accepted_skip_preserving_timed_program": 24,
+    "accepted_skip_with_zero_program_left": 2,
+    "covered_decision_proxy": 48,
+    "eligible": 59,
+    "historical_cpu_gate_passed": false,
+    "user_authorized_g4_override": true
+  },
+  "coach_think": {
+    "baseline": 2000,
+    "rtc": 2000,
+    "pr18_official_generic_notebook": 2000,
+    "coverage_drop_causality_from_coach_think_is_not_established": true
+  },
+  "snapshots": {
+    "games": 34,
+    "packs": 68,
+    "verified_jpegs": 204,
+    "page_errors": 0,
+    "blocked_requests": 0
+  },
+  "caveats": {
+    "coverage": "Timed program still scheduled, may include waits; physical pressed keys are unmeasured.",
+    "crate": "Historical wall counts are totals, not at one wall. No paired CPU score or contact reduction.",
+    "allocators": "B and E launched; provider 503 observed; a running eval requires a real allocated session."
+  },
+  "score_status": {
+    "checked_at": "2026-12-04T19:16:02.115598+08:00",
+    "rows": {
+      "pr18": {
+        "ref": "59335054",
+        "fileName": "submission.parquet",
+        "date": "2026-12-04 06:11:23.120000",
+        "description": "R20 PR18 generic no routes Flash-Next",
+        "status": "SubmissionStatus.PENDING",
+        "publicScore": "",
+        "privateScore": ""
+      },
+      "original": {
+        "ref": "59335053",
+        "fileName": "submission.parquet",
+        "date": "2026-12-04 06:11:22.730000",
+        "description": "R20 Original 0388 generic no routes Flash-Next",
+        "status": "SubmissionStatus.PENDING",
+        "publicScore": "",
+        "privateScore": ""
+      }
+    },
+    "states": {
+      "pr18": "PENDING",
+      "original": "PENDING"
+    }
+  }
+}
