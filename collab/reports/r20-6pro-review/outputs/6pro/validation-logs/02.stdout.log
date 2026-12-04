@@ -1,0 +1,62 @@
+{
+  "three_game_means": {
+    "baseline": 0.3333333333333333,
+    "candidate": 0.3333333333333333,
+    "public": 0.46645502645502646
+  },
+  "three_game_mean_delta_public_minus_candidate": 0.13312169312169314,
+  "long_run": {
+    "status": "complete",
+    "archived_rows": 45,
+    "paired_game_seeds": 15,
+    "unique_games": 10,
+    "seeds": [
+      42,
+      43
+    ],
+    "completed_episode_seconds": 27000,
+    "score_means": {
+      "baseline": 0.13333333333333333,
+      "hero_only": 0.13333333333333333,
+      "budget_only": 0.13333333333333333
+    },
+    "mean_deltas": {
+      "hero_only": 0.0,
+      "budget_only": 0.0
+    },
+    "zero_dispatch_rows": 39,
+    "zero_generation_rows": 6,
+    "generation_sums": {
+      "baseline": 43,
+      "hero_only": 45,
+      "budget_only": 137
+    },
+    "normalization_saturation_rows": 6
+  },
+  "cross_run_mismatches": [
+    {
+      "game_id": "s21_survivor_draft",
+      "differing_keys": [
+        "source_sha256"
+      ],
+      "kaggle_source_sha256": "e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579",
+      "long_source_sha256": "03758b4ae02a364f8e95131bce3c2ded221ee9c5cfa14c297b693b13a3ddeaa2"
+    },
+    {
+      "game_id": "s22_sigil_deck",
+      "differing_keys": [
+        "source_sha256"
+      ],
+      "kaggle_source_sha256": "9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032",
+      "long_source_sha256": "76ff14c7b4398abb9b6552b96dadb89959e4e20d35810d85d5395db9ffecdaac"
+    },
+    {
+      "game_id": "s23_crate_vault",
+      "differing_keys": [
+        "source_sha256"
+      ],
+      "kaggle_source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327",
+      "long_source_sha256": "3da98d0e0b383087d23d5b672f51f4ccb2f242a4e3b5949c7937a8df620afb71"
+    }
+  ]
+}

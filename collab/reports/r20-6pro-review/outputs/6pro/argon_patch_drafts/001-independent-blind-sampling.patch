@@ -1,0 +1,26 @@
+--- a/collab/reports/r20-6pro-review/build_calibration.py
++++ b/collab/reports/r20-6pro-review/build_calibration.py
+@@ -91,19 +91,21 @@
+     groups=Counter()
+     public=[]
+     private=[]
+-    for row in sorted(eligible,key=lambda row:row['window_id']):
++    for row in sorted(eligible,key=lambda row:hashlib.sha256(
++            ('calibration-sample-v2:' + row['window_id']).encode()).digest()):
+         kind=classify(row)
+         if sampled[kind]>=limits.get(kind,0):
+             continue
+         sampled[kind]+=1
+         groups[row['game']]+=1
+-        role=row['window_id'][0] in '01234567'
++        role=hashlib.sha256(('calibration-arm-v2:' + row['window_id']).encode()).digest()[0] < 128
+         ordered=[row['action_after'],row['no_input_after']] if role else [row['no_input_after'],row['action_after']]
+         review_id=f"cal-{len(public)+1:03}"
+         public.append(dict(review_id=review_id, pre=row['pre'],stacks=ordered[0]+ordered[1],tool=row['receipt']['tool'],
+                            params=row['receipt']['params'],horizons_ms=row['horizons_ms']))
+         private.append(dict(review_id=review_id,window_id=row['window_id'],game=row['game'],group=row['source_family'],
+                             stratum_proxy=kind,action_arm='X' if role else 'Y',
++                            stratum_is_ground_truth=False,
+                             effect_score=max(row['rgb_delta_vs_no_input'])))
+     with ThreadPoolExecutor(max_workers=2) as pool:
+         list(pool.map(lambda row:render(row,args.corpus,images),public))

@@ -1,0 +1,298 @@
+--- upstream_cell_6
++++ pr18_cell_7
+@@ -9,7 +9,7 @@
+ from pathlib import Path
+ 
+ RERUN = os.getenv('KAGGLE_IS_COMPETITION_RERUN', '').strip().lower() in {'1', 'true'}
+-FULL_COMMIT = False   # True: start the model server in the commit run too (a full smoke test)
++FULL_COMMIT = True   # True: start the model server in the commit run too (a full smoke test)
+ WORKING_DIR = Path('/kaggle/working')
+ WORKING_DIR.mkdir(parents=True, exist_ok=True)
+ 
+--- upstream_cell_10
++++ pr18_cell_11
+@@ -115,10 +115,12 @@
+         t0 = time.time()
+         user = {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': self._data_url(im)}}
+                                             for im in images] + [{'type': 'text', 'text': text}]}
++        thinking = COACH_THINK > 0
+         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
+-                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': COACH_THINK + int(max_new),
++                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20,
++                'max_tokens': max(0, COACH_THINK) + int(max_new),
+                 'skip_special_tokens': True,
+-                'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
++                'chat_template_kwargs': {'enable_thinking': thinking, 'preserve_thinking': thinking}}
+         global CONVO_THINK_IN_CONTENT
+         try:
+             ch, usage = self._post_full(body, 150)
+@@ -153,7 +155,7 @@
+             COACH_STATS['fallbacks'] += 1
+             fb = json.loads(json.dumps(body))
+             fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=int(max_new),
+-                      chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
++                      chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': thinking})
+             last = fb['messages'][-1]['content'][-1]
+             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
+                             + '\n\nNow reply in exactly the required format.')
+--- upstream_cell_19
++++ pr18_cell_20
+@@ -1,6 +1,82 @@
+-MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s
++# Original contribution by XDE10. Upstream author code is retained under Apache-2.0.
++class ReceiptAwareQwen(QwenAgent):
++    """Use official receipts to keep refused or unknown inputs out of retry memory."""
++
++    def _new_game(self):
++        pending = getattr(self, 'pending_plan', None)
++        if pending is not None:
++            # Even if already running, it can only update the discarded conversation.
++            pending.cancel()
++        super()._new_game()
++        self.input_receipts = deque(maxlen=8)
++        self.source_frame = None
++
++    def _record_receipt(self, obs):
++        entry = self.next_entry
++        if entry is None or entry.get('receipt') != 'unknown':
++            return
++        receipt = getattr(obs, 'last_action', None)
++        frame = getattr(obs, 'frame', None)
++        issued = entry.get('source_frame')
++        if not isinstance(receipt, dict) or type(frame) is not int or type(issued) is not int:
++            return
++        effective = receipt.get('frame')
++        received = receipt.get('received_frame')
++        if (type(effective) is not int or type(received) is not int
++                or not (issued <= received <= effective <= frame and issued < effective) or receipt.get('tool') != entry.get('tool')):
++            return
++        if receipt.get('notice') or receipt.get('dropped'):
++            state = 'interrupted'
++        elif receipt.get('ok') is True:
++            state = 'accepted'
++        elif receipt.get('ok') is False:
++            state = 'refused'
++        else:
++            return
++        entry['receipt'] = state
++        if entry['tool'] != 'skip':
++            self.input_receipts.append((effective, entry['tool'], state, entry['cmd'][:80]))
++
++    def _step(self, obs, tools):
++        el = float(getattr(obs, 'elapsed_s', 0.0) or 0.0)
++        desc = str((getattr(obs, 'info', None) or {}).get('description', ''))
++        if el < self.last_elapsed - 0.5 or (self.desc is not None and desc != self.desc):
++            self._new_game()
++            self.last_elapsed, self.desc = el, desc
++        self.source_frame = getattr(obs, 'frame', None)
++        self._record_receipt(obs)
++        return super()._step(obs, tools)
++
++    def _send(self, ops, W, H, el, skey):
++        action = super()._send(ops, W, H, el, skey)
++        self.next_entry.update(source_frame=self.source_frame, tool=action.tool, receipt='unknown')
++        return action
++
++    def _finish(self, entry):
++        if entry is not None and entry.get('receipt') == 'accepted':
++            super()._finish(entry)
++
++    def _last_good(self):
++        for entry in reversed(list(self.log)[-5:]):
++            if (entry.get('receipt') == 'accepted' and entry['ops'] and entry['change'] is not None
++                    and entry['active'] >= FROZEN_EPS):
++                return entry['ops']
++        return None
++
++    def _plan_request(self, info, el, refused):
++        request = super()._plan_request(info, el, refused)
++        if not self.input_receipts:
++            return request
++        lines = [f'frame {frame}: {tool} {state} ({cmd})' for frame, tool, state, cmd in self.input_receipts]
++        evidence = ('\nOfficial input receipts, oldest first. Acceptance only confirms dispatch. '
++                    'Do not infer input effects from unrelated screen motion.\n' + '\n'.join(lines))
++        return (*request[:2], request[2] + evidence, *request[3:])
++
++
++MODEL_AGENT = ReceiptAwareQwen   # any agent with step(obs, tools), last_action, thought_s
+ 
+ import time
++from dataclasses import replace
+ from o1_actions import starter_options
+ from o1_agent import START_PATIENCE_S, STATIC_DISTANCE, TwoTierAgent
+ from o1_perception import Scene
+@@ -9,6 +85,112 @@
+ class _NoPicker:   # TwoTierAgent calls new_game() on its picker; Gemma decides in step() instead
+     def new_game(self):
+         pass
++
++
++class ActionEffectAudit:
++    """Measure post-receipt visual change without feeding it back to the agent."""
++
++    def __init__(self, path):
++        self.path = path
++        self.episode = 0
++        self._reset()
++
++    def _reset(self):
++        self.previous = None
++        self.pending = None
++        self.counts = {}
++        self.samples = []
++        self.idle = deque(maxlen=16)
++        self.steps = 0
++
++    def _event(self, status, tool, effective=None, observed=None, delta=None):
++        self.counts[status] = self.counts.get(status, 0) + 1
++        if len(self.samples) < 24:
++            self.samples.append(dict(status=status, tool=tool, effective_frame=effective,
++                                     observed_frame=observed, mean_rgb_delta=delta))
++
++    def flush(self):
++        if self.steps:
++            row = dict(episode=self.episode, steps=self.steps, counts=self.counts,
++                       neutral_intervals=len(self.idle), samples=self.samples)
++            with open(self.path, 'a', encoding='utf-8') as file:
++                file.write(json.dumps(row) + '\n')
++
++    @staticmethod
++    def _neutral(obs):
++        held = obs.held or {}
++        return not (held.get('keys') or held.get('buttons') or obs.program or obs.program_left_s)
++
++    @staticmethod
++    def _delta(a, b):
++        return float(np.abs(a - b).mean())
++
++    def record(self, obs, action):
++        frame = obs.frame
++        if type(frame) is not int:
++            return
++        receipt = obs.last_action or {}
++        drops = receipt.get('dropped') or ()
++        previous = self.previous
++        restarted = any(drop.get('code') in {'reload', 'relaunch'} for drop in drops)
++        if restarted or (previous is not None and frame < previous[0]):
++            if self.pending is not None:
++                self._event('interrupted', self.pending[0], self.pending[1], frame)
++            self.flush()
++            self.episode += 1
++            self._reset()
++            previous = None
++
++        with Image.open(io.BytesIO(obs.image)) as image:
++            pixels = np.asarray(image.convert('RGB').resize((32, 32), Image.Resampling.BOX), dtype=np.int16)
++        neutral = self._neutral(obs)
++        tool = previous[1] if previous is not None else None
++        received = receipt.get('received_frame')
++        effective = receipt.get('frame')
++        matched = (previous is not None and receipt.get('tool') == tool
++                   and type(received) is int and type(effective) is int
++                   and previous[0] <= received <= effective <= frame and previous[0] < effective)
++        accepted = matched and receipt.get('ok') is True and not drops and not receipt.get('notice')
++
++        if self.pending is not None and frame > self.pending[1]:
++            observed_tool, start, before = self.pending
++            # The current screenshot is pre-input. A new input at this frame cannot explain its pixels.
++            overlapping = not (accepted and (tool == 'skip' or effective == frame))
++            if drops or receipt.get('notice') or overlapping or frame - start > 16:
++                self._event('unobservable_interval', observed_tool, start, frame)
++            else:
++                delta = self._delta(before, pixels)
++                if len(self.idle) < 2:
++                    status = 'insufficient_neutral_baseline'
++                else:
++                    threshold = max(1.0, 2.0 * float(np.median(self.idle)))
++                    status = 'visual_change_above_baseline' if delta > threshold else 'no_clear_visual_change'
++                self._event(status, observed_tool, start, frame, round(delta, 4))
++            self.pending = None
++        elif self.pending is None and accepted and tool == 'skip' and previous[2] and neutral:
++            self.idle.append(self._delta(previous[3], pixels))
++
++        if tool not in (None, 'skip'):
++            if not matched:
++                self._event('receipt_unknown', tool)
++            elif drops or receipt.get('notice'):
++                self._event('interrupted', tool, effective, frame)
++            elif receipt.get('ok') is False:
++                self._event('refused', tool, effective, frame)
++            elif not accepted:
++                self._event('receipt_unknown', tool)
++            else:
++                self.counts['accepted_non_skip'] = self.counts.get('accepted_non_skip', 0) + 1
++                # Sample the exact effect frame as the baseline and use only a later image.
++                if self.pending is None and frame == effective and previous[2] and not receipt.get('replaced'):
++                    self.pending = (tool, effective, pixels)
++                else:
++                    self._event('unobservable_start', tool, effective, frame)
++
++        self.previous = (frame, action.tool, neutral, pixels)
++        self.steps += 1
++        if self.steps % 64 == 0:
++            self.flush()
+ 
+ 
+ class Agent(TwoTierAgent):
+@@ -16,32 +198,55 @@
+     def __init__(self):
+         super().__init__(None, _NoPicker(), options=starter_options())
+         self.gemma = MODEL_AGENT()   # the model slot
++        audit_path = os.environ.get('GGA_ACTION_EFFECT_AUDIT_PATH')
++        self.action_effect_audit = ActionEffectAudit(audit_path) if audit_path else None
+ 
+     def _new_game(self, info):
+         super()._new_game(info)
++        self.opening_started_at = 0.0
+         if getattr(self, 'gemma', None) is not None:
+-            self.gemma.last_action = 'none'
++            self.gemma._new_game()
+ 
+     def step(self, obs, tools):
++        action = self._decide(obs, tools)
++        if self.action_effect_audit is not None:
++            try:
++                self.action_effect_audit.record(obs, action)
++            except Exception as exc:
++                # Diagnostics must never alter the returned action or stop play.
++                print('action effect audit disabled:', type(exc).__name__)
++                self.action_effect_audit = None
++        return action
++
++    def _decide(self, obs, tools):
+         began = time.time()
+-        if obs.elapsed_s < self.last_elapsed:   # the clock started again: a new game
++        receipt = obs.last_action or {}
++        restarted = any(drop.get('code') in {'reload', 'relaunch'}
++                        for drop in receipt.get('dropped', ()))
++        if restarted or obs.elapsed_s < self.last_elapsed:
+             self._new_game(obs.info)
++            if restarted:
++                self.opening_started_at = obs.elapsed_s
++            self.gemma.last_elapsed = obs.elapsed_s
++            self.gemma.desc = str(obs.info.get('description', ''))
+         self.last_elapsed = obs.elapsed_s
++        menu_obs = (replace(obs, elapsed_s=obs.elapsed_s - self.opening_started_at)
++                    if self.opening_started_at else obs)
+         self.steps += 1
+         scene = Scene(obs.image)
+         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
+                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
+         self.last_scene = scene
+-        self._menu_state(obs, scene)
++        self._menu_state(menu_obs, scene)
+         ctl = getattr(self.gemma, 'ctl', None)
+         if (self.on_menu and not (ctl is not None and ctl.on)   # no menu probes while a controller plays
+-                and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
+-            option = self._start_candidate(obs)
++                and (menu_obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
++            option = self._start_candidate(menu_obs)
+             if option is not None:
+                 self.previous = option.label
+                 self.step_s = time.time() - began
+                 return self.inputs.play(option, obs.info['width'], obs.info['height'], scene, self.world)
+-            if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
++            if menu_obs.elapsed_s - self.menu_since < START_PATIENCE_S:
+                 self.step_s = time.time() - began
+                 return Action('skip')            # between two candidates: let the last one take effect
+         action = self.gemma.step(obs, tools)

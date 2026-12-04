@@ -1,0 +1,29 @@
+{
+  "status": "review_only_not_applied",
+  "patches": [
+    {
+      "patch": "001-independent-blind-sampling.patch",
+      "lines": 26,
+      "syntax_valid": true,
+      "applied": false
+    },
+    {
+      "patch": "002-typed-calibration-gate.patch",
+      "lines": 57,
+      "syntax_valid": true,
+      "applied": false
+    },
+    {
+      "patch": "003-frame-based-checkpoint-selection.patch",
+      "lines": 49,
+      "syntax_valid": true,
+      "applied": false
+    }
+  ],
+  "notes": [
+    "Sampler keeps proxy strata for browsing only; real background controls must be collected independently.",
+    "Independent salts remove direct selection-arm coupling; add a per-family arm-balance check before releasing a new packet.",
+    "Threshold gate sample counts 60 positives/30 controls are proposed pilot budgets, not proven statistical sufficiency.",
+    "Selector draft does not implement ABAB receipt-verified aggregation; this requires the event schema addition described in the report."
+  ]
+}

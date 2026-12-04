@@ -1,0 +1,57 @@
+--- a/collab/reports/r20-6pro-review/score_annotations.py
++++ b/collab/reports/r20-6pro-review/score_annotations.py
+@@ -18,7 +18,7 @@
+     reviewer=row.get('reviewer')
+     if not reviewer or row['label'] not in valid or not row.get('evidence') or row['review_id'] not in key:
+         raise ValueError(f"Invalid annotation at {row['review_id']}")
+-    if not args.pilot and reviewer.startswith('codex_'):
++    if not args.pilot and (row.get('reviewer_type') == 'model_assisted' or reviewer.startswith('codex_')):
+         raise ValueError('Model annotations belong in the pilot only')
+     if row['review_id'] in reviewed:
+         raise ValueError('Supply one adjudicated label per window')
+@@ -28,13 +28,20 @@
+ joined=[(key[id_],row) for id_,row in reviewed.items()]
+ positive_arm_errors=sum(row.get('action_arm_guess')!=record['action_arm'] for record,row in joined
+                         if row['label']=='ATTRIBUTABLE_EFFECT')
+-background_total=sum(record['stratum_proxy']=='moving_no_input_control' and row['label']=='NO_EFFECT'
++background_total=sum(record.get('matched_no_input_control') is True
++                     and row.get('background_control_verified') is True and row['label']=='NO_EFFECT'
+                      for record,row in joined)
++human_verified=all(row.get('reviewer_type') == 'human' and row.get('human_verified') is True
++                   for _,row in joined)
++annotation_pack_ready=(len(joined)>=120 and stats['ATTRIBUTABLE_EFFECT']>=60
++                       and background_total>=30 and human_verified
++                       and positive_arm_errors==0 and not args.pilot)
+ print(json.dumps(dict(annotated=len(joined),classes=dict(stats),positive_arm_errors=positive_arm_errors,
+                       verified_background_negatives=background_total,
+                       source_families=sorted({record['group'] for record,_ in joined}),
+-                      calibration_ready=len(joined)>=120 and stats['ATTRIBUTABLE_EFFECT']>0
+-                      and background_total>0 and not args.pilot,
++                      annotation_pack_ready=annotation_pack_ready,
++                      calibration_ready=False,
++                      unknown_rate=stats['INSUFFICIENT_EVIDENCE']/len(joined) if joined else None,
+                       ordering_authorized=False,model_assisted_pilot=args.pilot),indent=2))
+ 
+ # Compare a naive frame-delta detector across held-out source families.
+@@ -45,7 +52,7 @@
+ def evaluate(records,threshold):
+     positives=[record for record,row in records if row['label']=='ATTRIBUTABLE_EFFECT']
+     background=[record for record,row in records if row['label']=='NO_EFFECT' and
+-                record['stratum_proxy']=='moving_no_input_control']
++                record.get('matched_no_input_control') is True and row.get('background_control_verified') is True]
+     tp=sum(record['effect_score']>=threshold for record in positives)
+     fp=sum(record['effect_score']>=threshold for record in background)
+     return dict(positives=len(positives),background=len(background),
+@@ -64,3 +71,12 @@
+     folds[family]=dict(threshold=chosen,
+                        validation=evaluate(holdout,chosen) if chosen is not None else None)
+ print(json.dumps({'naive_frame_delta_cross_family':folds},ensure_ascii=False))
++
++valid_folds=[fold['validation'] for fold in folds.values()]
++strategy_gate=(annotation_pack_ready and len(valid_folds)>=4
++               and all(m is not None and m['positives']>0 and m['background']>0
++                       and m['recall']>=0.95 and m['background_fpr']<=0.20
++                       for m in valid_folds))
++print(json.dumps({'strategy_integration_allowed':strategy_gate,
++                  'ranker_allowed':False,
++                  'legacy_rows_without_typed_review_or_independent_controls':'shadow_only'}))

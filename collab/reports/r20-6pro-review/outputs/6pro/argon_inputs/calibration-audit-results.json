@@ -1,0 +1,207 @@
+{
+  "source_commit": "790406ce6d575fc3e254566ea96fcb72f2476a43",
+  "offline": true,
+  "gpu_calls": 0,
+  "model_calls": 0,
+  "human_labels": 0,
+  "frozen_labels_sha256": "785d1b34408c704223e9ddaed4041ac492f3badbb5765d3370ad015be16f9812",
+  "windows": 588,
+  "unique_window_ids": 588,
+  "source_groups": 28,
+  "splits": {
+    "train": 438,
+    "development_validation": 150
+  },
+  "horizons_ms": {
+    "[60, 180, 420]": 588
+  },
+  "anchor_ms": {
+    "100": 343,
+    "240": 245
+  },
+  "tools": {
+    "press_key": 352,
+    "click": 236
+  },
+  "candidate_repeat_fields_present": 0,
+  "noop_repeat_true": 588,
+  "states_by_game_seed_anchor_pre": 55,
+  "states_with_over_four_candidate_rows": 46,
+  "max_candidates_in_state": 17,
+  "source_sha_overlap_train_validation": [],
+  "pre_hash_overlap_train_validation": 0,
+  "blind_arm_counts": {
+    "X": 107,
+    "Y": 2
+  },
+  "blind_Y_ids": [
+    "cal-108",
+    "cal-109"
+  ],
+  "delayed_proxy_game_counts": {
+    "replicated_fredygames:cruel_mines": 9
+  },
+  "background_proxy_score_values": [
+    0.0
+  ],
+  "selector_counterexamples": {
+    "event_index_not_grid": {
+      "input": [
+        {
+          "frame": 0
+        },
+        {
+          "frame": 400
+        },
+        {
+          "frame": 401
+        },
+        {
+          "frame": 402
+        },
+        {
+          "frame": 403
+        },
+        {
+          "frame": 404
+        },
+        {
+          "frame": 405,
+          "verified_effect": true
+        }
+      ],
+      "actual": [
+        {
+          "kind": "CP_PRE_FIRST_EFFECT",
+          "frame": 400
+        }
+      ],
+      "expected": "No anchor is 3-5 four-frame grids before frame 405"
+    },
+    "duplicate_frame_across_types": {
+      "input": [
+        {
+          "frame": 4,
+          "verified_prime": true
+        },
+        {
+          "frame": 8,
+          "handoff": "POLICY_ACCEPTED",
+          "effect": "NO_EFFECT"
+        }
+      ],
+      "actual": [
+        {
+          "kind": "CP_CONTROLLER_HANDOFF",
+          "frame": 8
+        },
+        {
+          "kind": "CP_POST_PRIME_FAIL",
+          "frame": 8
+        }
+      ],
+      "expected": "Deduplicate by actual checkpoint identity and retain multi-tags"
+    },
+    "early_event_with_no_verified_effect": {
+      "input": [
+        {
+          "frame": 4,
+          "run_observed_to_frame": 500,
+          "effect": "UNKNOWN"
+        }
+      ],
+      "actual": [
+        {
+          "kind": "CP_GATE_STALL",
+          "frame": 4
+        }
+      ],
+      "expected": "A frame-4 event alone does not establish 25-second stall"
+    },
+    "alternating_no_effect": {
+      "input": [
+        {
+          "frame": 4,
+          "action_key": "a",
+          "effect": "NO_EFFECT"
+        },
+        {
+          "frame": 8,
+          "action_key": "b",
+          "effect": "NO_EFFECT"
+        },
+        {
+          "frame": 12,
+          "action_key": "a",
+          "effect": "NO_EFFECT"
+        },
+        {
+          "frame": 16,
+          "action_key": "b",
+          "effect": "NO_EFFECT"
+        }
+      ],
+      "actual": [],
+      "expected": "ABAB is not detected although the Argon proposal includes alternating actions"
+    }
+  },
+  "model_assisted_summary": {
+    "annotated": 107,
+    "classes": {
+      "NO_EFFECT": 53,
+      "INSUFFICIENT_EVIDENCE": 18,
+      "ATTRIBUTABLE_EFFECT": 36
+    },
+    "positive_arm_errors": 0,
+    "verified_background_negatives": 19,
+    "source_families": [
+      "replicated_autopilot",
+      "replicated_fredygames",
+      "replicated_neighbors",
+      "synthetic_batch2"
+    ],
+    "calibration_ready": false,
+    "ordering_authorized": false,
+    "model_assisted_pilot": true
+  },
+  "existing_scorer_folds": {
+    "naive_frame_delta_cross_family": {
+      "replicated_autopilot": {
+        "threshold": 0.025,
+        "validation": {
+          "positives": 13,
+          "background": 2,
+          "recall": 1.0,
+          "background_fpr": 0.0
+        }
+      },
+      "replicated_fredygames": {
+        "threshold": 0.1,
+        "validation": {
+          "positives": 10,
+          "background": 1,
+          "recall": 0.6,
+          "background_fpr": 0.0
+        }
+      },
+      "replicated_neighbors": {
+        "threshold": 0.025,
+        "validation": {
+          "positives": 11,
+          "background": 13,
+          "recall": 1.0,
+          "background_fpr": 0.0
+        }
+      },
+      "synthetic_batch2": {
+        "threshold": 0.025,
+        "validation": {
+          "positives": 2,
+          "background": 3,
+          "recall": 1.0,
+          "background_fpr": 0.0
+        }
+      }
+    }
+  }
+}

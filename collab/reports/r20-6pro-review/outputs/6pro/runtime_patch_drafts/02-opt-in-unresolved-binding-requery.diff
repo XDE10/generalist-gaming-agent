@@ -1,0 +1,82 @@
+--- a/src/game_compiler/controller.py
++++ b/src/game_compiler/controller.py
+@@ -698,6 +698,7 @@
+         self._learned_shadow_enabled = (os.environ.get("GGC_LEARNED_EVIDENCE_SHADOW") == "1"
+                                         if learned_evidence_shadow is None else learned_evidence_shadow)
+         self._control_recovery = os.environ.get("GGC_CONTROL_RECOVERY") == "1"
++        self._binding_requery = os.environ.get("GGC_BINDING_REQUERY", "0") == "1"
+         self._temporal_enabled = os.environ.get("GGC_TEMPORAL_EVIDENCE") == "1"
+         self._memory_enabled = os.environ.get("GGC_EPISODE_MEMORY") == "1"
+         self._program_enabled = os.environ.get("GGC_PROGRAM_RUNTIME") == "1" and not shadow
+@@ -1283,9 +1284,16 @@
+                 )
+         has_queued_plan = (self._inbox.plan is not None or self._deferred_policy is not None) and may_act
+         has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
++        # Binding readiness is prospective; executable_stamp is a later dispatch receipt.
++        # Preserve the old policy for execution while an optional bounded requery runs.
++        reusable_vlm_policy = has_vlm_policy and (
++            not self._binding_requery or self._policy_bindings_resolved(self._vlm_policy, view)
++        )
++        if has_vlm_policy and not reusable_vlm_policy:
++            self._turn_counts["policy_fate:mounted_unresolved"] += 1
+         estimate, cost_kind = self.worker.estimate_cost()
+         route = self.router.route(view, progress,
+-                                  has_valid_macro=self.macro.active or self._option is not None or has_queued_plan or has_vlm_policy,
++                                  has_valid_macro=self.macro.active or self._option is not None or has_queued_plan or reusable_vlm_policy,
+                                   inflight=self.worker.inflight,
+                                   measured_cost_by_kind=self.worker.costs_for(stamp.episode_epoch),
+                                   cost_kind=cost_kind, estimated_next_gpu_s=estimate,
+@@ -1326,7 +1334,7 @@
+                          and self._deferred_policy is None
+                          and state.picture_frame == stamp.frame
+                          and (not isinstance(freshness, Mapping) or fresh_source)
+-                         and (not has_vlm_policy or compile_grant is not None))
++                         and (not reusable_vlm_policy or compile_grant is not None))
+         if (wants_compile and self._is_vlm and self._last_compile_frame is not None
+                 and stamp.frame - self._last_compile_frame < self.compile_cooldown_frames):
+             self._turn_counts["compile_cooldown_suppressed"] += 1
+@@ -2581,6 +2589,20 @@
+                           and 0 <= frame - ev.frame_window[1] <= 8 for ev in self.progress.recent(16)),
+         }
+ 
++    @staticmethod
++    def _policy_bindings_resolved(artifact: CompiledPolicyArtifact, view: FrameView) -> bool:
++        if not artifact.is_current(view.stamp):
++            return False
++        # Preserve the existing any-binding semantics; a separate change must
++        # validate exactly which roles the selected rule requires.
++        return not artifact.role_bindings or any(
++            binding.is_active(view.stamp) and any(
++                target.is_current(view.stamp)
++                and (target.handle_id in {binding.mark_id, binding.handle_id} or target.label == binding.mark_id)
++                for target in view.targets
++            ) for binding in artifact.role_bindings.values()
++        )
++
+     def active_vlm_policy_mount(self, fps: float) -> PolicyAvailability | None:
+         """Expose source expiry and evidence-backed executability, never mount-time TTL."""
+         artifact = self._vlm_policy
+@@ -2591,13 +2613,7 @@
+         current = view is not None and view.stamp == stamp and artifact.is_current(stamp)
+         roles_resolved = not artifact.role_bindings
+         if current and artifact.role_bindings:
+-            roles_resolved = any(
+-                binding.is_active(stamp) and any(
+-                    target.is_current(stamp)
+-                    and (target.handle_id in {binding.mark_id, binding.handle_id} or target.label == binding.mark_id)
+-                    for target in view.targets
+-                ) for binding in artifact.role_bindings.values()
+-            )
++            roles_resolved = self._policy_bindings_resolved(artifact, view)
+         executable = (current and roles_resolved and getattr(self, "_policy_executable_stamp", None) == stamp
+                       and os.environ.get("GGC_DISABLE_CPG") != "1")
+         return PolicyAvailability(artifact.stamp, artifact.expires_at_frame, roles_resolved,
+@@ -2746,7 +2762,7 @@
+                                  "program_runtime": self._program_enabled},
+                 "r19_features": {"consult_effect_audit": self._effect_audit, "queue_context": self._queue_enabled,
+                                  "temporal_motion": self._temporal_motion, "typed_fact_memory": self._typed_facts,
+-                                 "causal_tracking": self._causal_tracking},
++                                 "causal_tracking": self._causal_tracking, "binding_requery": self._binding_requery},
+                 "tracking_stats": self._tracking.stats() if self._tracking is not None else {},
+                 "queue_deferred_turns": self._turn_counts["queue_deferred_turns"],
+                 "queue_policy_reject_reasons": {key.split(":", 1)[1]: value for key, value in self._turn_counts.items()

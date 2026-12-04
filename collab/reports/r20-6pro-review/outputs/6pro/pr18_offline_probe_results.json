@@ -1,0 +1,59 @@
+{
+  "source_sha": "bd64619a0206bff35b330f47077058982ddb73c1",
+  "offline": true,
+  "model_calls": 0,
+  "gpu_calls": 0,
+  "real_games": 0,
+  "numpy": "2.3.5",
+  "pillow": "13.0.0",
+  "probes": [
+    {
+      "probe": "delayed_visible_onset",
+      "scope": "synthetic_AST_only",
+      "effective_frame": 4,
+      "first_followup_frame": 8,
+      "visible_onset_frame": 12,
+      "pending_after_first_followup": false,
+      "counts": {
+        "accepted_non_skip": 1,
+        "no_clear_visual_change": 1
+      },
+      "samples": [
+        {
+          "status": "no_clear_visual_change",
+          "tool": "press_key",
+          "effective_frame": 4,
+          "observed_frame": 8,
+          "mean_rgb_delta": 0.0
+        }
+      ]
+    },
+    {
+      "probe": "unrelated_background_flash",
+      "scope": "synthetic_AST_only",
+      "counts": {
+        "accepted_non_skip": 1,
+        "visual_change_above_baseline": 1
+      },
+      "interpretation": "visual label behaves as named; this is not a causal effect detector"
+    },
+    {
+      "probe": "running_coach_reset",
+      "scope": "synthetic_AST_only",
+      "cancelled": false,
+      "slot_blocked_after_reset": true,
+      "slot_free_after_old_completion": true,
+      "old_reply_wrote_new_conversation": false
+    },
+    {
+      "probe": "duplicate_receipt_monotonic_frames",
+      "scope": "synthetic_AST_only",
+      "counts": {
+        "accepted_non_skip": 1,
+        "unobservable_interval": 1,
+        "receipt_unknown": 1
+      },
+      "interpretation": "simple stale-receipt replay is rejected by existing frame ordering; no duplicate-dispatch bug proven"
+    }
+  ]
+}

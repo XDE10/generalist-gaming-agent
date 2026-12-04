@@ -1,0 +1,18 @@
+{
+  "created_at_utc": "2026-12-04T03:47:08.206428+00:00",
+  "source_commit": "790406ce6d575fc3e254566ea96fcb72f2476a43",
+  "review_key_opened": false,
+  "labels_sha256": "785d1b34408c704223e9ddaed4041ac492f3badbb5765d3370ad015be16f9812",
+  "total": 109,
+  "reviewed_blind": 107,
+  "prior_exposure_exclusions": [
+    "cal-006",
+    "cal-010"
+  ],
+  "counts": {
+    "ATTRIBUTABLE_EFFECT": 36,
+    "NO_EFFECT": 53,
+    "INSUFFICIENT_EVIDENCE": 18
+  },
+  "human_label_count": 0
+}

@@ -1,0 +1,248 @@
+{
+  "schema": "r20_6pro_repository_files_v1",
+  "base_commit": "a3466de925e1ec3a3151a88587ca93deeaa48922",
+  "producer": "6pro",
+  "scope": "Current expanded repository output; manifest itself excluded. Original ZIP uses original-package-manifest.json.",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 106,
+      "sha256": "c3f556cb8e52e3a831c0c68d0241704921a022e44f24fa199658c1d009607c89"
+    },
+    {
+      "path": "6pro-report.txt",
+      "bytes": 28341,
+      "sha256": "c850e6b9b53db392d5a1d4970c7028fd0ff61a6446bb2a78a09ede5a2623b7c4"
+    },
+    {
+      "path": "GGA_R20_Audit_Package_2026-12-04.zip",
+      "bytes": 119824,
+      "sha256": "d7fc28a44c04a963a0359178a098deb36d0a1ac4ba8db3bd863c1089ea7d7a96"
+    },
+    {
+      "path": "GGA_R20_Independent_Audit_2026-12-04.md",
+      "bytes": 46096,
+      "sha256": "61e34b1c20d33eb1cb7e2dbdd3fd32443aa4f474740bf9ea68659b3f8140ee86"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2692,
+      "sha256": "96abca01337d68c3d27aa1a1717096a4700ae8a4ee5e45deb6e3c2177fd25a0a"
+    },
+    {
+      "path": "README_AUDIT.md",
+      "bytes": 5407,
+      "sha256": "3d83642006bf0dfc206b8c752dc6c8d5fd1be3de7a570ef2f0c1ee33b42c906c"
+    },
+    {
+      "path": "access-and-version-checks.json",
+      "bytes": 1683,
+      "sha256": "6b42e7426f77045617dd2636bdc28916d6c111b24b1af4edada826f075a75efa"
+    },
+    {
+      "path": "argon_calibration_review.md",
+      "bytes": 25392,
+      "sha256": "ef56c14762ebc97da245d0e42a573145404a16cf239a256b047221ce4c55cede"
+    },
+    {
+      "path": "argon_inputs/audit_packet_offline.py",
+      "bytes": 4490,
+      "sha256": "3375e0469bf2363e0b7a9b767371cecda61f5c3ed574648513a7faebfebdffff"
+    },
+    {
+      "path": "argon_inputs/blind-freeze-receipt.json",
+      "bytes": 476,
+      "sha256": "2a8f339b2fde6209b179cd8cabac0b7da1de517ef0ff8a71803767bce54c64d7"
+    },
+    {
+      "path": "argon_inputs/calibration-audit-results.json",
+      "bytes": 4596,
+      "sha256": "a9ed5b38aecf2c3b7cc7c0e8ccb4f45bfd86e465abbecc80e8030a0f23a3dc48"
+    },
+    {
+      "path": "argon_inputs/existing-scorer-pilot-output.jsons",
+      "bytes": 992,
+      "sha256": "b277613f166d71001a9e934e2b9e93a388afe6b852ae032c7e08fded0141a519"
+    },
+    {
+      "path": "argon_inputs/model-assisted-blind-labels.jsonl",
+      "bytes": 62054,
+      "sha256": "785d1b34408c704223e9ddaed4041ac492f3badbb5765d3370ad015be16f9812"
+    },
+    {
+      "path": "argon_patch_drafts/001-independent-blind-sampling.patch",
+      "bytes": 1546,
+      "sha256": "9ec32d3e83769b3b527581467ca4d6506449b59ee0d1a863a8c909e504af6ad0"
+    },
+    {
+      "path": "argon_patch_drafts/002-typed-calibration-gate.patch",
+      "bytes": 3807,
+      "sha256": "0ecaed3a73e065267bc0a3f3ee2c0b65ca131d52bb1a7091f5e32a9ee76f80ce"
+    },
+    {
+      "path": "argon_patch_drafts/003-frame-based-checkpoint-selection.patch",
+      "bytes": 2557,
+      "sha256": "14b8fc66444015ace7fbee0d45090265680ac87c4e6416e0f7287d2801fb8cd6"
+    },
+    {
+      "path": "argon_patch_drafts/draft-manifest.json",
+      "bytes": 999,
+      "sha256": "58b1d4fe39134bdd1f2ccc5bfc041b16b24dae397ceb2f5b0012af62aac6727f"
+    },
+    {
+      "path": "audit-input-manifest.json",
+      "bytes": 14469,
+      "sha256": "255d9c3342de2847b46571a587f5fe06b264eb42f8e1d9730bbcd8383ac44de2"
+    },
+    {
+      "path": "audit-output/evidence-audit-execution.json",
+      "bytes": 283,
+      "sha256": "0c9935277a7c9f4a32ac1b34a5af75d9fa5c51d6bd90b543deca70b5faf453a0"
+    },
+    {
+      "path": "audit-output/evidence-audit-run.log",
+      "bytes": 1889,
+      "sha256": "fc03045451cf21d284e343988e1e7b7b8b6ff37787dd518ca21bbf1c98820f2e"
+    },
+    {
+      "path": "audit-output/evidence-ledger.csv",
+      "bytes": 26901,
+      "sha256": "7f20e64bc6b908ed6338f307789591938c9e2534070743837c1e0e1e588bc086"
+    },
+    {
+      "path": "audit-output/evidence-recalculation.json",
+      "bytes": 30500,
+      "sha256": "24dcee632a75ddb93b012fe8d39b97a3e2d14953ec1c0c4ee3ace835c8c26aa0"
+    },
+    {
+      "path": "audit_evidence.py",
+      "bytes": 9453,
+      "sha256": "08fc43bdee163ebdc726ff721d6cecc88e1690c3241009706e9353599d719756"
+    },
+    {
+      "path": "original-package-manifest.json",
+      "bytes": 7284,
+      "sha256": "2e9e4f6303fd69c1819f7e0507c2f32c7fad798da08977767d45b7734d8d0b8e"
+    },
+    {
+      "path": "package-validation.json",
+      "bytes": 2670,
+      "sha256": "a9a9b343adff44c62bddee831c7d971e2283e57bdfe7433ad0fd4685534c61b3"
+    },
+    {
+      "path": "pr-snapshot.json",
+      "bytes": 50626,
+      "sha256": "81dacb6a2b3c41703bdaabeab6f7c7257cf3cd610cccfab09670638487838975"
+    },
+    {
+      "path": "pr18_aligned_diff.patch",
+      "bytes": 14402,
+      "sha256": "fcf167fc12285dbcbdfe3821489c9d1ab5d7c2ae982ce425a5d3b02f7ee9c933"
+    },
+    {
+      "path": "pr18_offline_probe_results.json",
+      "bytes": 1633,
+      "sha256": "e2423b7140efbeb38273f45e73a965addc48c2c434d04b3f8e0172ab144ad411"
+    },
+    {
+      "path": "pr18_offline_probes.py",
+      "bytes": 5449,
+      "sha256": "6ddb8c3c36511b179acd4ef3cbbc1dd1f7420a8c57106dfded75da4b6d5e1fbe"
+    },
+    {
+      "path": "pr18_shadow_window_draft.patch",
+      "bytes": 5539,
+      "sha256": "6ab20cfb6cc86d2ea50d9e5f747bb35b95548df41d59de6b168bebd6c77c96b0"
+    },
+    {
+      "path": "prepare_audit_inputs.py",
+      "bytes": 2638,
+      "sha256": "0c01b5075000fc7373ea8e26de83ffd078f87100d44c35aa5e338b3444fdc86f"
+    },
+    {
+      "path": "public_reference_review.md",
+      "bytes": 21227,
+      "sha256": "033ebf999e7f6906917e2ae12fd76e66b95a397a0f495426d43fb66bde35d7d6"
+    },
+    {
+      "path": "repository-handoff.json",
+      "bytes": 3021,
+      "sha256": "908a41c1737c11eb11d52373c3fe2cda5001f805c56b637ed5c6903c6f99792a"
+    },
+    {
+      "path": "runtime_chain_review.md",
+      "bytes": 27306,
+      "sha256": "f4add60288510649cfe422c2b482febc01bbaa9bde598ba7bd008d66f71cae81"
+    },
+    {
+      "path": "runtime_counterexamples.json",
+      "bytes": 3673,
+      "sha256": "af902d8df342e353810d818f512327fae90105b2d2565879f11c913896e6eeb9"
+    },
+    {
+      "path": "runtime_counterexamples.py",
+      "bytes": 5279,
+      "sha256": "51bb65cab580c7c47428756e8184b8fe2707fe240bebbffae206cc7436f0a950"
+    },
+    {
+      "path": "runtime_patch_drafts/01-preserve-runtime-diagnostics.diff",
+      "bytes": 1394,
+      "sha256": "2674a995f0b6288ea079635b8d23a619cc85f53727207e21fdc0b32936b57eb3"
+    },
+    {
+      "path": "runtime_patch_drafts/02-opt-in-unresolved-binding-requery.diff",
+      "bytes": 5552,
+      "sha256": "4c7189c153351db33678d77077c65fc980851c87275e962eab2e0f4b9c4cacf6"
+    },
+    {
+      "path": "validation-logs/01.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation-logs/01.stdout.log",
+      "bytes": 180,
+      "sha256": "63809b6124324f5c30bd891bf745d1b6fc301c91cef30474048525e86178363d"
+    },
+    {
+      "path": "validation-logs/02.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation-logs/02.stdout.log",
+      "bytes": 1780,
+      "sha256": "8fc5b7aa3232fd367445003481032ad9d5d92f5ca95b764e9389f25737f527da"
+    },
+    {
+      "path": "validation-logs/03.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation-logs/03.stdout.log",
+      "bytes": 128,
+      "sha256": "c414061417048b9c07ecb227f5a4281a9207ecd5b049615a38a464670fcee44a"
+    },
+    {
+      "path": "validation-logs/04.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation-logs/04.stdout.log",
+      "bytes": 1660,
+      "sha256": "3b42bb5b0ec4478aa3bed9106f3be888cb509cfc72a2c9f6b44fb0a2e82d3f1d"
+    },
+    {
+      "path": "validation-logs/05.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation-logs/05.stdout.log",
+      "bytes": 4596,
+      "sha256": "a9ed5b38aecf2c3b7cc7c0e8ccb4f45bfd86e465abbecc80e8030a0f23a3dc48"
+    }
+  ]
+}

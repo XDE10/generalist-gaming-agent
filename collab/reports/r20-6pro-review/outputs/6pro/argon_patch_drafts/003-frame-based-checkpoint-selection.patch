@@ -1,0 +1,49 @@
+--- a/collab/reports/r20-6pro-review/build_calibration.py
++++ b/collab/reports/r20-6pro-review/build_calibration.py
+@@ -42,16 +42,18 @@
+         return 'key_input'
+     return 'other'
+ 
+-def checkpoint(events):
++def checkpoint(events, grid_frames=4):
++    if type(grid_frames) is not int or grid_frames <= 0:
++        raise ValueError('grid_frames must be a positive integer')
+     types = defaultdict(list)
+-    first = next((i for i,e in enumerate(events) if e.get('verified_effect') is True), None)
++    first = next((e['frame'] for e in events if e.get('verified_effect') is True), None)
+     repeated = 0
+     last = None
+     for i, event in enumerate(events):
+         frame = event['frame']
+-        if event.get('bootstrap_uncertain') is True or (frame < 500 and first is None and event.get('run_observed_to_frame',0)>=500):
++        if event.get('bootstrap_uncertain') is True or (frame >= 500 and first is None and event.get('effect_audit_complete_to_frame',-1)>=frame):
+             types['CP_GATE_STALL'].append(frame)
+-        if first is not None and first-5 <= i <= first-3:
++        if first is not None and first-5*grid_frames <= frame <= first-3*grid_frames:
+             types['CP_PRE_FIRST_EFFECT'].append(frame)
+         action = event.get('action_key')
+         repeated = 1 + (repeated if action==last else 0) if action and event.get('effect')=='NO_EFFECT' else 0
+@@ -66,7 +68,12 @@
+     selected=[]
+     for kind in order:
+         if types[kind]:
+-            selected.append({'kind':kind,'frame':types[kind][0]})
++            frame=types[kind][0]
++            existing=next((row for row in selected if row['frame']==frame), None)
++            if existing is not None:
++                existing.setdefault('additional_kinds',[]).append(kind)
++            else:
++                selected.append({'kind':kind,'frame':frame})
+     return selected[:4]
+ 
+ def main():
+@@ -118,8 +125,7 @@
+              dict(frame=12,verified_prime=True),dict(frame=16,effect='NO_EFFECT',action_key='a'),
+              dict(frame=20,effect='NO_EFFECT',action_key='a'),dict(frame=24,effect='NO_EFFECT',action_key='a'),
+              dict(frame=28,verified_effect=True)]
+-    assert {row['kind'] for row in checkpoint(fixture)} == {'CP_CONTROLLER_HANDOFF','CP_POST_PRIME_FAIL',
+-        'CP_PRE_FIRST_EFFECT','CP_REPEATED_NO_EFFECT'}
++    assert len({row['frame'] for row in checkpoint(fixture)}) == len(checkpoint(fixture))
+     assert checkpoint([dict(frame=4,bootstrap_uncertain=True)])==[{'kind':'CP_GATE_STALL','frame':4}]
+ 
+ if __name__=='__main__':

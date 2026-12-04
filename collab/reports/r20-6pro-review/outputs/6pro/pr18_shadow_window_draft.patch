@@ -1,0 +1,96 @@
+--- a/references/gga-0388-stateful-coach/agent.ipynb::cell20
++++ b/references/gga-0388-stateful-coach/agent.ipynb::cell20
+@@ class ActionEffectAudit:
++    # Draft for the normalized source of Cell 20, not a patch against JSON bytes.
++    # This remains observational. No value below may affect action selection.
++    HORIZON_FRAMES = 12
++    SAMPLE_OFFSETS = (0, 4, 8, 12)
+@@ def flush(self):
+             row = dict(episode=self.episode, steps=self.steps, counts=self.counts,
+                        neutral_intervals=len(self.idle), samples=self.samples)
++            row.update(schema_version=2, cumulative=True, ranking_eligible=False)
+@@
+-    def record(self, obs, action):
++    def record(self, obs, action, *, context=None):
++        # The collector supplies public-observation-derived stable scene_id,
++        # crop_box, viewport and observation_contract_hash. None is explicit
++        # missing context; never infer stable scene identity from pixel change.
++        context = dict(context or {})
+         frame = obs.frame
+@@
+         if restarted or (previous is not None and frame < previous[0]):
+             if self.pending is not None:
+-                self._event('interrupted', self.pending[0], self.pending[1], frame)
++                self._close_pending('interrupted', frame)
+@@
+-        if self.pending is not None and frame > self.pending[1]:
+-            observed_tool, start, before = self.pending
+-            # The current screenshot is pre-input. A new input at this frame cannot explain its pixels.
+-            overlapping = not (accepted and (tool == 'skip' or effective == frame))
+-            if drops or receipt.get('notice') or overlapping or frame - start > 16:
+-                self._event('unobservable_interval', observed_tool, start, frame)
+-            else:
+-                delta = self._delta(before, pixels)
+-                if len(self.idle) < 2:
+-                    status = 'insufficient_neutral_baseline'
+-                else:
+-                    threshold = max(1.0, 2.0 * float(np.median(self.idle)))
+-                    status = 'visual_change_above_baseline' if delta > threshold else 'no_clear_visual_change'
+-                self._event(status, observed_tool, start, frame, round(delta, 4))
+-            self.pending = None
++        if self.pending is not None and frame > self.pending['start']:
++            p = self.pending
++            offset = frame - p['start']
++            stable_context = (p['context'] and context == p['context'])
++            interval_known = accepted and (tool == 'skip' or effective == frame)
++            if not stable_context:
++                self._close_pending('insufficient_scene_or_crop_context', frame)
++            elif drops or receipt.get('notice') or not interval_known:
++                self._close_pending('unobservable_interval', frame)
++            elif offset > self.HORIZON_FRAMES:
++                self._close_pending('incomplete_window', frame)
++            else:
++                if offset in self.SAMPLE_OFFSETS:
++                    p['deltas'][offset] = self._delta(p['before'], pixels)
++                if offset == self.HORIZON_FRAMES:
++                    if set(p['deltas']) != set(self.SAMPLE_OFFSETS):
++                        status = 'incomplete_window'
++                    elif len(self.idle) < 2:
++                        status = 'insufficient_neutral_baseline'
++                    else:
++                        threshold = max(1.0, 2.0 * float(np.median(self.idle)))
++                        changed = max(p['deltas'].values()) > threshold
++                        status = 'visual_change_above_baseline' if changed else 'no_clear_visual_change'
++                    self._close_pending(status, frame)
++                elif tool != 'skip':
++                    # The current image precedes this input, but later images
++                    # would mix the next input with this unfinished window.
++                    self._close_pending('input_coverage_interrupted', frame)
+@@
+                 if self.pending is None and frame == effective and previous[2] and not receipt.get('replaced'):
+-                    self.pending = (tool, effective, pixels)
++                    self.pending = dict(tool=tool, start=effective, before=pixels,
++                                        context=context, deltas={0: 0.0},
++                                        receipt_key=(self.episode, received, effective, tool))
+@@
++    def _close_pending(self, status, frame):
++        p = self.pending
++        if p is None:
++            return
++        self._event(status, p['tool'], p['start'], frame,
++                    round(max(p['deltas'].values(), default=0.0), 4))
++        # Persist all offsets/context in a separate window row; old cumulative
++        # counts retain their names and must never be summed across snapshots.
++        row = dict(schema_version=2, row_kind='visual_window', episode=self.episode,
++                   receipt_key=p['receipt_key'], effective_frame=p['start'],
++                   observed_frame=frame, status=status, offsets=p['deltas'],
++                   context=p['context'], ranking_eligible=False,
++                   causal_label='INSUFFICIENT_EVIDENCE')
++        with open(str(self.path) + '.windows.jsonl', 'a', encoding='utf-8') as file:
++            file.write(json.dumps(row) + '\n')
++        self.pending = None
++
++    def finalize(self):
++        if self.pending is not None:
++            self._close_pending('incomplete_terminal_window', self.previous[0])
++        self.flush()

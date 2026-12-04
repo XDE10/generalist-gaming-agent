@@ -1,0 +1,25 @@
+--- a/scripts/run_wave16_g4_ab_suite.py
++++ b/scripts/run_wave16_g4_ab_suite.py
+@@ -237,6 +237,22 @@
+         } if orchestrator is not None else None,
+         "orchestrator_policy_coverage": coverage.get("effective_policy_coverage"),
+         "recent_completions": compiler.get("recent_completions", []),
++        # Additive diagnostics. They must survive policy/result retirement.
++        "runtime_diagnostics": {
++            "effective_budget": compiler.get("effective_budget"),
++            "r18_features": compiler.get("r18_features"),
++            "r19_features": compiler.get("r19_features"),
++            "router_rejections": compiler.get("router_rejections"),
++            "router_cost_by_kind": compiler.get("router_cost_by_kind"),
++            "policy_availability": compiler.get("policy_availability"),
++            "program_runtime_stats": compiler.get("program_runtime_stats"),
++            "queue_policy_reject_reasons": compiler.get("queue_policy_reject_reasons"),
++            "fatal_contract_errors": compiler.get("fatal_contract_errors"),
++            "fate_counts": {key: value for key, value in compiler.items()
++                            if key.startswith(("shield_veto:", "lease_reject:",
++                                               "plan_drop:", "queue_policy_rejected:",
++                                               "policy_fate:"))},
++        },
+     }
+ 
+ 

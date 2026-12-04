@@ -1,0 +1,1220 @@
+{
+  "schema": "independent_gga_audit_v1",
+  "execution": {
+    "models_loaded": false,
+    "gpu_used": false,
+    "games_run": false,
+    "scope": "archived result arithmetic"
+  },
+  "three_game_pairs": [
+    {
+      "game_id": "s21_survivor_draft",
+      "seed": 42,
+      "baseline_candidate_identity": {
+        "equal_keys": [
+          "game_id",
+          "seed",
+          "source_sha256",
+          "viewport",
+          "episode_frames",
+          "scoring"
+        ],
+        "missing_keys": [],
+        "self_contained_identity_complete": true
+      },
+      "candidate_public_identity": {
+        "equal_keys": [
+          "game_id",
+          "seed",
+          "source_sha256",
+          "episode_frames",
+          "scoring"
+        ],
+        "missing_keys": [
+          "viewport"
+        ],
+        "self_contained_identity_complete": false
+      },
+      "public_viewport_evidence": "producer checks official width/height, terminal viewport and canvas; omitted from result row",
+      "raw": {
+        "baseline": 2164,
+        "candidate": 2164,
+        "public": 2136
+      },
+      "normalized": {
+        "baseline": 1.0,
+        "candidate": 1.0,
+        "public": 1.0
+      },
+      "delta_public_minus_candidate": 0.0,
+      "delta_candidate_minus_baseline": 0.0,
+      "raw_delta_public_minus_candidate": -28
+    },
+    {
+      "game_id": "s22_sigil_deck",
+      "seed": 42,
+      "baseline_candidate_identity": {
+        "equal_keys": [
+          "game_id",
+          "seed",
+          "source_sha256",
+          "viewport",
+          "episode_frames",
+          "scoring"
+        ],
+        "missing_keys": [],
+        "self_contained_identity_complete": true
+      },
+      "candidate_public_identity": {
+        "equal_keys": [
+          "game_id",
+          "seed",
+          "source_sha256",
+          "episode_frames",
+          "scoring"
+        ],
+        "missing_keys": [
+          "viewport"
+        ],
+        "self_contained_identity_complete": false
+      },
+      "public_viewport_evidence": "producer checks official width/height, terminal viewport and canvas; omitted from result row",
+      "raw": {
+        "baseline": 0,
+        "candidate": 0,
+        "public": 12
+      },
+      "normalized": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "public": 0.017142857142857144
+      },
+      "delta_public_minus_candidate": 0.017142857142857144,
+      "delta_candidate_minus_baseline": 0.0,
+      "raw_delta_public_minus_candidate": 12
+    },
+    {
+      "game_id": "s23_crate_vault",
+      "seed": 42,
+      "baseline_candidate_identity": {
+        "equal_keys": [
+          "game_id",
+          "seed",
+          "source_sha256",
+          "viewport",
+          "episode_frames",
+          "scoring"
+        ],
+        "missing_keys": [],
+        "self_contained_identity_complete": true
+      },
+      "candidate_public_identity": {
+        "equal_keys": [
+          "game_id",
+          "seed",
+          "source_sha256",
+          "episode_frames",
+          "scoring"
+        ],
+        "missing_keys": [
+          "viewport"
+        ],
+        "self_contained_identity_complete": false
+      },
+      "public_viewport_evidence": "producer checks official width/height, terminal viewport and canvas; omitted from result row",
+      "raw": {
+        "baseline": 0,
+        "candidate": 0,
+        "public": 344
+      },
+      "normalized": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "public": 0.38222222222222224
+      },
+      "delta_public_minus_candidate": 0.38222222222222224,
+      "delta_candidate_minus_baseline": 0.0,
+      "raw_delta_public_minus_candidate": 344
+    }
+  ],
+  "long_run_pairs": [
+    {
+      "batch": "batch-1.json",
+      "game_id": "s21_survivor_draft",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "baseline": 1.0,
+        "hero_only": 1.0,
+        "budget_only": 1.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "baseline": 2164,
+        "hero_only": 2164,
+        "budget_only": 2164
+      },
+      "generation_attempts": {
+        "baseline": 1,
+        "hero_only": 3,
+        "budget_only": 11
+      },
+      "mounted": {
+        "baseline": 1,
+        "hero_only": 2,
+        "budget_only": 5
+      },
+      "dispatched": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      }
+    },
+    {
+      "batch": "batch-1.json",
+      "game_id": "s22_sigil_deck",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "hero_only": 0.0,
+        "budget_only": 0.0,
+        "baseline": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "generation_attempts": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "mounted": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "dispatched": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      }
+    },
+    {
+      "batch": "batch-1.json",
+      "game_id": "s23_crate_vault",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "budget_only": 0.0,
+        "baseline": 0.0,
+        "hero_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      },
+      "generation_attempts": {
+        "budget_only": 7,
+        "baseline": 3,
+        "hero_only": 3
+      },
+      "mounted": {
+        "budget_only": 7,
+        "baseline": 3,
+        "hero_only": 3
+      },
+      "dispatched": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      }
+    },
+    {
+      "batch": "batch-2.json",
+      "game_id": "s24_gem_cascade",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "baseline": 0.0,
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      },
+      "generation_attempts": {
+        "baseline": 3,
+        "hero_only": 4,
+        "budget_only": 7
+      },
+      "mounted": {
+        "baseline": 3,
+        "hero_only": 4,
+        "budget_only": 7
+      },
+      "dispatched": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      }
+    },
+    {
+      "batch": "batch-2.json",
+      "game_id": "s25_coil_serpent",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "hero_only": 0.0,
+        "budget_only": 0.0,
+        "baseline": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "generation_attempts": {
+        "hero_only": 3,
+        "budget_only": 7,
+        "baseline": 3
+      },
+      "mounted": {
+        "hero_only": 3,
+        "budget_only": 7,
+        "baseline": 3
+      },
+      "dispatched": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      }
+    },
+    {
+      "batch": "batch-2.json",
+      "game_id": "s26_prism_paddle",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "budget_only": 0.0,
+        "baseline": 0.0,
+        "hero_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      },
+      "generation_attempts": {
+        "budget_only": 7,
+        "baseline": 3,
+        "hero_only": 3
+      },
+      "mounted": {
+        "budget_only": 7,
+        "baseline": 3,
+        "hero_only": 3
+      },
+      "dispatched": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      }
+    },
+    {
+      "batch": "batch-3.json",
+      "game_id": "s27_scroll_bazaar",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "baseline": 0.0,
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      },
+      "generation_attempts": {
+        "baseline": 4,
+        "hero_only": 4,
+        "budget_only": 13
+      },
+      "mounted": {
+        "baseline": 3,
+        "hero_only": 3,
+        "budget_only": 9
+      },
+      "dispatched": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      }
+    },
+    {
+      "batch": "batch-3.json",
+      "game_id": "s28_lore_gate",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "hero_only": 0.0,
+        "budget_only": 0.0,
+        "baseline": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "generation_attempts": {
+        "hero_only": 3,
+        "budget_only": 7,
+        "baseline": 4
+      },
+      "mounted": {
+        "hero_only": 3,
+        "budget_only": 7,
+        "baseline": 4
+      },
+      "dispatched": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      }
+    },
+    {
+      "batch": "batch-3.json",
+      "game_id": "s29_pixel_mire",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "budget_only": 0.0,
+        "baseline": 0.0,
+        "hero_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      },
+      "generation_attempts": {
+        "budget_only": 23,
+        "baseline": 4,
+        "hero_only": 4
+      },
+      "mounted": {
+        "budget_only": 23,
+        "baseline": 4,
+        "hero_only": 4
+      },
+      "dispatched": {
+        "budget_only": 2410,
+        "baseline": 572,
+        "hero_only": 573
+      }
+    },
+    {
+      "batch": "batch-3.json",
+      "game_id": "s30_icon_atelier",
+      "seed": 42,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "baseline": 0.0,
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      },
+      "generation_attempts": {
+        "baseline": 5,
+        "hero_only": 5,
+        "budget_only": 19
+      },
+      "mounted": {
+        "baseline": 5,
+        "hero_only": 5,
+        "budget_only": 19
+      },
+      "dispatched": {
+        "baseline": 715,
+        "hero_only": 716,
+        "budget_only": 2702
+      }
+    },
+    {
+      "batch": "batch-4.json",
+      "game_id": "s21_survivor_draft",
+      "seed": 43,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "baseline": 1.0,
+        "hero_only": 1.0,
+        "budget_only": 1.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "baseline": 2170,
+        "hero_only": 2170,
+        "budget_only": 2170
+      },
+      "generation_attempts": {
+        "baseline": 3,
+        "hero_only": 3,
+        "budget_only": 15
+      },
+      "mounted": {
+        "baseline": 2,
+        "hero_only": 2,
+        "budget_only": 8
+      },
+      "dispatched": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      }
+    },
+    {
+      "batch": "batch-4.json",
+      "game_id": "s22_sigil_deck",
+      "seed": 43,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "hero_only": 0.0,
+        "budget_only": 0.0,
+        "baseline": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "generation_attempts": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "mounted": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "dispatched": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      }
+    },
+    {
+      "batch": "batch-4.json",
+      "game_id": "s23_crate_vault",
+      "seed": 43,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "budget_only": 0.0,
+        "baseline": 0.0,
+        "hero_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      },
+      "generation_attempts": {
+        "budget_only": 7,
+        "baseline": 3,
+        "hero_only": 3
+      },
+      "mounted": {
+        "budget_only": 7,
+        "baseline": 3,
+        "hero_only": 3
+      },
+      "dispatched": {
+        "budget_only": 0,
+        "baseline": 0,
+        "hero_only": 0
+      }
+    },
+    {
+      "batch": "batch-4.json",
+      "game_id": "s24_gem_cascade",
+      "seed": 43,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "baseline": 0.0,
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      },
+      "generation_attempts": {
+        "baseline": 3,
+        "hero_only": 4,
+        "budget_only": 7
+      },
+      "mounted": {
+        "baseline": 3,
+        "hero_only": 4,
+        "budget_only": 7
+      },
+      "dispatched": {
+        "baseline": 0,
+        "hero_only": 0,
+        "budget_only": 0
+      }
+    },
+    {
+      "batch": "batch-4.json",
+      "game_id": "s25_coil_serpent",
+      "seed": 43,
+      "identity": {
+        "hero_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        },
+        "budget_only": {
+          "equal_keys": [
+            "game_id",
+            "seed",
+            "source_sha256",
+            "viewport",
+            "episode_frames",
+            "scoring"
+          ],
+          "missing_keys": [],
+          "self_contained_identity_complete": true
+        }
+      },
+      "normalized_scores": {
+        "hero_only": 0.0,
+        "budget_only": 0.0,
+        "baseline": 0.0
+      },
+      "deltas": {
+        "hero_only": 0.0,
+        "budget_only": 0.0
+      },
+      "raw_scores": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      },
+      "generation_attempts": {
+        "hero_only": 3,
+        "budget_only": 7,
+        "baseline": 4
+      },
+      "mounted": {
+        "hero_only": 3,
+        "budget_only": 7,
+        "baseline": 4
+      },
+      "dispatched": {
+        "hero_only": 0,
+        "budget_only": 0,
+        "baseline": 0
+      }
+    }
+  ],
+  "cross_run_mismatches": [
+    {
+      "game_id": "s21_survivor_draft",
+      "differing_keys": [
+        "source_sha256"
+      ],
+      "kaggle_source_sha256": "e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579",
+      "long_source_sha256": "03758b4ae02a364f8e95131bce3c2ded221ee9c5cfa14c297b693b13a3ddeaa2"
+    },
+    {
+      "game_id": "s22_sigil_deck",
+      "differing_keys": [
+        "source_sha256"
+      ],
+      "kaggle_source_sha256": "9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032",
+      "long_source_sha256": "76ff14c7b4398abb9b6552b96dadb89959e4e20d35810d85d5395db9ffecdaac"
+    },
+    {
+      "game_id": "s23_crate_vault",
+      "differing_keys": [
+        "source_sha256"
+      ],
+      "kaggle_source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327",
+      "long_source_sha256": "3da98d0e0b383087d23d5b672f51f4ccb2f242a4e3b5949c7937a8df620afb71"
+    }
+  ],
+  "factor_budgets": {
+    "baseline": {
+      "max_consults": 16,
+      "max_inference_s": 6.0,
+      "emergency_reserve": 0.25,
+      "accounting_mode": "backend_reported"
+    },
+    "hero_only": {
+      "max_consults": 16,
+      "max_inference_s": 6.0,
+      "emergency_reserve": 0.25,
+      "accounting_mode": "backend_reported"
+    },
+    "budget_only": {
+      "max_consults": 32,
+      "max_inference_s": 180.0,
+      "emergency_reserve": 0.25,
+      "accounting_mode": "request_wall"
+    }
+  },
+  "three_game_means": {
+    "baseline": 0.3333333333333333,
+    "candidate": 0.3333333333333333,
+    "public": 0.46645502645502646
+  },
+  "three_game_mean_delta_public_minus_candidate": 0.13312169312169314,
+  "long_run": {
+    "status": "complete",
+    "archived_rows": 45,
+    "paired_game_seeds": 15,
+    "unique_games": 10,
+    "seeds": [
+      42,
+      43
+    ],
+    "completed_episode_seconds": 27000,
+    "score_means": {
+      "baseline": 0.13333333333333333,
+      "hero_only": 0.13333333333333333,
+      "budget_only": 0.13333333333333333
+    },
+    "mean_deltas": {
+      "hero_only": 0.0,
+      "budget_only": 0.0
+    },
+    "zero_dispatch_rows": 39,
+    "zero_generation_rows": 6,
+    "generation_sums": {
+      "baseline": 43,
+      "hero_only": 45,
+      "budget_only": 137
+    },
+    "normalization_saturation_rows": 6
+  },
+  "source_manifest": [
+    {
+      "path": "long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-1.json",
+      "archive_sha": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "bytes": 809669,
+      "sha256": "e07e60bf27bf9b4089c1412a38caee60220a88bdb6e1a73d24365a4de6f6e45d"
+    },
+    {
+      "path": "long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-2.json",
+      "archive_sha": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "bytes": 863759,
+      "sha256": "31338c5c75641b5f2a4291a6f4b2ad1788c8b8e4bb0626ecad36f31fdb7f0a97"
+    },
+    {
+      "path": "long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-3.json",
+      "archive_sha": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "bytes": 1381414,
+      "sha256": "94411aa428b330d7f6e073434b01cf713a5153615014578b74a91bc9e3309b0f"
+    },
+    {
+      "path": "long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-4.json",
+      "archive_sha": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "bytes": 1400442,
+      "sha256": "641a6dde0ec5eb3cea85acee4ba8733abed08683e101e86b26d91a9898b55dc4"
+    },
+    {
+      "path": "long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/long-status.json",
+      "archive_sha": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "bytes": 1385,
+      "sha256": "602db910460f2706a75c90d4fceb742b98f84e3c0746d657148be4150a57c706"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/pair-0-baseline.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 72729,
+      "sha256": "6f95424c97610169e5009e2207a6556dd64fd3e038143eadee7d99a6a16413e4"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/pair-0-candidate.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 75856,
+      "sha256": "57d9c82a009c3ab73e18ebed61433a2aaa725683935455e0347caeeca463be03"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/pair-1-baseline.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 70405,
+      "sha256": "9f532f71559b50e332b3e9012de7569fd09311f6f48748c1cc8804074c2de01f"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/pair-1-candidate.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 72343,
+      "sha256": "2935c0bdd13fa4292bd1fb7b2617693f466de1583d5e5c8952965d9950c2321d"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/pair-2-baseline.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 78889,
+      "sha256": "e143d86e6ce7582a6b91f6cb8c7b1b0e5f5d6f79a86bf033c8412c6b0fdf124b"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/pair-2-candidate.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 86850,
+      "sha256": "e7e8c31d148553004cabddc1af73a3963316840866d179e42399e8d877fdc74e"
+    },
+    {
+      "path": "pair/collab/reports/r19-kaggle-paired/r19-paired-status.json",
+      "archive_sha": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "bytes": 661,
+      "sha256": "b4758803695e286b144682af906bbb0da4601dcadf195e844a5eca81ffe795a2"
+    },
+    {
+      "path": "public/collab/reports/r19-public-reference/public-general-0.json",
+      "archive_sha": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "bytes": 646,
+      "sha256": "039e171884e390df998874b229a54b48ebd0db476151b1856e414bbf7925ce1a"
+    },
+    {
+      "path": "public/collab/reports/r19-public-reference/public-general-1.json",
+      "archive_sha": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "bytes": 652,
+      "sha256": "72301643642376741ca77e442b352e0885ffc27a7003a55fc57f9f53b2c1a9c1"
+    },
+    {
+      "path": "public/collab/reports/r19-public-reference/public-general-2.json",
+      "archive_sha": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "bytes": 657,
+      "sha256": "2294e9b68fa5d80484938436a6e31c96fcd90dc410be2eeca34358fca1344e97"
+    },
+    {
+      "path": "public/collab/reports/r19-public-reference/public-general-status.json",
+      "archive_sha": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "bytes": 1382,
+      "sha256": "720b353c1fa36af4dc9469f1721a7707c21539c2218f988f7dd7b0286105d289"
+    }
+  ]
+}

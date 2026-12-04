@@ -1,0 +1,125 @@
+{
+  "kind": "synthetic_cpu_unit_counterexamples",
+  "model_executed": false,
+  "game_executed": false,
+  "source_commit": "9aa2cec8223265dbbeef71525d671dacdad777c4",
+  "comparison_commit": "845956420da1daba38cf5f73277488cd89536fa2",
+  "network_devices": "Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n    lo:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0\n",
+  "network_routes": "",
+  "passed_assertions": true,
+  "cases": [
+    {
+      "case": "installed_unresolved",
+      "policy_present": true,
+      "availability": {
+        "source": {
+          "episode_epoch": 1,
+          "scene_epoch": 2,
+          "frame": 80
+        },
+        "expiry": 160,
+        "roles_resolved": false,
+        "executable": false,
+        "observed": {
+          "episode_epoch": 1,
+          "scene_epoch": 2,
+          "frame": 100
+        },
+        "mount_count": 1
+      },
+      "actual_route": {
+        "mode": "REUSE",
+        "urgency": "LOW",
+        "uncertainty": "LOW",
+        "branching": "LOW",
+        "reason": "reuse_verified_macro",
+        "rejection_reason": null
+      },
+      "single_boolean_change_route": {
+        "mode": "REQUEST_COMPILE",
+        "urgency": "LOW",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "uubr_low_u_high_hb",
+        "rejection_reason": null
+      }
+    },
+    {
+      "case": "resolved_but_before_record_action",
+      "roles_resolved": true,
+      "executable": false,
+      "warning": "Current tick resets executable stamp before routing; do not use this retrospective field as a prospective gate."
+    },
+    {
+      "case": "pointer_unknown",
+      "tested_845956": {
+        "mode": "REACTIVE",
+        "urgency": "MED",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "uubr_local_fallback",
+        "rejection_reason": null
+      },
+      "current_9aa2cec": {
+        "mode": "REQUEST_COMPILE",
+        "urgency": "MED",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "pointer_board_consult",
+        "rejection_reason": null
+      }
+    },
+    {
+      "case": "keyboard_unknown",
+      "tested_845956": {
+        "mode": "REACTIVE",
+        "urgency": "MED",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "uubr_local_fallback",
+        "rejection_reason": null
+      },
+      "current_9aa2cec": {
+        "mode": "REACTIVE",
+        "urgency": "MED",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "uubr_local_fallback",
+        "rejection_reason": null
+      }
+    },
+    {
+      "case": "high_hazard",
+      "tested_845956": {
+        "mode": "REACTIVE",
+        "urgency": "HIGH",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "high_urgency_local_skill",
+        "rejection_reason": null
+      },
+      "current_9aa2cec": {
+        "mode": "REACTIVE",
+        "urgency": "HIGH",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "high_urgency_local_skill",
+        "rejection_reason": null
+      }
+    },
+    {
+      "case": "default_budget_after_two_1_57s_calls",
+      "normal_gpu_limit": 4.5,
+      "spent": 3.15,
+      "estimate": 1.58,
+      "route": {
+        "mode": "REACTIVE",
+        "urgency": "LOW",
+        "uncertainty": "HIGH",
+        "branching": "LOW",
+        "reason": "consult_budget_or_cooldown",
+        "rejection_reason": "budget_exhausted"
+      }
+    }
+  ]
+}

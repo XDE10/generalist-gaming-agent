@@ -1,0 +1,15 @@
+{
+  "utc": "2026-12-04T03:46:30.761408+00:00",
+  "parent_namespace": "net:[4026532382]",
+  "method": "unshare -Urn",
+  "returncode": 0,
+  "command": [
+    "python",
+    "-B",
+    "audit_evidence.py",
+    "--evidence-root",
+    "evidence",
+    "--output-dir",
+    "audit-output"
+  ]
+}

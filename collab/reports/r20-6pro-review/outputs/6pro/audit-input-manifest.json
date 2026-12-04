@@ -1,0 +1,231 @@
+{
+  "repository": "XDE10/generalist-gaming-agent",
+  "sources": [
+    {
+      "revision": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "repository_path": "collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-1.json",
+      "local_path": "evidence/long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-1.json",
+      "bytes": 809669,
+      "sha256": "e07e60bf27bf9b4089c1412a38caee60220a88bdb6e1a73d24365a4de6f6e45d",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/47a0cd7909cdc48f29b311ef85ebe8904226aa13/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-1.json"
+    },
+    {
+      "revision": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "repository_path": "collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-2.json",
+      "local_path": "evidence/long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-2.json",
+      "bytes": 863759,
+      "sha256": "31338c5c75641b5f2a4291a6f4b2ad1788c8b8e4bb0626ecad36f31fdb7f0a97",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/47a0cd7909cdc48f29b311ef85ebe8904226aa13/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-2.json"
+    },
+    {
+      "revision": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "repository_path": "collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-3.json",
+      "local_path": "evidence/long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-3.json",
+      "bytes": 1381414,
+      "sha256": "94411aa428b330d7f6e073434b01cf713a5153615014578b74a91bc9e3309b0f",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/47a0cd7909cdc48f29b311ef85ebe8904226aa13/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-3.json"
+    },
+    {
+      "revision": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "repository_path": "collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-4.json",
+      "local_path": "evidence/long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-4.json",
+      "bytes": 1400442,
+      "sha256": "641a6dde0ec5eb3cea85acee4ba8733abed08683e101e86b26d91a9898b55dc4",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/47a0cd7909cdc48f29b311ef85ebe8904226aa13/collab/reports/r16-g4/colab-factor-seven-hours-20261204/batch-4.json"
+    },
+    {
+      "revision": "47a0cd7909cdc48f29b311ef85ebe8904226aa13",
+      "repository_path": "collab/reports/r16-g4/colab-factor-seven-hours-20261204/long-status.json",
+      "local_path": "evidence/long_final/collab/reports/r16-g4/colab-factor-seven-hours-20261204/long-status.json",
+      "bytes": 1385,
+      "sha256": "602db910460f2706a75c90d4fceb742b98f84e3c0746d657148be4150a57c706",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/47a0cd7909cdc48f29b311ef85ebe8904226aa13/collab/reports/r16-g4/colab-factor-seven-hours-20261204/long-status.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/pair-0-baseline.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/pair-0-baseline.json",
+      "bytes": 72729,
+      "sha256": "6f95424c97610169e5009e2207a6556dd64fd3e038143eadee7d99a6a16413e4",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/pair-0-baseline.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/pair-0-candidate.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/pair-0-candidate.json",
+      "bytes": 75856,
+      "sha256": "57d9c82a009c3ab73e18ebed61433a2aaa725683935455e0347caeeca463be03",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/pair-0-candidate.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/pair-1-baseline.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/pair-1-baseline.json",
+      "bytes": 70405,
+      "sha256": "9f532f71559b50e332b3e9012de7569fd09311f6f48748c1cc8804074c2de01f",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/pair-1-baseline.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/pair-1-candidate.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/pair-1-candidate.json",
+      "bytes": 72343,
+      "sha256": "2935c0bdd13fa4292bd1fb7b2617693f466de1583d5e5c8952965d9950c2321d",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/pair-1-candidate.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/pair-2-baseline.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/pair-2-baseline.json",
+      "bytes": 78889,
+      "sha256": "e143d86e6ce7582a6b91f6cb8c7b1b0e5f5d6f79a86bf033c8412c6b0fdf124b",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/pair-2-baseline.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/pair-2-candidate.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/pair-2-candidate.json",
+      "bytes": 86850,
+      "sha256": "e7e8c31d148553004cabddc1af73a3963316840866d179e42399e8d877fdc74e",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/pair-2-candidate.json"
+    },
+    {
+      "revision": "99ec58ab5e00504d3d648e25f71fc3e983f8f3d7",
+      "repository_path": "collab/reports/r19-kaggle-paired/r19-paired-status.json",
+      "local_path": "evidence/pair/collab/reports/r19-kaggle-paired/r19-paired-status.json",
+      "bytes": 661,
+      "sha256": "b4758803695e286b144682af906bbb0da4601dcadf195e844a5eca81ffe795a2",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/99ec58ab5e00504d3d648e25f71fc3e983f8f3d7/collab/reports/r19-kaggle-paired/r19-paired-status.json"
+    },
+    {
+      "revision": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "repository_path": "collab/reports/r19-public-reference/public-general-0.json",
+      "local_path": "evidence/public/collab/reports/r19-public-reference/public-general-0.json",
+      "bytes": 646,
+      "sha256": "039e171884e390df998874b229a54b48ebd0db476151b1856e414bbf7925ce1a",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/c85e6d246b0c77b876ef3b5af792d6d982c8abcc/collab/reports/r19-public-reference/public-general-0.json"
+    },
+    {
+      "revision": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "repository_path": "collab/reports/r19-public-reference/public-general-1.json",
+      "local_path": "evidence/public/collab/reports/r19-public-reference/public-general-1.json",
+      "bytes": 652,
+      "sha256": "72301643642376741ca77e442b352e0885ffc27a7003a55fc57f9f53b2c1a9c1",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/c85e6d246b0c77b876ef3b5af792d6d982c8abcc/collab/reports/r19-public-reference/public-general-1.json"
+    },
+    {
+      "revision": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "repository_path": "collab/reports/r19-public-reference/public-general-2.json",
+      "local_path": "evidence/public/collab/reports/r19-public-reference/public-general-2.json",
+      "bytes": 657,
+      "sha256": "2294e9b68fa5d80484938436a6e31c96fcd90dc410be2eeca34358fca1344e97",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/c85e6d246b0c77b876ef3b5af792d6d982c8abcc/collab/reports/r19-public-reference/public-general-2.json"
+    },
+    {
+      "revision": "c85e6d246b0c77b876ef3b5af792d6d982c8abcc",
+      "repository_path": "collab/reports/r19-public-reference/public-general-status.json",
+      "local_path": "evidence/public/collab/reports/r19-public-reference/public-general-status.json",
+      "bytes": 1382,
+      "sha256": "720b353c1fa36af4dc9469f1721a7707c21539c2218f988f7dd7b0286105d289",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/c85e6d246b0c77b876ef3b5af792d6d982c8abcc/collab/reports/r19-public-reference/public-general-status.json"
+    },
+    {
+      "revision": "9aa2cec8223265dbbeef71525d671dacdad777c4",
+      "repository_path": "src/game_compiler/contracts.py",
+      "local_path": "runtime_snapshot/src/game_compiler/contracts.py",
+      "bytes": 11766,
+      "sha256": "53625a45bb9a1d31d847f4846c78f772a4cfd0aa5f80119450cd17aa831b9eed",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/9aa2cec8223265dbbeef71525d671dacdad777c4/src/game_compiler/contracts.py"
+    },
+    {
+      "revision": "9aa2cec8223265dbbeef71525d671dacdad777c4",
+      "repository_path": "src/game_compiler/router.py",
+      "local_path": "runtime_snapshot/src/game_compiler/router.py",
+      "bytes": 15207,
+      "sha256": "3e3306b2d54a871a8d12c4c66db3bddb954a47e38744a0fa7e752cdd145e4e00",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/9aa2cec8223265dbbeef71525d671dacdad777c4/src/game_compiler/router.py"
+    },
+    {
+      "revision": "9aa2cec8223265dbbeef71525d671dacdad777c4",
+      "repository_path": "src/game_compiler/progress.py",
+      "local_path": "runtime_snapshot/src/game_compiler/progress.py",
+      "bytes": 22850,
+      "sha256": "16c9c91d45dd19ad4fefc91077087f4853555da60830735e27677bd5957461a6",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/9aa2cec8223265dbbeef71525d671dacdad777c4/src/game_compiler/progress.py"
+    },
+    {
+      "revision": "9aa2cec8223265dbbeef71525d671dacdad777c4",
+      "repository_path": "src/game_compiler/competition_orchestrator.py",
+      "local_path": "runtime_snapshot/src/game_compiler/competition_orchestrator.py",
+      "bytes": 32147,
+      "sha256": "d149b0280ec35dd8a44070e5ae57ea3f3bd41f32eb7d987753e6d90d9766d2f3",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/9aa2cec8223265dbbeef71525d671dacdad777c4/src/game_compiler/competition_orchestrator.py"
+    },
+    {
+      "revision": "9aa2cec8223265dbbeef71525d671dacdad777c4",
+      "repository_path": "src/game_compiler/controller.py",
+      "local_path": "runtime_snapshot/src/game_compiler/controller.py",
+      "bytes": 157795,
+      "sha256": "803294492c2a2555ae759956260b9a86f4ca322bb4c91e1054171dd91d4db3b1",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/9aa2cec8223265dbbeef71525d671dacdad777c4/src/game_compiler/controller.py"
+    },
+    {
+      "revision": "845956420da1daba38cf5f73277488cd89536fa2",
+      "repository_path": "src/game_compiler/router.py",
+      "local_path": "runtime_snapshot/src/game_compiler/router_tested.py",
+      "bytes": 14343,
+      "sha256": "bbccd85e6bae6abf73d861c78ab2f8450e468b1199fc9ebcf1f62f8971ecd40a",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/845956420da1daba38cf5f73277488cd89536fa2/src/game_compiler/router.py"
+    },
+    {
+      "revision": "bd64619a0206bff35b330f47077058982ddb73c1",
+      "repository_path": "references/gga-0388-stateful-coach/agent.ipynb",
+      "local_path": "pr18_candidate.ipynb",
+      "bytes": 324370,
+      "sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/bd64619a0206bff35b330f47077058982ddb73c1/references/gga-0388-stateful-coach/agent.ipynb"
+    },
+    {
+      "revision": "bd64619a0206bff35b330f47077058982ddb73c1",
+      "repository_path": "references/gga-0388-stateful-coach/LICENSE",
+      "local_path": "source-licenses/PR18_APACHE_2.0.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/bd64619a0206bff35b330f47077058982ddb73c1/references/gga-0388-stateful-coach/LICENSE"
+    },
+    {
+      "revision": "790406ce6d575fc3e254566ea96fcb72f2476a43",
+      "repository_path": "collab/reports/r20-6pro-review/review-key.json",
+      "local_path": "argon_inputs/collab/reports/r20-6pro-review/review-key.json",
+      "bytes": 32567,
+      "sha256": "c7612ee4c50f7027e18f82ae2bdbdf4563bc3b5920873380a676a0a8c69b29bd",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/790406ce6d575fc3e254566ea96fcb72f2476a43/collab/reports/r20-6pro-review/review-key.json"
+    },
+    {
+      "revision": "790406ce6d575fc3e254566ea96fcb72f2476a43",
+      "repository_path": "collab/reports/r20-6pro-review/paired-index.jsonl",
+      "local_path": "argon_inputs/collab/reports/r20-6pro-review/paired-index.jsonl",
+      "bytes": 951055,
+      "sha256": "593701cf7d2f832406c831fa3185886d88f059ceb67fc89921438e0329a60e24",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/790406ce6d575fc3e254566ea96fcb72f2476a43/collab/reports/r20-6pro-review/paired-index.jsonl"
+    },
+    {
+      "revision": "790406ce6d575fc3e254566ea96fcb72f2476a43",
+      "repository_path": "collab/reports/r20-6pro-review/build_calibration.py",
+      "local_path": "argon_inputs/collab/reports/r20-6pro-review/build_calibration.py",
+      "bytes": 6505,
+      "sha256": "804f138165df5756316673e89750cd819906a7a562d6993b02e72c4aa74d9e06",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/790406ce6d575fc3e254566ea96fcb72f2476a43/collab/reports/r20-6pro-review/build_calibration.py"
+    },
+    {
+      "revision": "790406ce6d575fc3e254566ea96fcb72f2476a43",
+      "repository_path": "collab/reports/r20-6pro-review/score_annotations.py",
+      "local_path": "argon_inputs/collab/reports/r20-6pro-review/score_annotations.py",
+      "bytes": 3615,
+      "sha256": "d586ec45ccbac16625b2762457cbe39267ca5119c68330bcd7f29a5652326c27",
+      "url": "https://github.com/XDE10/generalist-gaming-agent/blob/790406ce6d575fc3e254566ea96fcb72f2476a43/collab/reports/r20-6pro-review/score_annotations.py"
+    }
+  ],
+  "contains_game_sources": false,
+  "contains_sealed_content": false
+}
