@@ -703,6 +703,7 @@ class CompilerController:
         self._program_enabled = os.environ.get("GGC_PROGRAM_RUNTIME") == "1" and not shadow
         self._effect_audit = os.environ.get("GGC_CONSULT_EFFECT_AUDIT") == "1"
         self._queue_enabled = os.environ.get("GGC_QUEUE_CONTEXT") == "1"
+        self._binding_requery_enabled = os.environ.get("GGC_BINDING_REQUERY") == "1"
         self._temporal_motion = os.environ.get("GGC_TEMPORAL_MOTION") == "1"
         self._typed_facts = os.environ.get("GGC_TYPED_FACT_MEMORY") == "1"
         self._causal_tracking = os.environ.get("GGC_CAUSAL_TRACKING") == "1"
@@ -1282,10 +1283,24 @@ class CompilerController:
                     received_frame=stamp.frame,
                 )
         has_queued_plan = (self._inbox.plan is not None or self._deferred_policy is not None) and may_act
-        has_vlm_policy = self._vlm_policy is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
+        artifact = self._vlm_policy
+        has_vlm_policy = artifact is not None and os.environ.get("GGC_DISABLE_CPG") != "1"
+        reusable_vlm_policy = has_vlm_policy
+        # An installed policy can lose its semantic targets between frames. Reuse the
+        # executor's target resolution here without running the stateful executor.
+        if (self._binding_requery_enabled and artifact is not None and has_vlm_policy
+                and (self._program is None or not self._program.active)
+                and any(binding.role in {"hero", "hazard", "reward"}
+                        for binding in artifact.role_bindings.values())):
+            reusable_vlm_policy = bool(resolve_semantic_entities(
+                artifact.role_bindings, stamp, _tracked_role_targets(view, state, stamp), view.viewport, fps,
+            ))
+            if not reusable_vlm_policy:
+                self._turn_counts["vlm_reuse_binding_unresolved"] += 1
         estimate, cost_kind = self.worker.estimate_cost()
         route = self.router.route(view, progress,
-                                  has_valid_macro=self.macro.active or self._option is not None or has_queued_plan or has_vlm_policy,
+                                  has_valid_macro=(self.macro.active or self._option is not None
+                                                   or has_queued_plan or reusable_vlm_policy),
                                   inflight=self.worker.inflight,
                                   measured_cost_by_kind=self.worker.costs_for(stamp.episode_epoch),
                                   cost_kind=cost_kind, estimated_next_gpu_s=estimate,
@@ -1326,7 +1341,7 @@ class CompilerController:
                          and self._deferred_policy is None
                          and state.picture_frame == stamp.frame
                          and (not isinstance(freshness, Mapping) or fresh_source)
-                         and (not has_vlm_policy or compile_grant is not None))
+                         and (not reusable_vlm_policy or compile_grant is not None))
         if (wants_compile and self._is_vlm and self._last_compile_frame is not None
                 and stamp.frame - self._last_compile_frame < self.compile_cooldown_frames):
             self._turn_counts["compile_cooldown_suppressed"] += 1
