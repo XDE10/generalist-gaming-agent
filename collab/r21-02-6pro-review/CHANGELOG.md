@@ -1,3 +1,21 @@
+# R21 Ultimate（2026-12-05，Asia/Shanghai）
+
+基点5fcdf1af943510dba67e487fc83a0ca1410b5fa0；entry `5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64`，agent `fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda`。限定CPU正确性PASS、动态性能FAIL、生产/B BLOCK，全部硬目标未完成。
+
+1. 当前JPEG共享RGB，small/motion同一精确管线、相同bytes motion=0；evidence不取max-contrast图，四类已知翻转归零。
+2. 分解argmax、颜色索引桶、组件/匹配/UI复用；1,320属性、13,428,090通道零不符，追踪输出与FFT尺寸契约保留。
+3. 类方法收敛猴子补丁；真实胶水58→29，总Cell13 3717→4142；64开关组合验证，未把defeat配置当成功能。
+4. 两独立完整中性窗的≤2%隔离时钟证书；逐帧raw/bytes绑定；UNKNOWN打断六连负证据；pair预算和StartStep ownership修复。
+5. 有限前缀1帧重叠、离散动作节流、AST间接/注解逃逸和计时污染转为固定seed属性；普通/-O各13套件/207具名检查通过。
+6. 修复背景变化菜单漏检、Coach snapshot格式回退后续失败、response登记前取消丢失；旧反例JSON保留。
+7. 测试体与runtime_loader fixture均compile(optimize=0)保assert，候选仍真实-O运行并有sentinel；此前harness报告另归档。两次空目录构建16输出一致，官方Cell20未运行。
+8. 主270×4动态计时完整落盘；with-cycle opening small/worst=10.702548/60.320379ms，gameplay=6.350965/54.442753ms，worst Eyes=4.860596/3.958112ms。1.5/5/25/35门整体FAIL，5×–10×未兑现；静态60样本/未见历史端点仅诊断；999ms真实负例被拒绝。
+9. M1/M2/M3/M5继承BLOCK；发布commit和remote receipt目前null/PENDING，只可后续填真实回执。
+
+以下完整保留上一轮CHANGELOG原文；改写前五份根文档另有逐字节归档。
+
+---
+
 # R21 G1–G4 修复与复验
 
 **CPU 回归 PASS_SCOPED；本轮性能 FAIL_SCOPED；生产/B 保持 BLOCK。**

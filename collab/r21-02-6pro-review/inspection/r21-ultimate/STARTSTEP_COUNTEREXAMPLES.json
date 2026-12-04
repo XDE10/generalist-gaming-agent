@@ -1,0 +1,33 @@
+{
+  "old_candidate_sha256": "f66512620d887a1e39eb28c3506271fc886cdad6190bcd30297c5fb60b955589",
+  "fixed_candidate_sha256": "7ba51c3e093b47e66aa4e4f6a15d6b5b7425e1c5c069889fb262c4cf615d6cbd",
+  "scope": "Synthetic SDK/menu seam; actual Agent.step and QwenAgent decision/send paths, model-ready=False; no game or GPU.",
+  "original_menu_gate_counterexample": {
+    "expected_failure": true,
+    "failure": "{'flags': {'GGA_RTC_PREFETCH': '0', 'GGA_RTC_OPEN_HOLD_FIX': '1', 'GGA_BORROWED_EYES_CTL': '0'}, 'tool': 'click', 'menu_emissions': 1}"
+  },
+  "core_no_model_and_direct_send_counterexample": [
+    {
+      "candidate": "f66512620d887a1e39eb28c3506271fc886cdad6190bcd30297c5fb60b955589",
+      "sdk_finite_seconds_remaining": 1.0,
+      "core_tool": "click",
+      "core_payload": {
+        "x": 56,
+        "y": 40
+      },
+      "direct_send_tool": "press_key",
+      "direct_send_payload": {
+        "key": "ArrowRight"
+      }
+    },
+    {
+      "candidate": "7ba51c3e093b47e66aa4e4f6a15d6b5b7425e1c5c069889fb262c4cf615d6cbd",
+      "sdk_finite_seconds_remaining": 1.0,
+      "core_tool": "skip",
+      "core_payload": {},
+      "direct_send_tool": "skip",
+      "direct_send_payload": {}
+    }
+  ],
+  "fixed_matrix_report": "causality-integrated-v2/properties.json"
+}

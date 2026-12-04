@@ -1,0 +1,1351 @@
+{
+  "candidate_sha256": "9e9f7a55013910051cc45b59f0c5fd2a918b3ebe4d2635bdd752a1bfec4d31d5",
+  "decision": "DIAGNOSTIC_ONLY",
+  "input": "40 distinct generated worst1080 JPEG frames, quality85, no exact-byte cache reuse",
+  "functions": {
+    "_evidence_pixels": {
+      "p50_ms": 1.60256,
+      "p95_ms": 1.84582,
+      "samples": 40,
+      "raw_ns": [
+        1599781,
+        1569898,
+        1550379,
+        1611389,
+        1557108,
+        1597207,
+        1535617,
+        2203453,
+        1592912,
+        1660160,
+        1560955,
+        1596166,
+        1539974,
+        1570037,
+        1749763,
+        1558841,
+        1586211,
+        1581524,
+        1658367,
+        1557810,
+        1590307,
+        1576628,
+        1578450,
+        1810132,
+        1878402,
+        1614824,
+        1845820,
+        1671418,
+        1660030,
+        1686810,
+        1757013,
+        1773668,
+        1605339,
+        1542427,
+        1608855,
+        1798285,
+        1632680,
+        1566783,
+        1655133,
+        1697896
+      ]
+    },
+    "CtlTracker.me_track": {
+      "p50_ms": 0.046824,
+      "p95_ms": 0.070053,
+      "samples": 40,
+      "raw_ns": [
+        35282,
+        61301,
+        39979,
+        43714,
+        34280,
+        42072,
+        43415,
+        61651,
+        47440,
+        40640,
+        44826,
+        44485,
+        62812,
+        47510,
+        44105,
+        44776,
+        50635,
+        70053,
+        47720,
+        45497,
+        44316,
+        42893,
+        43635,
+        46358,
+        51306,
+        47691,
+        103453,
+        47399,
+        63023,
+        52397,
+        55222,
+        53950,
+        44165,
+        41732,
+        44145,
+        47290,
+        49623,
+        47470,
+        46349,
+        71886
+      ]
+    },
+    "be_frame_hashes": {
+      "p50_ms": 0.9131085,
+      "p95_ms": 1.05681,
+      "samples": 40,
+      "raw_ns": [
+        901110,
+        882493,
+        901060,
+        903574,
+        900740,
+        901361,
+        900569,
+        887880,
+        916022,
+        904084,
+        922943,
+        973968,
+        906298,
+        957573,
+        915731,
+        956892,
+        932226,
+        884686,
+        928690,
+        885787,
+        907359,
+        913529,
+        928861,
+        1021127,
+        908300,
+        1085502,
+        948671,
+        1034197,
+        935160,
+        937955,
+        907600,
+        912688,
+        900058,
+        913819,
+        903534,
+        908711,
+        1203997,
+        902813,
+        958896,
+        1056810
+      ]
+    },
+    "be_ui_candidates": {
+      "p50_ms": 0.4404655,
+      "p95_ms": 0.55532,
+      "samples": 40,
+      "raw_ns": [
+        410346,
+        433690,
+        438317,
+        409525,
+        414892,
+        435463,
+        440200,
+        488462,
+        425488,
+        443775,
+        418758,
+        578353,
+        466148,
+        418007,
+        424907,
+        410436,
+        485486,
+        435012,
+        417656,
+        431557,
+        453369,
+        452398,
+        447221,
+        535871,
+        447741,
+        448933,
+        518636,
+        555320,
+        444827,
+        424507,
+        474460,
+        430736,
+        429263,
+        415573,
+        440731,
+        526487,
+        444035,
+        428082,
+        543623,
+        630661
+      ]
+    },
+    "be_production_ui_candidates": {
+      "p50_ms": 0.446339,
+      "p95_ms": 0.562069,
+      "samples": 40,
+      "raw_ns": [
+        416064,
+        439238,
+        444576,
+        415854,
+        420351,
+        441141,
+        446189,
+        494800,
+        432008,
+        449573,
+        424787,
+        584933,
+        471937,
+        423576,
+        430515,
+        416365,
+        492117,
+        440691,
+        424246,
+        437065,
+        458958,
+        458406,
+        453409,
+        542521,
+        453710,
+        455553,
+        526467,
+        562069,
+        451537,
+        431037,
+        480690,
+        436334,
+        435252,
+        421462,
+        446489,
+        532766,
+        450364,
+        433890,
+        549861,
+        637281
+      ]
+    },
+    "_be_after_view": {
+      "p50_ms": 0.453399,
+      "p95_ms": 0.592564,
+      "samples": 40,
+      "raw_ns": [
+        422644,
+        446739,
+        451887,
+        422414,
+        427261,
+        448421,
+        453459,
+        517945,
+        439229,
+        456594,
+        431477,
+        592564,
+        478587,
+        431898,
+        437706,
+        423195,
+        498877,
+        447411,
+        431396,
+        443875,
+        466238,
+        466018,
+        460460,
+        550152,
+        461611,
+        463574,
+        534649,
+        594388,
+        459558,
+        438708,
+        488531,
+        443334,
+        443925,
+        428502,
+        453339,
+        540518,
+        458687,
+        440260,
+        556912,
+        644942
+      ]
+    },
+    "EvidenceLedger._spatial_observe": {
+      "p50_ms": 0.0268745,
+      "p95_ms": 0.055762,
+      "samples": 40,
+      "raw_ns": [
+        23324,
+        23866,
+        23535,
+        21491,
+        23414,
+        23555,
+        23675,
+        26369,
+        24306,
+        24967,
+        24366,
+        25488,
+        22824,
+        23244,
+        46348,
+        29574,
+        55762,
+        26629,
+        26309,
+        25708,
+        27440,
+        26229,
+        27551,
+        26569,
+        27120,
+        27871,
+        31887,
+        28842,
+        29363,
+        27420,
+        27891,
+        91295,
+        27591,
+        27671,
+        26429,
+        28943,
+        59819,
+        55642,
+        27430,
+        29874
+      ]
+    },
+    "EvidenceLedger.observe": {
+      "p50_ms": 0.2225585,
+      "p95_ms": 0.285231,
+      "samples": 40,
+      "raw_ns": [
+        164533,
+        156742,
+        163571,
+        164693,
+        203350,
+        194958,
+        203320,
+        224692,
+        206014,
+        206205,
+        204022,
+        209078,
+        205042,
+        211632,
+        264731,
+        266604,
+        243670,
+        242167,
+        218583,
+        263609,
+        217461,
+        243830,
+        251341,
+        223089,
+        222028,
+        221687,
+        285231,
+        230200,
+        235868,
+        229188,
+        229830,
+        318801,
+        214467,
+        232673,
+        221927,
+        229309,
+        255307,
+        251962,
+        217611,
+        331990
+      ]
+    }
+  },
+  "evidence_ui": {
+    "p50_ms": 3.2710335,
+    "p95_ms": 3.737622
+  },
+  "state_cycles": {
+    "p50_ms": 0.1075185,
+    "p95_ms": 0.151564
+  },
+  "crop_values": [
+    "None"
+  ],
+  "line_profile": [
+    {
+      "function": "_be_observe",
+      "line": 4087,
+      "ms_per_call": 1.9032914,
+      "source": "            pixels = _evidence_pixels(frame, self.fbox)"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3046,
+      "ms_per_call": 1.6565429999999999,
+      "source": "    reduced = cur.reduce(max(1, min(cur.size) // 80))"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4092,
+      "ms_per_call": 1.0248548,
+      "source": "            hashes = be_frame_hashes(obs)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1796,
+      "ms_per_call": 0.9447406,
+      "source": "                digest = _BEHashlib.sha256(raw).hexdigest()"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4094,
+      "ms_per_call": 0.593598,
+      "source": "                      _be_after_view(self, obs, frame, hashes), hashes)"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4093,
+      "ms_per_call": 0.5898831999999999,
+      "source": "            h.observe(obs, pixels, tuple(self.fbox or (0,0,*frame.size)), player, tracker.shift,"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2413,
+      "ms_per_call": 0.5689158,
+      "source": "    return be_production_ui_candidates("
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2403,
+      "ms_per_call": 0.5518466,
+      "source": "    buttons = be_ui_candidates(cur)"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2348,
+      "ms_per_call": 0.2862002,
+      "source": "    scan(38, .35, False)"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2351,
+      "ms_per_call": 0.2283166,
+      "source": "    scan(22, .22, True)"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3047,
+      "ms_per_call": 0.21520160000000002,
+      "source": "    pixels = _BENP.asarray(reduced.resize((112, 80), Image.Resampling.BILINEAR), dtype=_BENP.int16)"
+    },
+    {
+      "function": "scan",
+      "line": 2320,
+      "ms_per_call": 0.10097320000000001,
+      "source": "        edge[1:] |= _BENP.max(_BENP.abs(rgb[1:]-rgb[:-1]), axis=2) > threshold"
+    },
+    {
+      "function": "scan",
+      "line": 2321,
+      "ms_per_call": 0.0862994,
+      "source": "        edge[:,1:] |= _BENP.max(_BENP.abs(rgb[:,1:]-rgb[:,:-1]), axis=2) > threshold"
+    },
+    {
+      "function": "observe",
+      "line": 1996,
+      "ms_per_call": 0.1480886,
+      "source": "        self._spatial_observe(obs, pixels, crop, frame_hashes)"
+    },
+    {
+      "function": "observe",
+      "line": 1994,
+      "ms_per_call": 0.12241280000000002,
+      "source": "        self._hashes = {f:v for f,v in self._hashes.items() if now-30*self.grid <= f <= now}"
+    },
+    {
+      "function": "observe",
+      "line": 2028,
+      "ms_per_call": 0.11359440000000001,
+      "source": "                    self.baselines.append((at, now, a, pixels.copy(), self.epoch, crop, self._window(at,now)[1]))"
+    },
+    {
+      "function": "scan",
+      "line": 2322,
+      "ms_per_call": 0.05564210000000001,
+      "source": "        rows = centers(_BENP.flatnonzero(edge.sum(axis=1)>=max(4, w//14)))"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4089,
+      "ms_per_call": 0.074244,
+      "source": "            t = tracker.me_track()"
+    },
+    {
+      "function": "centers",
+      "line": 2315,
+      "ms_per_call": 0.0321366,
+      "source": "        groups = _BENP.split(indices, _BENP.flatnonzero(_BENP.diff(indices)>1)+1)"
+    },
+    {
+      "function": "observe",
+      "line": 1979,
+      "ms_per_call": 0.063546,
+      "source": "                    or self.mask(old[1], pixels).sum() > .45 * (pixels.shape[0] * pixels.shape[1])):"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2144,
+      "ms_per_call": 0.031877,
+      "source": "        self._spatial_raw = {f: value for f, value in self._spatial_raw.items()"
+    },
+    {
+      "function": "observe",
+      "line": 2033,
+      "ms_per_call": 0.0238592,
+      "source": "        self.baselines = _BEDeque((b for b in self.baselines if now-b[1] <= 30*self.grid), maxlen=48)"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2309,
+      "ms_per_call": 0.0228454,
+      "source": "    rgb = cur[::max(1, cur.shape[0]//40), ::max(1, cur.shape[1]//56)].astype(_BENP.int16)"
+    },
+    {
+      "function": "observe",
+      "line": 2026,
+      "ms_per_call": 0.0191344,
+      "source": "            for at, a in self.idle:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2145,
+      "ms_per_call": 0.0159054,
+      "source": "                             if lower <= f <= now and f not in self._hash_conflicts}"
+    },
+    {
+      "function": "observe",
+      "line": 2027,
+      "ms_per_call": 0.014360000000000001,
+      "source": "                if now-at <= 12*self.grid:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2148,
+      "ms_per_call": 0.0122124,
+      "source": "        raw_bytes = sum(len(value[1]) for value in self._spatial_raw.values())"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4084,
+      "ms_per_call": 0.007227,
+      "source": "            self._be_obs = obs"
+    },
+    {
+      "function": "centers",
+      "line": 2316,
+      "ms_per_call": 0.0036002,
+      "source": "        return [int((g[0]+g[-1])//2) for g in groups[:20]]"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4083,
+      "ms_per_call": 0.0067136,
+      "source": "        def _be_observe(self, obs, frame):"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1785,
+      "ms_per_call": 0.0064916,
+      "source": "        frame = round(timestamp*fps)"
+    },
+    {
+      "function": "observe",
+      "line": 2029,
+      "ms_per_call": 0.0062836,
+      "source": "            self.idle.append((now, pixels.copy()))"
+    },
+    {
+      "function": "scan",
+      "line": 2323,
+      "ms_per_call": 0.0029332,
+      "source": "        for i, top in enumerate(rows):"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1788,
+      "ms_per_call": 0.0057285999999999995,
+      "source": "        entry = _be_frame_hash_cache.get(id(raw)) if immutable else None"
+    },
+    {
+      "function": "observe",
+      "line": 2032,
+      "ms_per_call": 0.0056884,
+      "source": "        self.previous = (now, pixels.copy())"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2149,
+      "ms_per_call": 0.0055522,
+      "source": "        for frame in sorted(self._spatial_raw):"
+    },
+    {
+      "function": "observe",
+      "line": 2024,
+      "ms_per_call": 0.0055382,
+      "source": "        elif (self.accepted(receipt) and receipt.get(\"tool\") in (\"skip\", \"wait\")"
+    },
+    {
+      "function": "scan",
+      "line": 2319,
+      "ms_per_call": 0.0026998,
+      "source": "        edge = _BENP.zeros((h, w), dtype=bool)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1784,
+      "ms_per_call": 0.005224,
+      "source": "    for timestamp, raw in samples:"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3051,
+      "ms_per_call": 0.0051738,
+      "source": "        pixels.flags.writeable = False"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2143,
+      "ms_per_call": 0.0051336,
+      "source": "                self._spatial_raw[frame] = (dig, bytes(raw))"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2140,
+      "ms_per_call": 0.0049952,
+      "source": "            frame = round(float(timestamp) * fps)"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2134,
+      "ms_per_call": 0.0049414,
+      "source": "        for item in samples:"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1786,
+      "ms_per_call": 0.004821000000000001,
+      "source": "        if not end-120 <= frame <= end or frame in conflicts: continue"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2142,
+      "ms_per_call": 0.0047913999999999995,
+      "source": "            if lower <= frame <= now and dig and frame not in self._hash_conflicts:"
+    },
+    {
+      "function": "observe",
+      "line": 1987,
+      "ms_per_call": 0.0046852,
+      "source": "        for f,v in (frame_hashes or {}).items():"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1802,
+      "ms_per_call": 0.0045693999999999995,
+      "source": "        previous_raw, previous_digest = (raw, digest) if immutable else (None, None)"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2135,
+      "ms_per_call": 0.0045524,
+      "source": "            if not isinstance(item, (tuple, list)) or len(item) != 2:"
+    },
+    {
+      "function": "scan",
+      "line": 2327,
+      "ms_per_call": 0.0022601,
+      "source": "            for j in range(i+1, min(i+(3 if relaxed else 2), len(rows))):"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1789,
+      "ms_per_call": 0.0044748,
+      "source": "        if entry is not None and entry[0] is raw:"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1803,
+      "ms_per_call": 0.0043738,
+      "source": "        if frame in hashes and hashes[frame] != digest:"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1787,
+      "ms_per_call": 0.0043424,
+      "source": "        immutable = isinstance(raw, bytes)"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2411,
+      "ms_per_call": 0.0041844,
+      "source": "    episode = be_production_ui_episode(obs, h)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1806,
+      "ms_per_call": 0.0041222,
+      "source": "            hashes[frame] = digest"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2150,
+      "ms_per_call": 0.0040498,
+      "source": "            if raw_bytes <= 24 * 1024 * 1024:"
+    },
+    {
+      "function": "observe",
+      "line": 1990,
+      "ms_per_call": 0.0040244,
+      "source": "            if not v or (f in self._hashes and self._hashes[f] != v):"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2152,
+      "ms_per_call": 0.0038736,
+      "source": "            raw_bytes -= len(self._spatial_raw.pop(frame)[1])"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2141,
+      "ms_per_call": 0.0038432,
+      "source": "            dig = hashes.get(frame)"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2138,
+      "ms_per_call": 0.0038384,
+      "source": "            if not isinstance(raw, (bytes, bytearray)):"
+    },
+    {
+      "function": "observe",
+      "line": 1989,
+      "ms_per_call": 0.0036630000000000005,
+      "source": "            if not now-30*self.grid <= f <= now: continue"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2126,
+      "ms_per_call": 0.0036195999999999997,
+      "source": "                owned = pixels.copy()"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2137,
+      "ms_per_call": 0.003599,
+      "source": "            timestamp, raw = item"
+    },
+    {
+      "function": "observe",
+      "line": 1993,
+      "ms_per_call": 0.0035874,
+      "source": "                self._hashes[f] = str(v)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1798,
+      "ms_per_call": 0.0035574,
+      "source": "                _be_frame_hash_cache[id(raw)] = (raw, digest)"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2412,
+      "ms_per_call": 0.0033890000000000005,
+      "source": "    visual = be_production_ui_visual_id(obs, self.ctl_vnow, frame_hashes)"
+    },
+    {
+      "function": "observe",
+      "line": 1988,
+      "ms_per_call": 0.0033784,
+      "source": "            f = int(f)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1791,
+      "ms_per_call": 0.0033264,
+      "source": "            _be_frame_hash_cache.move_to_end(id(raw))"
+    },
+    {
+      "function": "observe",
+      "line": 1992,
+      "ms_per_call": 0.0032606000000000002,
+      "source": "            elif f not in self._hash_conflicts:"
+    },
+    {
+      "function": "observe",
+      "line": 2036,
+      "ms_per_call": 0.0031766000000000003,
+      "source": "        self.buttons = tuple(b for b in buttons if not any("
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2154,
+      "ms_per_call": 0.0030245999999999997,
+      "source": "            self._spatial_cache.popitem(last=False)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1790,
+      "ms_per_call": 0.0029162,
+      "source": "            digest = entry[1]"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1773,
+      "ms_per_call": 0.0028142,
+      "source": "def be_frame_hashes(obs):"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1783,
+      "ms_per_call": 0.0026218,
+      "source": "    samples = [*getattr(obs,'history',()), *getattr(obs,'frames',()), (end/fps,obs.image)]"
+    },
+    {
+      "function": "observe",
+      "line": 2025,
+      "ms_per_call": 0.0025798,
+      "source": "              and not obs.held.get(\"keys\") and not obs.held.get(\"buttons\") and obs.program_left_s == 0):"
+    },
+    {
+      "function": "centers",
+      "line": 2313,
+      "ms_per_call": 0.0012488,
+      "source": "    def centers(indices):"
+    },
+    {
+      "function": "scan",
+      "line": 2324,
+      "ms_per_call": 0.0012431,
+      "source": "            if relaxed and top < int(.12*h):"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1797,
+      "ms_per_call": 0.0024494,
+      "source": "            if immutable:"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1779,
+      "ms_per_call": 0.0024434,
+      "source": "    fps = int(obs.info.get('fps',20)); end = int(obs.frame)"
+    },
+    {
+      "function": "observe",
+      "line": 1969,
+      "ms_per_call": 0.0024294,
+      "source": "        self.frame = now; old = self.previous; receipt = obs.last_action or {}"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1799,
+      "ms_per_call": 0.0023674,
+      "source": "                _be_frame_hash_cache.move_to_end(id(raw))"
+    },
+    {
+      "function": "centers",
+      "line": 2314,
+      "ms_per_call": 0.0011767,
+      "source": "        if not len(indices): return []"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2404,
+      "ms_per_call": 0.0022576,
+      "source": "    _be_ui_cache = dict(key=key, buttons=buttons)"
+    },
+    {
+      "function": "observe",
+      "line": 1968,
+      "ms_per_call": 0.0021669999999999997,
+      "source": "        now = int(obs.frame); self.grid = int(obs.info.get(\"grid_frames\", 4))"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3038,
+      "ms_per_call": 0.0021587999999999998,
+      "source": "    owned = getattr(frame, '_r21_decoded', False)"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3048,
+      "ms_per_call": 0.0021032,
+      "source": "    if owned:"
+    },
+    {
+      "function": "scan",
+      "line": 2318,
+      "ms_per_call": 0.0010336,
+      "source": "    def scan(threshold, min_edge, relaxed):"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2127,
+      "ms_per_call": 0.0020507999999999998,
+      "source": "                owned.setflags(write=False)"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2153,
+      "ms_per_call": 0.0020208,
+      "source": "        while len(self._spatial_cache) > 16:"
+    },
+    {
+      "function": "observe",
+      "line": 1995,
+      "ms_per_call": 0.001969,
+      "source": "        self._hash_conflicts = {f for f in self._hash_conflicts if now-30*self.grid <= f <= now}"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2399,
+      "ms_per_call": 0.001945,
+      "source": "    if _be_ui_cache is not None and _be_ui_cache['key'] == key:"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2410,
+      "ms_per_call": 0.001933,
+      "source": "    crop = tuple(self.fbox or (0, 0, *frame.size))"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4091,
+      "ms_per_call": 0.0019066,
+      "source": "            prior_seq = h.result['seq'] if h.result else None"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4085,
+      "ms_per_call": 0.0018926,
+      "source": "            h = self._be_host"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2124,
+      "ms_per_call": 0.001841,
+      "source": "            cached = self._spatial_cache.get(digest)"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3043,
+      "ms_per_call": 0.0018228,
+      "source": "    if isinstance(frame, _np.ndarray):"
+    },
+    {
+      "function": "observe",
+      "line": 1982,
+      "ms_per_call": 0.0017884,
+      "source": "        elif old and now-old[0] != self.grid:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2123,
+      "ms_per_call": 0.0017843999999999998,
+      "source": "            raw_now = bytes(raw_now)"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4090,
+      "ms_per_call": 0.0017144,
+      "source": "            player = (t['blob'].x, t['blob'].y, id(t)) if t and t['seen'] == tracker.t else None"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2402,
+      "ms_per_call": 0.0016681999999999999,
+      "source": "    _be_ui_cache_last_hit = False"
+    },
+    {
+      "function": "observe",
+      "line": 1977,
+      "ms_per_call": 0.0016246,
+      "source": "        self.cooling = {k:v for k,v in self.cooling.items() if v > now}"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2408,
+      "ms_per_call": 0.0016143999999999998,
+      "source": "def _be_after_view(self, obs, frame, frame_hashes):"
+    },
+    {
+      "function": "observe",
+      "line": 1978,
+      "ms_per_call": 0.0016024,
+      "source": "        if old and (crop != self.crop or now <= old[0]"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2130,
+      "ms_per_call": 0.0015706000000000001,
+      "source": "        samples = [*(getattr(obs, 'history', ()) or ()), *(getattr(obs, 'frames', ()) or ())]"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4088,
+      "ms_per_call": 0.0015642,
+      "source": "            tracker = self.ctl_track"
+    },
+    {
+      "function": "observe",
+      "line": 1971,
+      "ms_per_call": 0.0015344,
+      "source": "        if self._external_epoch is not None and external_epoch != self._external_epoch:"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2310,
+      "ms_per_call": 0.00152,
+      "source": "    h, w = rgb.shape[:2]"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2318,
+      "ms_per_call": 0.0014322,
+      "source": "    def scan(threshold, min_edge, relaxed):"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3032,
+      "ms_per_call": 0.0014104,
+      "source": "def _evidence_pixels(frame, fbox=None):"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2307,
+      "ms_per_call": 0.0013922000000000001,
+      "source": "def be_ui_candidates(cur):"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2128,
+      "ms_per_call": 0.001366,
+      "source": "                self._spatial_cache[digest] = (raw_now, owned)"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4086,
+      "ms_per_call": 0.0013377999999999999,
+      "source": "            self.ctl_track._be_host = h"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3049,
+      "ms_per_call": 0.001326,
+      "source": "        if len(cache) >= 4:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2111,
+      "ms_per_call": 0.001312,
+      "source": "    def _spatial_observe(self, obs, pixels, crop, frame_hashes):"
+    },
+    {
+      "function": "observe",
+      "line": 1967,
+      "ms_per_call": 0.001294,
+      "source": "    def observe(self, obs, pixels, crop, player=None, shift=(0., 0., 0.), buttons=(), frame_hashes=None):"
+    },
+    {
+      "function": "observe",
+      "line": 2034,
+      "ms_per_call": 0.001294,
+      "source": "        if self.macro and now > self.macro[\"until\"]:"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1800,
+      "ms_per_call": 0.0012838,
+      "source": "                while len(_be_frame_hash_cache) > 128:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2122,
+      "ms_per_call": 0.001278,
+      "source": "        if digest and isinstance(raw_now, (bytes, bytearray)):"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3040,
+      "ms_per_call": 0.0012718,
+      "source": "    cache = getattr(frame, '_r21_evidence', {}) if owned else {}"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1781,
+      "ms_per_call": 0.0012458,
+      "source": "    hashes, conflicts = {}, set()"
+    },
+    {
+      "function": "_be_observe",
+      "line": 4095,
+      "ms_per_call": 0.001238,
+      "source": "            if h.result and h.result['seq'] != prior_seq:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2117,
+      "ms_per_call": 0.0012293999999999999,
+      "source": "        now = int(obs.frame)"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2409,
+      "ms_per_call": 0.0012014,
+      "source": "    h = self._be_host"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3052,
+      "ms_per_call": 0.0011856,
+      "source": "        cache[key] = pixels"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2313,
+      "ms_per_call": 0.0011834,
+      "source": "    def centers(indices):"
+    },
+    {
+      "function": "observe",
+      "line": 1975,
+      "ms_per_call": 0.0011794000000000002,
+      "source": "        if bucket != self._release_bucket:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2120,
+      "ms_per_call": 0.0011794000000000002,
+      "source": "        raw_now = getattr(obs, 'image', None)"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2349,
+      "ms_per_call": 0.0011662,
+      "source": "    if len(result) >= 3:"
+    },
+    {
+      "function": "observe",
+      "line": 1970,
+      "ms_per_call": 0.0011438,
+      "source": "        external_epoch = (obs.info.get('scene_epoch'), obs.info.get('reset_epoch'))"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3039,
+      "ms_per_call": 0.0011338000000000001,
+      "source": "    key = tuple(fbox) if fbox else None"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2133,
+      "ms_per_call": 0.0011278,
+      "source": "            samples.append((now / fps, raw_now))"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3053,
+      "ms_per_call": 0.0011076,
+      "source": "        frame._r21_evidence = cache"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2352,
+      "ms_per_call": 0.001106,
+      "source": "    return tuple(result)"
+    },
+    {
+      "function": "observe",
+      "line": 1997,
+      "ms_per_call": 0.0011034,
+      "source": "        p = self.pending"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2392,
+      "ms_per_call": 0.0010716,
+      "source": "def be_production_ui_candidates(cur, *, episode, crop, visual_id):"
+    },
+    {
+      "function": "observe",
+      "line": 1998,
+      "ms_per_call": 0.0010697999999999999,
+      "source": "        if p:"
+    },
+    {
+      "function": "observe",
+      "line": 2038,
+      "ms_per_call": 0.0010576000000000001,
+      "source": "        return self.result"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2129,
+      "ms_per_call": 0.0010416,
+      "source": "            self._spatial_cache.move_to_end(digest)"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2131,
+      "ms_per_call": 0.0010371999999999998,
+      "source": "        fps = int(obs.info.get('fps', 20))"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2405,
+      "ms_per_call": 0.0010356,
+      "source": "    return buttons"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3041,
+      "ms_per_call": 0.0010333999999999999,
+      "source": "    if key in cache:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2118,
+      "ms_per_call": 0.0010176,
+      "source": "        lower = now - 30 * self.grid"
+    },
+    {
+      "function": "observe",
+      "line": 1974,
+      "ms_per_call": 0.0009996,
+      "source": "        bucket = now//(30*self.grid)"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2132,
+      "ms_per_call": 0.0009954,
+      "source": "        if raw_now is not None and fps > 0:"
+    },
+    {
+      "function": "observe",
+      "line": 1973,
+      "ms_per_call": 0.0009934,
+      "source": "        self._external_epoch = external_epoch"
+    },
+    {
+      "function": "be_ui_candidates",
+      "line": 2311,
+      "ms_per_call": 0.00099,
+      "source": "    result, seen = [], set()"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3045,
+      "ms_per_call": 0.0009835999999999998,
+      "source": "    cur = frame.crop(fbox) if fbox else frame"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2119,
+      "ms_per_call": 0.0009655999999999999,
+      "source": "        hashes = frame_hashes or {}"
+    },
+    {
+      "function": "_evidence_pixels",
+      "line": 3054,
+      "ms_per_call": 0.0009554,
+      "source": "    return pixels"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1780,
+      "ms_per_call": 0.0009554,
+      "source": "    if fps <= 0: return {}"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2395,
+      "ms_per_call": 0.0009354,
+      "source": "    if cur is None:"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1793,
+      "ms_per_call": 0.0009276,
+      "source": "            if immutable and previous_raw is not None and raw == previous_raw:"
+    },
+    {
+      "function": "_be_after_view",
+      "line": 2414,
+      "ms_per_call": 0.0009232000000000001,
+      "source": "        self.ctl_vnow, episode=episode, crop=crop, visual_id=visual)"
+    },
+    {
+      "function": "be_production_ui_candidates",
+      "line": 2398,
+      "ms_per_call": 0.0009232000000000001,
+      "source": "    key = (episode, crop, visual_id)"
+    },
+    {
+      "function": "observe",
+      "line": 1986,
+      "ms_per_call": 0.0008996000000000001,
+      "source": "        self.crop = crop"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2151,
+      "ms_per_call": 0.0008756,
+      "source": "                break"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2125,
+      "ms_per_call": 0.000871,
+      "source": "            if cached is None or cached[0] != raw_now:"
+    },
+    {
+      "function": "_spatial_observe",
+      "line": 2121,
+      "ms_per_call": 0.0008596,
+      "source": "        digest = hashes.get(now)"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1782,
+      "ms_per_call": 0.0008234,
+      "source": "    previous_raw = previous_digest = None"
+    },
+    {
+      "function": "be_frame_hashes",
+      "line": 1807,
+      "ms_per_call": 0.0007572,
+      "source": "    return hashes"
+    }
+  ],
+  "line_profile_warning": "inclusive tracing overhead, five actual pipeline observations; not latency"
+}

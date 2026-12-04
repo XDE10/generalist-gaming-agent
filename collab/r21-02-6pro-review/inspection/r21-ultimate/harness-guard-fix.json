@@ -1,0 +1,7 @@
+{
+  "reason": "Retain two runtime_loader fixture assertions under python -O and correct process optimization metadata; candidate/loader source/benchmark/gate bytes unchanged.",
+  "original_candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "retained_result": "26/26 PASS_SCOPED; superseded for final regression attestation only",
+  "performance_repeated": false,
+  "performance_identity_unchanged": true
+}

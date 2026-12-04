@@ -1,0 +1,346 @@
+{
+  "candidate_sha256": "7ba51c3e093b47e66aa4e4f6a15d6b5b7425e1c5c069889fb262c4cf615d6cbd",
+  "agent_sha256": "fbe035eca172b17e7eb94c771067e2df4a9caadfb2b3305bed0a5a68077236c0",
+  "decision": "PASS_SCOPED",
+  "passed": 16,
+  "total": 16,
+  "changed_during_run": [],
+  "suites": [
+    {
+      "mode": "normal",
+      "name": "rtc",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+        "--candidate",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "--out",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/normal/rtc.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 2.127528128999984,
+      "report": "normal/rtc.json",
+      "log": "normal/rtc.log",
+      "log_sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705",
+      "report_sha256": "6959e19dfe1d1ab7cb3ebe654e6a8a26c7eaaab36dada47426045484386b732d",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "source_identity",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "--manifest",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/manifest.json",
+        "--output",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/normal/source_identity.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 3.231642212999759,
+      "report": "normal/source_identity.json",
+      "log": "normal/source_identity.log",
+      "log_sha256": "844d59493532c4fdf326319ef61b3fd0e56efde6e4226160324855a238a14ec8",
+      "report_sha256": "9c8834dc65416283c93599a4869afeb50a0f1a3091111143a89ee48883e3ea23",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "build_attestation",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/normal/build_attestation.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 8.081253862000267,
+      "report": "normal/build_attestation.json",
+      "log": "normal/build_attestation.log",
+      "log_sha256": "4a8b1a24469205a23209893444d5adf615dddc55799c64a8d754a1a04c257cef",
+      "report_sha256": "4a8b1a24469205a23209893444d5adf615dddc55799c64a8d754a1a04c257cef",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "g23",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/normal/g23.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.7142529740003738,
+      "report": "normal/g23.json",
+      "log": "normal/g23.log",
+      "log_sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e",
+      "report_sha256": "895972263528ddd0fd531ee3010b7c6f471c1f0cf1cd83a7531bd9cbac34d26c",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "admission",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/test_preflight.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.05587840899988805,
+      "report": "normal/admission.json",
+      "log": "normal/admission.log",
+      "log_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "report_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "evidence_gate",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.31438567399982276,
+      "report": "normal/evidence_gate.json",
+      "log": "normal/evidence_gate.log",
+      "log_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "report_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "legacy_performance_gate",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/normal/legacy_performance_gate.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.25407038100001955,
+      "report": "normal/legacy_performance_gate.json",
+      "log": "normal/legacy_performance_gate.log",
+      "log_sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b",
+      "report_sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "normal",
+      "name": "r21_architecture",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/normal/r21_architecture.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 8.420795633000125,
+      "report": "normal/r21_architecture.json",
+      "log": "normal/r21_architecture.log",
+      "log_sha256": "c878f7cd0b7ae58b086a22ea35cd1592b94e8bc5cd8a2a75e53550616f8793b6",
+      "report_sha256": "c878f7cd0b7ae58b086a22ea35cd1592b94e8bc5cd8a2a75e53550616f8793b6",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "rtc",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+        "--candidate",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "--out",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/optimized/rtc.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 2.6186088900003597,
+      "report": "optimized/rtc.json",
+      "log": "optimized/rtc.log",
+      "log_sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705",
+      "report_sha256": "9cccee66f461db2477c35a09b560c5cb37f681097339e6b0e3d0bed926d7890c",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "source_identity",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "--manifest",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/manifest.json",
+        "--output",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/optimized/source_identity.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 3.23918963899996,
+      "report": "optimized/source_identity.json",
+      "log": "optimized/source_identity.log",
+      "log_sha256": "844d59493532c4fdf326319ef61b3fd0e56efde6e4226160324855a238a14ec8",
+      "report_sha256": "9c8834dc65416283c93599a4869afeb50a0f1a3091111143a89ee48883e3ea23",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "build_attestation",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/optimized/build_attestation.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 8.254508874999374,
+      "report": "optimized/build_attestation.json",
+      "log": "optimized/build_attestation.log",
+      "log_sha256": "622194522792359c9a056c89fed2f86c276076c9e7e6b6401673d23b36be7d25",
+      "report_sha256": "622194522792359c9a056c89fed2f86c276076c9e7e6b6401673d23b36be7d25",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "g23",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/optimized/g23.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 1.1048993009999322,
+      "report": "optimized/g23.json",
+      "log": "optimized/g23.log",
+      "log_sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e",
+      "report_sha256": "7319f5ae3dedb2c8c5a76e57003033f144fc613f513076bb09fe0014df1812f5",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "admission",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/test_preflight.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.16623089899985644,
+      "report": "optimized/admission.json",
+      "log": "optimized/admission.log",
+      "log_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "report_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "evidence_gate",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.3012178770004539,
+      "report": "optimized/evidence_gate.json",
+      "log": "optimized/evidence_gate.log",
+      "log_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "report_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "legacy_performance_gate",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/optimized/legacy_performance_gate.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.5723158540004079,
+      "report": "optimized/legacy_performance_gate.json",
+      "log": "optimized/legacy_performance_gate.log",
+      "log_sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73",
+      "report_sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_architecture",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/causality-integrated-v2/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/integration-suite-attempt-1/optimized/r21_architecture.json"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 7.857420444000127,
+      "report": "optimized/r21_architecture.json",
+      "log": "optimized/r21_architecture.log",
+      "log_sha256": "c878f7cd0b7ae58b086a22ea35cd1592b94e8bc5cd8a2a75e53550616f8793b6",
+      "report_sha256": "c878f7cd0b7ae58b086a22ea35cd1592b94e8bc5cd8a2a75e53550616f8793b6",
+      "report_present": true,
+      "report_error": null,
+      "passed": true
+    }
+  ],
+  "started_utc": "2026-12-04T17:11:07Z",
+  "wall_seconds": 26.077322006225586,
+  "registration_sha256": "242fb4b9a0efac844b1f6fa615061fc40ef448d8de527dda7f0b734105823c7a",
+  "scope": "synthetic CPU regression; excludes production SDK, models, GPU and sealed fixtures"
+}

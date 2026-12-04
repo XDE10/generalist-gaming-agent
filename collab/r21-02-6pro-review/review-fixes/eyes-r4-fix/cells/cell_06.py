@@ -1,6 +1,7 @@
 import os
 R21_ACCEPTANCE_ENV = {'GGA_RTC_PREFETCH': '1', 'GGA_RTC_OPEN_HOLD_FIX': '1', 'GGA_BORROWED_EYES_CTL': '1', 'GGA_EYES_R4': '1', 'GGA_DEFEAT_MODAL_HANDOFF': '0', 'GGA_CONTROLLER_AUDIT': '1'}
-os.environ.update(R21_ACCEPTANCE_ENV)
+for _r21_key, _r21_value in R21_ACCEPTANCE_ENV.items():
+    os.environ.setdefault(_r21_key, _r21_value)
 # From GGA: QwenFN agent by nihilisticneuralnet (Version 4): https://www.kaggle.com/code/nihilisticneuralnet/gga-qwenfn-agent?scriptVersionId=373376666
 # 1. Config + common setup (GGA kit, Chromium, Xvfb). Nothing here touches the GPU.
 import os, sys, time

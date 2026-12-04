@@ -1,0 +1,5938 @@
+{
+  "candidate_sha256": "8ea5cc0c60dc05053486f075356f5b7fac16b678d685a2dcb1b5310caa44c0da",
+  "script_sha256": "7453ac1ed4b43df9ddea04739cc0144fd52ffc82fe070482267791b2dcceb884",
+  "environment": {
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "numpy": "2.3.5",
+    "pillow": "13.0.0",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41"
+  },
+  "source_only": true,
+  "synthetic_only": true,
+  "gpu_used": false,
+  "line_timing_warning": "Inclusive trace overhead; use untraced raw_ns for latency",
+  "functions": {
+    "small": {
+      "decode_rgb": {
+        "raw_ns": [
+          282207,
+          263569,
+          330758,
+          287604,
+          314475,
+          407842,
+          301074,
+          308726,
+          281936,
+          265402,
+          329146,
+          292161,
+          277600,
+          259203,
+          284370,
+          279984,
+          273664,
+          288396,
+          266774,
+          432679,
+          325210,
+          273363,
+          399359,
+          324078,
+          283108,
+          268587,
+          336467,
+          304159,
+          280233,
+          324029
+        ],
+        "p50_ms": 0.288,
+        "p95_ms": 0.399359
+      },
+      "PIL_to_NumPy_uint8": {
+        "raw_ns": [
+          35322,
+          35172,
+          38517,
+          34531,
+          34701,
+          105346,
+          42923,
+          36043,
+          35282,
+          34231,
+          34401,
+          34271,
+          33679,
+          96753,
+          37575,
+          122400,
+          37665,
+          34662,
+          33559,
+          33769,
+          34220,
+          33740,
+          33239,
+          33189,
+          33230,
+          33569,
+          33429,
+          33359,
+          33560,
+          32979
+        ],
+        "p50_ms": 0.034336,
+        "p95_ms": 0.096753
+      },
+      "PIL_to_NumPy_int16": {
+        "raw_ns": [
+          46549,
+          187778,
+          51907,
+          46669,
+          45317,
+          45397,
+          44585,
+          44395,
+          44556,
+          43915,
+          44035,
+          44265,
+          44446,
+          44195,
+          43764,
+          44146,
+          44776,
+          44055,
+          44166,
+          43784,
+          81400,
+          46318,
+          44495,
+          44015,
+          43404,
+          44045,
+          43695,
+          43705,
+          58556,
+          43935
+        ],
+        "p50_ms": 0.04433,
+        "p95_ms": 0.058556
+      },
+      "small": {
+        "raw_ns": [
+          271,
+          230,
+          171,
+          150,
+          170,
+          160,
+          150,
+          161,
+          150,
+          170,
+          180,
+          150,
+          140,
+          150,
+          150,
+          150,
+          150,
+          160,
+          151,
+          160,
+          180,
+          151,
+          150,
+          150,
+          161,
+          160,
+          151,
+          150,
+          160,
+          151
+        ],
+        "p50_ms": 0.000151,
+        "p95_ms": 0.00018
+      },
+      "small_original": {
+        "raw_ns": [
+          280364,
+          198523,
+          191513,
+          190041,
+          189470,
+          226995,
+          192424,
+          190020,
+          188879,
+          188188,
+          207957,
+          189310,
+          188669,
+          188298,
+          196921,
+          220395,
+          189450,
+          215468,
+          189359,
+          189670,
+          219393,
+          192764,
+          188949,
+          189410,
+          187477,
+          238522,
+          190571,
+          187877,
+          188358,
+          320152
+        ],
+        "p50_ms": 0.1900305,
+        "p95_ms": 0.238522
+      },
+      "content_box": {
+        "raw_ns": [
+          518615,
+          461261,
+          413029,
+          400381,
+          466279,
+          421923,
+          627346,
+          441712,
+          450065,
+          400712,
+          435002,
+          690509,
+          508761,
+          412459,
+          718580,
+          425668,
+          558344,
+          419389,
+          448062,
+          491866,
+          461771,
+          571313,
+          454611,
+          404077,
+          432148,
+          406430,
+          420541,
+          405709,
+          389645,
+          438378
+        ],
+        "p50_ms": 0.440045,
+        "p95_ms": 0.627346
+      },
+      "ctl_view": {
+        "raw_ns": [
+          2303730,
+          2229220,
+          2307667,
+          2441894,
+          2251373,
+          2193828,
+          2123325,
+          2111317,
+          2245776,
+          2091497,
+          2106629,
+          2240557,
+          2283341,
+          2155091,
+          2197584,
+          2149773,
+          2253897,
+          2221069,
+          2225555,
+          2126349,
+          2211334,
+          2134430,
+          2692194,
+          2413302,
+          2134531,
+          2187509,
+          2075964,
+          2182531,
+          2254177,
+          2386934
+        ],
+        "p50_ms": 2.2162015,
+        "p95_ms": 2.413302
+      },
+      "objects": {
+        "raw_ns": [
+          1578259,
+          1721091,
+          1676996,
+          1621053,
+          1428198,
+          1699289,
+          1507225,
+          1478552,
+          1650286,
+          1426525,
+          1494005,
+          1412735,
+          1416681,
+          1979643,
+          3305550,
+          1632960,
+          1448047,
+          3173685,
+          1690816,
+          1583197,
+          2893181,
+          2017358,
+          1787459,
+          2100430,
+          1552552,
+          1748100,
+          1567855,
+          1443852,
+          1995266,
+          1537821
+        ],
+        "p50_ms": 1.6270065,
+        "p95_ms": 2.893181
+      },
+      "match": {
+        "raw_ns": [
+          36824,
+          36233,
+          73008,
+          40219,
+          34601,
+          33449,
+          34761,
+          35312,
+          32828,
+          43093,
+          34241,
+          33780,
+          33369,
+          33008,
+          32909,
+          32458,
+          86638,
+          80719,
+          75582,
+          46649,
+          75822,
+          73359,
+          121740,
+          80619,
+          47621,
+          68241,
+          72577,
+          69763,
+          41872,
+          33970
+        ],
+        "p50_ms": 0.0410455,
+        "p95_ms": 0.080719
+      },
+      "scene_shift_static": {
+        "raw_ns": [
+          39919,
+          39448,
+          39198,
+          39218,
+          39008,
+          77755,
+          42513,
+          39629,
+          39288,
+          39509,
+          40279,
+          39138,
+          39398,
+          69562,
+          40831,
+          39518,
+          39098,
+          39539,
+          39638,
+          38617,
+          39107,
+          39448,
+          39088,
+          38827,
+          39168,
+          38707,
+          39127,
+          39157,
+          61581,
+          41250
+        ],
+        "p50_ms": 0.039423,
+        "p95_ms": 0.061581
+      },
+      "scene_shift_moving": {
+        "raw_ns": [
+          39739,
+          39599,
+          39558,
+          39598,
+          39799,
+          39458,
+          39468,
+          39759,
+          39508,
+          39489,
+          39829,
+          39308,
+          39709,
+          39538,
+          39769,
+          39538,
+          39768,
+          63273,
+          41041,
+          40089,
+          39328,
+          39539,
+          39879,
+          39408,
+          39428,
+          39819,
+          40089,
+          40069,
+          39939,
+          39488
+        ],
+        "p50_ms": 0.039654,
+        "p95_ms": 0.040089
+      }
+    },
+    "legacy720": {
+      "decode_rgb": {
+        "raw_ns": [
+          7335057,
+          7407614,
+          7298764,
+          7297171,
+          7707948,
+          7350130,
+          7590825,
+          7357931,
+          7403087,
+          7322419,
+          7358752,
+          7268899,
+          7235751,
+          7568352,
+          7328758,
+          9854116,
+          8960547,
+          7425691,
+          7834685,
+          7330401,
+          7298824,
+          7916811,
+          10346342,
+          9824062,
+          7301248,
+          7476426,
+          7562443,
+          13083744,
+          8760512,
+          17277369
+        ],
+        "p50_ms": 7.4166525,
+        "p95_ms": 10.346342
+      },
+      "PIL_to_NumPy_uint8": {
+        "raw_ns": [
+          368724,
+          380371,
+          351168,
+          369686,
+          349065,
+          348334,
+          367292,
+          348845,
+          347533,
+          366301,
+          348965,
+          366952,
+          370067,
+          352250,
+          368724,
+          348474,
+          347223,
+          404247,
+          358539,
+          348995,
+          388103,
+          349566,
+          365270,
+          391858,
+          354843,
+          381363,
+          348344,
+          349405,
+          365039,
+          348795
+        ],
+        "p50_ms": 0.356691,
+        "p95_ms": 0.388103
+      },
+      "PIL_to_NumPy_int16": {
+        "raw_ns": [
+          488191,
+          460260,
+          545045,
+          469393,
+          492897,
+          452107,
+          470154,
+          483214,
+          472087,
+          450485,
+          467910,
+          537293,
+          499197,
+          455042,
+          470404,
+          493639,
+          473689,
+          462012,
+          457135,
+          473168,
+          449985,
+          468682,
+          451567,
+          469323,
+          478847,
+          472688,
+          456174,
+          476493,
+          455022,
+          702317
+        ],
+        "p50_ms": 0.470279,
+        "p95_ms": 0.537293
+      },
+      "small": {
+        "raw_ns": [
+          310,
+          190,
+          170,
+          150,
+          170,
+          151,
+          150,
+          150,
+          161,
+          160,
+          171,
+          150,
+          160,
+          151,
+          150,
+          170,
+          151,
+          151,
+          150,
+          150,
+          151,
+          160,
+          270,
+          220,
+          160,
+          150,
+          170,
+          140,
+          150,
+          150
+        ],
+        "p50_ms": 0.000151,
+        "p95_ms": 0.00022
+      },
+      "small_original": {
+        "raw_ns": [
+          1557168,
+          1826957,
+          1783112,
+          1635164,
+          1650596,
+          1573924,
+          1565221,
+          1544860,
+          1565010,
+          1722202,
+          1549978,
+          1836911,
+          1547594,
+          1570579,
+          1528977,
+          1540805,
+          1551751,
+          1627121,
+          1582536,
+          1569787,
+          1530419,
+          1589106,
+          1549477,
+          1554384,
+          1562767,
+          1540644,
+          1690616,
+          1580834,
+          1765937,
+          1645108
+        ],
+        "p50_ms": 1.570183,
+        "p95_ms": 1.783112
+      },
+      "content_box": {
+        "raw_ns": [
+          737870,
+          868692,
+          879819,
+          849024,
+          843515,
+          932426,
+          973347,
+          832980,
+          900950,
+          736448,
+          863004,
+          790807,
+          747894,
+          803305,
+          762045,
+          766842,
+          738670,
+          863194,
+          804708,
+          830045,
+          829755,
+          868763,
+          759091,
+          719452,
+          737058,
+          933768,
+          888021,
+          938986,
+          769025,
+          837185
+        ],
+        "p50_ms": 0.8315125,
+        "p95_ms": 0.933768
+      },
+      "ctl_view": {
+        "raw_ns": [
+          10257642,
+          9913203,
+          10190602,
+          9414327,
+          11254423,
+          9908136,
+          11212090,
+          10810458,
+          11185682,
+          10384439,
+          9725055,
+          10075592,
+          9704515,
+          9626219,
+          10669650,
+          10160568,
+          10127951,
+          9859705,
+          10126968,
+          10104265,
+          9391663,
+          9564278,
+          10003777,
+          9712477,
+          9567042,
+          10338902,
+          10014923,
+          9829840,
+          9850130,
+          10388545
+        ],
+        "p50_ms": 10.0452575,
+        "p95_ms": 11.185682
+      },
+      "objects": {
+        "raw_ns": [
+          14521997,
+          14440255,
+          14563467,
+          14049109,
+          14688552,
+          13876293,
+          14214673,
+          14905032,
+          14135966,
+          14809561,
+          14241172,
+          14924319,
+          14676545,
+          14228193,
+          14251327,
+          14211779,
+          14742211,
+          14309563,
+          14435438,
+          14085622,
+          14231047,
+          14320179,
+          13917534,
+          13911145,
+          13650510,
+          14883360,
+          15746804,
+          15262981,
+          14788299,
+          14596156
+        ],
+        "p50_ms": 14.3778085,
+        "p95_ms": 14.924319
+      },
+      "match": {
+        "raw_ns": [
+          407692,
+          482443,
+          425889,
+          383616,
+          375524,
+          393961,
+          370658,
+          382434,
+          371418,
+          364088,
+          392159,
+          397757,
+          534008,
+          393230,
+          377418,
+          396966,
+          440771,
+          425297,
+          378679,
+          367994,
+          388914,
+          414232,
+          548700,
+          380632,
+          541389,
+          534118,
+          413881,
+          384558,
+          370637,
+          389595
+        ],
+        "p50_ms": 0.3926945,
+        "p95_ms": 0.534118
+      },
+      "scene_shift_static": {
+        "raw_ns": [
+          67479,
+          67169,
+          67280,
+          86628,
+          67630,
+          81470,
+          67870,
+          67039,
+          66809,
+          66849,
+          67109,
+          66959,
+          66969,
+          67099,
+          67189,
+          66989,
+          66939,
+          82332,
+          68130,
+          67329,
+          66969,
+          67410,
+          67089,
+          67400,
+          67089,
+          67169,
+          66838,
+          66979,
+          67409,
+          67199
+        ],
+        "p50_ms": 0.067169,
+        "p95_ms": 0.08147
+      },
+      "scene_shift_moving": {
+        "raw_ns": [
+          1434157,
+          1387838,
+          1423141,
+          1414759,
+          1375240,
+          1448799,
+          1382701,
+          1387387,
+          1439284,
+          1605631,
+          1624699,
+          1560534,
+          1653961,
+          1492343,
+          1477952,
+          1731095,
+          1489048,
+          1574104,
+          1603627,
+          1609545,
+          1658378,
+          1605299,
+          1420497,
+          1543408,
+          1573002,
+          1472693,
+          1422490,
+          1531831,
+          1428579,
+          1390503
+        ],
+        "p50_ms": 1.4835,
+        "p95_ms": 1.653961
+      }
+    },
+    "worst1080": {
+      "decode_rgb": {
+        "raw_ns": [
+          17390651,
+          16840630,
+          16659762,
+          18431628,
+          16828621,
+          17068846,
+          15994371,
+          18180607,
+          17287067,
+          19939063,
+          17490919,
+          17021336,
+          18520649,
+          17616364,
+          18242629,
+          18165074,
+          18280414,
+          17330261,
+          15900591,
+          16657689,
+          16370615,
+          16326090,
+          15806322,
+          15680437,
+          16045365,
+          16528048,
+          16565803,
+          16895860,
+          15879550,
+          15777780
+        ],
+        "p50_ms": 16.868245,
+        "p95_ms": 18.431628
+      },
+      "PIL_to_NumPy_uint8": {
+        "raw_ns": [
+          831848,
+          841632,
+          902943,
+          879979,
+          854621,
+          858918,
+          848653,
+          848853,
+          838247,
+          875733,
+          849794,
+          887851,
+          855283,
+          850165,
+          822253,
+          829604,
+          866148,
+          833460,
+          832038,
+          942552,
+          871727,
+          915471,
+          872447,
+          880850,
+          867541,
+          900810,
+          910965,
+          904876,
+          869203,
+          879158
+        ],
+        "p50_ms": 0.8668445,
+        "p95_ms": 0.910965
+      },
+      "PIL_to_NumPy_int16": {
+        "raw_ns": [
+          1464021,
+          1484762,
+          1528726,
+          1564330,
+          1543458,
+          1520495,
+          1799747,
+          1601164,
+          1601875,
+          1710134,
+          1604649,
+          1960725,
+          1806156,
+          1822561,
+          1725357,
+          1676594,
+          1547044,
+          1697606,
+          1536788,
+          1619901,
+          1570218,
+          1495238,
+          1598810,
+          1559351,
+          1497351,
+          1888147,
+          2405951,
+          1622885,
+          1534305,
+          1877441
+        ],
+        "p50_ms": 1.6015195,
+        "p95_ms": 1.888147
+      },
+      "small": {
+        "raw_ns": [
+          551,
+          220,
+          171,
+          150,
+          170,
+          180,
+          160,
+          150,
+          170,
+          160,
+          140,
+          171,
+          150,
+          150,
+          150,
+          170,
+          150,
+          150,
+          150,
+          160,
+          150,
+          150,
+          150,
+          150,
+          150,
+          180,
+          151,
+          170,
+          150,
+          171
+        ],
+        "p50_ms": 0.0001505,
+        "p95_ms": 0.00018
+      },
+      "small_original": {
+        "raw_ns": [
+          3560166,
+          3258099,
+          3285700,
+          3237699,
+          3224370,
+          3321973,
+          3271259,
+          3280813,
+          6803272,
+          4175264,
+          4921995,
+          3666111,
+          4237956,
+          3664178,
+          3438205,
+          3556740,
+          3460779,
+          3816864,
+          3991412,
+          3356585,
+          3290428,
+          3457143,
+          3387230,
+          3331448,
+          3254244,
+          3261314,
+          3244399,
+          3621145,
+          3267152,
+          3255475
+        ],
+        "p50_ms": 3.3719075,
+        "p95_ms": 4.237956
+      },
+      "content_box": {
+        "raw_ns": [
+          1580784,
+          1578400,
+          1795060,
+          1776162,
+          1820066,
+          5221909,
+          1863861,
+          2029285,
+          2153519,
+          2087522,
+          1969227,
+          1756943,
+          1724346,
+          1689444,
+          1632941,
+          1880797,
+          2135963,
+          1694101,
+          1810432,
+          1964049,
+          1803773,
+          2117686,
+          1656204,
+          1767739,
+          1727580,
+          1775210,
+          1718317,
+          1874757,
+          1690405,
+          1837131
+        ],
+        "p50_ms": 1.7994165,
+        "p95_ms": 2.135963
+      },
+      "ctl_view": {
+        "raw_ns": [
+          16308895,
+          15492588,
+          16516461,
+          16162168,
+          17220750,
+          16648165,
+          17432182,
+          16484143,
+          16855461,
+          15900391,
+          15813933,
+          17042296,
+          16953125,
+          16503101,
+          15550835,
+          15575101,
+          16082530,
+          18328105,
+          16829263,
+          17107643,
+          16837965,
+          15673646,
+          15629541,
+          16654064,
+          16841660,
+          16925854,
+          16299650,
+          16079055,
+          15930826,
+          17478530
+        ],
+        "p50_ms": 16.509781,
+        "p95_ms": 17.432182
+      },
+      "objects": {
+        "raw_ns": [
+          12992418,
+          14902328,
+          13667245,
+          13328755,
+          15425630,
+          14447115,
+          14524290,
+          13460519,
+          14580914,
+          14699729,
+          14731645,
+          14389982,
+          14215043,
+          14025324,
+          16546024,
+          14496238,
+          15300675,
+          13225693,
+          14060385,
+          15611404,
+          13050244,
+          14022439,
+          14152390,
+          12783670,
+          14341540,
+          13954639,
+          14891031,
+          13243549,
+          17864120,
+          13252002
+        ],
+        "p50_ms": 14.2782915,
+        "p95_ms": 15.611404
+      },
+      "match": {
+        "raw_ns": [
+          398969,
+          487991,
+          448312,
+          438458,
+          406891,
+          394703,
+          445498,
+          390286,
+          558575,
+          492788,
+          549281,
+          435703,
+          412278,
+          393511,
+          394052,
+          445708,
+          468301,
+          451426,
+          476082,
+          504164,
+          496022,
+          593186,
+          486929,
+          451467,
+          460630,
+          529682,
+          398749,
+          562460,
+          438587,
+          413240
+        ],
+        "p50_ms": 0.449869,
+        "p95_ms": 0.558575
+      },
+      "scene_shift_static": {
+        "raw_ns": [
+          61941,
+          60519,
+          60649,
+          60019,
+          59969,
+          90934,
+          65256,
+          60399,
+          60119,
+          60068,
+          59839,
+          59888,
+          59788,
+          59969,
+          60309,
+          165354,
+          68681,
+          60730,
+          60610,
+          60359,
+          93148,
+          60359,
+          59779,
+          60769,
+          60539,
+          60049,
+          59638,
+          59788,
+          59879,
+          59708
+        ],
+        "p50_ms": 0.060334,
+        "p95_ms": 0.090934
+      },
+      "scene_shift_moving": {
+        "raw_ns": [
+          1364504,
+          1421288,
+          1299729,
+          1301982,
+          1290345,
+          1258427,
+          1257175,
+          1305607,
+          1254311,
+          1252128,
+          1342712,
+          1250335,
+          1332777,
+          1551440,
+          1585801,
+          1615105,
+          1751906,
+          1639900,
+          1448989,
+          1281281,
+          1377814,
+          1532653,
+          1410302,
+          1372146,
+          1417272,
+          1404684,
+          1355610,
+          1290806,
+          1383703,
+          1303684
+        ],
+        "p50_ms": 1.360057,
+        "p95_ms": 1.615105
+      }
+    }
+  },
+  "line_profile": {
+    "small": {
+      "content_box": [
+        {
+          "function": "content_box",
+          "line": 1421,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.261484,
+          "source": "    mask = (_rgb_abs_max(a, bg) if a.shape[-1] == 3 else np.abs(a - bg).max(2)) > CROP_TOL"
+        },
+        {
+          "function": "content_box",
+          "line": 1414,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.10070280000000001,
+          "source": "    a = np.asarray(frame.reduce(k) if k > 1 else frame, dtype=np.int16)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.08956,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.08698460000000001,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.08416019999999999,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "content_box",
+          "line": 1418,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0539636,
+          "source": "    bg = np.median(ring, axis=0)"
+        },
+        {
+          "function": "content_box",
+          "line": 1419,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0427174,
+          "source": "    if (_rgb_abs_max(ring, bg) > CROP_TOL).mean() > 0.03:"
+        },
+        {
+          "function": "content_box",
+          "line": 1422,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.035188,
+          "source": "    rows = np.flatnonzero(mask.sum(1) >= 2)"
+        },
+        {
+          "function": "content_box",
+          "line": 1423,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0324096,
+          "source": "    cols = np.flatnonzero(mask.sum(0) >= 2)"
+        },
+        {
+          "function": "content_box",
+          "line": 1416,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0077134,
+          "source": "    ring = np.concatenate([a[:2].reshape(-1, 3), a[-2:].reshape(-1, 3),"
+        },
+        {
+          "function": "content_box",
+          "line": 1427,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0072964,
+          "source": "    return (cols[0] * sx, rows[0] * sy, (cols[-1] + 1) * sx, (rows[-1] + 1) * sy)"
+        },
+        {
+          "function": "content_box",
+          "line": 1413,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0067498,
+          "source": "    k = 4 if min(fw, fh) >= 400 else 1"
+        },
+        {
+          "function": "content_box",
+          "line": 1417,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0058706,
+          "source": "                           a[:, :2].reshape(-1, 3), a[:, -2:].reshape(-1, 3)])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.004561,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.002239,
+          "source": "    return result"
+        },
+        {
+          "function": "content_box",
+          "line": 1412,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0018687999999999999,
+          "source": "    fw, fh = frame.size"
+        },
+        {
+          "function": "content_box",
+          "line": 1415,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0017424,
+          "source": "    h, w, _ = a.shape"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.001392,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "content_box",
+          "line": 1424,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011515999999999998,
+          "source": "    if rows.size == 0 or cols.size == 0:"
+        },
+        {
+          "function": "content_box",
+          "line": 1426,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008956,
+          "source": "    sx, sy = fw / w, fh / h"
+        }
+      ],
+      "ctl_view": [
+        {
+          "function": "ctl_view",
+          "line": 167,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 1.0835354,
+          "source": "    by = b4.max(3).argmax(1)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 170,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.3868632,
+          "source": "    bx = b4[row, by, col, :].argmax(2)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 171,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.26822959999999996,
+          "source": "    return a[row*k + by, col*k + bx].astype(_np.int16)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 164,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.16093960000000002,
+          "source": "        delta = _np.maximum(a[...,channel], bg[channel]) - _np.minimum(a[...,channel], bg[channel])"
+        },
+        {
+          "function": "ctl_view",
+          "line": 160,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.13166239999999999,
+          "source": "    bg = sample[code == mode].mean(0).astype(_np.uint8)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 162,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.08509119999999999,
+          "source": "    d = _np.maximum(a[...,0], bg[0]) - _np.minimum(a[...,0], bg[0])"
+        },
+        {
+          "function": "ctl_view",
+          "line": 154,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.028396,
+          "source": "    sample = a[::2*k, ::2*k].reshape(-1, 3)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 156,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.017954400000000002,
+          "source": "    code = (q[:,0] << 8) | (q[:,1] << 4) | q[:,2]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 159,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0140208,
+          "source": "    mode = int(_np.bincount(code, minlength=4096).argmax())"
+        },
+        {
+          "function": "ctl_view",
+          "line": 155,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.012095799999999999,
+          "source": "    q = sample.astype(_np.int16) >> 4"
+        },
+        {
+          "function": "ctl_view",
+          "line": 147,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0097826,
+          "source": "        a = _frame_rgb(frame)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 165,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0078238,
+          "source": "        _np.maximum(d, delta, out=d)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 148,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0064454,
+          "source": "    h, w, _ = a.shape"
+        },
+        {
+          "function": "ctl_view",
+          "line": 168,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0056482,
+          "source": "    row = _np.arange(H2 // k)[:, None]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 163,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0034311999999999997,
+          "source": "    for channel in (1, 2):"
+        },
+        {
+          "function": "ctl_view",
+          "line": 169,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0022054,
+          "source": "    col = _np.arange(W2 // k)[None, :]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 153,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.001841,
+          "source": "    a = a[:H2, :W2]"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3655,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0018188,
+          "source": "    owned = getattr(frame, '_r21_decoded', False)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 166,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015682,
+          "source": "    b4 = d.reshape(H2 // k, k, W2 // k, k)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 149,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015602,
+          "source": "    k = max(1, -(-max(w, h) // CTL_SIDE))"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3656,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0012058,
+          "source": "    cached = getattr(frame, '_r21_rgb', None) if owned else None"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3657,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010418,
+          "source": "    if cached is None:"
+        },
+        {
+          "function": "ctl_view",
+          "line": 157,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009934,
+          "source": "    if code.size == 0:"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3653,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009293999999999999,
+          "source": "    if isinstance(frame, _np.ndarray):"
+        },
+        {
+          "function": "ctl_view",
+          "line": 152,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000795,
+          "source": "    H2, W2 = (h // k) * k, (w // k) * k"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3662,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000791,
+          "source": "    return cached"
+        },
+        {
+          "function": "ctl_view",
+          "line": 150,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007292,
+          "source": "    if k == 1:"
+        },
+        {
+          "function": "ctl_view",
+          "line": 136,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000625,
+          "source": "    if fbox:"
+        }
+      ],
+      "objects": [
+        {
+          "function": "_objects",
+          "line": 385,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 2.1904194,
+          "source": "            out.extend(b for b in _ctl_blob_pixels(yb, xb, (h,w), limit=12, min_n=2, img=view, static=static)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3700,
+          "calls": 140,
+          "inclusive_ms_per_invocation": 0.13281120000000002,
+          "source": "        joined = (a != 0) & (b != 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3736,
+          "calls": 140,
+          "inclusive_ms_per_invocation": 0.1183214,
+          "source": "        colour = [_np.bincount(lb, weights=px[:, j], minlength=n + 1) for j in range(3)]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3716,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.1145712,
+          "source": "    seeds = _np.asarray(list(set(zip(ys.tolist(), xs.tolist()))), dtype=_np.intp)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3713,
+          "calls": 155,
+          "inclusive_ms_per_invocation": 0.1114382,
+          "source": "            if _np.array_equal(compressed, parent):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3725,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.08969919999999999,
+          "source": "    order = [int(i) for i in _np.argsort(-cnt[1:], kind='stable') + 1 if cnt[i] >= min_n][:limit]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3718,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0844534,
+          "source": "    components, first = _np.unique(in_seed_order, return_index=True)"
+        },
+        {
+          "function": "_objects",
+          "line": 374,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0779108,
+          "source": "        grouped = _np.argsort(code, kind='stable')"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3746,
+          "calls": 180,
+          "inclusive_ms_per_invocation": 0.0767008,
+          "source": "        out.append(Blob(int((sx[i] / count + 0.5) * gx), int((sy[i] / count + 0.5) * gy),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3745,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0760338,
+          "source": "        rgb = tuple(int(c[i] / count) for c in colour) if colour is not None else (0, 0, 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3735,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.07149080000000001,
+          "source": "        px = img[yb, xb]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3701,
+          "calls": 140,
+          "inclusive_ms_per_invocation": 0.06795839999999999,
+          "source": "        left.append(a[joined]); right.append(b[joined])"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3732,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.06342,
+          "source": "    _np.minimum.at(x0, lb, xb); _np.minimum.at(y0, lb, yb)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3748,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0608026,
+          "source": "                        int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3739,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.057232,
+          "source": "    stc = (_np.bincount(lb, weights=static[yb, xb].astype(_np.float64), minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3712,
+          "calls": 155,
+          "inclusive_ms_per_invocation": 0.051029,
+          "source": "            compressed = parent[parent]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3723,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.050717,
+          "source": "    lb = renumber[parent[lab[cy, cx]]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3730,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0483764,
+          "source": "    x0, y0 = _np.full(n + 1, w), _np.full(n + 1, h)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3747,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0473052,
+          "source": "                        max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(count),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3693,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0429724,
+          "source": "    ys, xs = _np.nonzero(cm)"
+        },
+        {
+          "function": "_objects",
+          "line": 370,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.039428,
+          "source": "        code = ((q[...,0] << 6) | (q[...,1] << 3) | q[...,2]).ravel()"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3698,
+          "calls": 210,
+          "inclusive_ms_per_invocation": 0.0391682,
+          "source": "    for a, b in ((lab[:, :-1], lab[:, 1:]), (lab[:-1], lab[1:]),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3733,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.038510800000000005,
+          "source": "    _np.maximum.at(x1, lb, xb); _np.maximum.at(y1, lb, yb)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3729,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0379606,
+          "source": "    sy = _np.bincount(lb, weights=yb, minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3705,
+          "calls": 55,
+          "inclusive_ms_per_invocation": 0.036641599999999996,
+          "source": "        a, b = parent[edge_a], parent[edge_b]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3728,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0365298,
+          "source": "    sx = _np.bincount(lb, weights=xb, minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3707,
+          "calls": 55,
+          "inclusive_ms_per_invocation": 0.0356944,
+          "source": "        if not different.any():"
+        },
+        {
+          "function": "_objects",
+          "line": 371,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0354666,
+          "source": "        counts = _np.bincount(code, minlength=512)"
+        },
+        {
+          "function": "_objects",
+          "line": 384,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0352214,
+          "source": "            yb, xb = _np.divmod(flat, w)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3692,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0321336,
+          "source": "    cm[cy, cx] = True"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3691,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.030694799999999998,
+          "source": "    cy, cx = yb // C, xb // C"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3702,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0290428,
+          "source": "    edge_a, edge_b = _np.concatenate(left), _np.concatenate(right)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3710,
+          "calls": 30,
+          "inclusive_ms_per_invocation": 0.028171400000000003,
+          "source": "        _np.minimum.at(parent, _np.maximum(a, b), _np.minimum(a, b))"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3749,
+          "calls": 90,
+          "inclusive_ms_per_invocation": 0.0268226,
+          "source": "                        *rgb, static=bool(stc is not None and stc[i] >= .9 * count)))"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3717,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.026577,
+          "source": "    in_seed_order = parent[lab[seeds[:,0], seeds[:,1]]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3711,
+          "calls": 155,
+          "inclusive_ms_per_invocation": 0.026137599999999997,
+          "source": "        while True:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3696,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0248852,
+          "source": "    lab[ys, xs] = _np.arange(1, size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 3745,
+          "calls": 180,
+          "inclusive_ms_per_invocation": 0.024528599999999998,
+          "source": "        rgb = tuple(int(c[i] / count) for c in colour) if colour is not None else (0, 0, 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3719,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0231478,
+          "source": "    priority = components[_np.argsort(first, kind='stable')]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3724,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0209948,
+          "source": "    cnt = _np.bincount(lb, minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3722,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.020802400000000002,
+          "source": "    renumber[priority] = _np.arange(1, n + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 385,
+          "calls": 125,
+          "inclusive_ms_per_invocation": 0.0195386,
+          "source": "            out.extend(b for b in _ctl_blob_pixels(yb, xb, (h,w), limit=12, min_n=2, img=view, static=static)"
+        },
+        {
+          "function": "_objects",
+          "line": 381,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.0194388,
+          "source": "            if nc > .2 * total:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3715,
+          "calls": 125,
+          "inclusive_ms_per_invocation": 0.0182764,
+          "source": "            parent = compressed"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3697,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0180566,
+          "source": "    left, right = [], []"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3706,
+          "calls": 55,
+          "inclusive_ms_per_invocation": 0.015143,
+          "source": "        different = a != b"
+        },
+        {
+          "function": "_objects",
+          "line": 376,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.013949,
+          "source": "        out, static, total = [], self.static_mask(), float(h * w)"
+        },
+        {
+          "function": "_objects",
+          "line": 369,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.01348,
+          "source": "        q = (view >> 5).astype(_np.int16)"
+        },
+        {
+          "function": "_objects",
+          "line": 378,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.013084,
+          "source": "            nc = counts[c]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3709,
+          "calls": 30,
+          "inclusive_ms_per_invocation": 0.0127252,
+          "source": "        a, b = a[different], b[different]"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 386,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0126464,
+          "source": "                       if b.n <= .04 * total and b.w <= 300 and b.h <= 300)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3743,
+          "calls": 80,
+          "inclusive_ms_per_invocation": 0.011643,
+          "source": "    for i in order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3704,
+          "calls": 65,
+          "inclusive_ms_per_invocation": 0.010643399999999999,
+          "source": "    while len(edge_a):"
+        },
+        {
+          "function": "_objects",
+          "line": 375,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.010401200000000001,
+          "source": "        ends = _np.cumsum(counts)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3690,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0103314,
+          "source": "    cm = _np.zeros((gh, gw), dtype=bool)"
+        },
+        {
+          "function": "static_mask",
+          "line": 328,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0101852,
+          "source": "        return (self.t - self.changed_t) >= CTL_STATIC_S"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3695,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0099346,
+          "source": "    lab = _np.zeros(cm.shape, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3699,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0098566,
+          "source": "                 (lab[:-1, :-1], lab[1:, 1:]), (lab[:-1, 1:], lab[1:, :-1])):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3703,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0097948,
+          "source": "    parent = _np.arange(size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3731,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0091694,
+          "source": "    x1, y1 = _np.zeros(n + 1, int), _np.zeros(n + 1, int)"
+        },
+        {
+          "function": "_objects",
+          "line": 383,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.009126,
+          "source": "            flat = grouped[ends[c] - nc:ends[c]]"
+        },
+        {
+          "function": "_objects",
+          "line": 372,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0091216,
+          "source": "        order = _np.argsort(-counts, kind='stable')[:24]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3721,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.008614,
+          "source": "    renumber = _np.zeros(size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "__init__",
+          "line": 107,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.007918399999999999,
+          "source": "        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1"
+        },
+        {
+          "function": "_objects",
+          "line": 377,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0074984,
+          "source": "        for c in order:"
+        },
+        {
+          "function": "_objects",
+          "line": 379,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.007384399999999999,
+          "source": "            if nc < 3:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3734,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0073032,
+          "source": "    if img is not None and img.shape[:2] == (h, w):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3744,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0065014,
+          "source": "        count = cnt[i]"
+        },
+        {
+          "function": "__init__",
+          "line": 109,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0062832,
+          "source": "        self.static = static                            # unchanged for CTL_STATIC_S (HUD, text, walls)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3689,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0062791999999999995,
+          "source": "    gh, gw = -(-h // C), -(-w // C)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3694,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0062286,
+          "source": "    size = len(ys)"
+        },
+        {
+          "function": "_objects",
+          "line": 387,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0062212,
+          "source": "            if len(out) >= 80:"
+        },
+        {
+          "function": "__init__",
+          "line": 108,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0060226,
+          "source": "        self.r, self.g, self.b = r, g, b                # mean colour"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3741,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0059432,
+          "source": "    gx, gy = 1000.0 / w, 1000.0 / h"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3686,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0058064,
+          "source": "    if not len(yb):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3740,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.00543,
+          "source": "           if static is not None and static.shape == (h, w) else None)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3720,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.005364399999999999,
+          "source": "    n = len(priority)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3726,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0051833999999999995,
+          "source": "    if not order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3688,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0049391999999999995,
+          "source": "    C = CTL_CELL"
+        },
+        {
+          "function": "__init__",
+          "line": 106,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0049388,
+          "source": "        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3750,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0045428000000000005,
+          "source": "    return out"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3742,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0044624,
+          "source": "    out = []"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3714,
+          "calls": 30,
+          "inclusive_ms_per_invocation": 0.00416,
+          "source": "                break"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3708,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0033791999999999997,
+          "source": "            break"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3685,
+          "calls": 35,
+          "inclusive_ms_per_invocation": 0.0029108000000000003,
+          "source": "    h, w = shape"
+        },
+        {
+          "function": "_objects",
+          "line": 382,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008092,
+          "source": "                continue"
+        },
+        {
+          "function": "_objects",
+          "line": 389,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007812,
+          "source": "        return out"
+        },
+        {
+          "function": "_objects",
+          "line": 380,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0006912,
+          "source": "                break"
+        },
+        {
+          "function": "_objects",
+          "line": 368,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0006712,
+          "source": "        h, w, _ = view.shape"
+        },
+        {
+          "function": "static_mask",
+          "line": 326,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0005366,
+          "source": "        if self.changed_t is None:"
+        }
+      ],
+      "match": [
+        {
+          "function": "_match",
+          "line": 410,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.022250799999999998,
+          "source": "                        & (_rgb_abs_max(colours[None,:,:],old_colours[:,None,:]) <= 48)"
+        },
+        {
+          "function": "_match",
+          "line": 424,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.020890799999999998,
+          "source": "            pairs.extend((d, i, j) for d, j in lst)"
+        },
+        {
+          "function": "_match",
+          "line": 407,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.011273,
+          "source": "            colours = _np.asarray([b.rgb for b in objs], dtype=_np.int16)"
+        },
+        {
+          "function": "_match",
+          "line": 416,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.0102268,
+          "source": "                d = _math.hypot(b.x-tr['x'], b.y-tr['y'])"
+        },
+        {
+          "function": "_match",
+          "line": 454,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.00968,
+          "source": "            tr.update(x=b.x, y=b.y, n=b.n, rgb=b.rgb, blob=b, seen=t)"
+        },
+        {
+          "function": "_match",
+          "line": 413,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.0085766,
+          "source": "            for i0, j0 in zip(rows, cols):"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0078298,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "_match",
+          "line": 409,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.006117399999999999,
+          "source": "            eligible = ((ratio >= .5) & (ratio <= 2.)"
+        },
+        {
+          "function": "_match",
+          "line": 420,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.005966399999999999,
+          "source": "                    cand.setdefault(i, []).append((d,j))"
+        },
+        {
+          "function": "_match",
+          "line": 398,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0059568,
+          "source": "            xy = _np.asarray([(b.x,b.y) for b in objs], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 414,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.0058326,
+          "source": "                i, j = int(i0), int(j0)"
+        },
+        {
+          "function": "_match",
+          "line": 428,
+          "calls": 45,
+          "inclusive_ms_per_invocation": 0.005741,
+          "source": "        for d, i, j in pairs:"
+        },
+        {
+          "function": "_match",
+          "line": 419,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.005626600000000001,
+          "source": "                if d <= CTL_TRACK_R:"
+        },
+        {
+          "function": "_match",
+          "line": 400,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0053038,
+          "source": "            dx, dy = xy[None,:,0] - old[:,None,0], xy[None,:,1] - old[:,None,1]"
+        },
+        {
+          "function": "_match",
+          "line": 429,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.0053038,
+          "source": "            if i in ti or j in oj:"
+        },
+        {
+          "function": "_match",
+          "line": 415,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.005242,
+          "source": "                tr, b = self.tracks[i], objs[j]"
+        },
+        {
+          "function": "_match",
+          "line": 417,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.0052201999999999995,
+          "source": "                if known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 399,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0051576,
+          "source": "            old = _np.asarray([(tr['x'],tr['y']) for tr in self.tracks], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 408,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.004909,
+          "source": "            old_colours = _np.asarray([tr['rgb'] for tr in self.tracks], dtype=_np.int16)"
+        },
+        {
+          "function": "_match",
+          "line": 405,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0048274,
+          "source": "            old_sizes = _np.asarray([max(1,tr['n']) for tr in self.tracks], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 439,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0047328000000000005,
+          "source": "        mv = [(b.x, b.y, b.x - tr['x'], b.y - tr['y'], max(b.w, b.h)) for tr, b, amb in matched if not b.static]"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 424,
+          "calls": 60,
+          "inclusive_ms_per_invocation": 0.0047256,
+          "source": "            pairs.extend((d, i, j) for d, j in lst)"
+        },
+        {
+          "function": "_match",
+          "line": 404,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0043222,
+          "source": "            sizes = _np.asarray([b.n for b in objs], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 462,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.00405,
+          "source": "        self.tracks = [tr for tr in self.tracks if t - tr['seen'] <= 1.0][-150:]"
+        },
+        {
+          "function": "_match",
+          "line": 440,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0038476,
+          "source": "        mv = _np.array(mv, _np.float32).reshape(-1, 5)"
+        },
+        {
+          "function": "_match",
+          "line": 435,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0038352,
+          "source": "            amb = len(lst) > 1 and lst[1][0] < max(1.5 * lst[0][0], lst[0][0] + 15)"
+        },
+        {
+          "function": "_match",
+          "line": 422,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0036774,
+          "source": "        for i, lst in cand.items():"
+        },
+        {
+          "function": "_match",
+          "line": 456,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0036395999999999998,
+          "source": "        for j, b in enumerate(objs):"
+        },
+        {
+          "function": "_match",
+          "line": 441,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0034896,
+          "source": "        for tr, b, amb in matched:"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0034552,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_match",
+          "line": 412,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0033224,
+          "source": "            rows, cols = _np.nonzero(eligible)"
+        },
+        {
+          "function": "_match",
+          "line": 411,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0031506,
+          "source": "                        & (distance <= _np.nextafter(float(CTL_TRACK_R), _np.inf)))"
+        },
+        {
+          "function": "rgb",
+          "line": 113,
+          "calls": 40,
+          "inclusive_ms_per_invocation": 0.003083,
+          "source": "        return (self.r, self.g, self.b)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0029804000000000002,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "_match",
+          "line": 423,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0028524,
+          "source": "            lst.sort()"
+        },
+        {
+          "function": "_match",
+          "line": 436,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0027158,
+          "source": "            matched.append((self.tracks[i], objs[j], amb))"
+        },
+        {
+          "function": "_match",
+          "line": 431,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0026382,
+          "source": "            ti.add(i)"
+        },
+        {
+          "function": "_match",
+          "line": 432,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0026114000000000003,
+          "source": "            oj.add(j)"
+        },
+        {
+          "function": "_match",
+          "line": 442,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0026058,
+          "source": "            if not amb and known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 457,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0025518000000000003,
+          "source": "            if j in oj:"
+        },
+        {
+          "function": "_match",
+          "line": 406,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0025436,
+          "source": "            ratio = sizes[None,:] / old_sizes[:,None]"
+        },
+        {
+          "function": "_match",
+          "line": 433,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0024058,
+          "source": "            lst = cand[i]"
+        },
+        {
+          "function": "_match",
+          "line": 458,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0023452,
+          "source": "                continue"
+        },
+        {
+          "function": "_match",
+          "line": 430,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0023294,
+          "source": "                continue"
+        },
+        {
+          "function": "_match",
+          "line": 401,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0023174000000000003,
+          "source": "            distance = _np.hypot(dx, dy)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0019925999999999998,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "_match",
+          "line": 393,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0012858,
+          "source": "        gx, gy, pk = self.shift"
+        },
+        {
+          "function": "_match",
+          "line": 425,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009956000000000001,
+          "source": "        pairs.sort()"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008554,
+          "source": "    return result"
+        },
+        {
+          "function": "_match",
+          "line": 426,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008272,
+          "source": "        ti, oj = set(), set()"
+        },
+        {
+          "function": "_match",
+          "line": 394,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007972000000000001,
+          "source": "        known_shift = pk >= CTL_SHIFT_MIN"
+        },
+        {
+          "function": "_match",
+          "line": 395,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000757,
+          "source": "        if objs and self.tracks:"
+        },
+        {
+          "function": "_match",
+          "line": 402,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007452,
+          "source": "            if known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 421,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0006628,
+          "source": "        pairs = []"
+        },
+        {
+          "function": "_match",
+          "line": 455,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000625,
+          "source": "        pr = self.prior"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0006206,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "_match",
+          "line": 427,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000617,
+          "source": "        matched = []"
+        },
+        {
+          "function": "_match",
+          "line": 392,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000567,
+          "source": "        t, cand = self.t, {}"
+        }
+      ],
+      "scene_shift_moving": [
+        {
+          "function": "ctl_scene_shift",
+          "line": 225,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0449724,
+          "source": "    changed = _rgb_abs_max(cur, prev) > CTL_TOL"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0129134,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0125726,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.012264,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 226,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0053558,
+          "source": "    c0 = int(_np.count_nonzero(changed & live))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 224,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0049092,
+          "source": "    live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015982000000000001,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 227,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011898,
+          "source": "    if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 222,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010936,
+          "source": "    h, w = cur.shape[:2]"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 220,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007774,
+          "source": "    if prev is None or cur is None or prev.shape != cur.shape:"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007572000000000001,
+          "source": "    return result"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 228,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000701,
+          "source": "        return 0, 0, 1.0"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 223,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000669,
+          "source": "    area = h * w"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0005668,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        }
+      ]
+    },
+    "legacy720": {
+      "content_box": [
+        {
+          "function": "content_box",
+          "line": 1414,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.8136928,
+          "source": "    a = np.asarray(frame.reduce(k) if k > 1 else frame, dtype=np.int16)"
+        },
+        {
+          "function": "content_box",
+          "line": 1418,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.08572060000000001,
+          "source": "    bg = np.median(ring, axis=0)"
+        },
+        {
+          "function": "content_box",
+          "line": 1419,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.038188,
+          "source": "    if (_rgb_abs_max(ring, bg) > CROP_TOL).mean() > 0.03:"
+        },
+        {
+          "function": "content_box",
+          "line": 1416,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0094758,
+          "source": "    ring = np.concatenate([a[:2].reshape(-1, 3), a[-2:].reshape(-1, 3),"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0065256,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.006215399999999999,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "content_box",
+          "line": 1417,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.005837,
+          "source": "                           a[:, :2].reshape(-1, 3), a[:, -2:].reshape(-1, 3)])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0051474,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "content_box",
+          "line": 1413,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0029966,
+          "source": "    k = 4 if min(fw, fh) >= 400 else 1"
+        },
+        {
+          "function": "content_box",
+          "line": 1415,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.002674,
+          "source": "    h, w, _ = a.shape"
+        },
+        {
+          "function": "content_box",
+          "line": 1412,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0025778000000000003,
+          "source": "    fw, fh = frame.size"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0020911999999999997,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "content_box",
+          "line": 1420,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010098,
+          "source": "        return None"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009212000000000001,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008732000000000001,
+          "source": "    return result"
+        }
+      ],
+      "ctl_view": [
+        {
+          "function": "ctl_view",
+          "line": 167,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 5.380801,
+          "source": "    by = b4.max(3).argmax(1)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 164,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 1.6900388,
+          "source": "        delta = _np.maximum(a[...,channel], bg[channel]) - _np.minimum(a[...,channel], bg[channel])"
+        },
+        {
+          "function": "ctl_view",
+          "line": 170,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 1.1415373999999998,
+          "source": "    bx = b4[row, by, col, :].argmax(2)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 162,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.8362764,
+          "source": "    d = _np.maximum(a[...,0], bg[0]) - _np.minimum(a[...,0], bg[0])"
+        },
+        {
+          "function": "ctl_view",
+          "line": 171,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.5809696,
+          "source": "    return a[row*k + by, col*k + bx].astype(_np.int16)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 165,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.056315199999999996,
+          "source": "        _np.maximum(d, delta, out=d)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 154,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0526036,
+          "source": "    sample = a[::2*k, ::2*k].reshape(-1, 3)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 160,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0467428,
+          "source": "    bg = sample[code == mode].mean(0).astype(_np.uint8)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 156,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0245624,
+          "source": "    code = (q[:,0] << 8) | (q[:,1] << 4) | q[:,2]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 159,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.023238400000000003,
+          "source": "    mode = int(_np.bincount(code, minlength=4096).argmax())"
+        },
+        {
+          "function": "ctl_view",
+          "line": 155,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.013678200000000001,
+          "source": "    q = sample.astype(_np.int16) >> 4"
+        },
+        {
+          "function": "ctl_view",
+          "line": 147,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.013404,
+          "source": "        a = _frame_rgb(frame)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 168,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0132276,
+          "source": "    row = _np.arange(H2 // k)[:, None]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 163,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0052278,
+          "source": "    for channel in (1, 2):"
+        },
+        {
+          "function": "ctl_view",
+          "line": 169,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0036211999999999998,
+          "source": "    col = _np.arange(W2 // k)[None, :]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 166,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0028038000000000004,
+          "source": "    b4 = d.reshape(H2 // k, k, W2 // k, k)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 149,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0027138,
+          "source": "    k = max(1, -(-max(w, h) // CTL_SIDE))"
+        },
+        {
+          "function": "ctl_view",
+          "line": 153,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0024574,
+          "source": "    a = a[:H2, :W2]"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3655,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0023034,
+          "source": "    owned = getattr(frame, '_r21_decoded', False)"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3653,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0022574,
+          "source": "    if isinstance(frame, _np.ndarray):"
+        },
+        {
+          "function": "ctl_view",
+          "line": 148,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0018068,
+          "source": "    h, w, _ = a.shape"
+        },
+        {
+          "function": "ctl_view",
+          "line": 157,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.001416,
+          "source": "    if code.size == 0:"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3656,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.001386,
+          "source": "    cached = getattr(frame, '_r21_rgb', None) if owned else None"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3657,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0013298,
+          "source": "    if cached is None:"
+        },
+        {
+          "function": "ctl_view",
+          "line": 152,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010697999999999999,
+          "source": "    H2, W2 = (h // k) * k, (w // k) * k"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3662,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010478,
+          "source": "    return cached"
+        },
+        {
+          "function": "ctl_view",
+          "line": 150,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009996,
+          "source": "    if k == 1:"
+        },
+        {
+          "function": "ctl_view",
+          "line": 136,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000847,
+          "source": "    if fbox:"
+        }
+      ],
+      "objects": [
+        {
+          "function": "_objects",
+          "line": 385,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 21.7510612,
+          "source": "            out.extend(b for b in _ctl_blob_pixels(yb, xb, (h,w), limit=12, min_n=2, img=view, static=static)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3716,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 4.8065714,
+          "source": "    seeds = _np.asarray(list(set(zip(ys.tolist(), xs.tolist()))), dtype=_np.intp)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3746,
+          "calls": 2700,
+          "inclusive_ms_per_invocation": 1.311225,
+          "source": "        out.append(Blob(int((sx[i] / count + 0.5) * gx), int((sy[i] / count + 0.5) * gy),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3725,
+          "calls": 4285,
+          "inclusive_ms_per_invocation": 1.1490972,
+          "source": "    order = [int(i) for i in _np.argsort(-cnt[1:], kind='stable') + 1 if cnt[i] >= min_n][:limit]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3745,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 1.1066638,
+          "source": "        rgb = tuple(int(c[i] / count) for c in colour) if colour is not None else (0, 0, 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3701,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.9850264,
+          "source": "        left.append(a[joined]); right.append(b[joined])"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3713,
+          "calls": 1095,
+          "inclusive_ms_per_invocation": 0.9285032,
+          "source": "            if _np.array_equal(compressed, parent):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3748,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.9241056,
+          "source": "                        int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3712,
+          "calls": 1095,
+          "inclusive_ms_per_invocation": 0.7694854,
+          "source": "            compressed = parent[parent]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3705,
+          "calls": 355,
+          "inclusive_ms_per_invocation": 0.6497925999999999,
+          "source": "        a, b = parent[edge_a], parent[edge_b]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3718,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.5933976,
+          "source": "    components, first = _np.unique(in_seed_order, return_index=True)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3747,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.5742934000000001,
+          "source": "                        max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(count),"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 385,
+          "calls": 1435,
+          "inclusive_ms_per_invocation": 0.5322492,
+          "source": "            out.extend(b for b in _ctl_blob_pixels(yb, xb, (h,w), limit=12, min_n=2, img=view, static=static)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3736,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.5317724,
+          "source": "        colour = [_np.bincount(lb, weights=px[:, j], minlength=n + 1) for j in range(3)]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3749,
+          "calls": 1350,
+          "inclusive_ms_per_invocation": 0.4701312,
+          "source": "                        *rgb, static=bool(stc is not None and stc[i] >= .9 * count)))"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3739,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.4532748,
+          "source": "    stc = (_np.bincount(lb, weights=static[yb, xb].astype(_np.float64), minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3735,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.4479378,
+          "source": "        px = img[yb, xb]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3700,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.4150428,
+          "source": "        joined = (a != 0) & (b != 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3710,
+          "calls": 270,
+          "inclusive_ms_per_invocation": 0.36876240000000005,
+          "source": "        _np.minimum.at(parent, _np.maximum(a, b), _np.minimum(a, b))"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3709,
+          "calls": 270,
+          "inclusive_ms_per_invocation": 0.34433640000000004,
+          "source": "        a, b = a[different], b[different]"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 3745,
+          "calls": 2700,
+          "inclusive_ms_per_invocation": 0.32836940000000003,
+          "source": "        rgb = tuple(int(c[i] / count) for c in colour) if colour is not None else (0, 0, 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3693,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.29959020000000003,
+          "source": "    ys, xs = _np.nonzero(cm)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3723,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.2350168,
+          "source": "    lb = renumber[parent[lab[cy, cx]]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3728,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.20928739999999998,
+          "source": "    sx = _np.bincount(lb, weights=xb, minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3707,
+          "calls": 355,
+          "inclusive_ms_per_invocation": 0.20389320000000002,
+          "source": "        if not different.any():"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3733,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.20338,
+          "source": "    _np.maximum.at(x1, lb, xb); _np.maximum.at(y1, lb, yb)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3717,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.198991,
+          "source": "    in_seed_order = parent[lab[seeds[:,0], seeds[:,1]]]"
+        },
+        {
+          "function": "_objects",
+          "line": 374,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.1933334,
+          "source": "        grouped = _np.argsort(code, kind='stable')"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3732,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.19200520000000001,
+          "source": "    _np.minimum.at(x0, lb, xb); _np.minimum.at(y0, lb, yb)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3711,
+          "calls": 1095,
+          "inclusive_ms_per_invocation": 0.18154779999999998,
+          "source": "        while True:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3692,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.16399439999999998,
+          "source": "    cm[cy, cx] = True"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3729,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.163789,
+          "source": "    sy = _np.bincount(lb, weights=yb, minlength=n + 1)"
+        },
+        {
+          "function": "__init__",
+          "line": 108,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.1532344,
+          "source": "        self.r, self.g, self.b = r, g, b                # mean colour"
+        },
+        {
+          "function": "_objects",
+          "line": 384,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.151391,
+          "source": "            yb, xb = _np.divmod(flat, w)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3715,
+          "calls": 825,
+          "inclusive_ms_per_invocation": 0.14047779999999999,
+          "source": "            parent = compressed"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3743,
+          "calls": 760,
+          "inclusive_ms_per_invocation": 0.13851,
+          "source": "    for i in order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3706,
+          "calls": 355,
+          "inclusive_ms_per_invocation": 0.136906,
+          "source": "        different = a != b"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3698,
+          "calls": 510,
+          "inclusive_ms_per_invocation": 0.1354734,
+          "source": "    for a, b in ((lab[:, :-1], lab[:, 1:]), (lab[:-1], lab[1:]),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3719,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.13219979999999998,
+          "source": "    priority = components[_np.argsort(first, kind='stable')]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3696,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.12456560000000001,
+          "source": "    lab[ys, xs] = _np.arange(1, size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "__init__",
+          "line": 107,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.119964,
+          "source": "        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3744,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.11734860000000001,
+          "source": "        count = cnt[i]"
+        },
+        {
+          "function": "__init__",
+          "line": 109,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.11589780000000001,
+          "source": "        self.static = static                            # unchanged for CTL_STATIC_S (HUD, text, walls)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3702,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.11267360000000001,
+          "source": "    edge_a, edge_b = _np.concatenate(left), _np.concatenate(right)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3691,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1094128,
+          "source": "    cy, cx = yb // C, xb // C"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 386,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.10748819999999999,
+          "source": "                       if b.n <= .04 * total and b.w <= 300 and b.h <= 300)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3730,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1056556,
+          "source": "    x0, y0 = _np.full(n + 1, w), _np.full(n + 1, h)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3722,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.098745,
+          "source": "    renumber[priority] = _np.arange(1, n + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3724,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.097868,
+          "source": "    cnt = _np.bincount(lb, minlength=n + 1)"
+        },
+        {
+          "function": "_objects",
+          "line": 370,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0768474,
+          "source": "        code = ((q[...,0] << 6) | (q[...,1] << 3) | q[...,2]).ravel()"
+        },
+        {
+          "function": "__init__",
+          "line": 106,
+          "calls": 675,
+          "inclusive_ms_per_invocation": 0.0705054,
+          "source": "        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3704,
+          "calls": 355,
+          "inclusive_ms_per_invocation": 0.0616328,
+          "source": "    while len(edge_a):"
+        },
+        {
+          "function": "_objects",
+          "line": 381,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.053051,
+          "source": "            if nc > .2 * total:"
+        },
+        {
+          "function": "_objects",
+          "line": 371,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0520988,
+          "source": "        counts = _np.bincount(code, minlength=512)"
+        },
+        {
+          "function": "_objects",
+          "line": 369,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0486998,
+          "source": "        q = (view >> 5).astype(_np.int16)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3714,
+          "calls": 270,
+          "inclusive_ms_per_invocation": 0.0393686,
+          "source": "                break"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3703,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0349758,
+          "source": "    parent = _np.arange(size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3690,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0322338,
+          "source": "    cm = _np.zeros((gh, gw), dtype=bool)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3699,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0315652,
+          "source": "                 (lab[:-1, :-1], lab[1:, 1:]), (lab[:-1, 1:], lab[1:, :-1])):"
+        },
+        {
+          "function": "_objects",
+          "line": 376,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.030349,
+          "source": "        out, static, total = [], self.static_mask(), float(h * w)"
+        },
+        {
+          "function": "_objects",
+          "line": 383,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.030202,
+          "source": "            flat = grouped[ends[c] - nc:ends[c]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3695,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.029267400000000002,
+          "source": "    lab = _np.zeros(cm.shape, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3721,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0283958,
+          "source": "    renumber = _np.zeros(size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3731,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.027445400000000002,
+          "source": "    x1, y1 = _np.zeros(n + 1, int), _np.zeros(n + 1, int)"
+        },
+        {
+          "function": "static_mask",
+          "line": 328,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0250152,
+          "source": "        return (self.t - self.changed_t) >= CTL_STATIC_S"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3750,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0240654,
+          "source": "    return out"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3694,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.02341,
+          "source": "    size = len(ys)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3734,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0229118,
+          "source": "    if img is not None and img.shape[:2] == (h, w):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3685,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0213692,
+          "source": "    h, w = shape"
+        },
+        {
+          "function": "_objects",
+          "line": 387,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0202154,
+          "source": "            if len(out) >= 80:"
+        },
+        {
+          "function": "_objects",
+          "line": 378,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0200442,
+          "source": "            nc = counts[c]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3689,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.019821,
+          "source": "    gh, gw = -(-h // C), -(-w // C)"
+        },
+        {
+          "function": "_objects",
+          "line": 372,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.019575,
+          "source": "        order = _np.argsort(-counts, kind='stable')[:24]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3741,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0185378,
+          "source": "    gx, gy = 1000.0 / w, 1000.0 / h"
+        },
+        {
+          "function": "_objects",
+          "line": 377,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0184246,
+          "source": "        for c in order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3686,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0169014,
+          "source": "    if not len(yb):"
+        },
+        {
+          "function": "_objects",
+          "line": 379,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.016611599999999997,
+          "source": "            if nc < 3:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3740,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.016134,
+          "source": "           if static is not None and static.shape == (h, w) else None)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3720,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0159976,
+          "source": "    n = len(priority)"
+        },
+        {
+          "function": "_objects",
+          "line": 375,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0158912,
+          "source": "        ends = _np.cumsum(counts)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3726,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.014876200000000001,
+          "source": "    if not order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3688,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.013565200000000001,
+          "source": "    C = CTL_CELL"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3697,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0135144,
+          "source": "    left, right = [], []"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3708,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0120742,
+          "source": "            break"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3742,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0119438,
+          "source": "    out = []"
+        },
+        {
+          "function": "_objects",
+          "line": 389,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.001104,
+          "source": "        return out"
+        },
+        {
+          "function": "_objects",
+          "line": 368,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010116,
+          "source": "        h, w, _ = view.shape"
+        },
+        {
+          "function": "static_mask",
+          "line": 326,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009092000000000001,
+          "source": "        if self.changed_t is None:"
+        },
+        {
+          "function": "_objects",
+          "line": 388,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000827,
+          "source": "                break"
+        }
+      ],
+      "match": [
+        {
+          "function": "_match",
+          "line": 424,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.43733879999999997,
+          "source": "            pairs.extend((d, i, j) for d, j in lst)"
+        },
+        {
+          "function": "_match",
+          "line": 407,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.2095112,
+          "source": "            colours = _np.asarray([b.rgb for b in objs], dtype=_np.int16)"
+        },
+        {
+          "function": "_match",
+          "line": 454,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.20388520000000002,
+          "source": "            tr.update(x=b.x, y=b.y, n=b.n, rgb=b.rgb, blob=b, seen=t)"
+        },
+        {
+          "function": "_match",
+          "line": 439,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.1780288,
+          "source": "        mv = [(b.x, b.y, b.x - tr['x'], b.y - tr['y'], max(b.w, b.h)) for tr, b, amb in matched if not b.static]"
+        },
+        {
+          "function": "_match",
+          "line": 416,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.1388538,
+          "source": "                d = _math.hypot(b.x-tr['x'], b.y-tr['y'])"
+        },
+        {
+          "function": "_match",
+          "line": 413,
+          "calls": 770,
+          "inclusive_ms_per_invocation": 0.1346252,
+          "source": "            for i0, j0 in zip(rows, cols):"
+        },
+        {
+          "function": "_match",
+          "line": 419,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.1309852,
+          "source": "                if d <= CTL_TRACK_R:"
+        },
+        {
+          "function": "_match",
+          "line": 414,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.1279476,
+          "source": "                i, j = int(i0), int(j0)"
+        },
+        {
+          "function": "_match",
+          "line": 428,
+          "calls": 770,
+          "inclusive_ms_per_invocation": 0.1246924,
+          "source": "        for d, i, j in pairs:"
+        },
+        {
+          "function": "_match",
+          "line": 415,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.12073460000000001,
+          "source": "                tr, b = self.tracks[i], objs[j]"
+        },
+        {
+          "function": "_match",
+          "line": 417,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.1164772,
+          "source": "                if known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 420,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.11492039999999999,
+          "source": "                    cand.setdefault(i, []).append((d,j))"
+        },
+        {
+          "function": "_match",
+          "line": 429,
+          "calls": 765,
+          "inclusive_ms_per_invocation": 0.10660860000000001,
+          "source": "            if i in ti or j in oj:"
+        },
+        {
+          "function": "_match",
+          "line": 405,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.102495,
+          "source": "            old_sizes = _np.asarray([max(1,tr['n']) for tr in self.tracks], dtype=_np.float64)"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 424,
+          "calls": 1190,
+          "inclusive_ms_per_invocation": 0.0963658,
+          "source": "            pairs.extend((d, i, j) for d, j in lst)"
+        },
+        {
+          "function": "_match",
+          "line": 401,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0939048,
+          "source": "            distance = _np.hypot(dx, dy)"
+        },
+        {
+          "function": "_match",
+          "line": 462,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.081148,
+          "source": "        self.tracks = [tr for tr in self.tracks if t - tr['seen'] <= 1.0][-150:]"
+        },
+        {
+          "function": "_match",
+          "line": 408,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.0808232,
+          "source": "            old_colours = _np.asarray([tr['rgb'] for tr in self.tracks], dtype=_np.int16)"
+        },
+        {
+          "function": "_match",
+          "line": 399,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.08023839999999999,
+          "source": "            old = _np.asarray([(tr['x'],tr['y']) for tr in self.tracks], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 398,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.0791748,
+          "source": "            xy = _np.asarray([(b.x,b.y) for b in objs], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 442,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.0754506,
+          "source": "            if not amb and known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 435,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.0753302,
+          "source": "            amb = len(lst) > 1 and lst[1][0] < max(1.5 * lst[0][0], lst[0][0] + 15)"
+        },
+        {
+          "function": "_match",
+          "line": 404,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.0671572,
+          "source": "            sizes = _np.asarray([b.n for b in objs], dtype=_np.float64)"
+        },
+        {
+          "function": "rgb",
+          "line": 113,
+          "calls": 850,
+          "inclusive_ms_per_invocation": 0.061623,
+          "source": "        return (self.r, self.g, self.b)"
+        },
+        {
+          "function": "_match",
+          "line": 441,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.060025,
+          "source": "        for tr, b, amb in matched:"
+        },
+        {
+          "function": "_match",
+          "line": 456,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.0593088,
+          "source": "        for j, b in enumerate(objs):"
+        },
+        {
+          "function": "_match",
+          "line": 422,
+          "calls": 430,
+          "inclusive_ms_per_invocation": 0.058553,
+          "source": "        for i, lst in cand.items():"
+        },
+        {
+          "function": "_match",
+          "line": 457,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.0582626,
+          "source": "            if j in oj:"
+        },
+        {
+          "function": "_match",
+          "line": 431,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.058016,
+          "source": "            ti.add(i)"
+        },
+        {
+          "function": "_match",
+          "line": 436,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.058015800000000006,
+          "source": "            matched.append((self.tracks[i], objs[j], amb))"
+        },
+        {
+          "function": "_match",
+          "line": 423,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.057244800000000005,
+          "source": "            lst.sort()"
+        },
+        {
+          "function": "_match",
+          "line": 432,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.0552412,
+          "source": "            oj.add(j)"
+        },
+        {
+          "function": "_match",
+          "line": 433,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.052020800000000006,
+          "source": "            lst = cand[i]"
+        },
+        {
+          "function": "_match",
+          "line": 458,
+          "calls": 425,
+          "inclusive_ms_per_invocation": 0.0504082,
+          "source": "                continue"
+        },
+        {
+          "function": "_match",
+          "line": 430,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.0437118,
+          "source": "                continue"
+        },
+        {
+          "function": "_match",
+          "line": 410,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0378536,
+          "source": "                        & (_rgb_abs_max(colours[None,:,:],old_colours[:,None,:]) <= 48)"
+        },
+        {
+          "function": "_match",
+          "line": 440,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0314284,
+          "source": "        mv = _np.array(mv, _np.float32).reshape(-1, 5)"
+        },
+        {
+          "function": "_match",
+          "line": 400,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.025169,
+          "source": "            dx, dy = xy[None,:,0] - old[:,None,0], xy[None,:,1] - old[:,None,1]"
+        },
+        {
+          "function": "_match",
+          "line": 412,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0199032,
+          "source": "            rows, cols = _np.nonzero(eligible)"
+        },
+        {
+          "function": "_match",
+          "line": 425,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.019136,
+          "source": "        pairs.sort()"
+        },
+        {
+          "function": "_match",
+          "line": 406,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0135682,
+          "source": "            ratio = sizes[None,:] / old_sizes[:,None]"
+        },
+        {
+          "function": "_match",
+          "line": 409,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.013,
+          "source": "            eligible = ((ratio >= .5) & (ratio <= 2.)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0101174,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0085408,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.006742,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "_match",
+          "line": 411,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.006235,
+          "source": "                        & (distance <= _np.nextafter(float(CTL_TRACK_R), _np.inf)))"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0034746,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "_match",
+          "line": 393,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015344,
+          "source": "        gx, gy, pk = self.shift"
+        },
+        {
+          "function": "_match",
+          "line": 402,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0012258,
+          "source": "            if known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 426,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011338,
+          "source": "        ti, oj = set(), set()"
+        },
+        {
+          "function": "_match",
+          "line": 394,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008792,
+          "source": "        known_shift = pk >= CTL_SHIFT_MIN"
+        },
+        {
+          "function": "_match",
+          "line": 395,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008774,
+          "source": "        if objs and self.tracks:"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008234,
+          "source": "    return result"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000789,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "_match",
+          "line": 421,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000767,
+          "source": "        pairs = []"
+        },
+        {
+          "function": "_match",
+          "line": 427,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007632,
+          "source": "        matched = []"
+        },
+        {
+          "function": "_match",
+          "line": 455,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0006932,
+          "source": "        pr = self.prior"
+        },
+        {
+          "function": "_match",
+          "line": 392,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000623,
+          "source": "        t, cand = self.t, {}"
+        }
+      ],
+      "scene_shift_moving": [
+        {
+          "function": "ctl_scene_shift",
+          "line": 252,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.35973679999999997,
+          "source": "        cg = int(((_rgb_abs_max(c, prev[ys0, xs0]) > CTL_TOL) & m).sum())"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 238,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.3126894,
+          "source": "    G = _np.fft.rfft2((b - b.mean()) * win)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 244,
+          "calls": 30,
+          "inclusive_ms_per_invocation": 0.3091084,
+          "source": "    for i in _np.argpartition(r.ravel(), -5)[-5:]:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 237,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.2772052,
+          "source": "    F = _np.fft.rfft2((a - a.mean()) * win)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 230,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.2752102,
+          "source": "    a, b = _gray(prev).astype(_np.float32), _gray(cur).astype(_np.float32)"
+        },
+        {
+          "function": "_gray",
+          "line": 208,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.2483024,
+          "source": "    return v[..., 0] * 0.299 + v[..., 1] * 0.587 + v[..., 2] * 0.114"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 241,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.1531682,
+          "source": "    r = _np.fft.irfft2(R, s=(h, w))"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.1231718,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.11457719999999999,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.1141204,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 225,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0928152,
+          "source": "    changed = _rgb_abs_max(cur, prev) > CTL_TOL"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 240,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0782052,
+          "source": "    R /= _np.abs(R) + 1e-9"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 253,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.028778400000000003,
+          "source": "        cz = int(_np.count_nonzero(changed[ys, xs] & m))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 239,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.01759,
+          "source": "    R = G * _np.conj(F)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.013536,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 224,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.011192200000000001,
+          "source": "    live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 226,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.008677,
+          "source": "    c0 = int(_np.count_nonzero(changed & live))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 231,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.008667,
+          "source": "    if not live.all():"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 249,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0060932,
+          "source": "        ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 245,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0059208,
+          "source": "        dy, dx = divmod(int(i), w)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 246,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.004969,
+          "source": "        dy, dx = (dy - h if dy > h // 2 else dy), (dx - w if dx > w // 2 else dx)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 247,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0046328,
+          "source": "        if abs(dx) >= w // 3 or abs(dy) >= h // 3:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 250,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0044686000000000005,
+          "source": "        ys0, xs0 = slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0044242,
+          "source": "    return result"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 254,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0043202,
+          "source": "        if cg <= 0.5 * cz and cz - cg >= 0.03 * area and (best is None or cz - cg > best[0]):"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 251,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.003988,
+          "source": "        c, m = cur[ys, xs], live[ys, xs]"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 20,
+          "inclusive_ms_per_invocation": 0.0032164,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 242,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0025398,
+          "source": "    r[0, 0] = -1.0                                 # no shift is the default, not a candidate"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 227,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0018686,
+          "source": "    if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 222,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0017025999999999999,
+          "source": "    h, w = cur.shape[:2]"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 255,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015844000000000001,
+          "source": "            best = (cz - cg, dx, dy, 1.0 - cg / max(1, cz))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 234,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0014198,
+          "source": "    win = _WIN.get((h, w))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 220,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.001396,
+          "source": "    if prev is None or cur is None or prev.shape != cur.shape:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 248,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.00133,
+          "source": "            continue"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 243,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011558,
+          "source": "    best = None"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 229,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010856,
+          "source": "    big = 0.0 if c0 >= 0.25 * area else 1.0       # a large unexplained change = unknown"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 223,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009054,
+          "source": "    area = h * w"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 235,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008716,
+          "source": "    if win is None:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 256,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008694,
+          "source": "    if best is None:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 258,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008654,
+          "source": "    return best[1], best[2], best[3]"
+        }
+      ]
+    },
+    "worst1080": {
+      "content_box": [
+        {
+          "function": "content_box",
+          "line": 1414,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 1.6264386000000002,
+          "source": "    a = np.asarray(frame.reduce(k) if k > 1 else frame, dtype=np.int16)"
+        },
+        {
+          "function": "content_box",
+          "line": 1418,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.12008139999999999,
+          "source": "    bg = np.median(ring, axis=0)"
+        },
+        {
+          "function": "content_box",
+          "line": 1419,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.049264800000000004,
+          "source": "    if (_rgb_abs_max(ring, bg) > CROP_TOL).mean() > 0.03:"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0117294,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "content_box",
+          "line": 1416,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0098724,
+          "source": "    ring = np.concatenate([a[:2].reshape(-1, 3), a[-2:].reshape(-1, 3),"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0084744,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "content_box",
+          "line": 1417,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0068302,
+          "source": "                           a[:, :2].reshape(-1, 3), a[:, -2:].reshape(-1, 3)])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0065374,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "content_box",
+          "line": 1415,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0031986,
+          "source": "    h, w, _ = a.shape"
+        },
+        {
+          "function": "content_box",
+          "line": 1412,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0030384,
+          "source": "    fw, fh = frame.size"
+        },
+        {
+          "function": "content_box",
+          "line": 1413,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0029446,
+          "source": "    k = 4 if min(fw, fh) >= 400 else 1"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0022814000000000003,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "content_box",
+          "line": 1420,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010378,
+          "source": "        return None"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010375999999999999,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008914,
+          "source": "    return result"
+        }
+      ],
+      "ctl_view": [
+        {
+          "function": "ctl_view",
+          "line": 167,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 8.0891386,
+          "source": "    by = b4.max(3).argmax(1)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 164,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 3.8854328,
+          "source": "        delta = _np.maximum(a[...,channel], bg[channel]) - _np.minimum(a[...,channel], bg[channel])"
+        },
+        {
+          "function": "ctl_view",
+          "line": 162,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 1.9572573999999998,
+          "source": "    d = _np.maximum(a[...,0], bg[0]) - _np.minimum(a[...,0], bg[0])"
+        },
+        {
+          "function": "ctl_view",
+          "line": 171,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 1.3128862,
+          "source": "    return a[row*k + by, col*k + bx].astype(_np.int16)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 170,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 1.2579006000000001,
+          "source": "    bx = b4[row, by, col, :].argmax(2)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 165,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.1733962,
+          "source": "        _np.maximum(d, delta, out=d)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 154,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0622918,
+          "source": "    sample = a[::2*k, ::2*k].reshape(-1, 3)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 160,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0578214,
+          "source": "    bg = sample[code == mode].mean(0).astype(_np.uint8)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 156,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0250492,
+          "source": "    code = (q[:,0] << 8) | (q[:,1] << 4) | q[:,2]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 159,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.023124,
+          "source": "    mode = int(_np.bincount(code, minlength=4096).argmax())"
+        },
+        {
+          "function": "ctl_view",
+          "line": 168,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0223708,
+          "source": "    row = _np.arange(H2 // k)[:, None]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 155,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0174238,
+          "source": "    q = sample.astype(_np.int16) >> 4"
+        },
+        {
+          "function": "ctl_view",
+          "line": 147,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0172476,
+          "source": "        a = _frame_rgb(frame)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 163,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.014365200000000002,
+          "source": "    for channel in (1, 2):"
+        },
+        {
+          "function": "ctl_view",
+          "line": 166,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.005692600000000001,
+          "source": "    b4 = d.reshape(H2 // k, k, W2 // k, k)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 169,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0043166,
+          "source": "    col = _np.arange(W2 // k)[None, :]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 149,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0036111999999999997,
+          "source": "    k = max(1, -(-max(w, h) // CTL_SIDE))"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3655,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0034868,
+          "source": "    owned = getattr(frame, '_r21_decoded', False)"
+        },
+        {
+          "function": "ctl_view",
+          "line": 153,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.003227,
+          "source": "    a = a[:H2, :W2]"
+        },
+        {
+          "function": "ctl_view",
+          "line": 148,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0025415999999999998,
+          "source": "    h, w, _ = a.shape"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3653,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0024598000000000003,
+          "source": "    if isinstance(frame, _np.ndarray):"
+        },
+        {
+          "function": "ctl_view",
+          "line": 157,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0018905999999999999,
+          "source": "    if code.size == 0:"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3657,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.001875,
+          "source": "    if cached is None:"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3656,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015646,
+          "source": "    cached = getattr(frame, '_r21_rgb', None) if owned else None"
+        },
+        {
+          "function": "ctl_view",
+          "line": 152,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0012855999999999998,
+          "source": "    H2, W2 = (h // k) * k, (w // k) * k"
+        },
+        {
+          "function": "_frame_rgb",
+          "line": 3662,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0012335999999999998,
+          "source": "    return cached"
+        },
+        {
+          "function": "ctl_view",
+          "line": 150,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0012062,
+          "source": "    if k == 1:"
+        },
+        {
+          "function": "ctl_view",
+          "line": 136,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009912,
+          "source": "    if fbox:"
+        }
+      ],
+      "objects": [
+        {
+          "function": "_objects",
+          "line": 385,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 19.529237,
+          "source": "            out.extend(b for b in _ctl_blob_pixels(yb, xb, (h,w), limit=12, min_n=2, img=view, static=static)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3716,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 4.216289,
+          "source": "    seeds = _np.asarray(list(set(zip(ys.tolist(), xs.tolist()))), dtype=_np.intp)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3725,
+          "calls": 4820,
+          "inclusive_ms_per_invocation": 1.2319924,
+          "source": "    order = [int(i) for i in _np.argsort(-cnt[1:], kind='stable') + 1 if cnt[i] >= min_n][:limit]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3745,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 1.1981313999999998,
+          "source": "        rgb = tuple(int(c[i] / count) for c in colour) if colour is not None else (0, 0, 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3746,
+          "calls": 2620,
+          "inclusive_ms_per_invocation": 1.162283,
+          "source": "        out.append(Blob(int((sx[i] / count + 0.5) * gx), int((sy[i] / count + 0.5) * gy),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3713,
+          "calls": 960,
+          "inclusive_ms_per_invocation": 0.7783954000000001,
+          "source": "            if _np.array_equal(compressed, parent):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3748,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.7656291999999999,
+          "source": "                        int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3701,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.7560812,
+          "source": "        left.append(a[joined]); right.append(b[joined])"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3705,
+          "calls": 320,
+          "inclusive_ms_per_invocation": 0.6519976,
+          "source": "        a, b = parent[edge_a], parent[edge_b]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3712,
+          "calls": 960,
+          "inclusive_ms_per_invocation": 0.6416322,
+          "source": "            compressed = parent[parent]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3718,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.5954084000000001,
+          "source": "    components, first = _np.unique(in_seed_order, return_index=True)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3747,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.5592452,
+          "source": "                        max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(count),"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3736,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.5485161999999999,
+          "source": "        colour = [_np.bincount(lb, weights=px[:, j], minlength=n + 1) for j in range(3)]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3700,
+          "calls": 340,
+          "inclusive_ms_per_invocation": 0.4350994,
+          "source": "        joined = (a != 0) & (b != 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3735,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.4223152,
+          "source": "        px = img[yb, xb]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3749,
+          "calls": 1310,
+          "inclusive_ms_per_invocation": 0.4036042,
+          "source": "                        *rgb, static=bool(stc is not None and stc[i] >= .9 * count)))"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 3745,
+          "calls": 2620,
+          "inclusive_ms_per_invocation": 0.365834,
+          "source": "        rgb = tuple(int(c[i] / count) for c in colour) if colour is not None else (0, 0, 0)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3709,
+          "calls": 235,
+          "inclusive_ms_per_invocation": 0.36053979999999997,
+          "source": "        a, b = a[different], b[different]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3710,
+          "calls": 235,
+          "inclusive_ms_per_invocation": 0.3344756,
+          "source": "        _np.minimum.at(parent, _np.maximum(a, b), _np.minimum(a, b))"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3739,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.2759324,
+          "source": "    stc = (_np.bincount(lb, weights=static[yb, xb].astype(_np.float64), minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3693,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.269943,
+          "source": "    ys, xs = _np.nonzero(cm)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3723,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.2631562,
+          "source": "    lb = renumber[parent[lab[cy, cx]]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3732,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.2004956,
+          "source": "    _np.minimum.at(x0, lb, xb); _np.minimum.at(y0, lb, yb)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3707,
+          "calls": 320,
+          "inclusive_ms_per_invocation": 0.1959602,
+          "source": "        if not different.any():"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3717,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.18290620000000002,
+          "source": "    in_seed_order = parent[lab[seeds[:,0], seeds[:,1]]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3733,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1681404,
+          "source": "    _np.maximum.at(x1, lb, xb); _np.maximum.at(y1, lb, yb)"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 385,
+          "calls": 1395,
+          "inclusive_ms_per_invocation": 0.1681048,
+          "source": "            out.extend(b for b in _ctl_blob_pixels(yb, xb, (h,w), limit=12, min_n=2, img=view, static=static)"
+        },
+        {
+          "function": "_objects",
+          "line": 384,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1664994,
+          "source": "            yb, xb = _np.divmod(flat, w)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3728,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.165417,
+          "source": "    sx = _np.bincount(lb, weights=xb, minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3692,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1588724,
+          "source": "    cm[cy, cx] = True"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3729,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1499926,
+          "source": "    sy = _np.bincount(lb, weights=yb, minlength=n + 1)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3696,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.14324,
+          "source": "    lab[ys, xs] = _np.arange(1, size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_objects",
+          "line": 374,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.1403832,
+          "source": "        grouped = _np.argsort(code, kind='stable')"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3711,
+          "calls": 960,
+          "inclusive_ms_per_invocation": 0.13218939999999998,
+          "source": "        while True:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3715,
+          "calls": 725,
+          "inclusive_ms_per_invocation": 0.11834360000000001,
+          "source": "            parent = compressed"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3719,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.1142694,
+          "source": "    priority = components[_np.argsort(first, kind='stable')]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3706,
+          "calls": 320,
+          "inclusive_ms_per_invocation": 0.11387119999999999,
+          "source": "        different = a != b"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3698,
+          "calls": 510,
+          "inclusive_ms_per_invocation": 0.113671,
+          "source": "    for a, b in ((lab[:, :-1], lab[:, 1:]), (lab[:-1], lab[1:]),"
+        },
+        {
+          "function": "__init__",
+          "line": 107,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.112073,
+          "source": "        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3743,
+          "calls": 740,
+          "inclusive_ms_per_invocation": 0.1114976,
+          "source": "    for i in order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3730,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.10496639999999999,
+          "source": "    x0, y0 = _np.full(n + 1, w), _np.full(n + 1, h)"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 386,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.10391239999999999,
+          "source": "                       if b.n <= .04 * total and b.w <= 300 and b.h <= 300)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3702,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.10349080000000001,
+          "source": "    edge_a, edge_b = _np.concatenate(left), _np.concatenate(right)"
+        },
+        {
+          "function": "__init__",
+          "line": 106,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.10210419999999999,
+          "source": "        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3691,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.10138939999999999,
+          "source": "    cy, cx = yb // C, xb // C"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3744,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.100392,
+          "source": "        count = cnt[i]"
+        },
+        {
+          "function": "__init__",
+          "line": 109,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.0994652,
+          "source": "        self.static = static                            # unchanged for CTL_STATIC_S (HUD, text, walls)"
+        },
+        {
+          "function": "_objects",
+          "line": 371,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.09340180000000001,
+          "source": "        counts = _np.bincount(code, minlength=512)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3724,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.091631,
+          "source": "    cnt = _np.bincount(lb, minlength=n + 1)"
+        },
+        {
+          "function": "__init__",
+          "line": 108,
+          "calls": 655,
+          "inclusive_ms_per_invocation": 0.0844268,
+          "source": "        self.r, self.g, self.b = r, g, b                # mean colour"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3722,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.07678339999999999,
+          "source": "    renumber[priority] = _np.arange(1, n + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_objects",
+          "line": 370,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.07525119999999999,
+          "source": "        code = ((q[...,0] << 6) | (q[...,1] << 3) | q[...,2]).ravel()"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3704,
+          "calls": 320,
+          "inclusive_ms_per_invocation": 0.053087800000000004,
+          "source": "    while len(edge_a):"
+        },
+        {
+          "function": "_objects",
+          "line": 381,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0515848,
+          "source": "            if nc > .2 * total:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3703,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.034607,
+          "source": "    parent = _np.arange(size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3714,
+          "calls": 235,
+          "inclusive_ms_per_invocation": 0.0345274,
+          "source": "                break"
+        },
+        {
+          "function": "_objects",
+          "line": 369,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.03254,
+          "source": "        q = (view >> 5).astype(_np.int16)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3690,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.032396,
+          "source": "    cm = _np.zeros((gh, gw), dtype=bool)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3695,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.029184599999999998,
+          "source": "    lab = _np.zeros(cm.shape, dtype=_np.int32)"
+        },
+        {
+          "function": "_objects",
+          "line": 383,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.028067400000000003,
+          "source": "            flat = grouped[ends[c] - nc:ends[c]]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3699,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0279172,
+          "source": "                 (lab[:-1, :-1], lab[1:, 1:]), (lab[:-1, 1:], lab[1:, :-1])):"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3731,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0272886,
+          "source": "    x1, y1 = _np.zeros(n + 1, int), _np.zeros(n + 1, int)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3721,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0271652,
+          "source": "    renumber = _np.zeros(size + 1, dtype=_np.int32)"
+        },
+        {
+          "function": "_objects",
+          "line": 376,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.024674400000000003,
+          "source": "        out, static, total = [], self.static_mask(), float(h * w)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3686,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.023789400000000002,
+          "source": "    if not len(yb):"
+        },
+        {
+          "function": "_objects",
+          "line": 387,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0231162,
+          "source": "            if len(out) >= 80:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3734,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0222008,
+          "source": "    if img is not None and img.shape[:2] == (h, w):"
+        },
+        {
+          "function": "_objects",
+          "line": 375,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0196648,
+          "source": "        ends = _np.cumsum(counts)"
+        },
+        {
+          "function": "static_mask",
+          "line": 328,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.019506799999999998,
+          "source": "        return (self.t - self.changed_t) >= CTL_STATIC_S"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3689,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0193096,
+          "source": "    gh, gw = -(-h // C), -(-w // C)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3741,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.017873,
+          "source": "    gx, gy = 1000.0 / w, 1000.0 / h"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3750,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.017787599999999997,
+          "source": "    return out"
+        },
+        {
+          "function": "_objects",
+          "line": 378,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0175984,
+          "source": "            nc = counts[c]"
+        },
+        {
+          "function": "_objects",
+          "line": 377,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0167256,
+          "source": "        for c in order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3742,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.016431599999999998,
+          "source": "    out = []"
+        },
+        {
+          "function": "_objects",
+          "line": 379,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0163332,
+          "source": "            if nc < 3:"
+        },
+        {
+          "function": "_objects",
+          "line": 372,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0162542,
+          "source": "        order = _np.argsort(-counts, kind='stable')[:24]"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3740,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0155206,
+          "source": "           if static is not None and static.shape == (h, w) else None)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3720,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.015167799999999999,
+          "source": "    n = len(priority)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3694,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.014915600000000001,
+          "source": "    size = len(ys)"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3726,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0142156,
+          "source": "    if not order:"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3697,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.013734,
+          "source": "    left, right = [], []"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3688,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.013077799999999999,
+          "source": "    C = CTL_CELL"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3708,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0121866,
+          "source": "            break"
+        },
+        {
+          "function": "_ctl_blob_pixels",
+          "line": 3685,
+          "calls": 85,
+          "inclusive_ms_per_invocation": 0.0076294,
+          "source": "    h, w = shape"
+        },
+        {
+          "function": "_objects",
+          "line": 389,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010274000000000001,
+          "source": "        return out"
+        },
+        {
+          "function": "_objects",
+          "line": 368,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010094,
+          "source": "        h, w, _ = view.shape"
+        },
+        {
+          "function": "static_mask",
+          "line": 326,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009156,
+          "source": "        if self.changed_t is None:"
+        },
+        {
+          "function": "_objects",
+          "line": 388,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007832000000000001,
+          "source": "                break"
+        }
+      ],
+      "match": [
+        {
+          "function": "_match",
+          "line": 424,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.4745884,
+          "source": "            pairs.extend((d, i, j) for d, j in lst)"
+        },
+        {
+          "function": "_match",
+          "line": 454,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.2177676,
+          "source": "            tr.update(x=b.x, y=b.y, n=b.n, rgb=b.rgb, blob=b, seen=t)"
+        },
+        {
+          "function": "_match",
+          "line": 428,
+          "calls": 850,
+          "inclusive_ms_per_invocation": 0.207838,
+          "source": "        for d, i, j in pairs:"
+        },
+        {
+          "function": "_match",
+          "line": 407,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.197888,
+          "source": "            colours = _np.asarray([b.rgb for b in objs], dtype=_np.int16)"
+        },
+        {
+          "function": "_match",
+          "line": 416,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.1445064,
+          "source": "                d = _math.hypot(b.x-tr['x'], b.y-tr['y'])"
+        },
+        {
+          "function": "_match",
+          "line": 413,
+          "calls": 850,
+          "inclusive_ms_per_invocation": 0.1345238,
+          "source": "            for i0, j0 in zip(rows, cols):"
+        },
+        {
+          "function": "_match",
+          "line": 420,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.1240052,
+          "source": "                    cand.setdefault(i, []).append((d,j))"
+        },
+        {
+          "function": "_match",
+          "line": 414,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.122,
+          "source": "                i, j = int(i0), int(j0)"
+        },
+        {
+          "function": "_match",
+          "line": 429,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.12046739999999999,
+          "source": "            if i in ti or j in oj:"
+        },
+        {
+          "function": "_match",
+          "line": 415,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.1195908,
+          "source": "                tr, b = self.tracks[i], objs[j]"
+        },
+        {
+          "function": "_match",
+          "line": 419,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.1162882,
+          "source": "                if d <= CTL_TRACK_R:"
+        },
+        {
+          "function": "_match",
+          "line": 417,
+          "calls": 845,
+          "inclusive_ms_per_invocation": 0.1160962,
+          "source": "                if known_shift:"
+        },
+        {
+          "function": "<genexpr>",
+          "line": 424,
+          "calls": 1280,
+          "inclusive_ms_per_invocation": 0.0968242,
+          "source": "            pairs.extend((d, i, j) for d, j in lst)"
+        },
+        {
+          "function": "_match",
+          "line": 399,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.0889852,
+          "source": "            old = _np.asarray([(tr['x'],tr['y']) for tr in self.tracks], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 439,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.0832812,
+          "source": "        mv = [(b.x, b.y, b.x - tr['x'], b.y - tr['y'], max(b.w, b.h)) for tr, b, amb in matched if not b.static]"
+        },
+        {
+          "function": "_match",
+          "line": 401,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0822154,
+          "source": "            distance = _np.hypot(dx, dy)"
+        },
+        {
+          "function": "_match",
+          "line": 398,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.0786146,
+          "source": "            xy = _np.asarray([(b.x,b.y) for b in objs], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 408,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.0776768,
+          "source": "            old_colours = _np.asarray([tr['rgb'] for tr in self.tracks], dtype=_np.int16)"
+        },
+        {
+          "function": "_match",
+          "line": 435,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.0764454,
+          "source": "            amb = len(lst) > 1 and lst[1][0] < max(1.5 * lst[0][0], lst[0][0] + 15)"
+        },
+        {
+          "function": "_match",
+          "line": 405,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.075203,
+          "source": "            old_sizes = _np.asarray([max(1,tr['n']) for tr in self.tracks], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 462,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.07066660000000001,
+          "source": "        self.tracks = [tr for tr in self.tracks if t - tr['seen'] <= 1.0][-150:]"
+        },
+        {
+          "function": "_match",
+          "line": 404,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.0688378,
+          "source": "            sizes = _np.asarray([b.n for b in objs], dtype=_np.float64)"
+        },
+        {
+          "function": "_match",
+          "line": 436,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.0642094,
+          "source": "            matched.append((self.tracks[i], objs[j], amb))"
+        },
+        {
+          "function": "_match",
+          "line": 441,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.063113,
+          "source": "        for tr, b, amb in matched:"
+        },
+        {
+          "function": "rgb",
+          "line": 113,
+          "calls": 870,
+          "inclusive_ms_per_invocation": 0.0628176,
+          "source": "        return (self.r, self.g, self.b)"
+        },
+        {
+          "function": "_match",
+          "line": 456,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.061787,
+          "source": "        for j, b in enumerate(objs):"
+        },
+        {
+          "function": "_match",
+          "line": 422,
+          "calls": 440,
+          "inclusive_ms_per_invocation": 0.061702599999999996,
+          "source": "        for i, lst in cand.items():"
+        },
+        {
+          "function": "_match",
+          "line": 442,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.0600826,
+          "source": "            if not amb and known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 423,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.059985199999999995,
+          "source": "            lst.sort()"
+        },
+        {
+          "function": "_match",
+          "line": 457,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.058605199999999996,
+          "source": "            if j in oj:"
+        },
+        {
+          "function": "_match",
+          "line": 433,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.058408,
+          "source": "            lst = cand[i]"
+        },
+        {
+          "function": "_match",
+          "line": 431,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.0560396,
+          "source": "            ti.add(i)"
+        },
+        {
+          "function": "_match",
+          "line": 432,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.0554676,
+          "source": "            oj.add(j)"
+        },
+        {
+          "function": "_match",
+          "line": 458,
+          "calls": 435,
+          "inclusive_ms_per_invocation": 0.0520464,
+          "source": "                continue"
+        },
+        {
+          "function": "_match",
+          "line": 430,
+          "calls": 410,
+          "inclusive_ms_per_invocation": 0.0496064,
+          "source": "                continue"
+        },
+        {
+          "function": "_match",
+          "line": 410,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.046923400000000004,
+          "source": "                        & (_rgb_abs_max(colours[None,:,:],old_colours[:,None,:]) <= 48)"
+        },
+        {
+          "function": "_match",
+          "line": 440,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0330286,
+          "source": "        mv = _np.array(mv, _np.float32).reshape(-1, 5)"
+        },
+        {
+          "function": "_match",
+          "line": 400,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.023636599999999997,
+          "source": "            dx, dy = xy[None,:,0] - old[:,None,0], xy[None,:,1] - old[:,None,1]"
+        },
+        {
+          "function": "_match",
+          "line": 412,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.020193799999999998,
+          "source": "            rows, cols = _np.nonzero(eligible)"
+        },
+        {
+          "function": "_match",
+          "line": 425,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.016971200000000002,
+          "source": "        pairs.sort()"
+        },
+        {
+          "function": "_match",
+          "line": 409,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0120954,
+          "source": "            eligible = ((ratio >= .5) & (ratio <= 2.)"
+        },
+        {
+          "function": "_match",
+          "line": 406,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.010709799999999998,
+          "source": "            ratio = sizes[None,:] / old_sizes[:,None]"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.008619,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.008078,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0077998,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "_match",
+          "line": 411,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0054462,
+          "source": "                        & (distance <= _np.nextafter(float(CTL_TRACK_R), _np.inf)))"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0027798000000000002,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "_match",
+          "line": 393,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0015304000000000001,
+          "source": "        gx, gy, pk = self.shift"
+        },
+        {
+          "function": "_match",
+          "line": 402,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011676,
+          "source": "            if known_shift:"
+        },
+        {
+          "function": "_match",
+          "line": 426,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010576,
+          "source": "        ti, oj = set(), set()"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009872000000000001,
+          "source": "    return result"
+        },
+        {
+          "function": "_match",
+          "line": 394,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008692000000000001,
+          "source": "        known_shift = pk >= CTL_SHIFT_MIN"
+        },
+        {
+          "function": "_match",
+          "line": 395,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000855,
+          "source": "        if objs and self.tracks:"
+        },
+        {
+          "function": "_match",
+          "line": 427,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0007513999999999999,
+          "source": "        matched = []"
+        },
+        {
+          "function": "_match",
+          "line": 421,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000727,
+          "source": "        pairs = []"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000695,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "_match",
+          "line": 455,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000675,
+          "source": "        pr = self.prior"
+        },
+        {
+          "function": "_match",
+          "line": 392,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0005748,
+          "source": "        t, cand = self.t, {}"
+        }
+      ],
+      "scene_shift_moving": [
+        {
+          "function": "ctl_scene_shift",
+          "line": 244,
+          "calls": 30,
+          "inclusive_ms_per_invocation": 0.4573796,
+          "source": "    for i in _np.argpartition(r.ravel(), -5)[-5:]:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 230,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.43353579999999997,
+          "source": "    a, b = _gray(prev).astype(_np.float32), _gray(cur).astype(_np.float32)"
+        },
+        {
+          "function": "_gray",
+          "line": 208,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.4100432,
+          "source": "    return v[..., 0] * 0.299 + v[..., 1] * 0.587 + v[..., 2] * 0.114"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 238,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.34701,
+          "source": "    G = _np.fft.rfft2((b - b.mean()) * win)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 237,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.2732152,
+          "source": "    F = _np.fft.rfft2((a - a.mean()) * win)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 252,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.21578039999999998,
+          "source": "        cg = int(((_rgb_abs_max(c, prev[ys0, xs0]) > CTL_TOL) & m).sum())"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 241,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.119214,
+          "source": "    r = _np.fft.irfft2(R, s=(h, w))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 225,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.1032026,
+          "source": "    changed = _rgb_abs_max(cur, prev) > CTL_TOL"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3601,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0860992,
+          "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3605,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0789748,
+          "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3604,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0690702,
+          "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 240,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0608058,
+          "source": "    R /= _np.abs(R) + 1e-9"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 253,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.018611799999999998,
+          "source": "        cz = int(_np.count_nonzero(changed[ys, xs] & m))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 239,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0166888,
+          "source": "    R = G * _np.conj(F)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 226,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0086066,
+          "source": "    c0 = int(_np.count_nonzero(changed & live))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 231,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0083604,
+          "source": "    if not live.all():"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 224,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.008256,
+          "source": "    live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3602,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0071462,
+          "source": "    if _np.ndim(result) == 0:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 245,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0064253999999999995,
+          "source": "        dy, dx = divmod(int(i), w)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 246,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0050358,
+          "source": "        dy, dx = (dy - h if dy > h // 2 else dy), (dx - w if dx > w // 2 else dx)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 247,
+          "calls": 25,
+          "inclusive_ms_per_invocation": 0.0046844,
+          "source": "        if abs(dx) >= w // 3 or abs(dy) >= h // 3:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 249,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0043343999999999995,
+          "source": "        ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 250,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0032104,
+          "source": "        ys0, xs0 = slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3606,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0031106,
+          "source": "    return result"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 251,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.0029786,
+          "source": "        c, m = cur[ys, xs], live[ys, xs]"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 254,
+          "calls": 10,
+          "inclusive_ms_per_invocation": 0.002954,
+          "source": "        if cg <= 0.5 * cz and cz - cg >= 0.03 * area and (best is None or cz - cg > best[0]):"
+        },
+        {
+          "function": "_rgb_abs_max",
+          "line": 3600,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0027,
+          "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 248,
+          "calls": 15,
+          "inclusive_ms_per_invocation": 0.0022956,
+          "source": "            continue"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 242,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0021152,
+          "source": "    r[0, 0] = -1.0                                 # no shift is the default, not a candidate"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 227,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0017046,
+          "source": "    if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 255,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0016062000000000001,
+          "source": "            best = (cz - cg, dx, dy, 1.0 - cg / max(1, cz))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 222,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0014904,
+          "source": "    h, w = cur.shape[:2]"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 234,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0013102,
+          "source": "    win = _WIN.get((h, w))"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 220,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011958,
+          "source": "    if prev is None or cur is None or prev.shape != cur.shape:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 243,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0011435999999999998,
+          "source": "    best = None"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 229,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0010094,
+          "source": "    big = 0.0 if c0 >= 0.25 * area else 1.0       # a large unexplained change = unknown"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 235,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0009253999999999999,
+          "source": "    if win is None:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 223,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000845,
+          "source": "    area = h * w"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 256,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.000839,
+          "source": "    if best is None:"
+        },
+        {
+          "function": "ctl_scene_shift",
+          "line": 258,
+          "calls": 5,
+          "inclusive_ms_per_invocation": 0.0008116,
+          "source": "    return best[1], best[2], best[3]"
+        }
+      ]
+    }
+  }
+}

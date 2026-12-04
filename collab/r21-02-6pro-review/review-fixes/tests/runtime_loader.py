@@ -52,7 +52,7 @@ TOOLS = [
 ]
 
 
-def load_notebook(path, *, eyes=True, audit_path=None):
+def load_notebook(path, *, eyes=True, audit_path=None, flags=None):
     nb = json.loads(Path(path).read_bytes())
     def src(i): return ''.join(nb['cells'][i]['source'])
     prior_env = {k: os.environ.get(k) for k in ('GGA_RTC_PREFETCH', 'GGA_RTC_OPEN_HOLD_FIX',
@@ -61,6 +61,10 @@ def load_notebook(path, *, eyes=True, audit_path=None):
     os.environ.update(GGA_RTC_PREFETCH='1', GGA_RTC_OPEN_HOLD_FIX='1',
         GGA_BORROWED_EYES_CTL='1' if eyes else '0', GGA_EYES_R4='1',
         GGA_DEFEAT_MODAL_HANDOFF='0', GGA_CONTROLLER_AUDIT='1')
+    if flags:
+        if set(flags) - set(prior_env):
+            raise ValueError('unsupported fixture environment override')
+        os.environ.update(flags)
     if audit_path:
         os.environ['GGA_CONTROLLER_AUDIT_PATH'] = str(audit_path)
     else:
@@ -139,8 +143,9 @@ def observation(frame, info, *, left=0.0, receipt=None, program=(), color=(25,25
 
 def cleanup(ns):
     for a in ns.get('_fixture_agents', []):
-        a.gemma.rtc_actor.invalidate()
-        a.gemma.rtc_actor.pool.shutdown(wait=True, cancel_futures=True)
+        if hasattr(a.gemma, 'rtc_actor'):
+            a.gemma.rtc_actor.invalidate()
+            a.gemma.rtc_actor.pool.shutdown(wait=True, cancel_futures=True)
     ns['BACKGROUND_COACH'].pool.shutdown(wait=True, cancel_futures=True)
 
 

@@ -1,0 +1,157 @@
+{
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "baseline_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+  "seed": 21061205,
+  "trials_per_property": 220,
+  "properties": [
+    {
+      "name": "max_contrast_view_and_crop_exact",
+      "status": "PASS",
+      "trials": 220,
+      "seed": 21061205,
+      "details": {
+        "compared_channels": 13428090,
+        "pixel_mismatches": 0,
+        "argmax_factors": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "crop_mismatches": 0
+      }
+    },
+    {
+      "name": "colour_buckets_components_matches_and_static_clocks",
+      "status": "PASS",
+      "trials": 220,
+      "seed": 21061205,
+      "details": {
+        "tracker_updates": 1760,
+        "all_fields_order_and_history_exact": true,
+        "static_clock_crossed_5s": true
+      }
+    },
+    {
+      "name": "phase_correlation_zero_semantic_drift",
+      "status": "PASS",
+      "trials": 220,
+      "seed": 21061205,
+      "details": {
+        "exact_shift_and_strength": true,
+        "fft_dimensions_unchanged": true
+      }
+    },
+    {
+      "name": "UI_edge_reuse_exact_proposals",
+      "status": "PASS",
+      "trials": 220,
+      "seed": 21061205,
+      "details": {
+        "candidate_tuples_and_order_exact": true,
+        "largest_proposal_count": 10,
+        "strict_and_relaxed_edge_magnitudes_shared": true
+      }
+    },
+    {
+      "name": "exact_sampling_static_jitter_lines_large_changes",
+      "status": "PASS",
+      "trials": 220,
+      "seed": 21061205,
+      "details": {
+        "endpoint_max_abs_error": 0.0,
+        "identical_history_decode_shortcuts": 220,
+        "FROZEN_EPS_flips": 0,
+        "BIG_CHANGE_flips": 0,
+        "G1_pixels_mismatches": 0,
+        "former_threshold_failures": [
+          {
+            "changed_input_pixels": 464,
+            "new_delta": 0.004703007638454437,
+            "reference_delta": 0.004703007638454437
+          },
+          {
+            "changed_input_pixels": 468,
+            "new_delta": 0.004752178676426411,
+            "reference_delta": 0.004752178676426411
+          },
+          {
+            "changed_input_pixels": 472,
+            "new_delta": 0.004802105948328972,
+            "reference_delta": 0.004802105948328972
+          },
+          {
+            "changed_input_pixels": 476,
+            "new_delta": 0.004852789919823408,
+            "reference_delta": 0.004852789919823408
+          },
+          {
+            "changed_input_pixels": 480,
+            "new_delta": 0.004902717191725969,
+            "reference_delta": 0.004902717191725969
+          },
+          {
+            "changed_input_pixels": 484,
+            "new_delta": 0.004952644929289818,
+            "reference_delta": 0.004952644929289818
+          },
+          {
+            "changed_input_pixels": 488,
+            "new_delta": 0.005001815967261791,
+            "reference_delta": 0.005001815967261791
+          },
+          {
+            "changed_input_pixels": 492,
+            "new_delta": 0.005051743239164352,
+            "reference_delta": 0.005051743239164352
+          },
+          {
+            "changed_input_pixels": 496,
+            "new_delta": 0.005102426744997501,
+            "reference_delta": 0.005102426744997501
+          },
+          {
+            "changed_input_pixels": 24600,
+            "new_delta": 0.32025235891342163,
+            "reference_delta": 0.32025235891342163
+          },
+          {
+            "changed_input_pixels": 24616,
+            "new_delta": 0.32045963406562805,
+            "reference_delta": 0.32045963406562805
+          }
+        ],
+        "thin_lines_count": 0,
+        "global_threshold": 134
+      }
+    },
+    {
+      "name": "one_RGB_decode_and_exact_representation_reuse",
+      "status": "PASS",
+      "trials": 220,
+      "seed": 21061205,
+      "details": {
+        "observations": 220,
+        "full_RGB_decodes": 220,
+        "shared_RGB_identity": true,
+        "cache_scope": "one observation plus exact immutable-byte representations"
+      }
+    }
+  ],
+  "passed": 6,
+  "total": 6,
+  "generated_trials": 1320,
+  "decision": "PASS_SCOPED"
+}

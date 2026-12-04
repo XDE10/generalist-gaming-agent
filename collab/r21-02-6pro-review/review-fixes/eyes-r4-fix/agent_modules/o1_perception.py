@@ -42,10 +42,11 @@ def colour_name(r, g, b):
 
 class Scene:
     def __init__(self, jpeg):
-        image = Image.open(io.BytesIO(jpeg))
-        image.draft("RGB", (GRID[0] * 4, GRID[1] * 4))      # the JPEG decoder does most of the shrinking
+        image = jpeg if isinstance(jpeg, Image.Image) else Image.open(io.BytesIO(jpeg))
+        if not isinstance(jpeg, Image.Image):
+            image.draft("RGB", (GRID[0] * 4, GRID[1] * 4))      # the JPEG decoder does most of the shrinking
         # NEAREST keeps a thin line's own colour; averaging would blend it into the background
-        self.pixels = list(image.convert("RGB").resize(GRID, Image.NEAREST).getdata())
+        self.pixels = list((image if image.mode == "RGB" else image.convert("RGB")).resize(GRID, Image.NEAREST).getdata())
         self.buckets = [(r >> 5, g >> 5, b >> 5) for r, g, b in self.pixels]
         self._counts = Counter(self.buckets)
         self.background = self._counts.most_common(1)[0][0]

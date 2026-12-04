@@ -1,0 +1,628 @@
+{
+  "seed": 2102600125,
+  "cases_per_random_property": 240,
+  "candidate_sha256": "1d940d2c1f94dceb3f625fc3a78f04a0c5194664352c2a671db728766ff21186",
+  "checks": [
+    {
+      "name": "flattening",
+      "passed": true,
+      "details": {
+        "old_cell13_lines": 3717,
+        "new_cell13_lines": 4037,
+        "old_forwarding_function_lines": 60,
+        "new_forwarding_function_lines": 0,
+        "eliminated_wrapper_names": [
+          "_be_state_init",
+          "_be_new_game",
+          "_be_send",
+          "_be_plan",
+          "_be_r4_new_game",
+          "_be_r4_request"
+        ],
+        "remaining_runtime_class_writes": 0,
+        "reduction_fraction": 1.0,
+        "scope": "saved-old forwarding glue; total cell also includes new safety mechanisms"
+      }
+    },
+    {
+      "name": "menu_return",
+      "passed": true,
+      "details": {
+        "sequences": 240,
+        "baseline_counterexamples": 240,
+        "exact_return_detected": 240,
+        "finite_frame_protected": 240,
+        "bounded_startstep_emitted": 240,
+        "representative": [
+          {
+            "frame": 3256,
+            "emitted": [
+              "sequence"
+            ]
+          },
+          {
+            "frame": 4228,
+            "emitted": [
+              "sequence"
+            ]
+          },
+          {
+            "frame": 6596,
+            "emitted": [
+              "sequence"
+            ]
+          },
+          {
+            "frame": 688,
+            "emitted": [
+              "sequence"
+            ]
+          },
+          {
+            "frame": 1032,
+            "emitted": [
+              "sequence"
+            ]
+          },
+          {
+            "frame": 8316,
+            "emitted": [
+              "sequence"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "convo_races_and_44k_trim",
+      "passed": true,
+      "details": {
+        "sequences": 720,
+        "per_event": {
+          "new_game": 240,
+          "handoff": 240,
+          "trim": 240
+        },
+        "shared_request_mutations": 0,
+        "late_retired_commits": 0,
+        "stranded_worker_slots": 0
+      }
+    },
+    {
+      "name": "nonblocking_transport_ownership",
+      "passed": true,
+      "details": {
+        "sequences": 240,
+        "readers_woken": 240,
+        "foreground_response_close_calls": 0,
+        "scope": "owned local socket readers; no server-abort acknowledgement is claimed"
+      }
+    },
+    {
+      "name": "six_switches",
+      "passed": true,
+      "details": {
+        "combinations": 64,
+        "passed": 64,
+        "environments": [
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "0",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "0",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "0",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "0",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "0",
+            "GGA_CONTROLLER_AUDIT": "1"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "0"
+          },
+          {
+            "GGA_RTC_PREFETCH": "1",
+            "GGA_RTC_OPEN_HOLD_FIX": "1",
+            "GGA_BORROWED_EYES_CTL": "1",
+            "GGA_EYES_R4": "1",
+            "GGA_DEFEAT_MODAL_HANDOFF": "1",
+            "GGA_CONTROLLER_AUDIT": "1"
+          }
+        ],
+        "off_semantics": "no ledger/interface, no RTC owner, no audit allocation; locked release attestation remains strict"
+      }
+    }
+  ],
+  "passed": 5,
+  "total": 5,
+  "optimized_asserts_disabled": false
+}

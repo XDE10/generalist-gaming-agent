@@ -338,47 +338,63 @@ def run_tests(ns):
         count=h.no_effect_streak
         assert count==3,count
         r=full_trial(ns,a,h,info,'click 600 500',missing=(h.frame+6,));seq.append(r['attributable_action_effect'])
-        assert h.no_effect_streak==3 and not h.handoff
-        for i in range(3):
+        assert h.no_effect_streak==0 and not h.handoff
+        for i in range(6):
             r=full_trial(ns,a,h,info,f'click {700+i*10} 500');seq.append(r['attributable_action_effect'])
-            if i<2:assert not h.handoff,h.handoff
+            if i<5:assert not h.handoff,h.handoff
         assert h.no_effect_streak==6 and h.handoff.startswith('six'),(h.no_effect_streak,h.handoff)
-        # A calibrated effect clears the streak, not an unknown.
+        # Both UNKNOWN and EFFECT break strict consecutive-NO_EFFECT runs.
         a,h,st,info=ready(ns);full_trial(ns,a,h,info)
         moved=PIX.copy();moved[20:23,20:23]=255
         r=full_trial(ns,a,h,info,'tap ArrowRight',after=moved,players=((180,250,9),(260,250,9)))
         assert r['attributable_action_effect']=='EFFECT' and h.no_effect_streak==0
-        return dict(sequence=seq,threshold=6,effect_reset=0)
+        return dict(sequence=seq,threshold=6,effect_reset=0,unknown_reset=0,
+                    contract='UNKNOWN breaks consecutive NO_EFFECT; previously verified bad counts are retained.')
     case('12_six_negative_only_unknown_neutral_effect_reset',[12],six)
 
     def calibration():
-        a,info=new_agent(ns,command='click 500 500',start=20.)
-        trace=[];receipt=None
-        def clock_obs(f):
-            o=observation(f,info,receipt=receipt)
-            def raw_at(k):
-                image=np.zeros((80,112,3),dtype=np.uint8)
-                image[0,0]=(255 if k%2 else 40)
-                b=io.BytesIO();Image.fromarray(image).save(b,format='PNG');return b.getvalue()
-            o.image=raw_at(f)
-            o.frames=tuple((k/20,raw_at(k)) for k in range(f-3,f+1))
-            return o
-        for f in range(400,449,4):
-            o=clock_obs(f)
-            act=a.step(o,TOOLS)
-            h=a.gemma._be_host
-            trace.append(dict(frame=f,tool=act.tool,command=a.gemma.last_action,
-                              result=copy.deepcopy(h.result),calibration=copy.deepcopy(getattr(h,'_calibration',None))))
-            receipt=dict(tool=act.tool,ok=True,dropped=[],received_frame=f+1,frame=f+4)
-        log=h.calibration_log
-        assert len(log)==2 and all(x['valid'] for x in log),log
-        assert log[0]['end']<log[1]['start'],log
-        assert not h.bad and h.no_effect_streak==0,(h.bad,h.no_effect_streak)
-        starts=[r for r in trace if r['calibration']]
-        assert starts and starts[0]['frame']>=416,starts
-        assert all(r['result'] is None or r['result']['attributable_action_effect']!='NO_EFFECT' for r in trace)
-        return dict(trace=trace,neutral_windows=log,
-                    limitation='Complete raw one-pixel clock windows remain dynamic and UNKNOWN; calibration never fabricates EFFECT.')
+        outcomes=[]
+        for coordinate,isolated in (((0,0),True),((56,40),False)):
+            a,info=new_agent(ns,command='click 500 500',start=20.)
+            trace=[];receipt=None
+            def clock_obs(f):
+                o=observation(f,info,receipt=receipt)
+                def raw_at(k):
+                    image=np.zeros((80,112,3),dtype=np.uint8)
+                    image[coordinate[1],coordinate[0]]=(255 if k%2 else 40)
+                    b=io.BytesIO();Image.fromarray(image).save(b,format='PNG');return b.getvalue()
+                o.image=raw_at(f)
+                o.frames=tuple((k/20,raw_at(k)) for k in range(f-3,f+1))
+                return o
+            for f in range(400,449,4):
+                o=clock_obs(f)
+                act=a.step(o,TOOLS)
+                h=a.gemma._be_host
+                trace.append(dict(frame=f,tool=act.tool,command=a.gemma.last_action,
+                                  result=copy.deepcopy(h.result),calibration=copy.deepcopy(getattr(h,'_calibration',None))))
+                receipt=dict(tool=act.tool,ok=True,dropped=[],received_frame=f+1,frame=f+4)
+            log=h.calibration_log
+            assert len(log)==2 and all(x['valid'] for x in log),log
+            assert log[0]['end']<log[1]['start'],log
+            starts=[r for r in trace if r['calibration']]
+            assert starts and starts[0]['frame']>=416,starts
+            settled={r['result']['seq']:r['result'] for r in trace if r['result']}
+            assert all(r['attributable_action_effect']!='EFFECT' for r in settled.values()),settled
+            negatives=[r for r in settled.values() if r['attributable_action_effect']=='NO_EFFECT']
+            if isolated:
+                assert negatives,'Complete, independent, isolated clock windows must restore liveness.'
+                assert h.bad=={'click 500 500':len(negatives)} and h.no_effect_streak==len(negatives),(h.bad,h.no_effect_streak)
+                for result in negatives:
+                    cert=result['spatial_certificate']
+                    assert cert and cert['mask_pixels']==1 and cert['dense_action_frames']
+                    assert cert['neutral_windows'][0][1]<cert['neutral_windows'][1][0]
+                    assert cert['roi_disjoint'] and result['frame_coverage']['full']
+            else:
+                assert not negatives and not h.bad and h.no_effect_streak==0,(negatives,h.bad,h.no_effect_streak)
+            outcomes.append(dict(coordinate=coordinate,spatially_isolated=isolated,trace=trace,neutral_windows=log,
+                                 confirmed_no_effect=len(negatives)))
+        return dict(outcomes=outcomes,
+                    contract='A complete two-window isolated clock certificate restores NO_EFFECT only; an overlapping clock stays UNKNOWN, and clock pixels never fabricate EFFECT.')
     case('04_one_pixel_clock_two_independent_calibration_windows',[4],calibration)
 
     def receipt_conflicts():
@@ -653,7 +669,8 @@ def run_tests(ns):
             tools[0]['parameters']['properties']['steps']['maxItems']=4
             a.gemma.table=ns['ToolTable'](tools)
         configurations=[('missing_two_baselines','click 500 500',dict(prepare=missing_baselines)),
-                        ('dynamic_raw_clock_baselines','click 500 500',dict(prepare=seed,clock=True)),
+                        ('dynamic_raw_clock_missing_dense_frame','click 500 500',dict(prepare=seed,clock=True,missing=(34,))),
+                        ('dynamic_raw_clock_overlapping_roi','click 0 0',dict(prepare=seed,clock=True)),
                         ('contradictory_background_mask','click 500 500',dict(prepare=contradictory_baseline)),
                         ('missing_raw_frame','click 500 500',dict(prepare=seed,missing=(34,))),
                         ('refused_input','click 500 500',dict(prepare=seed,receipt_updates={'ok':False,'error':'fixture rejection'})),
@@ -666,9 +683,9 @@ def run_tests(ns):
             assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE',(label,r)
             assert r['score_or_progress_delta'] is None
             assert h.bad=={'prior_verified_action':2} and h.cooling=={(25,25):128}
-            assert h.no_effect_streak==3 and not h.handoff,(label,h.no_effect_streak,h.handoff)
+            assert h.no_effect_streak==0 and not h.handoff,(label,h.no_effect_streak,h.handoff)
             if label=='refused_input':assert not r['input_accepted'] and not r['completed']
-            if label=='missing_raw_frame':assert not r['frame_coverage']['full']
+            if label in ('missing_raw_frame','dynamic_raw_clock_missing_dense_frame'):assert not r['frame_coverage']['full']
             if label=='clamped_clicks_representation':assert not detail['representation_complete']
             if label=='contradictory_background_mask':assert r['reason']=='dynamic baseline cannot mask an action'
             outcomes.append(dict(condition=label,negative_counts_retained=True,**detail))
@@ -677,7 +694,7 @@ def run_tests(ns):
         r=producer_complete(ns,a,h,info,action,after=changed_pixels(134,region='global'),crop=(0,0,111,80))
         assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE' and not r['completed'],r
         outcomes.append(dict(condition='crop_boundary',result=r))
-        return dict(outcomes=outcomes,unknown_invariant='No new or erased verified bad/cooling/streak counts within the same scene.')
+        return dict(outcomes=outcomes,unknown_invariant='Verified bad/cooling counts remain unchanged; UNKNOWN resets only the strictly consecutive NO_EFFECT streak.')
     case('G1_pointer_effect_requires_all_existing_gates',[4,5,6,7],pointer_preconditions)
 
     def real_pair_success():
@@ -728,12 +745,13 @@ def run_tests(ns):
         action=producer_send(ns,a,h,target)
         result=producer_complete(ns,a,h,info,action,clock=True)
         assert result['attributable_action_effect']=='INSUFFICIENT_EVIDENCE',result
-        assert result['net_pixels']==0 and h.bad==before_bad and h.no_effect_streak==before_streak
+        assert result['net_pixels']==0 and h.bad==before_bad and h.no_effect_streak==0
         assert not h.cooling and result['score_or_progress_delta'] is None
         next_cmd=st.pair_interact_cycle(**kw)
         assert next_cmd!='click 900 50' and not h._r4['pair'].get('target_success_seq'),(next_cmd,h._r4)
         return dict(target=target,result=result,next_proposal=next_cmd,unchanged_prior_negatives=before_bad,
-                    clock='One raw pixel alternates 40/255 each frame; decision endpoints coincide, but the raw window is dynamic.',
+                    clock='A newly appearing one-pixel clock has no two independent dynamic neutral windows; its coincident endpoints remain UNKNOWN and cannot authorize end.',
+                    previous_streak=before_streak,unknown_resets_streak=0,
                     synthetic_settlement_used=False)
     case('G1_real_one_pixel_clock_never_enables_pair_end',[4,5,9],real_pair_clock_unknown)
 

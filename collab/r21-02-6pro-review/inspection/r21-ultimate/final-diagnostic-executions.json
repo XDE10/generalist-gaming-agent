@@ -1,0 +1,75 @@
+[
+  {
+    "name": "final-hotpath-profile",
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/profile_r21_hotpath.py",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "--samples",
+      "50",
+      "--out",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-hotpath-profile.json"
+    ],
+    "exit_code": 0,
+    "wall_seconds": 6.094023625999398
+  },
+  {
+    "name": "final-dynamic-tracker",
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/profile_r21_dynamic.py",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "--samples",
+      "30",
+      "--out",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-dynamic-tracker.json"
+    ],
+    "exit_code": 0,
+    "wall_seconds": 3.0621828729999834
+  },
+  {
+    "name": "final-perception-diagnostic",
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/diagnostic_r21_perception.py",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "--legacy-verifier",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/frozen-source/eyes-r4/verify_r4.py",
+      "--samples",
+      "60",
+      "--out",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-perception-diagnostic.json"
+    ],
+    "exit_code": 0,
+    "wall_seconds": 13.767412494000382
+  },
+  {
+    "name": "performance-revalidate",
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-performance",
+      "--candidate",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "--output",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-performance/validated.json"
+    ],
+    "exit_code": 1,
+    "wall_seconds": 0.07075940699996863
+  },
+  {
+    "name": "performance-revalidate-optimized",
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "-O",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-performance",
+      "--candidate",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "--output",
+      "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-performance/validated-optimized.json"
+    ],
+    "exit_code": 1,
+    "wall_seconds": 0.169611160000386
+  }
+]

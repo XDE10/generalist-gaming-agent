@@ -19,9 +19,12 @@ from source_audit import audit, python_source
 HERE = Path(__file__).resolve().parent
 BASELINE_SHA = "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493"
 ARCHIVE_SHA = "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996"
-PARENT_COMMIT = "ccd2f0f180211dcb6b6850ccd0b511f99b44556c"
-PREVIOUS_CANDIDATE_SHA = "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea"
-PATCH_SEQUENCE = ("rtc_patch", "causal_patch", "g1_patch", "g23_patch", "g4_patch")
+PARENT_COMMIT = "5fcdf1af943510dba67e487fc83a0ca1410b5fa0"
+PREVIOUS_CANDIDATE_SHA = "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb"
+PREDECESSOR_PATH = "history/5fcdf1a/entry.ipynb"
+INCREMENTAL_PATCH = "from-5fcdf1a.patch"
+PATCH_SEQUENCE = ("rtc_patch", "causal_patch", "g1_patch", "g23_patch", "g4_patch",
+                  "r21_hotpath", "r21_causality", "r21_contracts", "r21_lifecycle", "r21_refactor")
 
 
 def digest(path: Path) -> str:
@@ -39,7 +42,7 @@ def set_source(nb, i, code):
 def build(baseline: Path, output: Path) -> dict:
     if digest(baseline) != BASELINE_SHA:
         raise ValueError("refuse an unrecognized baseline; never patch by filename alone")
-    predecessor = HERE / "history/a4dcf7f5/entry.ipynb"
+    predecessor = HERE / PREDECESSOR_PATH
     if digest(predecessor) != PREVIOUS_CANDIDATE_SHA:
         raise ValueError("refuse an unrecognized authorized predecessor")
     if output.exists() and any(output.iterdir()):
@@ -60,7 +63,9 @@ def build(baseline: Path, output: Path) -> dict:
     old = 'os.environ.update(GGA_RTC_PREFETCH="1", GGA_BORROWED_EYES_CTL="1", GGA_DEFEAT_MODAL_HANDOFF="0")'
     if cell6.count(old) != 1:
         raise ValueError("cell 6 configuration anchor mismatch")
-    frozen = "R21_ACCEPTANCE_ENV = " + repr(REQUIRED_ENV) + "\nos.environ.update(R21_ACCEPTANCE_ENV)"
+    frozen = ("R21_ACCEPTANCE_ENV = " + repr(REQUIRED_ENV)
+              + "\nfor _r21_key, _r21_value in R21_ACCEPTANCE_ENV.items():\n"
+                "    os.environ.setdefault(_r21_key, _r21_value)")
     set_source(nb, 6, cell6.replace(old, frozen, 1))
 
     # A notebook proof cannot contain its own full-file SHA. The external build
@@ -71,7 +76,7 @@ def build(baseline: Path, output: Path) -> dict:
     proof = dict(arm="r21-02-independent-6pro-review", candidate_origin="independent_R21_review_build",
                  baseline_sha256=BASELINE_SHA, source_archive_sha256=ARCHIVE_SHA,
                  authorized_parent_commit=PARENT_COMMIT, predecessor_candidate_sha256=PREVIOUS_CANDIDATE_SHA,
-                 review_revision="G1-G4",
+                 review_revision="R21-ultimate",
                  retained_prefix_cells=20, retained_code_sha256=prefix, sample_dispatch=False,
                  acceptance_environment=REQUIRED_ENV, coach_think=2000, enabled_by_default=True,
                  cpu_release_status="BLOCK_PENDING_COMPLETE_EVIDENCE",
@@ -113,7 +118,7 @@ for _r21_module, _r21_sha in R21_EMITTED_MODULE_HASHES.items():
     set_source(nb, 20, "generic_proof = " + repr(proof) + "\nR21_EMITTED_MODULE_HASHES = " + repr(modules) + "\n" + runtime_guard + tail)
 
     changed = [i for i, (a, b) in enumerate(zip(original["cells"], nb["cells"])) if a != b]
-    if set(changed) - {6, 13, 19, 20}:
+    if set(changed) - {6, 10, 13, 15, 19, 20}:
         raise ValueError("unexpected changed cells: " + repr(changed))
     if len(nb["cells"]) != len(original["cells"]):
         raise ValueError("cell count changed")
@@ -134,7 +139,7 @@ for _r21_module, _r21_sha in R21_EMITTED_MODULE_HASHES.items():
     (output / "entry.ipynb.patch").write_bytes("".join(difflib.unified_diff(
         original_text.splitlines(True), entry_text.splitlines(True),
         fromfile="a/entry.ipynb", tofile="b/entry.ipynb")).encode("utf-8"))
-    (output / "from-a4dcf7f5.patch").write_bytes("".join(difflib.unified_diff(
+    (output / INCREMENTAL_PATCH).write_bytes("".join(difflib.unified_diff(
         predecessor.read_bytes().decode("utf-8").splitlines(True), entry_text.splitlines(True),
         fromfile="a/entry.ipynb", tofile="b/entry.ipynb")).encode("utf-8"))
     readable_patch = []
@@ -157,7 +162,8 @@ for _r21_module, _r21_sha in R21_EMITTED_MODULE_HASHES.items():
 from pathlib import Path
 import os, sys, time, hashlib, importlib.util
 R21_ACCEPTANCE_ENV = __ENV__
-os.environ.update(R21_ACCEPTANCE_ENV)
+for _r21_key, _r21_value in R21_ACCEPTANCE_ENV.items():
+    os.environ.setdefault(_r21_key, _r21_value)
 _R21_MODULE_ROOT = Path(__file__).resolve().parent / 'agent_modules'
 sys.path.insert(0, str(_R21_MODULE_ROOT))
 for _name, _sha in __MODULES__.items():
@@ -190,8 +196,9 @@ def show_log_tail(*args, **kwargs):
     manifest = dict(candidate_origin="independent_R21_review_build", baseline_sha256=BASELINE_SHA,
                     source_archive_sha256=ARCHIVE_SHA, candidate_sha256=digest(entry),
                     authorized_parent_commit=PARENT_COMMIT, predecessor_candidate_sha256=PREVIOUS_CANDIDATE_SHA,
-                    review_revision="G1-G4", cumulative_patch_base="frozen original f0f8910f; unchanged prior RTC/causal patches applied first",
-                    incremental_patch_sha256=digest(output / "from-a4dcf7f5.patch"),
+                    review_revision="R21-ultimate", cumulative_patch_base="frozen original f0f8910f; prior reviewed patches followed by R21 transformations and final class flattening",
+                    incremental_patch_sha256=digest(output / INCREMENTAL_PATCH),
+                    incremental_patch=INCREMENTAL_PATCH, predecessor_path=PREDECESSOR_PATH,
                     agent_export_sha256=digest(output / "agent.py"), changed_cells=changed,
                     patches=patches, builder_sha256=digest(Path(__file__)),
                     acceptance_environment=REQUIRED_ENV, coach_think=2000,

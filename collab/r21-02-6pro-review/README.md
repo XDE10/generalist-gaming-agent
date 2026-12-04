@@ -1,62 +1,59 @@
-# R21 G1–G4 修复与复验
+# R21 Ultimate：正确性修复通过，动态性能门失败
 
-**CPU 回归 PASS_SCOPED；本轮性能 FAIL_SCOPED；生产/B 保持 BLOCK。**
+**限定范围CPU正确性 PASS_SCOPED；主动态性能 FAIL_SCOPED；生产/B仍BLOCK。本轮未达成全部硬目标，不能发布为“5×–10×提速已完成”。**
 
-授权分支：`codex/r21-02-6pro-review-fixes`，基点 `ccd2f0f180211dcb6b6850ccd0b511f99b44556c`。当前候选 SHA256：`fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb`。
-
-详审见 [AUDIT.md](AUDIT.md)，变更见 [CHANGELOG.md](CHANGELOG.md)，远端回读见 [remote-verification.json](remote-verification.json)。
-
-## 冻结与重建
+授权分支仅 `codex/r21-02-6pro-review-fixes`。本轮基点 `5fcdf1af943510dba67e487fc83a0ca1410b5fa0`，前代代码提交 `e55ab6cccdefc6e6dcf839b780056a976dd98da3`。审计日期 2026-12-05（Asia/Shanghai）。
 
 | 对象 | SHA256 |
 |---|---|
-| 原始 f0 基线 | `f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493` |
-| ccd2 上一版候选 | `a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea` |
-| 当前 entry.ipynb | `fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb` |
-| 当前 agent.py | `ec855fa119d48d244ca9b9bc9d04065e7ec839e9a823d288016feb0e29fd06cd` |
-| a4dc→当前增量补丁 | `265ede483161fe0bf5f85df03a791f9e7e7b9822227189b8999ec12f81f7a110` |
+| 当前 entry.ipynb | `5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64` |
+| 当前 agent.py | `fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda` |
+| 前代 entry.ipynb | `fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb` |
+| from-5fcdf1a.patch | `61cc4c79a4cbb987003e48b2ac00ec3f58ea9f83d8ab8564b111710633b3f9b3` |
 
-两次干净构建、真实 f0 副本 git apply、真实 a4dc 副本增量 git apply、篡改基线/补丁/导出物负例均通过。Cell20 的前缀哈希和发出模块哈希自动刷新；完整文件哈希由外部 manifest 绑定，未声称文件能包含自身最终 SHA。只修改 0-based Cell 6/13/19/20 的 source，原 metadata/outputs/其他 cells 保留。
-## 当前暖态 p95（ms）
+## 冻结与回归
 
-| 模式 | 场景 | 完整感知 | Eyes r4 |
-|---|---|---:|---:|
-| opening_scene | small | 9.597153 | 0.666654 |
-| opening_scene | worst | 68.483295 | 0.827081 |
-| gameplay_scene_skipped | small | 6.803673 | 0.671791 |
-| gameplay_scene_skipped | worst | 54.727452 | 0.906729 |
+[两次干净构建](inspection/r21-ultimate/build-reproducibility.json)分别用普通Python和-O，16个输出文件逐字节一致。冻结目录为 `review-fixes/eyes-r4-fix/`。只改0-based Cell 6/10/13/15/19/20的source，其他source、metadata、outputs保留；官方生产Cell20未运行。
 
-## 已观察到的语义差异
+[最终回归](inspection/r21-ultimate/final-regressions/summary.json)为普通13/13、-O 13/13；每轮207个具名检查全绿。严格runner把测试体和runtime_loader fixture均以compile(optimize=0)编译保留assert，候选仍按真实解释器-O编译，并用sentinel验证两侧。此前harness版本的结果另存 `regressions-before-harness-guard-fix/`，不替代最终结果。
 
-用户指定的 reduce/draft/ctl_vnow 重采样不是旧算法的位级替换。G4 的诊断 PASS 表示这些反例已被可靠复现，不能读作“零漂移通过”。
+四类已知阈值翻转在固定/随机域归零；1,320组热点属性比较13,428,090个颜色通道，零不符。单次当前JPEG共享RGB、精确small/motion/evidence与追踪契约有对照。冗余集成胶水58→29（减半），Cell13总行数3717→4142；没有把搬入类的方法正文当成删掉一半代码。
 
-- 320×240 合成图改变 464 个像素时，delta 从 `0.0032430103` 变为 `0.0040032682`，跨过 FROZEN `0.004`。
-- 改变 24,600 个像素时，delta 从 `0.2198257148` 变为 `0.2201343626`，跨过 BIG_CHANGE `0.22`。
-- 相同 JPEG 端点，缓存复用 motion 为 `0`，draft fallback 可为 `0.0065775616`。
-- 两条强度 17、宽一像素的线，旧/新证据表示的 `>16` 变化计数为 `0/160`，位于 G1 全局数量阈值 `134` 的不同侧；这是表示诊断，未冒充 SDK EFFECT 结算。
+## 主动态暖态p95（ms）
 
-结构优化另有精确对照：RGB 最大值、Blob 全字段及顺序、匹配 greedy/ties、历史/static 更新均逐项比较。上述采样差异不因结构检查通过而消失。
-## CPU 复现命令
+以下为with_cycle_calls分支；两分支全部1,080行/2,160测量均保留并受门约束。small为320×240；worst为每步独立1920×1080满噪JPEG。
 
-从本目录运行，结果必须写新目录：
+| 模式 | 图像 | 完整感知 p95 | 完整门（严格小于） | Eyes p95 | Eyes 门 |
+|---|---|---:|---:|---:|---:|
+| 开局（含 Scene） | small | 10.702548 | 35.0 | 1.177919 | 1.5 |
+| 开局（含 Scene） | worst | 60.320379 | 35.0 | 4.860596 | 1.5 |
+| 对局（跳过 Scene） | small | 6.350965 | 5.0 | 1.193001 | 1.5 |
+| 对局（跳过 Scene） | worst | 54.442753 | 25.0 | 3.958112 | 1.5 |
+
+small Eyes通过1.5ms门；worst Eyes、small对局完整路径、worst开局/对局完整路径均失败。完整阶段与边界见 [AUDIT.md](AUDIT.md) 和 [主报告](inspection/r21-ultimate/final-performance/report.json)。普通和-O校验器均返回失败；[999ms毒化负例](inspection/r21-ultimate/final-performance/negative-999ms.json)被拒绝。
+
+静态相同bytes的60样本诊断为small/worst 1.282333/20.740255ms；未见历史端点worst为79.341170ms。这些只作诊断。前代是720p静态复用口径，不能与本轮1080p动态边界直接相除宣称5×。5×–10×及动态速度硬目标仍FAIL。
+
+## 证明、缺证与复现
+
+[完整审计](AUDIT.md)、[变更历史](CHANGELOG.md)、[机器审计](audit.json)、[缺证](missing-evidence.json)、[汇总与证据SHA](inspection/r21-ultimate/final-summary.json)。因果证明见 [CAUSAL_INVARIANTS.md](inspection/r21-ultimate/CAUSAL_INVARIANTS.md)，生命周期/菜单/并发见 [LIFECYCLE_AND_REFACTOR_PROOF.md](inspection/r21-ultimate/LIFECYCLE_AND_REFACTOR_PROOF.md) 与 [独立审查](inspection/r21-ultimate/LIFECYCLE_INVARIANTS_REVIEW.md)。改写前五份根文档逐字节归档于 [predecessor-docs](inspection/r21-ultimate/predecessor-docs/)，旧失败证据未删除。
+
+M1官方SDK/原59格runner、M2冻结68帧准入、M3历史142→0原始轨迹、M5生产依赖/实际加载/Cell20均保持BLOCK。CPU可见EFFECT不等于分数增长，纯观察的隐藏因果不可识别性仍明确保留。未修改main，未读取封存盲测源码，未操作GPU/Colab/Kaggle。
+
+从本目录运行，输出用新目录：
 
 ```bash
-python review-fixes/run_cpu_review.py --out repro-cpu
-python review-fixes/benchmark_g1g4.py review-fixes/eyes-r4-fix/entry.ipynb --legacy-verifier frozen-source/eyes-r4/verify_r4.py --out repro-performance
-python review-fixes/performance_gate.py repro-performance --output repro-performance/validated.json
+python review-fixes/run_r21_regressions.py review-fixes/eyes-r4-fix/entry.ipynb --out repro-r21-regressions --jobs 1
+python review-fixes/benchmark_r21.py review-fixes/eyes-r4-fix/entry.ipynb --legacy-verifier frozen-source/eyes-r4/verify_r4.py --out repro-r21-performance
+python review-fixes/r21_performance_gate.py repro-r21-performance --candidate review-fixes/eyes-r4-fix/entry.ipynb --output repro-r21-performance/validated.json
 ```
 
-第一条自动执行全部 CPU 检查，并含两次干净构建。第二条先落盘预登记再采集所有样本，第三条复算并核验源码身份；不达标返回非零。行为测试使用普通 Python（内含断言）；证据校验器分别使用普通模式和 `-O`，其正式门不依赖可优化 assert。
+性能失败的非零退出是正确审计结果，不能用测试套件全绿冲销。
 
-当前冻结输出：`review-fixes/eyes-r4-fix/`。`entry.ipynb.patch` 从原 f0 应用；`from-a4dcf7f5.patch` 从授权父版本应用；旧父版本副本在 `review-fixes/history/a4dcf7f5/`。第一次失败冻结的源码、候选和所有数据分别在 `inspection/g1g4/attempt-1-source/` 与 `inspection/g1g4/final/`，该目录名是历史执行路径，最新选择以 `performance-attempts.json` 的 latest 为准。
-## 缺证与保留状态
+## 发布回执
 
-M6 在 CPU 生产者/消费者链条闭合，新增七组并入 causal-final，总计 25/25。原十八组中两处断言按授权行为变更更新：shop UNKNOWN 后先工作；足够大的 pointer 视觉迁移可成为 EFFECT。新正例走真实 `_send → Compiler → EvidenceLedger`，没有注入 synthetic settlement；使用合成 112×80 PNG/回执，裁图采样另由 G4 验证。
+`candidate_commit=null`；`remote_receipt_status=PENDING`。本候选推送和远端blob回读尚未由本页认证；后续只能填入实际提交/回读，不套用前代收据。
 
-M1（官方 SDK/原 59 格 runner）、M2（冻结 68 帧和准入）、M3（142→0 原始轨迹）、M5（生产依赖/实际加载/Cell20）保持 BLOCK/unverified。G4 零语义漂移为已观察 FAIL。没有操作 main、封存资产、GPU、Colab 或 Kaggle。
+生产preflight已在普通和-O模式实际执行，均exit=1、decision=BLOCK；执行记录见 [production-preflight-executions.json](inspection/r21-ultimate/production-preflight-executions.json)。
 
-机器可读状态见 [audit.json](audit.json)、[missing-evidence.json](missing-evidence.json)。当前全部测试见 [inspection/g1g4/final-v2/suite-summary.json](inspection/g1g4/final-v2/suite-summary.json)，全部计时版本见 [performance-attempts.json](inspection/g1g4/performance-attempts.json)。旧 a4dc 完整耗时 small/worst p95 为 17.966688/111.971694 ms，保存在 `inspection/final/full-perception/`；旧 full `<2ms` 仍单独报告，不改写成历史 Eyes-only 门。
-
-## 远端代码与证据提交
-
-代码/证据提交：[e55ab6cccdefc6e6dcf839b780056a976dd98da3](https://github.com/XDE10/generalist-gaming-agent/commit/e55ab6cccdefc6e6dcf839b780056a976dd98da3)。父提交为 `ccd2f0f180211dcb6b6850ccd0b511f99b44556c`。回读 315 个交付文件的 Git blob 身份，范围外 565 个文件保持原值，另有 8 个关键文件内容逐字节回读。详见 [remote-verification.json](remote-verification.json)。后续回执提交仅更新元数据，候选字节不变。
+最终独立复核见 [FINAL_INDEPENDENT_REVIEW.md](inspection/r21-ultimate/FINAL_INDEPENDENT_REVIEW.md)，包含原始分位数独立复算、两次构建身份和-O fixture断言检查。

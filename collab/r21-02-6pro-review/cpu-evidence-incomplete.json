@@ -1,7 +1,7 @@
 {
-  "candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
   "candidate_origin": "independent_R21_review_build",
-  "commit": "e55ab6cccdefc6e6dcf839b780056a976dd98da3",
+  "commit": null,
   "environment": {
     "GGA_RTC_PREFETCH": "1",
     "GGA_RTC_OPEN_HOLD_FIX": "1",
@@ -18,7 +18,8 @@
   "rtc59": null,
   "snapshots68": null,
   "no_route_and_admission": null,
-  "purpose": "Honest incomplete review record; must BLOCK. Do not promote supplemental measurements or synthetic schema fixtures.",
+  "purpose": "Honest incomplete production record for the new exact/refactored candidate; synthetic CPU tests and dynamic timing do not supply official SDK/admitted fixtures. Must remain BLOCK.",
   "available_evidence": "audit.json",
-  "missing": "missing-evidence.json"
+  "missing": "missing-evidence.json",
+  "revision": "R21-ultimate"
 }

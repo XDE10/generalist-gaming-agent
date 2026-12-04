@@ -1,0 +1,24 @@
+{
+  "candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+  "candidate_origin": "independent_R21_review_build",
+  "commit": "e55ab6cccdefc6e6dcf839b780056a976dd98da3",
+  "environment": {
+    "GGA_RTC_PREFETCH": "1",
+    "GGA_RTC_OPEN_HOLD_FIX": "1",
+    "GGA_BORROWED_EYES_CTL": "1",
+    "GGA_EYES_R4": "1",
+    "GGA_DEFEAT_MODAL_HANDOFF": "0",
+    "GGA_CONTROLLER_AUDIT": "1"
+  },
+  "coach_think": 2000,
+  "c3": 0,
+  "runner_sha256": null,
+  "behavior14": null,
+  "paired_path": null,
+  "rtc59": null,
+  "snapshots68": null,
+  "no_route_and_admission": null,
+  "purpose": "Honest incomplete review record; must BLOCK. Do not promote supplemental measurements or synthetic schema fixtures.",
+  "available_evidence": "audit.json",
+  "missing": "missing-evidence.json"
+}

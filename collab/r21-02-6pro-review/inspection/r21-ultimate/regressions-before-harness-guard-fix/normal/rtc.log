@@ -1,0 +1,21 @@
+compiler_state_reset PASS 
+compiler_actual_emitted_tail PASS 
+open_hold_next_200ms_and_two_turns PASS 
+unknown_owner_keeps_commit PASS 
+finite_program_and_handoff_protected PASS 
+repeat_discrete_delivered PASS 
+shortened_merged_conflicting_open_tail PASS 
+same_open_hold_throttled PASS 
+handoff_cancels_owned_coach_only PASS 
+handoff_does_not_schedule_new_coach PASS 
+handoff_keeps_same_grid_coach PASS 
+actor_ready_reply_waits_for_timed_prefix PASS 
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+new_game_clears_state PASS 
+clicks_20_21_and_invalid PASS 
+ast_format_private_read_rejected PASS 
+ast_normal_controller_mounts PASS 
+two_code_none_actual_coach_request PASS 
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+trusted_progress_and_new_game_clear PASS 
+audit_four_states_no_sensitive_values PASS 

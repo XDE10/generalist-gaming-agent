@@ -1,0 +1,68 @@
+{
+  "decision": "PASS",
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "agent_export_sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
+  "build_source_sha256": {
+    "build_review.py": "bf707afb7196c9549f574ec5e43085687d5908fb1d6f02bdbb347ec027c746c2",
+    "patches/causal_patch.py": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+    "patches/g1_patch.py": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+    "patches/g23_patch.py": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+    "patches/g4_patch.py": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+    "patches/r21_causality.py": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d",
+    "patches/r21_contracts.py": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9",
+    "patches/r21_hotpath.py": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57",
+    "patches/r21_lifecycle.py": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc",
+    "patches/r21_refactor.py": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88",
+    "patches/rtc_patch.py": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac"
+  },
+  "all_output_files_equal": true,
+  "output_file_count": 16,
+  "outputs": {
+    "agent.py": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
+    "agent_modules/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+    "agent_modules/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10",
+    "agent_modules/o1_perception.py": "b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8",
+    "agent_modules/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+    "cells/cell_06.py": "38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206",
+    "cells/cell_10.py": "17b4f95e6221e7b295f26235eedf7b6ea18ce34e5e9c6515f34ab3590447dcc9",
+    "cells/cell_13.py": "a99d3633fff0e29fb0426d91d653c49474770a720042ffbb9c17ddf48ba92bda",
+    "cells/cell_15.py": "e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330",
+    "cells/cell_19.py": "454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c",
+    "cells/cell_20.py": "91e8698e838a7e4e3e29b5c316faf2e26a5eae8794bb7ecde6a8f64adf76982a",
+    "entry.ipynb": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+    "entry.ipynb.patch": "be6a77a9f790ddc331fca673146eccc310c7c1da8773c7aecdb3e267396bb0ac",
+    "from-5fcdf1a.patch": "61cc4c79a4cbb987003e48b2ac00ec3f58ea9f83d8ab8564b111710633b3f9b3",
+    "manifest.json": "3be16d5259cca841d5019fb72e1b7730eb27690ba2f63b0e548ee65859092d70",
+    "source.patch": "cb81fa7bd5a823ec1a691de8a24db9da898fedb5d1f59d7dbe00c167ed77c4d5"
+  },
+  "builds": [
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/build_review.py",
+        "--baseline",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+        "--output",
+        "/workspace/scratch/3dadeb32525d/r21-final-clean-a"
+      ],
+      "stdout": "{\n  \"candidate_sha256\": \"5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64\",\n  \"baseline_sha256\": \"f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493\",\n  \"agent_export_sha256\": \"fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda\",\n  \"changed_cells\": [\n    6,\n    10,\n    13,\n    15,\n    19,\n    20\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/build_review.py",
+        "--baseline",
+        "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+        "--output",
+        "/workspace/scratch/3dadeb32525d/r21-final-clean-b"
+      ],
+      "stdout": "{\n  \"candidate_sha256\": \"5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64\",\n  \"baseline_sha256\": \"f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493\",\n  \"agent_export_sha256\": \"fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda\",\n  \"changed_cells\": [\n    6,\n    10,\n    13,\n    15,\n    19,\n    20\n  ]\n}\n",
+      "stderr": ""
+    }
+  ],
+  "installed": "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix",
+  "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+  "scope": "two empty directories; normal and -O builders; no candidate startup execution"
+}

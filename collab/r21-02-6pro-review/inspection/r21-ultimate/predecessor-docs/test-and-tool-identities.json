@@ -1,0 +1,30 @@
+{
+  "candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+  "recorded_at_utc": "2026-12-04T16:33:30.655027+00:00",
+  "files": {
+    "review-fixes/asset_admission.py": "af79e7d47a62ba0c152b22cf0809c152ef24998a58d00d1d19c33194e8a95135",
+    "review-fixes/benchmark_full_perception.py": "4accb4e95d426a500e7d73da1cb3415d749d501f89c6ecd5bfdbd7c256e0d656",
+    "review-fixes/benchmark_g1g4.py": "41c464f67edf49ac192a2e08661b92aa635287c04cd100b6875b0b18f95a7389",
+    "review-fixes/build_review.py": "4a0a795e8842dd9dd87a727c52f5caeec562b6ad11c2cc74f4abea535dc9ae4e",
+    "review-fixes/patches/causal_patch.py": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+    "review-fixes/patches/g1_patch.py": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+    "review-fixes/patches/g23_patch.py": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+    "review-fixes/patches/g4_patch.py": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+    "review-fixes/patches/rtc_patch.py": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+    "review-fixes/performance_gate.py": "caca9f2f71edafcda459ce81fac8f7cca762134dbe713645e8416ecd21d5fe6c",
+    "review-fixes/preflight.py": "c6f40fb783f3fededcdc15dc4d898d4049cab50ca6189746a1a75fc011f6fca4",
+    "review-fixes/run_cpu_review.py": "423bc12c4bdea9265b39d4840b0aece7fa5e899aa05afd8ac241273d5e3d735e",
+    "review-fixes/source_audit.py": "cbc62f447a7a8513f684e2196044334947436ca01d4347de25024c9eba528dd9",
+    "review-fixes/test_gate_evidence.py": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+    "review-fixes/test_preflight.py": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+    "review-fixes/tests/rtc_regressions.py": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+    "review-fixes/tests/runtime_loader.py": "58930fc7e67020d5e4ed89c70e5dbcb663bad8375bd24b3ea49422d6cb285e9a",
+    "review-fixes/tests/test_build_attestation.py": "34e48835611fa2f904f28d7da881f507680a20dff9227fa2f9c3904115bc8f3b",
+    "review-fixes/tests/test_causal.py": "fcbd0735a9d0a027bf5955a49ec2fb2cc575550ef5797a14c29793e53040b82c",
+    "review-fixes/tests/test_g23.py": "76530f5b253137d48e55d34fc8a7ad706d5b686208309abbdc44432391b82a4c",
+    "review-fixes/tests/test_g4.py": "446794f088f0cc47f2f64c63bca32d42d615a20f8fc3c275f9e16237ddd09a21",
+    "review-fixes/tests/test_performance_gate.py": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+    "review-fixes/tests/test_source_identity.py": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9"
+  },
+  "note": "Current source/test byte identities; formal original production registration still absent"
+}

@@ -1,0 +1,957 @@
+{
+  "candidate": "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "test_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+  "runtime_loader_sha256": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1",
+  "executed_at_utc": "2026-12-04T17:22:29.209546+00:00",
+  "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "numpy": "2.3.5",
+  "scope": "Real notebook Agent/QwenAgent entry source with synthetic observations; external SDK Action/key-schema stub; CPU only.",
+  "cells_executed": [
+    10,
+    13,
+    15,
+    16,
+    18,
+    19
+  ],
+  "cells_not_executed": [
+    6,
+    8,
+    20
+  ],
+  "flags": {
+    "GGA_RTC_PREFETCH": "1",
+    "GGA_RTC_OPEN_HOLD_FIX": "1",
+    "GGA_BORROWED_EYES_CTL": "1",
+    "GGA_EYES_R4": "1",
+    "GGA_DEFEAT_MODAL_HANDOFF": "0",
+    "GGA_CONTROLLER_AUDIT": "1"
+  },
+  "external_sdk_verified": false,
+  "official_59_grid_gate": false,
+  "passed": 19,
+  "failed": 0,
+  "tests": [
+    {
+      "name": "compiler_state_reset",
+      "mandatory_item": 2,
+      "status": "PASS",
+      "observed": {
+        "prior_timed_ms": 400,
+        "after_tap_ms": 0
+      }
+    },
+    {
+      "name": "compiler_actual_emitted_tail",
+      "mandatory_item": 2,
+      "status": "PASS",
+      "observed": {
+        "committed_ms": 100,
+        "open_tail_ms": 100,
+        "action": {
+          "steps": [
+            {
+              "keys": [
+                "ArrowRight"
+              ],
+              "buttons": [],
+              "x": 56,
+              "y": 40,
+              "duration_ms": 100
+            },
+            {
+              "keys": [
+                "ArrowLeft"
+              ],
+              "buttons": [],
+              "x": 56,
+              "y": 40,
+              "duration_ms": 100
+            },
+            {
+              "keys": [],
+              "buttons": [],
+              "x": 56,
+              "y": 40,
+              "duration_ms": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "open_hold_next_200ms_and_two_turns",
+      "mandatory_item": 1,
+      "status": "PASS",
+      "observed": {
+        "actions": [
+          {
+            "steps": [
+              {
+                "keys": [
+                  "ArrowRight"
+                ],
+                "buttons": [],
+                "x": 56,
+                "y": 40,
+                "duration_ms": 1600
+              },
+              {
+                "keys": [],
+                "buttons": [],
+                "x": 56,
+                "y": 40,
+                "duration_ms": 0
+              }
+            ]
+          },
+          {
+            "steps": [
+              {
+                "keys": [
+                  "ArrowLeft"
+                ],
+                "buttons": [],
+                "x": 56,
+                "y": 40,
+                "duration_ms": 1600
+              },
+              {
+                "keys": [],
+                "buttons": [],
+                "x": 56,
+                "y": 40,
+                "duration_ms": 0
+              }
+            ]
+          },
+          {
+            "steps": [
+              {
+                "keys": [
+                  "ArrowUp"
+                ],
+                "buttons": [],
+                "x": 56,
+                "y": 40,
+                "duration_ms": 1600
+              },
+              {
+                "keys": [],
+                "buttons": [],
+                "x": 56,
+                "y": 40,
+                "duration_ms": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown_owner_keeps_commit",
+      "mandatory_item": 2,
+      "status": "PASS",
+      "observed": {
+        "variants": [
+          "missing",
+          "refused",
+          "stale",
+          "other_state"
+        ],
+        "all_preserved": true
+      }
+    },
+    {
+      "name": "finite_program_and_handoff_protected",
+      "mandatory_item": 2,
+      "status": "PASS",
+      "observed": [
+        {
+          "command": "tap ArrowUp 3",
+          "first": "sequence",
+          "during_commit": "skip"
+        },
+        {
+          "command": "hold ArrowRight 500",
+          "first": "sequence",
+          "during_commit": "skip"
+        },
+        {
+          "command": "drag 100 100 500 500",
+          "first": "drag",
+          "during_commit": "skip"
+        },
+        {
+          "command": "tap ArrowUp; hold ArrowLeft 400; click 200 200",
+          "first": "sequence",
+          "during_commit": "skip"
+        }
+      ]
+    },
+    {
+      "name": "repeat_discrete_delivered",
+      "mandatory_item": 3,
+      "status": "PASS",
+      "observed": [
+        {
+          "command": "tap ArrowUp",
+          "first": {
+            "tool": "press_key",
+            "arguments": {
+              "key": "ArrowUp"
+            }
+          },
+          "two_repetition_frames": [
+            408,
+            416
+          ],
+          "every_grid_asserted": [
+            {
+              "frame": 404,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 406,
+              "program_left_s": 0.1,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 408,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 406,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "press_key",
+              "actual_arguments": {
+                "key": "ArrowUp"
+              }
+            },
+            {
+              "frame": 412,
+              "cycle": 2,
+              "effective_frame": 412,
+              "action_end_frame": 414,
+              "program_left_s": 0.1,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 416,
+              "cycle": 2,
+              "effective_frame": 412,
+              "action_end_frame": 414,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "press_key",
+              "actual_arguments": {
+                "key": "ArrowUp"
+              }
+            }
+          ],
+          "native_duration_basis": "historical press_key 2 frames"
+        },
+        {
+          "command": "click 500 500",
+          "first": {
+            "tool": "click",
+            "arguments": {
+              "x": 56,
+              "y": 40
+            }
+          },
+          "two_repetition_frames": [
+            408,
+            416
+          ],
+          "every_grid_asserted": [
+            {
+              "frame": 404,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 406,
+              "program_left_s": 0.1,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 408,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 406,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "click",
+              "actual_arguments": {
+                "x": 56,
+                "y": 40
+              }
+            },
+            {
+              "frame": 412,
+              "cycle": 2,
+              "effective_frame": 412,
+              "action_end_frame": 414,
+              "program_left_s": 0.1,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 416,
+              "cycle": 2,
+              "effective_frame": 412,
+              "action_end_frame": 414,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "click",
+              "actual_arguments": {
+                "x": 56,
+                "y": 40
+              }
+            }
+          ],
+          "native_duration_basis": "declared synthetic SDK schedule; no official duration claim"
+        },
+        {
+          "command": "clicks 500 500 2",
+          "first": {
+            "tool": "sequence",
+            "arguments": {
+              "steps": [
+                {
+                  "keys": [],
+                  "buttons": [],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 20
+                },
+                {
+                  "keys": [],
+                  "buttons": [
+                    "left"
+                  ],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 30
+                },
+                {
+                  "keys": [],
+                  "buttons": [],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 30
+                },
+                {
+                  "keys": [],
+                  "buttons": [
+                    "left"
+                  ],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 30
+                },
+                {
+                  "keys": [],
+                  "buttons": [],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 30
+                },
+                {
+                  "keys": [],
+                  "buttons": [],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 0
+                }
+              ]
+            }
+          },
+          "two_repetition_frames": [
+            412,
+            424
+          ],
+          "every_grid_asserted": [
+            {
+              "frame": 404,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 409,
+              "program_left_s": 0.25,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 408,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 409,
+              "program_left_s": 0.05,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 412,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 409,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "sequence",
+              "actual_arguments": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 20
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 0
+                  }
+                ]
+              }
+            },
+            {
+              "frame": 416,
+              "cycle": 2,
+              "effective_frame": 416,
+              "action_end_frame": 421,
+              "program_left_s": 0.25,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 420,
+              "cycle": 2,
+              "effective_frame": 416,
+              "action_end_frame": 421,
+              "program_left_s": 0.05,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 424,
+              "cycle": 2,
+              "effective_frame": 416,
+              "action_end_frame": 421,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "sequence",
+              "actual_arguments": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 20
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 30
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "native_duration_basis": "declared synthetic SDK schedule; no official duration claim"
+        },
+        {
+          "command": "hold ArrowRight 100",
+          "first": {
+            "tool": "sequence",
+            "arguments": {
+              "steps": [
+                {
+                  "keys": [
+                    "ArrowRight"
+                  ],
+                  "buttons": [],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 100
+                },
+                {
+                  "keys": [],
+                  "buttons": [],
+                  "x": 56,
+                  "y": 40,
+                  "duration_ms": 0
+                }
+              ]
+            }
+          },
+          "two_repetition_frames": [
+            408,
+            416
+          ],
+          "every_grid_asserted": [
+            {
+              "frame": 404,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 406,
+              "program_left_s": 0.1,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 408,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 406,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "sequence",
+              "actual_arguments": {
+                "steps": [
+                  {
+                    "keys": [
+                      "ArrowRight"
+                    ],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 100
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 0
+                  }
+                ]
+              }
+            },
+            {
+              "frame": 412,
+              "cycle": 2,
+              "effective_frame": 412,
+              "action_end_frame": 414,
+              "program_left_s": 0.1,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 416,
+              "cycle": 2,
+              "effective_frame": 412,
+              "action_end_frame": 414,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "sequence",
+              "actual_arguments": {
+                "steps": [
+                  {
+                    "keys": [
+                      "ArrowRight"
+                    ],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 100
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "x": 56,
+                    "y": 40,
+                    "duration_ms": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "native_duration_basis": "declared synthetic SDK schedule; no official duration claim"
+        },
+        {
+          "command": "drag 100 100 500 500",
+          "first": {
+            "tool": "drag",
+            "arguments": {
+              "x1": 11,
+              "y1": 8,
+              "x2": 56,
+              "y2": 40
+            }
+          },
+          "two_repetition_frames": [
+            412,
+            424
+          ],
+          "every_grid_asserted": [
+            {
+              "frame": 404,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 412,
+              "program_left_s": 0.4,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 408,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 412,
+              "program_left_s": 0.2,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 412,
+              "cycle": 1,
+              "effective_frame": 404,
+              "action_end_frame": 412,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "drag",
+              "actual_arguments": {
+                "x1": 11,
+                "y1": 8,
+                "x2": 56,
+                "y2": 40
+              }
+            },
+            {
+              "frame": 416,
+              "cycle": 2,
+              "effective_frame": 416,
+              "action_end_frame": 424,
+              "program_left_s": 0.4,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 420,
+              "cycle": 2,
+              "effective_frame": 416,
+              "action_end_frame": 424,
+              "program_left_s": 0.2,
+              "expected": "skip",
+              "actual_tool": "skip",
+              "actual_arguments": {}
+            },
+            {
+              "frame": 424,
+              "cycle": 2,
+              "effective_frame": 416,
+              "action_end_frame": 424,
+              "program_left_s": 0.0,
+              "expected": "same_action",
+              "actual_tool": "drag",
+              "actual_arguments": {
+                "x1": 11,
+                "y1": 8,
+                "x2": 56,
+                "y2": 40
+              }
+            }
+          ],
+          "native_duration_basis": "declared synthetic SDK schedule; no official duration claim"
+        }
+      ]
+    },
+    {
+      "name": "shortened_merged_conflicting_open_tail",
+      "mandatory_item": 2,
+      "status": "PASS",
+      "observed": {
+        "shortened_or_merged": [
+          {
+            "merged": false,
+            "raw_left_s": 0.6,
+            "committed_left_s": 0.4,
+            "action": "skip"
+          },
+          {
+            "merged": true,
+            "raw_left_s": 0.6,
+            "committed_left_s": 0.6,
+            "action": "skip"
+          }
+        ],
+        "conflicting_boundary_preserved": true
+      }
+    },
+    {
+      "name": "same_open_hold_throttled",
+      "mandatory_item": 3,
+      "status": "PASS",
+      "observed": {
+        "second_tool": "skip"
+      }
+    },
+    {
+      "name": "handoff_cancels_owned_coach_only",
+      "mandatory_item": 13,
+      "status": "PASS",
+      "observed": {
+        "old_cancelled": true,
+        "new_cancelled": false,
+        "actor_cancelled": false,
+        "release": {
+          "duration_ms": 0,
+          "release_inputs": true
+        }
+      }
+    },
+    {
+      "name": "handoff_does_not_schedule_new_coach",
+      "mandatory_item": 13,
+      "status": "PASS",
+      "observed": {
+        "new_coach_requests_in_handoff_grid": 0,
+        "release_tool": "wait"
+      }
+    },
+    {
+      "name": "handoff_keeps_same_grid_coach",
+      "mandatory_item": 13,
+      "status": "PASS",
+      "observed": {
+        "new_transport_cancelled": false,
+        "single_flight_retained": true,
+        "old_context_reply_discarded": true
+      }
+    },
+    {
+      "name": "actor_ready_reply_waits_for_timed_prefix",
+      "mandatory_item": 2,
+      "status": "PASS",
+      "observed": {
+        "timed_actions": [
+          "skip",
+          "skip"
+        ],
+        "open_tail_action": "click",
+        "prefix": [
+          412,
+          [
+            [
+              404,
+              412,
+              [
+                "ArrowRight"
+              ],
+              [],
+              56,
+              40
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "new_game_clears_state",
+      "mandatory_item": 13,
+      "status": "PASS",
+      "observed": {
+        "old_epoch": 1,
+        "new_epoch": 2,
+        "controller": null
+      }
+    },
+    {
+      "name": "clicks_20_21_and_invalid",
+      "mandatory_item": 10,
+      "status": "PASS",
+      "observed": {
+        "accepted": 20,
+        "rejected": [
+          21,
+          0,
+          -1,
+          1.5,
+          "nonsense",
+          "out_of_bounds",
+          "trailing"
+        ]
+      }
+    },
+    {
+      "name": "ast_format_private_read_rejected",
+      "mandatory_item": null,
+      "status": "PASS",
+      "observed": {
+        "rejected": true,
+        "reason": "method call is not allowed"
+      }
+    },
+    {
+      "name": "ast_normal_controller_mounts",
+      "mandatory_item": null,
+      "status": "PASS",
+      "observed": {
+        "controllers_compiled_mounted_and_called": 5
+      }
+    },
+    {
+      "name": "two_code_none_actual_coach_request",
+      "mandatory_item": 14,
+      "status": "PASS",
+      "observed": {
+        "first_escalation": false,
+        "second_escalation": true,
+        "score": null,
+        "menu_clears": true,
+        "mount_clears": true
+      }
+    },
+    {
+      "name": "trusted_progress_and_new_game_clear",
+      "mandatory_item": 14,
+      "status": "PASS",
+      "observed": {
+        "score_increase_resets": true,
+        "missing_is_unknown": true,
+        "new_game_resets": true
+      }
+    },
+    {
+      "name": "audit_four_states_no_sensitive_values",
+      "mandatory_item": 14,
+      "status": "PASS",
+      "observed": {
+        "events": [
+          {
+            "event": "not_generated",
+            "frame": 400,
+            "elapsed_s": 20.0,
+            "epoch": 1
+          },
+          {
+            "event": "none",
+            "frame": 400,
+            "elapsed_s": 20.0,
+            "epoch": 1,
+            "none_count": 1
+          },
+          {
+            "event": "compile_failed",
+            "frame": 400,
+            "elapsed_s": 20.0,
+            "epoch": 1,
+            "source_sha256": "ce3046534e5e65604d65b453b1a5134ca33657fe00b0a65c722482d08db0f330",
+            "error_type": "rejected"
+          },
+          {
+            "event": "mounted",
+            "frame": 400,
+            "elapsed_s": 20.0,
+            "epoch": 1,
+            "source_sha256": "962e90a1aec989fec96abf14a81cb8566ead54adf7d46c55d745164771359a1f"
+          },
+          {
+            "event": "mounted",
+            "frame": 400,
+            "elapsed_s": 20.0,
+            "epoch": 1,
+            "source_sha256": "dc0b3d143757cf1ae6418e7efa267d43e0de1a660269ee1fb0a3bd27a6047537"
+          },
+          {
+            "event": "runtime_failed",
+            "frame": 400,
+            "elapsed_s": 20.0,
+            "epoch": 1,
+            "error_type": "ValueError"
+          }
+        ],
+        "jsonl_write_errors": 0,
+        "jsonl_path": "/workspace/scratch/3dadeb32525d/gga-r21/collab/r21-02-6pro-review/inspection/r21-ultimate/final-regressions/normal/rtc-controller-audit.jsonl",
+        "jsonl_sha256": "a0b3c3eb7c4c16bd7e37ec91c0cc46003f949f8a9516b98e910448f0d7c273d7",
+        "jsonl_readback_exact": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "decision": "BLOCK",
+  "schema_validation": "BLOCK",
+  "synthetic_fixture": false,
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "scope": "CPU evidence schema/arithmetic validation only; no B authorization",
+  "gate_results": [
+    {
+      "gate": "frozen_identity_and_environment",
+      "status": "BLOCK",
+      "reason": "separate independent preregistration required"
+    },
+    {
+      "gate": "behavior14",
+      "status": "BLOCK",
+      "reason": "separate independent preregistration required"
+    },
+    {
+      "gate": "paired_path",
+      "status": "BLOCK",
+      "reason": "separate independent preregistration required"
+    },
+    {
+      "gate": "rtc59",
+      "status": "BLOCK",
+      "reason": "separate independent preregistration required"
+    },
+    {
+      "gate": "snapshots68",
+      "status": "BLOCK",
+      "reason": "separate independent preregistration required"
+    },
+    {
+      "gate": "no_route_and_admission",
+      "status": "BLOCK",
+      "reason": "separate independent preregistration required"
+    }
+  ],
+  "limitation": "Separate registration and matching hashes do not prove truthful collection; independent runner/source/provenance review remains required. Synthetic schema tests never authorize release.",
+  "evidence_file_sha256": "9c3b3549c6a5199fcd48d4b8e1e31dcdca1605ed4f823f4aeae8a474433edcaf",
+  "registration_file_sha256": null
+}

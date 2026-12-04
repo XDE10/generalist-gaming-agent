@@ -1,0 +1,2258 @@
+{
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "script_sha256": "2a7676454fe4476d071c0cda7f09338528edf2280a606be0072da2a919d626b2",
+  "decision": "DIAGNOSTIC_ONLY",
+  "warmup": 5,
+  "samples": 30,
+  "note": "Independent true1080p JPEGs; generation/decode outside this crop/view/tracker boundary; trace-inclusive lines are not acceptance timing",
+  "raw_samples": [
+    {
+      "sample_id": 0,
+      "jpeg_sha256": "b8d3eaa59749c4c32b957d4b6e1cf2535acc35b0a2174a40d43c8e8f89eda79f",
+      "view_ns": 9722342,
+      "tracker_update_ns": 9783882,
+      "total_ns": 19506224,
+      "track_count": 150,
+      "scene_shift_ns": 2051088,
+      "objects_ns": 7052370,
+      "object_count": 84,
+      "match_ns": 502582
+    },
+    {
+      "sample_id": 1,
+      "jpeg_sha256": "6e69dc2025907fbc1f3e9729e2f5293cd837524db0d08b9dfacc2b2325fbb8da",
+      "view_ns": 9800908,
+      "tracker_update_ns": 11766490,
+      "total_ns": 21567398,
+      "track_count": 150,
+      "scene_shift_ns": 1899253,
+      "objects_ns": 9065773,
+      "object_count": 88,
+      "match_ns": 570873
+    },
+    {
+      "sample_id": 2,
+      "jpeg_sha256": "b6a08db3869b1eb0f831ad7188c9fcc2372fe1452f21b62c37675f147a956a9a",
+      "view_ns": 11289684,
+      "tracker_update_ns": 10512288,
+      "total_ns": 21801972,
+      "track_count": 150,
+      "scene_shift_ns": 1968385,
+      "objects_ns": 7411401,
+      "object_count": 82,
+      "match_ns": 914740
+    },
+    {
+      "sample_id": 3,
+      "jpeg_sha256": "75385ad2eaf1f28b7ae6dbfa6b6daf16aabcfffbe3b67741ac0f143679eade66",
+      "view_ns": 14999821,
+      "tracker_update_ns": 9803993,
+      "total_ns": 24803814,
+      "track_count": 150,
+      "scene_shift_ns": 1982337,
+      "objects_ns": 6956509,
+      "object_count": 91,
+      "match_ns": 627186
+    },
+    {
+      "sample_id": 4,
+      "jpeg_sha256": "c9179e1d88164fcfdb0ac13de59ca68254c9c055b7c52634f6ee075b987db8f5",
+      "view_ns": 12258986,
+      "tracker_update_ns": 11269145,
+      "total_ns": 23528131,
+      "track_count": 150,
+      "scene_shift_ns": 2516915,
+      "objects_ns": 7976925,
+      "object_count": 91,
+      "match_ns": 566936
+    },
+    {
+      "sample_id": 5,
+      "jpeg_sha256": "21504e71bea00f624b33e56e373d260a933c75f70ee404debcaba13b555a7f6b",
+      "view_ns": 12567502,
+      "tracker_update_ns": 14422610,
+      "total_ns": 26990112,
+      "track_count": 150,
+      "scene_shift_ns": 2812672,
+      "objects_ns": 10330550,
+      "object_count": 81,
+      "match_ns": 863635
+    },
+    {
+      "sample_id": 6,
+      "jpeg_sha256": "a8ab5ab93ad96738849223fbb6b0cb33a1b3f80f61170ead5cd1bee52866f32f",
+      "view_ns": 9348099,
+      "tracker_update_ns": 9960984,
+      "total_ns": 19309083,
+      "track_count": 150,
+      "scene_shift_ns": 1810102,
+      "objects_ns": 7424440,
+      "object_count": 88,
+      "match_ns": 511015
+    },
+    {
+      "sample_id": 7,
+      "jpeg_sha256": "fc7b641b5a6f8dd9369effff0227dcc102eacdcfd04c8ab750ceef48b579f001",
+      "view_ns": 9339707,
+      "tracker_update_ns": 10062214,
+      "total_ns": 19401921,
+      "track_count": 150,
+      "scene_shift_ns": 2371902,
+      "objects_ns": 7057849,
+      "object_count": 85,
+      "match_ns": 472298
+    },
+    {
+      "sample_id": 8,
+      "jpeg_sha256": "a3dcaeeb232c8695eb6f6f0e2ce8328149d9ddc111095dfbf318a2988022a8a8",
+      "view_ns": 12633068,
+      "tracker_update_ns": 12009619,
+      "total_ns": 24642687,
+      "track_count": 150,
+      "scene_shift_ns": 2034444,
+      "objects_ns": 8938365,
+      "object_count": 83,
+      "match_ns": 837557
+    },
+    {
+      "sample_id": 9,
+      "jpeg_sha256": "ce0cb04af540c3fda839f391c35a9dd3bbf20d0ffef74d0d4a7530b014522d36",
+      "view_ns": 11324167,
+      "tracker_update_ns": 13716873,
+      "total_ns": 25041040,
+      "track_count": 150,
+      "scene_shift_ns": 1874857,
+      "objects_ns": 10889610,
+      "object_count": 86,
+      "match_ns": 759051
+    },
+    {
+      "sample_id": 10,
+      "jpeg_sha256": "05f516c42b4a13179c2bdb18a70de9d6e702837ba0c0b8113c565470ae726c64",
+      "view_ns": 13863546,
+      "tracker_update_ns": 12357290,
+      "total_ns": 26220836,
+      "track_count": 150,
+      "scene_shift_ns": 2111627,
+      "objects_ns": 9241522,
+      "object_count": 90,
+      "match_ns": 755926
+    },
+    {
+      "sample_id": 11,
+      "jpeg_sha256": "2b9c51090f0b7fe177e19d7efcfd7315a6acf2125a06c3d1dd29ce80eab1b9b9",
+      "view_ns": 14662143,
+      "tracker_update_ns": 11232672,
+      "total_ns": 25894815,
+      "track_count": 150,
+      "scene_shift_ns": 2002626,
+      "objects_ns": 8400411,
+      "object_count": 87,
+      "match_ns": 625604
+    },
+    {
+      "sample_id": 12,
+      "jpeg_sha256": "3ae188c36cc51d15cd8e69ebac247cb6a7b4357332d5eb13d8eac567e165a73c",
+      "view_ns": 41734998,
+      "tracker_update_ns": 47956030,
+      "total_ns": 89691028,
+      "track_count": 150,
+      "scene_shift_ns": 9129867,
+      "objects_ns": 25828808,
+      "object_count": 89,
+      "match_ns": 12776088
+    },
+    {
+      "sample_id": 13,
+      "jpeg_sha256": "dbe4e1eaaadc428f8326d717ae1c8b122c156a06bb1d891c2e6a5017687dd602",
+      "view_ns": 12075506,
+      "tracker_update_ns": 23657814,
+      "total_ns": 35733320,
+      "track_count": 150,
+      "scene_shift_ns": 1905102,
+      "objects_ns": 20799865,
+      "object_count": 82,
+      "match_ns": 762075
+    },
+    {
+      "sample_id": 14,
+      "jpeg_sha256": "df6dac023657d6b3c99d53020493f7ba15e7478cd0283de29b996065c7bf045b",
+      "view_ns": 9413035,
+      "tracker_update_ns": 10227016,
+      "total_ns": 19640051,
+      "track_count": 150,
+      "scene_shift_ns": 1964921,
+      "objects_ns": 7479520,
+      "object_count": 90,
+      "match_ns": 556622
+    },
+    {
+      "sample_id": 15,
+      "jpeg_sha256": "7bf08b8f06635039ef871cf91c466661e6bca15b632959aaf99cb3714142a924",
+      "view_ns": 8985303,
+      "tracker_update_ns": 9846515,
+      "total_ns": 18831818,
+      "track_count": 150,
+      "scene_shift_ns": 1875118,
+      "objects_ns": 7147270,
+      "object_count": 90,
+      "match_ns": 595880
+    },
+    {
+      "sample_id": 16,
+      "jpeg_sha256": "c9c056a04c1007052dec3054ee3ec36ea244ccdc88f30ffcc57accbc23ab0030",
+      "view_ns": 8579715,
+      "tracker_update_ns": 10302477,
+      "total_ns": 18882192,
+      "track_count": 150,
+      "scene_shift_ns": 1806937,
+      "objects_ns": 7788828,
+      "object_count": 82,
+      "match_ns": 529241
+    },
+    {
+      "sample_id": 17,
+      "jpeg_sha256": "3c6ae148777c767c6c702146d93f1988c8d857b93f3d37479d1d4d723c85635b",
+      "view_ns": 9557988,
+      "tracker_update_ns": 10315317,
+      "total_ns": 19873305,
+      "track_count": 150,
+      "scene_shift_ns": 1911752,
+      "objects_ns": 7662131,
+      "object_count": 90,
+      "match_ns": 565565
+    },
+    {
+      "sample_id": 18,
+      "jpeg_sha256": "0a09335ae6ab8271d491b42fae2b07c4939d98010de12c041d799c7220e4a163",
+      "view_ns": 10672034,
+      "tracker_update_ns": 13016895,
+      "total_ns": 23688929,
+      "track_count": 150,
+      "scene_shift_ns": 4386835,
+      "objects_ns": 7711264,
+      "object_count": 89,
+      "match_ns": 690930
+    },
+    {
+      "sample_id": 19,
+      "jpeg_sha256": "cd809a613d71b423a30ba2235ec30452c97c52375d381451a47d4fc7458c161d",
+      "view_ns": 16403935,
+      "tracker_update_ns": 9850452,
+      "total_ns": 26254387,
+      "track_count": 150,
+      "scene_shift_ns": 2022496,
+      "objects_ns": 7009087,
+      "object_count": 84,
+      "match_ns": 586906
+    },
+    {
+      "sample_id": 20,
+      "jpeg_sha256": "3bbdaa7b3c6e86b5bf36046cbf5365cc94e095df54e7724dc68e170b5a7cd9fb",
+      "view_ns": 12445582,
+      "tracker_update_ns": 11197579,
+      "total_ns": 23643161,
+      "track_count": 150,
+      "scene_shift_ns": 2374455,
+      "objects_ns": 8026268,
+      "object_count": 80,
+      "match_ns": 586796
+    },
+    {
+      "sample_id": 21,
+      "jpeg_sha256": "348254d61c5881bcf57391237fa84a0d435811292b4b08bf07ce8e4e752febfe",
+      "view_ns": 12860544,
+      "tracker_update_ns": 13504986,
+      "total_ns": 26365530,
+      "track_count": 150,
+      "scene_shift_ns": 2225505,
+      "objects_ns": 10368967,
+      "object_count": 89,
+      "match_ns": 675467
+    },
+    {
+      "sample_id": 22,
+      "jpeg_sha256": "7cf4a1dd7dbb4b9d5fb5d4ab5732c68e446b3af1a007d7d54b2f6927fd566efe",
+      "view_ns": 13262338,
+      "tracker_update_ns": 10353754,
+      "total_ns": 23616092,
+      "track_count": 150,
+      "scene_shift_ns": 2005981,
+      "objects_ns": 7402487,
+      "object_count": 91,
+      "match_ns": 631011
+    },
+    {
+      "sample_id": 23,
+      "jpeg_sha256": "59438bb9d795d0e227c5f7510c88526ecb3e5969fe2584965d4cec55d212b14c",
+      "view_ns": 9126833,
+      "tracker_update_ns": 9863350,
+      "total_ns": 18990183,
+      "track_count": 150,
+      "scene_shift_ns": 1826106,
+      "objects_ns": 7188621,
+      "object_count": 81,
+      "match_ns": 609570
+    },
+    {
+      "sample_id": 24,
+      "jpeg_sha256": "136d3fe83ac070fe604c1570f6c6efdd7373320db27819a32e818e0d705f317b",
+      "view_ns": 9145730,
+      "tracker_update_ns": 9786968,
+      "total_ns": 18932698,
+      "track_count": 150,
+      "scene_shift_ns": 1986743,
+      "objects_ns": 7034174,
+      "object_count": 83,
+      "match_ns": 531335
+    },
+    {
+      "sample_id": 25,
+      "jpeg_sha256": "154d71583605c83114c63eda6e2398af2ffc895bde5eae449a67b564536dae90",
+      "view_ns": 9422929,
+      "tracker_update_ns": 9969487,
+      "total_ns": 19392416,
+      "track_count": 150,
+      "scene_shift_ns": 1815530,
+      "objects_ns": 7391601,
+      "object_count": 85,
+      "match_ns": 565384
+    },
+    {
+      "sample_id": 26,
+      "jpeg_sha256": "47472099b740925c7151b783114939f686f7154d6117d2c36db061af05160926",
+      "view_ns": 11932244,
+      "tracker_update_ns": 11686281,
+      "total_ns": 23618525,
+      "track_count": 150,
+      "scene_shift_ns": 2199587,
+      "objects_ns": 8608248,
+      "object_count": 89,
+      "match_ns": 657901
+    },
+    {
+      "sample_id": 27,
+      "jpeg_sha256": "3b1bc02f4e4beb5413ce774f7d3e7daf6fc490adb8941eacc5f0a4d4cf146347",
+      "view_ns": 8929632,
+      "tracker_update_ns": 10106259,
+      "total_ns": 19035891,
+      "track_count": 150,
+      "scene_shift_ns": 1795000,
+      "objects_ns": 7496276,
+      "object_count": 90,
+      "match_ns": 610932
+    },
+    {
+      "sample_id": 28,
+      "jpeg_sha256": "fe514cbae4fe5b9500188967fb39ddb72f3550007a25b06f81bdef83c1461f46",
+      "view_ns": 9495457,
+      "tracker_update_ns": 10870707,
+      "total_ns": 20366164,
+      "track_count": 150,
+      "scene_shift_ns": 1922157,
+      "objects_ns": 8132846,
+      "object_count": 88,
+      "match_ns": 606876
+    },
+    {
+      "sample_id": 29,
+      "jpeg_sha256": "bf390929bf3bc2def5ae61073a3376d4b473a6280ccd334d8e4b04370b542a4a",
+      "view_ns": 9525291,
+      "tracker_update_ns": 10862775,
+      "total_ns": 20388066,
+      "track_count": 150,
+      "scene_shift_ns": 2043777,
+      "objects_ns": 8107117,
+      "object_count": 89,
+      "match_ns": 544204
+    }
+  ],
+  "statistics": {
+    "view_ns": {
+      "samples": 30,
+      "p50_ms": 10.980859,
+      "p95_ms": 14.999821,
+      "max_ms": 41.734998
+    },
+    "tracker_update_ns": {
+      "samples": 30,
+      "p50_ms": 10.6875315,
+      "p95_ms": 14.42261,
+      "max_ms": 47.95603
+    },
+    "total_ns": {
+      "samples": 30,
+      "p50_ms": 22.6650515,
+      "p95_ms": 26.990112,
+      "max_ms": 89.691028
+    },
+    "objects_ns": {
+      "samples": 30,
+      "p50_ms": 7.750046,
+      "p95_ms": 10.88961,
+      "max_ms": 25.828808
+    },
+    "match_ns": {
+      "samples": 30,
+      "p50_ms": 0.608223,
+      "p95_ms": 0.863635,
+      "max_ms": 12.776088
+    },
+    "scene_shift_ns": {
+      "samples": 30,
+      "p50_ms": 1.9946845,
+      "p95_ms": 2.812672,
+      "max_ms": 9.129867
+    }
+  },
+  "line_profile": [
+    {
+      "function": "ctl_view",
+      "line": 175,
+      "calls": 10,
+      "inclusive_ms_per_invocation": 12.87093,
+      "source": "        delta = _np.abs(_np.subtract(a[...,channel], bg[channel], dtype=_np.int16))"
+    },
+    {
+      "function": "update",
+      "line": 401,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 12.4758704,
+      "source": "        self._match(self._objects(view), u)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 173,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 8.109152400000001,
+      "source": "    d = _np.abs(_np.subtract(a[...,0], bg[0], dtype=_np.int16)).astype(_np.uint8)"
+    },
+    {
+      "function": "update",
+      "line": 389,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 2.0488326,
+      "source": "            dx, dy, pk = ctl_scene_shift(self.prev, view, static)"
+    },
+    {
+      "function": "_objects",
+      "line": 429,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 1.72599,
+      "source": "        lab, size = _ctl_all_colour_components(cm)"
+    },
+    {
+      "function": "_objects",
+      "line": 460,
+      "calls": 46,
+      "inclusive_ms_per_invocation": 1.5172603999999998,
+      "source": "                seeds = _np.asarray(list(set(zip(ys.tolist(),xs.tolist()))), dtype=_np.intp)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 152,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 1.3200284,
+      "source": "        a = _frame_rgb(frame)"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3034,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 1.294579,
+      "source": "        cached = _np.asarray(frame if frame.mode == 'RGB' else frame.convert('RGB'))"
+    },
+    {
+      "function": "ctl_view",
+      "line": 193,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 1.1630248,
+      "source": "        bx = b4[row, by, col, :].argmax(2)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 176,
+      "calls": 10,
+      "inclusive_ms_per_invocation": 1.061894,
+      "source": "        _np.maximum(d, delta, out=d, casting='unsafe')  # proven 0 <= delta <= 255"
+    },
+    {
+      "function": "_objects",
+      "line": 470,
+      "calls": 1272,
+      "inclusive_ms_per_invocation": 0.8595896,
+      "source": "                fields = (int((sx[i]/count+.5)*gx),int((sy[i]/count+.5)*gy),bw,bh,count,"
+    },
+    {
+      "function": "ctl_view",
+      "line": 192,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.8040708000000001,
+      "source": "        by = row_max.argmax(1)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 182,
+      "calls": 35,
+      "inclusive_ms_per_invocation": 0.798496,
+      "source": "        _np.maximum(row_max, b4[:, :, :, j], out=row_max)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 199,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.5736226,
+      "source": "        result = _np.take(a.reshape(-1,3),flat,axis=0).reshape(H2//k,W2//k,3).astype(_np.int16)"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3159,
+      "calls": 15,
+      "inclusive_ms_per_invocation": 0.5421682,
+      "source": "        left.append(a[joined]); right.append(b[joined])"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 289,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.5237708,
+      "source": "        cg = int(((_rgb_abs_max(c, prev[ys0, xs0]) > CTL_TOL) & m).sum())"
+    },
+    {
+      "function": "_objects",
+      "line": 471,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.4903012,
+      "source": "                          int(x0[i]*gx),int(y0[i]*gy),int((x1[i]+1)*gx)-1,int((y1[i]+1)*gy)-1,"
+    },
+    {
+      "function": "_objects",
+      "line": 467,
+      "calls": 573,
+      "inclusive_ms_per_invocation": 0.4578454,
+      "source": "                bw, bh = max(1,int((x1[i]-x0[i]+1)*gx)), max(1,int((y1[i]-y0[i]+1)*gy))"
+    },
+    {
+      "function": "_objects",
+      "line": 474,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.44976940000000004,
+      "source": "                out.append(Blob(*fields,static=bool(stc is not None and stc[i]>=.9*count)))"
+    },
+    {
+      "function": "_objects",
+      "line": 439,
+      "calls": 20,
+      "inclusive_ms_per_invocation": 0.38191379999999997,
+      "source": "        rgb = [_np.bincount(lb,weights=pixels[:,j],minlength=size+1) for j in range(3)]"
+    },
+    {
+      "function": "_objects",
+      "line": 438,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.3675548,
+      "source": "        pixels = view[yb,xb]"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 274,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.3473986,
+      "source": "    F = _np.fft.rfft2((a - a.mean()) * win)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 281,
+      "calls": 30,
+      "inclusive_ms_per_invocation": 0.2847888,
+      "source": "    for i in _np.argpartition(r.ravel(), -5)[-5:]:"
+    },
+    {
+      "function": "update",
+      "line": 379,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.2693696,
+      "source": "            self.changed_t[_rgb_abs_max(view, self.prev) > CTL_TOL] = self.t"
+    },
+    {
+      "function": "_rgb_abs_max",
+      "line": 2981,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.2693556,
+      "source": "    _np.maximum(result, _np.abs(a[..., 1] - b[..., 1]), out=result)"
+    },
+    {
+      "function": "_match",
+      "line": 515,
+      "calls": 250,
+      "inclusive_ms_per_invocation": 0.2319582,
+      "source": "            pairs.extend((d, i, j) for d, j in lst)"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3171,
+      "calls": 76,
+      "inclusive_ms_per_invocation": 0.2238068,
+      "source": "            compressed = parent[parent]"
+    },
+    {
+      "function": "_match",
+      "line": 498,
+      "calls": 429,
+      "inclusive_ms_per_invocation": 0.2153362,
+      "source": "            colours = _np.asarray([b.rgb for b in objs], dtype=_np.int16)"
+    },
+    {
+      "function": "_objects",
+      "line": 441,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.214082,
+      "source": "        stc = (_np.bincount(lb,weights=static[yb,xb].astype(_np.float64),minlength=size+1)"
+    },
+    {
+      "function": "_rgb_abs_max",
+      "line": 2978,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.213914,
+      "source": "    result = _np.abs(a[..., 0] - b[..., 0])"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 267,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.20709360000000002,
+      "source": "    a, b = _gray(prev).astype(_np.float32), _gray(cur).astype(_np.float32)"
+    },
+    {
+      "function": "<genexpr>",
+      "line": 472,
+      "calls": 1696,
+      "inclusive_ms_per_invocation": 0.2047856,
+      "source": "                          *(int(v[i]/count) for v in rgb))"
+    },
+    {
+      "function": "_rgb_abs_max",
+      "line": 2982,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.20209760000000002,
+      "source": "    _np.maximum(result, _np.abs(a[..., 2] - b[..., 2]), out=result)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 275,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.1945734,
+      "source": "    G = _np.fft.rfft2((b - b.mean()) * win)"
+    },
+    {
+      "function": "_match",
+      "line": 490,
+      "calls": 751,
+      "inclusive_ms_per_invocation": 0.1860686,
+      "source": "            old = _np.asarray([(tr['x'],tr['y']) for tr in self.tracks], dtype=_np.float64)"
+    },
+    {
+      "function": "_gray",
+      "line": 245,
+      "calls": 10,
+      "inclusive_ms_per_invocation": 0.1828618,
+      "source": "    return v[..., 0] * 0.299 + v[..., 1] * 0.587 + v[..., 2] * 0.114"
+    },
+    {
+      "function": "_match",
+      "line": 551,
+      "calls": 444,
+      "inclusive_ms_per_invocation": 0.1825946,
+      "source": "            self.tracks.append({'x': b.x, 'y': b.y, 'n': b.n, 'rgb': b.rgb, 'blob': b, 'seen': t, 'known': known,"
+    },
+    {
+      "function": "_match",
+      "line": 553,
+      "calls": 973,
+      "inclusive_ms_per_invocation": 0.1736002,
+      "source": "        self.tracks = [tr for tr in self.tracks if t - tr['seen'] <= 1.0][-150:]"
+    },
+    {
+      "function": "_objects",
+      "line": 428,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.15205839999999998,
+      "source": "        cm[colour,cy,cx] = True"
+    },
+    {
+      "function": "_objects",
+      "line": 432,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.15126279999999998,
+      "source": "        sx = _np.bincount(lb,weights=xb,minlength=size+1)"
+    },
+    {
+      "function": "_match",
+      "line": 499,
+      "calls": 751,
+      "inclusive_ms_per_invocation": 0.15055179999999999,
+      "source": "            old_colours = _np.asarray([tr['rgb'] for tr in self.tracks], dtype=_np.int16)"
+    },
+    {
+      "function": "_objects",
+      "line": 450,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.14996779999999998,
+      "source": "            components = _np.flatnonzero(cnt[label_base:label_limit]) + label_base"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 278,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.143632,
+      "source": "    r = _np.fft.irfft2(R, s=(h, w))"
+    },
+    {
+      "function": "_objects",
+      "line": 430,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.1369582,
+      "source": "        lb = lab[colour,cy,cx]"
+    },
+    {
+      "function": "_objects",
+      "line": 459,
+      "calls": 46,
+      "inclusive_ms_per_invocation": 0.1365788,
+      "source": "                ys, xs = _np.nonzero(cm[c])"
+    },
+    {
+      "function": "_match",
+      "line": 496,
+      "calls": 751,
+      "inclusive_ms_per_invocation": 0.1359144,
+      "source": "            old_sizes = _np.asarray([max(1,tr['n']) for tr in self.tracks], dtype=_np.float64)"
+    },
+    {
+      "function": "_objects",
+      "line": 465,
+      "calls": 655,
+      "inclusive_ms_per_invocation": 0.1306156,
+      "source": "            for i in chosen:"
+    },
+    {
+      "function": "_objects",
+      "line": 419,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.12356660000000001,
+      "source": "        grouped = _np.argsort(code, kind='stable')"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3157,
+      "calls": 30,
+      "inclusive_ms_per_invocation": 0.12338919999999999,
+      "source": "        joined[:, :, 1:] &= ((a[:, :, 1:] != a[:, :, :-1])"
+    },
+    {
+      "function": "_objects",
+      "line": 433,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.1189876,
+      "source": "        sy = _np.bincount(lb,weights=yb,minlength=size+1)"
+    },
+    {
+      "function": "_objects",
+      "line": 437,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.1178478,
+      "source": "        _np.maximum.at(x1,lb,xb); _np.maximum.at(y1,lb,yb)"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3163,
+      "calls": 23,
+      "inclusive_ms_per_invocation": 0.1140104,
+      "source": "        a, b = parent[ea], parent[eb]"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3175,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.1117588,
+      "source": "    return parent[lab], size"
+    },
+    {
+      "function": "_match",
+      "line": 545,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.1115086,
+      "source": "            tr.update(x=b.x, y=b.y, n=b.n, rgb=b.rgb, blob=b, seen=t)"
+    },
+    {
+      "function": "_objects",
+      "line": 436,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.10935539999999999,
+      "source": "        _np.minimum.at(x0,lb,xb); _np.minimum.at(y0,lb,yb)"
+    },
+    {
+      "function": "_objects",
+      "line": 468,
+      "calls": 573,
+      "inclusive_ms_per_invocation": 0.1082396,
+      "source": "                if count > .04*total or bw>300 or bh>300:"
+    },
+    {
+      "function": "_objects",
+      "line": 466,
+      "calls": 573,
+      "inclusive_ms_per_invocation": 0.1019924,
+      "source": "                count = int(cnt[i])"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3167,
+      "calls": 18,
+      "inclusive_ms_per_invocation": 0.09910780000000001,
+      "source": "        a, b = a[different], b[different]"
+    },
+    {
+      "function": "ctl_view",
+      "line": 180,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.09762019999999999,
+      "source": "    row_max = b4[:, :, :, 0].copy()"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3156,
+      "calls": 15,
+      "inclusive_ms_per_invocation": 0.0863338,
+      "source": "        joined = (a != 0) & (b != 0)"
+    },
+    {
+      "function": "rgb",
+      "line": 113,
+      "calls": 848,
+      "inclusive_ms_per_invocation": 0.0862608,
+      "source": "        return (self.r, self.g, self.b)"
+    },
+    {
+      "function": "_objects",
+      "line": 410,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0860206,
+      "source": "        code = ((q[...,0] << 6) | (q[...,1] << 3) | q[...,2]).ravel()"
+    },
+    {
+      "function": "_match",
+      "line": 489,
+      "calls": 429,
+      "inclusive_ms_per_invocation": 0.0859708,
+      "source": "            xy = _np.asarray([(b.x,b.y) for b in objs], dtype=_np.float64)"
+    },
+    {
+      "function": "_objects",
+      "line": 453,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0838694,
+      "source": "            rank = _np.argsort(-cnt[components],kind='stable')"
+    },
+    {
+      "function": "_match",
+      "line": 504,
+      "calls": 445,
+      "inclusive_ms_per_invocation": 0.0812324,
+      "source": "            for i0, j0 in zip(rows, cols):"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3172,
+      "calls": 76,
+      "inclusive_ms_per_invocation": 0.08121460000000001,
+      "source": "            if _np.array_equal(compressed,parent):"
+    },
+    {
+      "function": "ctl_view",
+      "line": 164,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0802724,
+      "source": "    sample = a[::2*k, ::2*k].reshape(-1, 3)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 262,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0801646,
+      "source": "    changed = _rgb_abs_max(cur, prev) > CTL_TOL"
+    },
+    {
+      "function": "_objects",
+      "line": 473,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.0796358,
+      "source": "                geometry.append((int(i),fields))"
+    },
+    {
+      "function": "_match",
+      "line": 507,
+      "calls": 440,
+      "inclusive_ms_per_invocation": 0.079577,
+      "source": "                d = _math.hypot(b.x-tr['x'], b.y-tr['y'])"
+    },
+    {
+      "function": "_objects",
+      "line": 449,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0741034,
+      "source": "            label_limit = int(lab[c].max()) + 1"
+    },
+    {
+      "function": "_match",
+      "line": 510,
+      "calls": 440,
+      "inclusive_ms_per_invocation": 0.07276980000000001,
+      "source": "                if d <= CTL_TRACK_R:"
+    },
+    {
+      "function": "_objects",
+      "line": 464,
+      "calls": 46,
+      "inclusive_ms_per_invocation": 0.07149939999999999,
+      "source": "                chosen = components[_np.lexsort((first[components], -cnt[components]))][:12]"
+    },
+    {
+      "function": "_match",
+      "line": 495,
+      "calls": 429,
+      "inclusive_ms_per_invocation": 0.0700754,
+      "source": "            sizes = _np.asarray([b.n for b in objs], dtype=_np.float64)"
+    },
+    {
+      "function": "_objects",
+      "line": 472,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.06855080000000001,
+      "source": "                          *(int(v[i]/count) for v in rgb))"
+    },
+    {
+      "function": "_match",
+      "line": 505,
+      "calls": 440,
+      "inclusive_ms_per_invocation": 0.0678662,
+      "source": "                i, j = int(i0), int(j0)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 277,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.067756,
+      "source": "    R /= _np.abs(R) + 1e-9"
+    },
+    {
+      "function": "_objects",
+      "line": 413,
+      "calls": 245,
+      "inclusive_ms_per_invocation": 0.0676586,
+      "source": "        order = [int(c) for c in _np.argsort(-counts, kind='stable')[:24]"
+    },
+    {
+      "function": "__init__",
+      "line": 107,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.0667772,
+      "source": "        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1"
+    },
+    {
+      "function": "_objects",
+      "line": 423,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0663762,
+      "source": "        yb, xb = _np.divmod(flat,w)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 194,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0659192,
+      "source": "    yy, xx = row*k + by, col*k + bx"
+    },
+    {
+      "function": "_objects",
+      "line": 463,
+      "calls": 46,
+      "inclusive_ms_per_invocation": 0.065428,
+      "source": "                _np.minimum.at(first, seen, _np.arange(seen.size, dtype=_np.int32))"
+    },
+    {
+      "function": "_objects",
+      "line": 452,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.065409,
+      "source": "            components = components[cnt[components] >= 2]"
+    },
+    {
+      "function": "ctl_view",
+      "line": 170,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.06508219999999999,
+      "source": "    bg = sample[code == mode].mean(0).astype(_np.uint8)"
+    },
+    {
+      "function": "_objects",
+      "line": 461,
+      "calls": 46,
+      "inclusive_ms_per_invocation": 0.064893,
+      "source": "                seen = lab[c,seeds[:,0],seeds[:,1]]"
+    },
+    {
+      "function": "_objects",
+      "line": 414,
+      "calls": 120,
+      "inclusive_ms_per_invocation": 0.0633966,
+      "source": "                 if 3 <= counts[c] <= .2*total]"
+    },
+    {
+      "function": "_match",
+      "line": 506,
+      "calls": 440,
+      "inclusive_ms_per_invocation": 0.0632876,
+      "source": "                tr, b = self.tracks[i], objs[j]"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3158,
+      "calls": 15,
+      "inclusive_ms_per_invocation": 0.0628534,
+      "source": "                            | (b[:, :, 1:] != b[:, :, :-1]))"
+    },
+    {
+      "function": "__init__",
+      "line": 108,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.062515,
+      "source": "        self.r, self.g, self.b = r, g, b                # mean colour"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3169,
+      "calls": 18,
+      "inclusive_ms_per_invocation": 0.060709400000000004,
+      "source": "        _np.minimum.at(parent, _np.maximum(a,b), _np.minimum(a,b))"
+    },
+    {
+      "function": "_match",
+      "line": 548,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.060593,
+      "source": "            if j in oj:"
+    },
+    {
+      "function": "_match",
+      "line": 547,
+      "calls": 429,
+      "inclusive_ms_per_invocation": 0.0593896,
+      "source": "        for j, b in enumerate(objs):"
+    },
+    {
+      "function": "_match",
+      "line": 508,
+      "calls": 440,
+      "inclusive_ms_per_invocation": 0.0590914,
+      "source": "                if known_shift:"
+    },
+    {
+      "function": "_match",
+      "line": 511,
+      "calls": 355,
+      "inclusive_ms_per_invocation": 0.0587122,
+      "source": "                    cand.setdefault(i, []).append((d,j))"
+    },
+    {
+      "function": "_match",
+      "line": 521,
+      "calls": 153,
+      "inclusive_ms_per_invocation": 0.0578156,
+      "source": "                continue"
+    },
+    {
+      "function": "_objects",
+      "line": 411,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0570408,
+      "source": "        counts = _np.bincount(code, minlength=512)"
+    },
+    {
+      "function": "_match",
+      "line": 552,
+      "calls": 222,
+      "inclusive_ms_per_invocation": 0.055570800000000004,
+      "source": "                                'hist': _collections.deque(maxlen=24), 'mt': -1e9})"
+    },
+    {
+      "function": "__init__",
+      "line": 109,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.055109,
+      "source": "        self.static = static                            # unchanged for CTL_STATIC_S (HUD, text, walls)"
+    },
+    {
+      "function": "_match",
+      "line": 519,
+      "calls": 360,
+      "inclusive_ms_per_invocation": 0.0536178,
+      "source": "        for d, i, j in pairs:"
+    },
+    {
+      "function": "_match",
+      "line": 501,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.053403,
+      "source": "                        & (_rgb_abs_max(colours[None,:,:],old_colours[:,None,:]) <= 48)"
+    },
+    {
+      "function": "_objects",
+      "line": 458,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0532808,
+      "source": "            if len(top_counts)>1 and (top_counts[1:] == top_counts[:-1]).any():"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3150,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.052614,
+      "source": "    lab = _np.cumsum(starts,dtype=_np.int32).reshape(cm.shape)"
+    },
+    {
+      "function": "static_mask",
+      "line": 365,
+      "calls": 10,
+      "inclusive_ms_per_invocation": 0.0517444,
+      "source": "        return (self.t - self.changed_t) >= CTL_STATIC_S"
+    },
+    {
+      "function": "_match",
+      "line": 520,
+      "calls": 355,
+      "inclusive_ms_per_invocation": 0.051548800000000006,
+      "source": "            if i in ti or j in oj:"
+    },
+    {
+      "function": "<genexpr>",
+      "line": 515,
+      "calls": 605,
+      "inclusive_ms_per_invocation": 0.0505394,
+      "source": "            pairs.extend((d, i, j) for d, j in lst)"
+    },
+    {
+      "function": "_objects",
+      "line": 431,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0502122,
+      "source": "        cnt = _np.bincount(lb,minlength=size+1)"
+    },
+    {
+      "function": "_objects",
+      "line": 462,
+      "calls": 46,
+      "inclusive_ms_per_invocation": 0.0498756,
+      "source": "                first = _np.full(size+1, seen.size, dtype=_np.int32)"
+    },
+    {
+      "function": "_objects",
+      "line": 427,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.046777,
+      "source": "        cy, cx = yb//C, xb//C"
+    },
+    {
+      "function": "_objects",
+      "line": 422,
+      "calls": 125,
+      "inclusive_ms_per_invocation": 0.0454268,
+      "source": "        flat = _np.concatenate([grouped[ends[c]-counts[c]:ends[c]] for c in order])"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 290,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.0444294,
+      "source": "        cz = int(_np.count_nonzero(changed[ys, xs] & m))"
+    },
+    {
+      "function": "_match",
+      "line": 530,
+      "calls": 207,
+      "inclusive_ms_per_invocation": 0.042210199999999996,
+      "source": "        mv = [(b.x, b.y, b.x - tr['x'], b.y - tr['y'], max(b.w, b.h)) for tr, b, amb in matched if not b.static]"
+    },
+    {
+      "function": "_match",
+      "line": 491,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0402896,
+      "source": "            dx, dy = xy[None,:,0] - old[:,None,0], xy[None,:,1] - old[:,None,1]"
+    },
+    {
+      "function": "update",
+      "line": 374,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0395566,
+      "source": "        static = self.static_mask()"
+    },
+    {
+      "function": "__init__",
+      "line": 106,
+      "calls": 424,
+      "inclusive_ms_per_invocation": 0.0394494,
+      "source": "        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n"
+    },
+    {
+      "function": "ctl_view",
+      "line": 198,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.039392199999999995,
+      "source": "        flat = (yy*W2 + xx).ravel()"
+    },
+    {
+      "function": "_match",
+      "line": 513,
+      "calls": 255,
+      "inclusive_ms_per_invocation": 0.0360954,
+      "source": "        for i, lst in cand.items():"
+    },
+    {
+      "function": "_match",
+      "line": 514,
+      "calls": 250,
+      "inclusive_ms_per_invocation": 0.034809599999999996,
+      "source": "            lst.sort()"
+    },
+    {
+      "function": "_match",
+      "line": 526,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.034804800000000004,
+      "source": "            amb = len(lst) > 1 and lst[1][0] < max(1.5 * lst[0][0], lst[0][0] + 15)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 166,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.033281,
+      "source": "    code = (q[:,0] << 8) | (q[:,1] << 4) | q[:,2]"
+    },
+    {
+      "function": "_match",
+      "line": 527,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.0301772,
+      "source": "            matched.append((self.tracks[i], objs[j], amb))"
+    },
+    {
+      "function": "_match",
+      "line": 532,
+      "calls": 207,
+      "inclusive_ms_per_invocation": 0.030117400000000003,
+      "source": "        for tr, b, amb in matched:"
+    },
+    {
+      "function": "_objects",
+      "line": 406,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0293896,
+      "source": "        if cached is not None and cached[0].shape == view.shape and _np.array_equal(cached[0],view):"
+    },
+    {
+      "function": "_match",
+      "line": 550,
+      "calls": 222,
+      "inclusive_ms_per_invocation": 0.0291982,
+      "source": "            known = pr is not None and _near_rgb(b.rgb, pr[0]) and 0.5 <= b.n / max(1, pr[1]) <= 2.0"
+    },
+    {
+      "function": "_match",
+      "line": 503,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0283998,
+      "source": "            rows, cols = _np.nonzero(eligible)"
+    },
+    {
+      "function": "_match",
+      "line": 533,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.027762,
+      "source": "            if not amb and known_shift:"
+    },
+    {
+      "function": "ctl_view",
+      "line": 165,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.027619,
+      "source": "    q = sample.astype(_np.int16) >> 4"
+    },
+    {
+      "function": "_match",
+      "line": 522,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.0276158,
+      "source": "            ti.add(i)"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3149,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.027540400000000003,
+      "source": "    starts[:, :, 1:] &= ~cm[:, :, :-1]"
+    },
+    {
+      "function": "ctl_view",
+      "line": 169,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0261126,
+      "source": "    mode = int(_np.bincount(code, minlength=4096).argmax())"
+    },
+    {
+      "function": "_match",
+      "line": 523,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.0257694,
+      "source": "            oj.add(j)"
+    },
+    {
+      "function": "_match",
+      "line": 549,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.025349,
+      "source": "                continue"
+    },
+    {
+      "function": "_match",
+      "line": 524,
+      "calls": 202,
+      "inclusive_ms_per_invocation": 0.0253232,
+      "source": "            lst = cand[i]"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 263,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.025321,
+      "source": "    c0 = int(_np.count_nonzero(changed & live))"
+    },
+    {
+      "function": "_objects",
+      "line": 440,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.022709200000000002,
+      "source": "        static = self.static_mask()"
+    },
+    {
+      "function": "_rgb_abs_max",
+      "line": 2979,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.0226474,
+      "source": "    if _np.ndim(result) == 0:"
+    },
+    {
+      "function": "ctl_view",
+      "line": 174,
+      "calls": 15,
+      "inclusive_ms_per_invocation": 0.022440599999999998,
+      "source": "    for channel in (1, 2):"
+    },
+    {
+      "function": "_match",
+      "line": 531,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0218564,
+      "source": "        mv = _np.array(mv, _np.float32).reshape(-1, 5)"
+    },
+    {
+      "function": "_objects",
+      "line": 457,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0211344,
+      "source": "            top_counts = cnt[components[rank[:13]]]"
+    },
+    {
+      "function": "_match",
+      "line": 492,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.020786799999999998,
+      "source": "            distance = _np.maximum(_np.abs(dx), _np.abs(dy))"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3152,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0207828,
+      "source": "    lab *= cm"
+    },
+    {
+      "function": "_objects",
+      "line": 409,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0202582,
+      "source": "        q = (view >> 5).astype(_np.int16)"
+    },
+    {
+      "function": "_objects",
+      "line": 454,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0202246,
+      "source": "            chosen = components[rank[:12]]"
+    },
+    {
+      "function": "_objects",
+      "line": 469,
+      "calls": 149,
+      "inclusive_ms_per_invocation": 0.01993,
+      "source": "                    continue"
+    },
+    {
+      "function": "_objects",
+      "line": 434,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.019383,
+      "source": "        x0, y0 = _np.full(size+1,w), _np.full(size+1,h)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 268,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0192322,
+      "source": "    if not live.all():"
+    },
+    {
+      "function": "_match",
+      "line": 500,
+      "calls": 15,
+      "inclusive_ms_per_invocation": 0.0177522,
+      "source": "            eligible = ((ratio >= .5) & (ratio <= 2.)"
+    },
+    {
+      "function": "_objects",
+      "line": 424,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0171312,
+      "source": "        colour = _np.repeat(_np.arange(len(order)), sizes)"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3165,
+      "calls": 23,
+      "inclusive_ms_per_invocation": 0.016993400000000002,
+      "source": "        if not different.any():"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3160,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.016336,
+      "source": "    ea, eb = _np.concatenate(left), _np.concatenate(right)"
+    },
+    {
+      "function": "_objects",
+      "line": 477,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0156272,
+      "source": "        self._r21_object_geometry = (view.copy(),tuple(geometry),yb,xb,lb,size)"
+    },
+    {
+      "function": "_match",
+      "line": 497,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0154148,
+      "source": "            ratio = sizes[None,:] / old_sizes[:,None]"
+    },
+    {
+      "function": "_match",
+      "line": 502,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0154086,
+      "source": "                        & (distance <= CTL_TRACK_R))"
+    },
+    {
+      "function": "_objects",
+      "line": 446,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0153086,
+      "source": "        for c in range(len(order)):"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 276,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0146216,
+      "source": "    R = G * _np.conj(F)"
+    },
+    {
+      "function": "_objects",
+      "line": 420,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0145214,
+      "source": "        ends = _np.cumsum(counts)"
+    },
+    {
+      "function": "_objects",
+      "line": 475,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.0142206,
+      "source": "            if len(out) >= 80:"
+    },
+    {
+      "function": "ctl_view",
+      "line": 181,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.014081399999999999,
+      "source": "    for j in range(1, k):"
+    },
+    {
+      "function": "_objects",
+      "line": 451,
+      "calls": 82,
+      "inclusive_ms_per_invocation": 0.013363,
+      "source": "            label_base = label_limit"
+    },
+    {
+      "function": "ctl_view",
+      "line": 183,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.012859,
+      "source": "    row = _np.arange(H2 // k)[:, None]"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3164,
+      "calls": 23,
+      "inclusive_ms_per_invocation": 0.0125244,
+      "source": "        different = a != b"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3170,
+      "calls": 76,
+      "inclusive_ms_per_invocation": 0.011792,
+      "source": "        while True:"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 286,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.011230200000000001,
+      "source": "        ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3174,
+      "calls": 58,
+      "inclusive_ms_per_invocation": 0.010155200000000001,
+      "source": "            parent = compressed"
+    },
+    {
+      "function": "ctl_view",
+      "line": 177,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.009826399999999999,
+      "source": "    b4 = d.reshape(H2 // k, k, W2 // k, k)"
+    },
+    {
+      "function": "_rgb_abs_max",
+      "line": 2983,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.0092762,
+      "source": "    return result"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3154,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.0089096,
+      "source": "    for a, b in ((lab[:, :-1], lab[:, 1:]),"
+    },
+    {
+      "function": "update",
+      "line": 385,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0083504,
+      "source": "        u = ctl_keys_dir(cmd) or (0.0, 0.0)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 205,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0081962,
+      "source": "        result.flags.writeable = False"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3036,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0079076,
+      "source": "            cached.flags.writeable = False"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 287,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.0078936,
+      "source": "        ys0, xs0 = slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))"
+    },
+    {
+      "function": "_objects",
+      "line": 435,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0076012,
+      "source": "        x1, y1 = _np.zeros(size+1,int), _np.zeros(size+1,int)"
+    },
+    {
+      "function": "_rgb_abs_max",
+      "line": 2977,
+      "calls": 40,
+      "inclusive_ms_per_invocation": 0.0074351999999999994,
+      "source": "    a, b = _np.asarray(a), _np.asarray(b)"
+    },
+    {
+      "function": "_objects",
+      "line": 421,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0073008000000000005,
+      "source": "        sizes = counts[order]"
+    },
+    {
+      "function": "_match",
+      "line": 516,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0070722,
+      "source": "        pairs.sort()"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 282,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.0070542,
+      "source": "        dy, dx = divmod(int(i), w)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 288,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.0068922,
+      "source": "        c, m = cur[ys, xs], live[ys, xs]"
+    },
+    {
+      "function": "_objects",
+      "line": 442,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0063276,
+      "source": "               if static is not None else None)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 261,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0061388,
+      "source": "    live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 284,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.006074,
+      "source": "        if abs(dx) >= w // 3 or abs(dy) >= h // 3:"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 280,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0060512,
+      "source": "    best = None"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 291,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.0057508,
+      "source": "        if cg <= 0.5 * cz and cz - cg >= 0.03 * area and (best is None or cz - cg > best[0]):"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 283,
+      "calls": 25,
+      "inclusive_ms_per_invocation": 0.005734,
+      "source": "        dy, dx = (dy - h if dy > h // 2 else dy), (dx - w if dx > w // 2 else dx)"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3161,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0055782,
+      "source": "    parent = _np.arange(size + 1, dtype=_np.int32)"
+    },
+    {
+      "function": "_objects",
+      "line": 426,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0055141999999999995,
+      "source": "        cm = _np.zeros((len(order), -(-h//C), -(-w//C)), dtype=bool)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 197,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.005286,
+      "source": "    if a.flags.c_contiguous:"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3162,
+      "calls": 23,
+      "inclusive_ms_per_invocation": 0.005182,
+      "source": "    while len(ea):"
+    },
+    {
+      "function": "ctl_view",
+      "line": 137,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0051674,
+      "source": "    cache = getattr(frame, '_r21_ctl_views', {}) if owned else {}"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3148,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0048292,
+      "source": "    starts = cm.copy()"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3151,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0044164,
+      "source": "    size = int(lab.flat[-1]) if lab.size else 0"
+    },
+    {
+      "function": "ctl_view",
+      "line": 184,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0042964,
+      "source": "    col = _np.arange(W2 // k)[None, :]"
+    },
+    {
+      "function": "update",
+      "line": 372,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.00407,
+      "source": "        if self.view is not None and view.shape != self.view.shape:"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3168,
+      "calls": 18,
+      "inclusive_ms_per_invocation": 0.0039624000000000005,
+      "source": "        ea, eb = a, b"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3035,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0039156,
+      "source": "        if owned:"
+    },
+    {
+      "function": "ctl_view",
+      "line": 163,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.003521,
+      "source": "    a = a[:H2, :W2]"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 264,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0035014,
+      "source": "    if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3155,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0031664,
+      "source": "                 (lab[:, :-1, :-1], lab[:, 1:, 1:]), (lab[:, :-1, 1:], lab[:, 1:, :-1])):"
+    },
+    {
+      "function": "ctl_view",
+      "line": 202,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0031386,
+      "source": "    if owned:"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3173,
+      "calls": 18,
+      "inclusive_ms_per_invocation": 0.0026796,
+      "source": "                break"
+    },
+    {
+      "function": "ctl_view",
+      "line": 136,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.002646,
+      "source": "    owned = getattr(frame, '_r21_decoded', False)"
+    },
+    {
+      "function": "update",
+      "line": 390,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0025418000000000003,
+      "source": "            self.shift = (dx * 1000.0 / w, dy * 1000.0 / h, pk)"
+    },
+    {
+      "function": "_objects",
+      "line": 412,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0024736,
+      "source": "        total = float(h*w)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 271,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0024038,
+      "source": "    win = _WIN.get((h, w))"
+    },
+    {
+      "function": "ctl_view",
+      "line": 154,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0023694000000000002,
+      "source": "    k = max(1, -(-max(w, h) // CTL_SIDE))"
+    },
+    {
+      "function": "update",
+      "line": 386,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0023112,
+      "source": "        self.moves += u != (0.0, 0.0)"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 279,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0023011999999999998,
+      "source": "    r[0, 0] = -1.0                                 # no shift is the default, not a candidate"
+    },
+    {
+      "function": "update",
+      "line": 384,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.002177,
+      "source": "        self.last_cmd, self.last_scene = cmd, bool(scene_change)   # (for recordings)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 153,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0021674,
+      "source": "    h, w, _ = a.shape"
+    },
+    {
+      "function": "_objects",
+      "line": 443,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0021392,
+      "source": "        gx, gy = 1000./w, 1000./h"
+    },
+    {
+      "function": "ctl_keys_dir",
+      "line": 231,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0021071999999999996,
+      "source": "        return None"
+    },
+    {
+      "function": "update",
+      "line": 375,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.002097,
+      "source": "        self.prev, self.view, self.t = self.view, view, float(t)"
+    },
+    {
+      "function": "ctl_view",
+      "line": 203,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0020751999999999997,
+      "source": "        if len(cache) >= 4:"
+    },
+    {
+      "function": "_objects",
+      "line": 444,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0019928,
+      "source": "        out, geometry = [], []"
+    },
+    {
+      "function": "_objects",
+      "line": 425,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001975,
+      "source": "        C = CTL_CELL"
+    },
+    {
+      "function": "ctl_view",
+      "line": 206,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0019387999999999999,
+      "source": "        cache[cache_key] = result"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3029,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0018128,
+      "source": "    if isinstance(frame, _np.ndarray):"
+    },
+    {
+      "function": "update",
+      "line": 380,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0017828,
+      "source": "        if scene_change:"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 259,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0017825999999999999,
+      "source": "    h, w = cur.shape[:2]"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 266,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0017446,
+      "source": "    big = 0.0 if c0 >= 0.25 * area else 1.0       # a large unexplained change = unknown"
+    },
+    {
+      "function": "update",
+      "line": 387,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0017408,
+      "source": "        h, w = view.shape[:2]"
+    },
+    {
+      "function": "ctl_view",
+      "line": 185,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0017305999999999999,
+      "source": "    if k == 2:"
+    },
+    {
+      "function": "static_mask",
+      "line": 363,
+      "calls": 10,
+      "inclusive_ms_per_invocation": 0.0016982,
+      "source": "        if self.changed_t is None:"
+    },
+    {
+      "function": "update",
+      "line": 388,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0016944,
+      "source": "        if self.prev is not None and not scene_change:"
+    },
+    {
+      "function": "ctl_view",
+      "line": 207,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0016562,
+      "source": "        frame._r21_ctl_views = cache"
+    },
+    {
+      "function": "update",
+      "line": 376,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0016142,
+      "source": "        if self.changed_t is None:"
+    },
+    {
+      "function": "_objects",
+      "line": 408,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001594,
+      "source": "        h, w, _ = view.shape"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3032,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0015822,
+      "source": "    cached = getattr(frame, '_r21_rgb', None) if owned else None"
+    },
+    {
+      "function": "ctl_view",
+      "line": 167,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0015582,
+      "source": "    if code.size == 0:"
+    },
+    {
+      "function": "update",
+      "line": 394,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0014644,
+      "source": "        if pk >= CTL_SHIFT_MIN:"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3031,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0014202000000000002,
+      "source": "    owned = getattr(frame, '_r21_decoded', False)"
+    },
+    {
+      "function": "update",
+      "line": 402,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001408,
+      "source": "        self.u_prev = u"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 257,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0014062,
+      "source": "    if prev is None or cur is None or prev.shape != cur.shape:"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3153,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0014,
+      "source": "    left, right = [], []"
+    },
+    {
+      "function": "_match",
+      "line": 493,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.00131,
+      "source": "            if known_shift:"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 272,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001308,
+      "source": "    if win is None:"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3033,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001292,
+      "source": "    if cached is None:"
+    },
+    {
+      "function": "_match",
+      "line": 517,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.00128,
+      "source": "        ti, oj = set(), set()"
+    },
+    {
+      "function": "ctl_view",
+      "line": 208,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001276,
+      "source": "    return result"
+    },
+    {
+      "function": "ctl_view",
+      "line": 138,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0012718,
+      "source": "    cache_key = tuple(fbox) if fbox else None"
+    },
+    {
+      "function": "_objects",
+      "line": 405,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0012496,
+      "source": "        cached = getattr(self, '_r21_object_geometry', None)"
+    },
+    {
+      "function": "_objects",
+      "line": 478,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0012415999999999998,
+      "source": "        return out"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 260,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0012318,
+      "source": "    area = h * w"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3037,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.00123,
+      "source": "            frame._r21_rgb = cached"
+    },
+    {
+      "function": "ctl_view",
+      "line": 155,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001208,
+      "source": "    if k == 1:"
+    },
+    {
+      "function": "ctl_view",
+      "line": 162,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0011937999999999999,
+      "source": "    H2, W2 = (h // k) * k, (w // k) * k"
+    },
+    {
+      "function": "_match",
+      "line": 482,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0011872,
+      "source": "        gx, gy, pk = self.shift"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 294,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0011738,
+      "source": "        return 0, 0, big"
+    },
+    {
+      "function": "ctl_view",
+      "line": 139,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.001148,
+      "source": "    if cache_key in cache:"
+    },
+    {
+      "function": "update",
+      "line": 378,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0011398,
+      "source": "        elif self.prev is not None:"
+    },
+    {
+      "function": "update",
+      "line": 393,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0011094000000000002,
+      "source": "        gx, gy, pk = self.shift"
+    },
+    {
+      "function": "_match",
+      "line": 484,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0010895999999999998,
+      "source": "        if objs and self.tracks:"
+    },
+    {
+      "function": "_objects",
+      "line": 445,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0010316,
+      "source": "        label_base = 1"
+    },
+    {
+      "function": "update",
+      "line": 370,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0009693999999999999,
+      "source": "        if view is None:"
+    },
+    {
+      "function": "_match",
+      "line": 483,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0009458,
+      "source": "        known_shift = pk >= CTL_SHIFT_MIN"
+    },
+    {
+      "function": "ctl_view",
+      "line": 141,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0009092000000000001,
+      "source": "    if fbox:"
+    },
+    {
+      "function": "_objects",
+      "line": 415,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0009092000000000001,
+      "source": "        if not order:"
+    },
+    {
+      "function": "_objects",
+      "line": 476,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0009054,
+      "source": "                break"
+    },
+    {
+      "function": "ctl_keys_dir",
+      "line": 230,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0008834,
+      "source": "    if not cmd:"
+    },
+    {
+      "function": "_frame_rgb",
+      "line": 3038,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0008752,
+      "source": "    return cached"
+    },
+    {
+      "function": "ctl_scene_shift",
+      "line": 293,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.000821,
+      "source": "    if best is None:"
+    },
+    {
+      "function": "_match",
+      "line": 518,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0008072,
+      "source": "        matched = []"
+    },
+    {
+      "function": "_ctl_all_colour_components",
+      "line": 3166,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0008052000000000001,
+      "source": "            break"
+    },
+    {
+      "function": "_match",
+      "line": 512,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0007992,
+      "source": "        pairs = []"
+    },
+    {
+      "function": "_match",
+      "line": 481,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.0007014,
+      "source": "        t, cand = self.t, {}"
+    },
+    {
+      "function": "_match",
+      "line": 546,
+      "calls": 5,
+      "inclusive_ms_per_invocation": 0.000685,
+      "source": "        pr = self.prior"
+    }
+  ]
+}

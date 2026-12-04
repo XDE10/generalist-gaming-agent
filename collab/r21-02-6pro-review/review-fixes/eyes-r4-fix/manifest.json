@@ -2,16 +2,20 @@
   "candidate_origin": "independent_R21_review_build",
   "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
   "source_archive_sha256": "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996",
-  "candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
-  "authorized_parent_commit": "ccd2f0f180211dcb6b6850ccd0b511f99b44556c",
-  "predecessor_candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
-  "review_revision": "G1-G4",
-  "cumulative_patch_base": "frozen original f0f8910f; unchanged prior RTC/causal patches applied first",
-  "incremental_patch_sha256": "265ede483161fe0bf5f85df03a791f9e7e7b9822227189b8999ec12f81f7a110",
-  "agent_export_sha256": "ec855fa119d48d244ca9b9bc9d04065e7ec839e9a823d288016feb0e29fd06cd",
+  "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "authorized_parent_commit": "5fcdf1af943510dba67e487fc83a0ca1410b5fa0",
+  "predecessor_candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+  "review_revision": "R21-ultimate",
+  "cumulative_patch_base": "frozen original f0f8910f; prior reviewed patches followed by R21 transformations and final class flattening",
+  "incremental_patch_sha256": "61cc4c79a4cbb987003e48b2ac00ec3f58ea9f83d8ab8564b111710633b3f9b3",
+  "incremental_patch": "from-5fcdf1a.patch",
+  "predecessor_path": "history/5fcdf1a/entry.ipynb",
+  "agent_export_sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
   "changed_cells": [
     6,
+    10,
     13,
+    15,
     19,
     20
   ],
@@ -35,9 +39,29 @@
     {
       "path": "patches/g4_patch.py",
       "sha256": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7"
+    },
+    {
+      "path": "patches/r21_hotpath.py",
+      "sha256": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57"
+    },
+    {
+      "path": "patches/r21_causality.py",
+      "sha256": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d"
+    },
+    {
+      "path": "patches/r21_contracts.py",
+      "sha256": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9"
+    },
+    {
+      "path": "patches/r21_lifecycle.py",
+      "sha256": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc"
+    },
+    {
+      "path": "patches/r21_refactor.py",
+      "sha256": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88"
     }
   ],
-  "builder_sha256": "4a0a795e8842dd9dd87a727c52f5caeec562b6ad11c2cc74f4abea535dc9ae4e",
+  "builder_sha256": "bf707afb7196c9549f574ec5e43085687d5908fb1d6f02bdbb347ec027c746c2",
   "acceptance_environment": {
     "GGA_RTC_PREFETCH": "1",
     "GGA_RTC_OPEN_HOLD_FIX": "1",
@@ -50,8 +74,8 @@
   "code_cells": [
     {
       "cell": 6,
-      "sha256": "64c4ad828b52226b30f87d5ebc8ec764d0d225af20bb0b503b3faacb5e192258",
-      "lines": 69,
+      "sha256": "38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206",
+      "lines": 70,
       "compiled": true,
       "writefile_target": null,
       "import_roots": [
@@ -106,8 +130,8 @@
     },
     {
       "cell": 10,
-      "sha256": "a5e899e55db43073fd681ac723c549a331e68c9a95a73866cf3112c69f2ab068",
-      "lines": 464,
+      "sha256": "17b4f95e6221e7b295f26235eedf7b6ea18ce34e5e9c6515f34ab3590447dcc9",
+      "lines": 503,
       "compiled": true,
       "writefile_target": null,
       "import_roots": [
@@ -115,6 +139,7 @@
         "base64",
         "concurrent",
         "contextlib",
+        "copy",
         "http",
         "io",
         "json",
@@ -134,8 +159,8 @@
     },
     {
       "cell": 13,
-      "sha256": "402f8b9489612d089c7fdfac66637a220ffde96aa6e61b9b7e99d903ff7ec615",
-      "lines": 3717,
+      "sha256": "a99d3633fff0e29fb0426d91d653c49474770a720042ffbb9c17ddf48ba92bda",
+      "lines": 4142,
       "compiled": true,
       "writefile_target": null,
       "import_roots": [
@@ -160,17 +185,17 @@
       "identity_control_flow": [],
       "dynamic_execution": [
         {
-          "line": 859,
+          "line": 833,
           "call": "compile"
         }
       ],
       "dynamic_executor_references": [
         {
-          "line": 859,
+          "line": 833,
           "name": "exec"
         },
         {
-          "line": 859,
+          "line": 833,
           "name": "compile"
         }
       ]
@@ -188,8 +213,8 @@
     },
     {
       "cell": 15,
-      "sha256": "a3bf1c15b08bea14aef45b8aaa31b00559934f4c6cf660b65b06862b3ce707ca",
-      "lines": 168,
+      "sha256": "e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330",
+      "lines": 169,
       "compiled": true,
       "writefile_target": "/kaggle/working/o1/o1_perception.py",
       "import_roots": [
@@ -258,8 +283,8 @@
     },
     {
       "cell": 19,
-      "sha256": "8111fff824fecb569c3a02a20ba4ec0cfebd449e76d47594d410b7742c9a4bef",
-      "lines": 86,
+      "sha256": "454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c",
+      "lines": 119,
       "compiled": true,
       "writefile_target": null,
       "import_roots": [
@@ -275,7 +300,7 @@
     },
     {
       "cell": 20,
-      "sha256": "43c9af78c1351b6967e12085150c2ebd5e658fc6c569820b193609d5db5bf8ba",
+      "sha256": "91e8698e838a7e4e3e29b5c316faf2e26a5eae8794bb7ecde6a8f64adf76982a",
       "lines": 53,
       "compiled": true,
       "writefile_target": null,
@@ -296,7 +321,7 @@
     }
   ],
   "emitted_module_sha256": {
-    "o1_perception": "3c568bf7274e4fabe543f273efbb6a2edd13a304d9aedf8608c63c6f15e81ec1",
+    "o1_perception": "b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8",
     "o1_actions": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
     "o1_pickers": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
     "o1_agent": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"

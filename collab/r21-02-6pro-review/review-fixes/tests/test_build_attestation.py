@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from build_review import build, BASELINE_SHA, HERE, PREVIOUS_CANDIDATE_SHA
+from build_review import build, BASELINE_SHA, HERE, PREVIOUS_CANDIDATE_SHA, PREDECESSOR_PATH, INCREMENTAL_PATCH
 from preflight import REQUIRED_ENV
 from source_audit import check_identity
 
@@ -93,10 +93,10 @@ def run(baseline: Path, candidate: Path) -> dict:
         patch_bytes=(root/'first/entry.ipynb.patch').read_bytes()
         corrupt_patch.write_bytes(patch_bytes.replace(b'@@ -',b'@@ invalid -',1))
         negative=subprocess.run(['git','apply','--check',str(corrupt_patch)],cwd=patchroot,capture_output=True,text=True)
-        shutil.copyfile(HERE/'history/a4dcf7f5/entry.ipynb',patchroot/'entry.ipynb')
-        incremental=subprocess.run(['git','apply','--check',str((root/'first/from-a4dcf7f5.patch').resolve())],cwd=patchroot,capture_output=True,text=True)
+        shutil.copyfile(HERE/PREDECESSOR_PATH,patchroot/'entry.ipynb')
+        incremental=subprocess.run(['git','apply','--check',str((root/'first'/INCREMENTAL_PATCH).resolve())],cwd=patchroot,capture_output=True,text=True)
         if incremental.returncode==0:
-            incremental=subprocess.run(['git','apply',str((root/'first/from-a4dcf7f5.patch').resolve())],cwd=patchroot,capture_output=True,text=True)
+            incremental=subprocess.run(['git','apply',str((root/'first'/INCREMENTAL_PATCH).resolve())],cwd=patchroot,capture_output=True,text=True)
         incremental_ok=incremental.returncode==0 and digest(patchroot/'entry.ipynb')==expected
         rows.append(dict(name='unified_patch_applies_to_isolated_baseline_copy',passed=valid_patch and incremental_ok and baseline_rejected and negative.returncode!=0,
                          exit_code=proc.returncode,stderr=proc.stderr,tampered_baseline_rejected=baseline_rejected,
@@ -104,7 +104,7 @@ def run(baseline: Path, candidate: Path) -> dict:
                          incremental_patch_applied=incremental_ok,predecessor_sha256=PREVIOUS_CANDIDATE_SHA))
     before=json.loads(baseline.read_bytes());after=json.loads(candidate.read_bytes())
     changed=[i for i,(a,b) in enumerate(zip(before['cells'],after['cells'])) if a!=b]
-    rows.append(dict(name='only_expected_source_cells_changed',passed=changed==[6,13,19,20]
+    rows.append(dict(name='only_expected_source_cells_changed',passed=changed==[6,10,13,15,19,20]
                      and len(before['cells'])==len(after['cells'])
                      and all({k:v for k,v in before['cells'][i].items() if k!='source'}=={k:v for k,v in after['cells'][i].items() if k!='source'} for i in changed),changed_cells=changed))
     first20=[(i,hashlib.sha256(''.join(c['source']).encode()).hexdigest()) for i,c in enumerate(after['cells'][:20]) if c['cell_type']=='code']

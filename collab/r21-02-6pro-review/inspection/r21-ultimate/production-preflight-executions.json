@@ -1,0 +1,29 @@
+[
+  {
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "collab/r21-02-6pro-review/review-fixes/preflight.py",
+      "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json",
+      "collab/r21-02-6pro-review/cpu-evidence-incomplete.json",
+      "--output",
+      "collab/r21-02-6pro-review/cpu-preflight-result.json"
+    ],
+    "exit_code": 1,
+    "decision": "BLOCK"
+  },
+  {
+    "command": [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "-O",
+      "collab/r21-02-6pro-review/review-fixes/preflight.py",
+      "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json",
+      "collab/r21-02-6pro-review/cpu-evidence-incomplete.json",
+      "--output",
+      "collab/r21-02-6pro-review/inspection/r21-ultimate/production-preflight-optimized.json"
+    ],
+    "exit_code": 1,
+    "decision": "BLOCK"
+  }
+]

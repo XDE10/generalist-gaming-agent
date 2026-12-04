@@ -1,8 +1,8 @@
 """G4 CPU equivalence/boundary tests; never a performance release gate.
 
 The baseline is the pinned prior candidate. All images, blobs, observations and
-protocol schedules here are synthetic. Exact claims apply only to the structural
-optimizations; resampling drift is measured explicitly rather than hidden.
+protocol schedules here are synthetic. Exact claims cover structural operations and the restored original luminance/evidence
+representations. Historical G4 drift reports remain frozen in inspection/g1g4/.
 """
 from __future__ import annotations
 import argparse
@@ -134,7 +134,7 @@ def run_tests(old,new):
         return dict(pixel_size_mode_exact_cases=len(fixtures),fixtures=fixtures,error_type_cases=errors,
                     returned_storage_valid=True,actual_agent_shared_decoder_calls=len(calls),
                     metadata_object_identity_equivalence_claim=False)
-    case('full_decode_rgb_pixels_errors_and_actual_caller',decode_exact,'full JPEG/PNG decode pixels and dimensions; no draft or cache; metadata/object identity not claimed')
+    case('full_decode_rgb_pixels_errors_and_actual_caller',decode_exact,'full JPEG/PNG decode pixels and dimensions; one shared decode per observation; metadata identity not claimed')
 
     def view_and_crop_exact():
         rng=np.random.default_rng(111);view_cases=0;crop_cases=0;empty_errors=0
@@ -346,16 +346,18 @@ def run_tests(old,new):
             frame=Image.fromarray(rng.integers(0,256,(h*2,w*2,3),dtype=np.uint8))
             q.ctl_vnow=view;q.fbox=(2,3,frame.width-2,frame.height-3);q._be_host=Recorder()
             obs=observe_image(4,info,encoded(frame));q._be_observe(obs,frame)
-            got=q._be_host.args[1];yi=((2*np.arange(80)+1)*h)//160;xi=((2*np.arange(112)+1)*w)//224
-            require(np.array_equal(got,view[yi[:,None],xi[None,:]]) and got.dtype==np.int16,'fast representation is not declared center-index view')
+            got=q._be_host.args[1]
+            cur=frame.crop(q.fbox)
+            expected=np.asarray(cur.reduce(max(1,min(cur.size)//80)).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
+            require(np.array_equal(got,expected) and got.dtype==np.int16,'evidence must be exact RGB box/bilinear representation')
             require(q._be_host.args[2]==q.fbox,'crop coordinate identity changed')
-            if (h,w)==(80,112):require(np.array_equal(got,view),'112x80 fast path not identity')
-            details.append(dict(view_shape=[h,w],identity_at_112x80=(h,w)==(80,112)))
+            require(not np.array_equal(got,view) if got.shape==view.shape else True,'evidence reused max-contrast tracker pixels')
+            details.append(dict(view_shape=[h,w],RGB_box_bilinear_exact=True))
         frame=Image.fromarray(rng.integers(0,256,(240,320,3),dtype=np.uint8));q.ctl_vnow=None;q.fbox=(15,20,290,220);q._be_host=Recorder()
         q._be_observe(observe_image(8,info,encoded(frame)),frame)
         cur=frame.crop(q.fbox);expected=np.asarray(cur.reduce(max(1,min(cur.size)//80)).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
         require(np.array_equal(q._be_host.args[1],expected),'PIL fallback changed')
-        return dict(fast_samples=details,fallback_exact=True,fast_vs_old_bilinear_claim='NOT_EQUIVALENT')
+        return dict(fast_samples=details,fallback_exact=True,fast_vs_old_bilinear_claim='EXACT')
     case('be_observe_view_sampling_and_exact_pil_fallback',sampling_pixels,'actual observe representation with capture-only ledger consumer')
 
     def motion_order():
@@ -373,7 +375,7 @@ def run_tests(old,new):
             expected=float(np.abs(small-previous).mean());require(delta==motion==active==expected,'cached endpoints wrong delta/motion')
             o2=S(image=raw1,frames=((0,raw1),(.2,raw0)));a._prev_obs_bytes=b'not endpoint';a.prev_small=previous
             result=new['_small_motion'](a,o2,Image.open(io.BytesIO(raw1)).convert('RGB'))
-            require(called==[raw0,raw1],'noncurrent/nonprevious endpoint decode count/order wrong')
+            require(called==[raw0],'only the uncached history endpoint may decode')
             a=S(prev_small=None,_prev_obs_bytes=raw0)
             result=new['_small_motion'](a,o,Image.open(io.BytesIO(raw1)).convert('RGB'))
             require(result[1]==result[3]==1.0,'first observation active/delta must remain1')
@@ -388,7 +390,7 @@ def run_tests(old,new):
                 require(np.array_equal(arr,fallback),'packed/palette endpoint fallback inconsistent')
             modes.append(mode)
         return dict(exact_endpoint_reuse=True,previous_small_updated_by_caller_only=True,current_bytes_after_endpoint_selection=True,first_frame_delta_and_active=1.0,pillow_modes_accepted=modes)
-    case('small_motion_cache_order_and_endpoint_reuse',motion_order,'explicit new sampling semantics; no claim of old draft pixel equivalence')
+    case('small_motion_cache_order_and_endpoint_reuse',motion_order,'exact original luminance pipeline for all endpoints; identical bytes short-circuit')
 
     def scene_guards():
         a,info=new_agent(new);o=observation(300,info);a.opening=object();a.gemma.ctl=None
@@ -411,12 +413,17 @@ def run_tests(old,new):
             require(second.tool!='skip' and b.previous!='synthetic model fallback','StartStep did not dispatch real candidate')
             require(b.gemma._be_host.pending is None and not b.gemma._be_host.bad,'StartStep must invalidate evidence, not invent attribution')
             c=len(counter);b.on_menu=True;b.gemma.notes='SCREEN: playing'
-            got=b.step(observe_image(320,info,raw),TOOLS)
+            play_raw=encoded(Image.new('RGB',(320,240),(20,80,190)))
+            got=b.step(observe_image(320,info,play_raw),TOOLS)
             require(len(counter)==c and not b.on_menu and got.tool=='wait','gameplay guard/on_menu clear wrong')
             b.gemma.notes='SCREEN: main menu';b.step(observe_image(324,info,raw),TOOLS)
             require(len(counter)==c+1,'coach menu request failed to re-enable actual Scene')
-            b.gemma.ctl=S(on=True);c=len(counter);b.step(observe_image(328,info,raw),TOOLS)
-            require(len(counter)==c and not b.on_menu,'active controller did not suppress Scene/StartStep')
+            b.gemma.notes='SCREEN: playing'
+            b.gemma.ctl=S(on=True);c=len(counter);b.step(observe_image(328,info,play_raw),TOOLS)
+            require(len(counter)==c and not b.on_menu,'active gameplay controller did not suppress Scene/StartStep')
+            b.step(observe_image(332,info,raw),TOOLS)
+            require(len(counter)==c+1 and b.on_menu and b._known_menu_return,'known opening return was suppressed behind active controller')
+            require(b.gemma._be_host.handoff=='known opening menu returned','known menu did not request safe handoff')
         finally:new['Scene']=original
         return dict(inclusive_opening_boundary=True,unrecorded_opening_preserved=True,coach_menu_guard=True,active_controller_guard=True,actual_startstep_first=first.tool,actual_startstep_second=second.tool)
     case('scene_guard_opening_menu_active_ctl_startstep',scene_guards,'real Agent.step/Scene/StartStep, model fallback deliberately inert')
@@ -433,20 +440,22 @@ def run_tests(old,new):
             ims['random']=Image.fromarray(rng.integers(0,256,(h,w,3),dtype=np.uint8))
             for label,im in ims.items():
                 raw=encoded(im,'JPEG');decoded=Image.open(io.BytesIO(raw)).convert('RGB')
-                before=old['_small'](decoded);after=new['_small'](decoded);draft=new['_small_jpeg'](raw)
+                before=np.asarray(decoded.convert('L').resize((96,54),Image.Resampling.BILINEAR),dtype=np.float32)/255.0
+                after=new['_small'](decoded);draft=new['_small_jpeg'](raw)
                 row=dict(size=[w,h],kind=label)
                 for name,arr in (('reduce',after),('draft',draft)):
                     diff=np.abs(arr-before);row[name]=dict(mae=float(diff.mean()),max_abs=float(diff.max()),changed_pixels=int(np.count_nonzero(diff)),screen_key_equal=old['_screen_key'](before)==new['_screen_key'](arr))
                 oldpix=np.asarray(decoded.reduce(max(1,min(decoded.size)//80)).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
-                v=new['ctl_view'](decoded);vh,vw=v.shape[:2];fast=v[((2*np.arange(80)+1)*vh//160)[:,None],((2*np.arange(112)+1)*vw//224)[None,:]]
+                fast=new['_evidence_pixels'](decoded)
                 dd=np.abs(oldpix-fast);row['ledger_representation']=dict(mae=float(dd.mean()),max_abs=int(dd.max()),changed_channels=int(np.count_nonzero(dd)))
                 rows.append(row)
         # Quantify changes around the actual frozen and scene-change thresholds.
         base=np.full((240,320,3),80,np.uint8);im0=Image.fromarray(base)
-        o0=old['_small'](im0);n0=new['_small'](im0);boundaries=[]
+        reference=lambda im:np.asarray(im.convert('L').resize((96,54),Image.Resampling.BILINEAR),dtype=np.float32)/255.0
+        o0=reference(im0);n0=new['_small'](im0);boundaries=[]
         for pixels in (1, *range(384, 497, 4), *range(24200, 25121, 16)):
             changed=base.copy();changed.reshape(-1,3)[:pixels]=255;im=Image.fromarray(changed)
-            od=float(np.abs(old['_small'](im)-o0).mean());nd=float(np.abs(new['_small'](im)-n0).mean())
+            od=float(np.abs(reference(im)-o0).mean());nd=float(np.abs(new['_small'](im)-n0).mean())
             boundaries.append(dict(changed_pixels=pixels,old_delta=od,new_delta=nd,old_frozen=od<old['FROZEN_EPS'],new_frozen=nd<new['FROZEN_EPS'],old_scene=od>old['BIG_CHANGE'],new_scene=nd>new['BIG_CHANGE']))
         # The same raw current endpoints can take cached RGB-small vs draft-L
         # paths. Report the resulting motion, including any frozen-side change.
@@ -466,8 +475,7 @@ def run_tests(old,new):
         blank=Image.new('RGB',(320,240),'black')
         def old_pixels(im):return np.asarray(im.reduce(3).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
         def fast_pixels(im):
-            v=new['ctl_view'](im);h,w=v.shape[:2]
-            return v[((2*np.arange(80)+1)*h//160)[:,None],((2*np.arange(112)+1)*w//224)[None,:]]
+            return new['_evidence_pixels'](im)
         ob,nb=old_pixels(blank),fast_pixels(blank)
         for intensity in (16,17,18,32):
             im=blank.copy();draw=ImageDraw.Draw(im)
@@ -475,9 +483,12 @@ def run_tests(old,new):
             oc=int(new['EvidenceLedger'].mask(ob,old_pixels(im)).sum())
             nc=int(new['EvidenceLedger'].mask(nb,fast_pixels(im)).sum())
             representation_edges.append(dict(intensity=intensity,old_changed_pixels_gt16=oc,new_changed_pixels_gt16=nc,global_effect_threshold=max(45,int(.015*80*112)),old_crosses_global_effect_threshold=oc>=max(45,int(.015*80*112)),new_crosses_global_effect_threshold=nc>=max(45,int(.015*80*112))))
-        require(any(row['reduce']['changed_pixels'] for row in rows),'diagnostic did not exercise resampling differences')
-        return dict(pixel_equivalence=False,fixtures=rows,threshold_samples=boundaries,threshold_side_changes=[x for x in boundaries if x['old_frozen']!=x['new_frozen'] or x['old_scene']!=x['new_scene']],same_raw_cache_history_motion=same_raw,ledger_gt16_representation_boundaries=representation_edges,interpretation='Diagnostics, not proof of zero behavioral drift. Approximated representations can change coarse screen keys, frozen/scene threshold sides and visual-change masks.')
-    case('resampling_differences_and_threshold_diagnostics',resampling_drift,'explicit approximate-pixel diagnostic; observed differences are reported')
+        require(all(row['reduce']['changed_pixels']==row['draft']['changed_pixels']==row['ledger_representation']['changed_channels']==0 for row in rows),'sampling pixels drifted from original exact pipeline')
+        require(all(x['old_frozen']==x['new_frozen'] and x['old_scene']==x['new_scene'] for x in boundaries),'threshold flips remain')
+        require(all(x['cached_motion']==x['draft_fallback_motion']==0.0 for x in same_raw),'identical JPEG motion not exactly zero')
+        require(all(x['old_changed_pixels_gt16']==x['new_changed_pixels_gt16']==0 for x in representation_edges),'thin lines contaminate G1')
+        return dict(pixel_equivalence=True,fixtures=rows,threshold_samples=boundaries,threshold_side_changes=[x for x in boundaries if x['old_frozen']!=x['new_frozen'] or x['old_scene']!=x['new_scene']],same_raw_cache_history_motion=same_raw,ledger_gt16_representation_boundaries=representation_edges,interpretation='Original luminance and area representations restored exactly on all fixtures, with no observed threshold flips; historical failed reports are retained unchanged.')
+    case('resampling_exactness_and_threshold_repairs',resampling_drift,'original pipeline exactness and the four former threshold-flip families')
 
     def simple_action_regression():
         rows=[]
@@ -502,7 +513,7 @@ def main():
     old=load_notebook(a.baseline);new=load_notebook(a.candidate)
     try:
         cases=run_tests(old,new)
-        report=dict(scope='G4 exact structural equivalence and explicit resampling/Scene boundaries; CPU synthetic only',baseline_sha256=hashlib.sha256(a.baseline.read_bytes()).hexdigest(),candidate_sha256=hashlib.sha256(a.candidate.read_bytes()).hexdigest(),test_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),runtime_loader_sha256=hashlib.sha256(Path(__file__).with_name('runtime_loader.py').read_bytes()).hexdigest(),python=platform.python_version(),numpy=np.__version__,cases=cases,passed=sum(x['status']=='PASS' for x in cases),failed=sum(x['status']=='FAIL' for x in cases),pixel_equivalence_claim=False,zero_semantic_drift_claim=False,performance_acceptance_run=False,semantic_equivalence_status='FAIL_OBSERVED_THRESHOLD_FLIPS_IN_SPECIFIED_RESAMPLING',diagnostic_pass_meaning='A diagnostic PASS means it measured and retained differences, not that approximation is semantically equivalent.')
+        report=dict(scope='G4 exact structural equivalence and explicit resampling/Scene boundaries; CPU synthetic only',baseline_sha256=hashlib.sha256(a.baseline.read_bytes()).hexdigest(),candidate_sha256=hashlib.sha256(a.candidate.read_bytes()).hexdigest(),test_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),runtime_loader_sha256=hashlib.sha256(Path(__file__).with_name('runtime_loader.py').read_bytes()).hexdigest(),python=platform.python_version(),numpy=np.__version__,cases=cases,passed=sum(x['status']=='PASS' for x in cases),failed=sum(x['status']=='FAIL' for x in cases),pixel_equivalence_claim=True,zero_semantic_drift_claim='SCOPED_TO_RESTORED_LUMINANCE_EVIDENCE_AND_TRACKER',performance_acceptance_run=False,semantic_equivalence_status='PASS_SCOPED_IF_ALL_CASES_PASS',diagnostic_pass_meaning='All explicit fixed fixtures compare exact original resampling pixels and threshold sides; global behavior changes such as menu recovery have separate tests.')
         a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
         print(json.dumps(dict(passed=report['passed'],failed=report['failed'],failures=[(x['name'],x.get('error')) for x in cases if x['status']=='FAIL']),ensure_ascii=False,indent=2))
         return bool(report['failed'])
