@@ -1,10 +1,10 @@
 {
-  "status": "BLOCKED_DRAFT",
+  "status": "BLOCKED_NOT_RUN",
   "execution_authorized": false,
-  "candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+  "candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
   "runner_argv": null,
   "runner_sha256": null,
-  "reason": "Actual runner/dependency closure absent; CPU release blocked.",
+  "reason": "Current task explicitly excludes GPU/Colab/Kaggle; production closure and zero semantic drift remain unverified/failed.",
   "deployment_path": "/content/gga-b-r4-fix",
   "preserve_existing_model_warm": true,
   "c3": 0,
@@ -90,5 +90,5 @@
     "Drive credential access",
     "Kaggle submission"
   ],
-  "candidate_commit": "2bcc00934bd6720d7f0465fba13cd01cd30c9198"
+  "candidate_commit": null
 }

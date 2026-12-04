@@ -12,6 +12,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import traceback
 from pathlib import Path
 from types import SimpleNamespace as S
@@ -71,6 +72,95 @@ def full_trial(ns,a,h,info,cmd='click 500 500',*,after=PIX,missing=(),receipt=No
     return result
 
 
+def _png(pixels):
+    out=io.BytesIO()
+    Image.fromarray(np.asarray(pixels,dtype=np.uint8)).save(out,format='PNG')
+    return out.getvalue()
+
+
+def producer_observe(ns,a,h,info,frame,pixels=PIX,*,left=0.,receipt=None,missing=(),clock=False,crop=CROP):
+    """Real frame hashing and Ledger.observe, with a documented synthetic SDK observation."""
+    def raw_at(f):
+        image=np.asarray(pixels,dtype=np.uint8).copy()
+        if clock:image[0,0]=255 if f%2 else 40
+        return _png(image)
+    o=observation(frame,info,left=left,receipt=receipt)
+    o.image=raw_at(frame)
+    o.frames=tuple((f/20,raw_at(f)) for f in range(max(0,frame-3),frame+1) if f not in missing)
+    actual=np.asarray(Image.open(io.BytesIO(o.image)).convert('RGB'),dtype=np.int16)
+    result=h.observe(o,actual,crop,frame_hashes=ns['be_frame_hashes'](o))
+    a.gemma._be_obs=o
+    return result
+
+
+def producer_ready(ns,*,last_frame=28,clock=False):
+    a,info=new_agent(ns,command='click 500 500',start=0.)
+    h=a.gemma._be_host
+    for f in range(0,last_frame+1,4):producer_observe(ns,a,h,info,f,clock=clock)
+    st=ns['CtlState'](PIX,None,{},0,0,'')
+    st._be_host=h
+    st.ui_buttons=((100,100),(500,500),(600,600),(800,100),(900,100))
+    return a,h,st,info
+
+
+def producer_send(ns,a,h,cmd):
+    """Use the actual _send -> Compiler -> Ledger.begin; never inject a settlement."""
+    a.gemma.mode='ctl'
+    action=a.gemma._send(ns['parse_program'](cmd),112,80,h.frame/20,None)
+    assert action.tool!='skip' and h.pending is not None,(cmd,action,h.result)
+    return action
+
+
+def producer_complete(ns,a,h,info,action,*,after=PIX,receipt_updates=None,missing=(),clock=False,crop=CROP):
+    """Complete the emitted finite action using an explicit synthetic 20FPS SDK schedule.
+
+    Each positive-duration sequence state occupies ceil(ms*20/1000) frames;
+    zero-duration release occupies none. Native actions occupy one 4-frame
+    decision interval. The official SDK is not supplied, so this timing is a
+    contract fixture, not measured SDK or game behavior.
+    """
+    sent=h.frame
+    before=np.asarray(Image.open(io.BytesIO(a.gemma._be_obs.image)).convert('RGB'),dtype=np.int16)
+    steps=action.arguments.get('steps',())
+    finite_frames=sum(max(0,math.ceil(s.get('duration_ms',s.get('duration_frames',0)*50)/50)) for s in steps)
+    duration=max(4,4*math.ceil(finite_frames/4))
+    first=sent+4
+    receipt=dict(tool=action.tool,ok=True,dropped=[],received_frame=sent+1,frame=first)
+    receipt.update(receipt_updates or {})
+    producer_observe(ns,a,h,info,first,before,left=duration/20,receipt=receipt,clock=clock,crop=crop)
+    for offset in range(4,duration+1,4):
+        producer_observe(ns,a,h,info,first+offset,after if offset==duration else before,
+                         left=max(0,(duration-offset)/20),missing=missing,clock=clock,crop=crop)
+    assert h.pending is None,h.pending
+    return h.result
+
+
+def producer_trial(ns,cmd,after=PIX,*,sequence_only=False,clock=False,receipt_updates=None,missing=(),prepare=None):
+    a,h,st,info=producer_ready(ns,clock=clock)
+    if sequence_only:
+        a.gemma.table=ns['ToolTable']([copy.deepcopy(TOOLS[0])])
+    if prepare:prepare(a,h,st,info)
+    action=producer_send(ns,a,h,cmd)
+    pending=copy.deepcopy(h.pending)
+    result=producer_complete(ns,a,h,info,action,after=after,receipt_updates=receipt_updates,missing=missing,clock=clock)
+    return a,h,st,info,dict(action=dict(tool=action.tool,arguments=action.arguments),
+                           representation_complete=pending['representation_complete'],result=result)
+
+
+def changed_pixels(count,*,region='center'):
+    """Independent fixed ROI fixture; no production local-mask helper is used."""
+    image=PIX.copy()
+    if region=='center':coords=[(y,x) for y in range(28,53) for x in range(40,73)]
+    elif region=='edge':coords=[(y,x) for y in range(13) for x in range(17)]
+    elif region=='drag':coords=[(y,x) for y in range(4,29) for x in range(6,39)]
+    elif region=='overlap':coords=[(y,x) for y in range(28,53) for x in range(28,84)]
+    elif region=='global':coords=[(y,x) for y in range(2) for x in range(112)]
+    else:raise AssertionError(region)
+    assert count<=len(coords)
+    for y,x in coords[:count]:image[y,x]=255
+    return image
+
+
 def run_tests(ns):
     checks=[]
     def case(identifier,matrix,fn):
@@ -102,7 +192,7 @@ def run_tests(ns):
         assert int(h.mask(PIX,delta16).sum())==0 and int(h.mask(PIX,delta17).sum())==1
         return dict(static=r,directional=r2,unattributable=r3,wrong_action_witness=r4,
                     unrelated_direction_change=unrelated,exact_mask_threshold={'16':0,'17':1},
-                    limitation='Local click/drag motion is conservatively UNKNOWN; no progress claim.')
+                    limitation='Subthreshold click/drag visual jitter remains UNKNOWN; calibrated visual transitions never claim score or progress.')
     case('05_trichotomy_and_action_specific_witness',[5],ledger_trichotomy)
 
     def gaps():
@@ -222,6 +312,10 @@ def run_tests(ns):
         a,h,st,info=ready(ns);kw=dict(primary_cmd='tap ArrowRight',shop_buttons=((800,100),(900,100)),work_burst=1)
         work=st.work_and_shop_cycle(**kw);send(ns,a,h,info,work);synthetic_settlement(h)
         shop=st.work_and_shop_cycle(**kw);send(ns,a,h,info,shop);synthetic_settlement(h)
+        resumed=st.work_and_shop_cycle(**kw)
+        assert resumed=='tap ArrowRight' and not h._r4_shop_cd,(resumed,h._r4_shop_cd)
+        assert h._r4['shop']['shop_i']==1 and h._r4['shop']['work_left']==1
+        send(ns,a,h,info,resumed);synthetic_settlement(h)
         nxt=st.work_and_shop_cycle(**kw)
         assert nxt=='click 900 100' and not h._r4_shop_cd,(nxt,h._r4_shop_cd)
         send(ns,a,h,info,nxt);synthetic_settlement(h,effect='NO_EFFECT');at=h.frame
@@ -233,7 +327,7 @@ def run_tests(ns):
         w=st.work_and_shop_cycle(**kw);send(ns,a,h,info,w);synthetic_settlement(h)
         fresh=st.work_and_shop_cycle(**kw)
         assert 'click 900 100' not in h._r4_shop_cd,h._r4_shop_cd
-        return dict(unknown_next=nxt,cooldown_point='click 900 100',cooldown_until=expires,
+        return dict(unknown_next=resumed,next_shop_after_work=nxt,cooldown_point='click 900 100',cooldown_until=expires,
                     after_confirmed_no_effect=after,expiry_next=fresh)
     case('11_shop_unknown_and_exact_cooldown',[11],shops)
 
@@ -362,7 +456,8 @@ def run_tests(ns):
             a,h,st,info=ready(ns)
             image=PIX.copy();image.reshape(-1,3)[:count]=255
             r=full_trial(ns,a,h,info,after=image)
-            assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE' and not h.bad,r
+            expected='EFFECT' if count==4032 else 'INSUFFICIENT_EVIDENCE'
+            assert r['attributable_action_effect']==expected and not h.bad,r
             outcomes.append(dict(changed_pixels=count,share=count/(80*112),result=r))
         # Old/future/overlapping neutral windows are not independent controls.
         for windows in (((-200,-196),(-192,-188)),((32,36),(40,44)),((12,16),(16,20))):
@@ -480,6 +575,239 @@ def run_tests(ns):
                     blocked_repeat=repr(repeated),new_epoch=fresh.epoch,new_game_first_proposal=first,
                     scope='Real helper/_send/Compiler/begin; each accepted complete UNKNOWN settlement is explicitly synthetic. Sweep is distinct from the separately tested six real NO_EFFECT path.')
     case('12_explicit_pair_sweep_separate_from_six_and_reset',[12,13],explicit_pair_sweep_handoff)
+
+    def pointer_roi_geometry():
+        mask=ns['_be_pointer_local_mask']
+        # These expected rectangles/areas are fixed independently of the helper.
+        fixtures=[('center',[(500,500)],825,(28,53,40,73)),
+                  ('top_left',[(0,0)],221,(0,13,0,17)),
+                  ('bottom_right',[(999,999)],221,(67,80,95,112)),
+                  ('drag_disjoint',[(200,200),(800,800)],1650,None),
+                  ('drag_overlap',[(400,500),(600,500)],1400,(28,53,28,84))]
+        results=[]
+        for label,points,area,rect in fixtures:
+            actual=mask((80,112),points)
+            assert actual.dtype==bool and actual.shape==(80,112)
+            assert int(actual.sum())==area,(label,int(actual.sum()),area)
+            if rect:
+                expected=np.zeros((80,112),bool);y0,y1,x0,x1=rect;expected[y0:y1,x0:x1]=True
+                assert np.array_equal(actual,expected),label
+            if label=='drag_disjoint':
+                expected=np.zeros((80,112),bool);expected[4:29,6:39]=True;expected[51:76,73:106]=True
+                assert np.array_equal(actual,expected)
+            results.append(dict(region=label,area=area,local_threshold=max(8,int(.03*area))))
+        assert np.array_equal(mask((80,112),[(500,500)]*2),mask((80,112),[(500,500)]))
+        assert int(mask((80,112),[]).sum())==0
+        return dict(convention='round(v*(side-1)/999), ceil(.14*side) half-span, closed clipped rectangle union',
+                    fixtures=results,global_threshold=134,total_area=8960)
+    case('G1_pointer_roi_geometry_union_and_clipping',[5],pointer_roi_geometry)
+
+    def real_pointer_transitions():
+        fixtures=[('click 500 500','center',24,False),
+                  ('clicks 500 500 2','center',24,False),
+                  ('drag 200 200 800 800','drag',49,True),
+                  ('drag 200 200 800 800','drag',49,False),
+                  ('click 0 0','edge',8,False),
+                  ('drag 400 500 600 500','overlap',42,True)]
+        observations=[]
+        for cmd,region,threshold,sequence_only in fixtures:
+            for count in (threshold-1,threshold):
+                a,h,st,info,detail=producer_trial(ns,cmd,changed_pixels(count,region=region),sequence_only=sequence_only)
+                r=detail['result'];expected='EFFECT' if count==threshold else 'INSUFFICIENT_EVIDENCE'
+                assert r['attributable_action_effect']==expected,(cmd,count,r)
+                assert detail['representation_complete'] and r['completed'] and r['input_accepted']
+                assert r['frame_coverage']['full'] and r['score_or_progress_delta'] is None
+                assert r['net_pixels']==count and not h.bad and not h.cooling and h.no_effect_streak==0
+                if expected=='EFFECT':
+                    assert r['reason']=='calibrated click/drag visual transition above two static neutral windows'
+                observations.append(dict(command=cmd,region=region,changed=count,local_threshold=threshold,**detail))
+        # Both sides of the global threshold, wholly outside all target ROIs.
+        for cmd,sequence_only in (('click 500 500',False),('clicks 500 500 2',False),('drag 200 200 800 800',True)):
+            for count in (133,134):
+                a,h,st,info,detail=producer_trial(ns,cmd,changed_pixels(count,region='global'),sequence_only=sequence_only)
+                r=detail['result'];expected='EFFECT' if count==134 else 'INSUFFICIENT_EVIDENCE'
+                assert r['attributable_action_effect']==expected,(cmd,count,r)
+                assert r['score_or_progress_delta'] is None and r['net_pixels']==count
+                assert r['frame_coverage']['full'] and detail['representation_complete']
+                assert not h.bad and not h.cooling and h.no_effect_streak==0
+                observations.append(dict(command=cmd,region='global_outside_ROIs',changed=count,global_threshold=134,**detail))
+        return dict(producer_path='_send -> Compiler -> Ledger.begin -> real be_frame_hashes -> Ledger.observe/_classify',
+                    trials=observations,
+                    limitation='Synthetic 112x80 PNG/SDK observations; no _be_observe crop/resample, real game, score or causal intervention proof.')
+    case('G1_real_pointer_producers_local_global_thresholds',[5,9],real_pointer_transitions)
+
+    def pointer_preconditions():
+        def seed(a,h,st,info):
+            h.bad={'prior_verified_action':2};h.cooling={(25,25):h.frame+100};h.no_effect_streak=3
+        def missing_baselines(a,h,st,info):seed(a,h,st,info);h.baselines.clear()
+        def contradictory_baseline(a,h,st,info):
+            seed(a,h,st,info)
+            # A deliberately corrupt metadata negative, never a producer positive.
+            records=list(h.baselines);h.baselines.clear()
+            for b in records:
+                end=b[3].copy();end[0,0]=255
+                h.baselines.append((*b[:3],end,*b[4:]))
+        def clamped(a,h,st,info):
+            seed(a,h,st,info)
+            tools=[copy.deepcopy(TOOLS[0])]
+            tools[0]['parameters']['properties']['steps']['maxItems']=4
+            a.gemma.table=ns['ToolTable'](tools)
+        configurations=[('missing_two_baselines','click 500 500',dict(prepare=missing_baselines)),
+                        ('dynamic_raw_clock_baselines','click 500 500',dict(prepare=seed,clock=True)),
+                        ('contradictory_background_mask','click 500 500',dict(prepare=contradictory_baseline)),
+                        ('missing_raw_frame','click 500 500',dict(prepare=seed,missing=(34,))),
+                        ('refused_input','click 500 500',dict(prepare=seed,receipt_updates={'ok':False,'error':'fixture rejection'})),
+                        ('clamped_clicks_representation','clicks 500 500 2',dict(prepare=clamped)),
+                        ('mixed_operations','click 500 500; tap ArrowRight',dict(prepare=seed))]
+        outcomes=[]
+        for label,cmd,kwargs in configurations:
+            a,h,st,info,detail=producer_trial(ns,cmd,changed_pixels(134,region='global'),**kwargs)
+            r=detail['result']
+            assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE',(label,r)
+            assert r['score_or_progress_delta'] is None
+            assert h.bad=={'prior_verified_action':2} and h.cooling=={(25,25):128}
+            assert h.no_effect_streak==3 and not h.handoff,(label,h.no_effect_streak,h.handoff)
+            if label=='refused_input':assert not r['input_accepted'] and not r['completed']
+            if label=='missing_raw_frame':assert not r['frame_coverage']['full']
+            if label=='clamped_clicks_representation':assert not detail['representation_complete']
+            if label=='contradictory_background_mask':assert r['reason']=='dynamic baseline cannot mask an action'
+            outcomes.append(dict(condition=label,negative_counts_retained=True,**detail))
+        a,h,st,info=producer_ready(ns)
+        action=producer_send(ns,a,h,'click 500 500')
+        r=producer_complete(ns,a,h,info,action,after=changed_pixels(134,region='global'),crop=(0,0,111,80))
+        assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE' and not r['completed'],r
+        outcomes.append(dict(condition='crop_boundary',result=r))
+        return dict(outcomes=outcomes,unknown_invariant='No new or erased verified bad/cooling/streak counts within the same scene.')
+    case('G1_pointer_effect_requires_all_existing_gates',[4,5,6,7],pointer_preconditions)
+
+    def real_pair_success():
+        outcomes=[]
+        for use_drag in (False,True):
+            a,h,st,info=producer_ready(ns)
+            kw=dict(sources=((200,200),),targets=((800,800),(600,600)),end_btn=(900,50),use_drag=use_drag)
+            actual_commands=[]
+            first=st.pair_interact_cycle(**kw)
+            action=producer_send(ns,a,h,first);actual_commands.append(first)
+            if use_drag:
+                changed=changed_pixels(49,region='drag')
+                effect=producer_complete(ns,a,h,info,action,after=changed)
+            else:
+                source=producer_complete(ns,a,h,info,action)
+                assert source['attributable_action_effect']=='NO_EFFECT',source
+                target=st.pair_interact_cycle(**kw)
+                assert target=='click 800 800',target
+                # Target at (800,800) maps to center (89,63), area 825, threshold 24.
+                changed=PIX.copy();changed[51,73:97]=255
+                action=producer_send(ns,a,h,target);actual_commands.append(target)
+                effect=producer_complete(ns,a,h,info,action,after=changed)
+            assert effect['attributable_action_effect']=='EFFECT',effect
+            assert effect['reason'].startswith('calibrated click/drag') and effect['score_or_progress_delta'] is None
+            successful_seq=effect['seq']
+            end=st.pair_interact_cycle(**kw)
+            assert end=='click 900 50',end
+            assert h._r4['pair']['target_success_seq']==successful_seq
+            action=producer_send(ns,a,h,end);actual_commands.append(end)
+            assert h._r4['pair']['end_sent_for']==successful_seq
+            assert st.pair_interact_cycle(**kw)==''
+            end_result=producer_complete(ns,a,h,info,action,after=changed)
+            next_cmd=st.pair_interact_cycle(**kw)
+            assert next_cmd!='click 900 50' and actual_commands.count('click 900 50')==1
+            outcomes.append(dict(use_drag=use_drag,actual_commands=actual_commands,success=effect,
+                                 successful_seq=successful_seq,end_result=end_result,next_proposal=next_cmd))
+        return dict(outcomes=outcomes,synthetic_settlement_used=False)
+    case('G1_real_pair_target_drag_effect_end_once',[8,9],real_pair_success)
+
+    def real_pair_clock_unknown():
+        a,h,st,info=producer_ready(ns)
+        kw=dict(sources=((100,100),),targets=((500,500),(600,600)),end_btn=(900,50))
+        source=st.pair_interact_cycle(**kw)
+        action=producer_send(ns,a,h,source);producer_complete(ns,a,h,info,action)
+        before_bad=copy.deepcopy(h.bad);before_streak=h.no_effect_streak
+        target=st.pair_interact_cycle(**kw)
+        assert target=='click 500 500'
+        action=producer_send(ns,a,h,target)
+        result=producer_complete(ns,a,h,info,action,clock=True)
+        assert result['attributable_action_effect']=='INSUFFICIENT_EVIDENCE',result
+        assert result['net_pixels']==0 and h.bad==before_bad and h.no_effect_streak==before_streak
+        assert not h.cooling and result['score_or_progress_delta'] is None
+        next_cmd=st.pair_interact_cycle(**kw)
+        assert next_cmd!='click 900 50' and not h._r4['pair'].get('target_success_seq'),(next_cmd,h._r4)
+        return dict(target=target,result=result,next_proposal=next_cmd,unchanged_prior_negatives=before_bad,
+                    clock='One raw pixel alternates 40/255 each frame; decision endpoints coincide, but the raw window is dynamic.',
+                    synthetic_settlement_used=False)
+    case('G1_real_one_pixel_clock_never_enables_pair_end',[4,5,9],real_pair_clock_unknown)
+
+    def real_shop_recovery():
+        outcomes=[]
+        for gate in ('unknown','rejected','unresolved'):
+            a,h,st,info=producer_ready(ns)
+            kw=dict(primary_cmd='wait 200',shop_buttons=((800,100),(900,100)),work_burst=1)
+            work=st.work_and_shop_cycle(**kw)
+            action=producer_send(ns,a,h,work);producer_complete(ns,a,h,info,action)
+            shop=st.work_and_shop_cycle(**kw)
+            assert shop=='click 800 100',shop
+            action=producer_send(ns,a,h,shop)
+            r=producer_complete(ns,a,h,info,action,after=changed_pixels(1,region='global'),
+                                receipt_updates={'ok':False} if gate=='rejected' else None)
+            assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE',r
+            if gate=='unresolved':
+                # Consumer integrity negative: corrupt this real settled result's command.
+                h.result['command']='click 42 42'
+            resumed=st.work_and_shop_cycle(**kw)
+            assert resumed=='wait 200' and h._r4['shop']['shop_i']==1,(resumed,h._r4)
+            assert h._r4['shop']['work_left']==1 and h._r4['shop']['phase']=='work'
+            assert not h._r4_shop_cd and not h.cooling and not h.bad and h.no_effect_streak==0
+            action=producer_send(ns,a,h,resumed)
+            assert h._r4['shop']['work_left']==0
+            producer_complete(ns,a,h,info,action,after=changed_pixels(1,region='global'))
+            next_shop=st.work_and_shop_cycle(**kw)
+            assert next_shop=='click 900 100',next_shop
+            outcomes.append(dict(gate=gate,shop=shop,settlement=copy.deepcopy(r),resumed=resumed,next_shop=next_shop,
+                                 consumer_result_tampered_only=(gate=='unresolved')))
+        return dict(outcomes=outcomes,synthetic_settlement_used=False)
+    case('G1_real_shop_unknown_rejected_unresolved_resume_work',[7,10,11],real_shop_recovery)
+
+    def shop_calibration_unsent():
+        outcomes=[]
+        for burst in (2,3):
+            a,h,st,info=producer_ready(ns)
+            h.baselines.clear()
+            kw=dict(primary_cmd='click 500 500',shop_buttons=((800,100),(900,100)),work_burst=burst)
+            trace=[]
+            # Two real work emissions with unavailable controls trigger the real
+            # neutral calibration producer, with no state or result injection.
+            for i in range(2):
+                work=st.work_and_shop_cycle(**kw)
+                assert work=='click 500 500'
+                action=producer_send(ns,a,h,work)
+                assert h._r4['shop']['work_left']==burst-i-1
+                r=producer_complete(ns,a,h,info,action)
+                assert r['attributable_action_effect']=='INSUFFICIENT_EVIDENCE'
+            assert h._calibration and h._calibration['remaining']==2,h._calibration
+            expected='click 800 100' if burst==2 else 'click 500 500'
+            for window in range(2):
+                proposal=st.work_and_shop_cycle(**kw)
+                assert proposal==expected,(burst,window,proposal,h._r4)
+                state=h._r4['shop'];before=(state.get('shop_i',0),state['work_left'])
+                action=producer_send(ns,a,h,proposal)
+                assert h.pending['calibration'] and h.pending['command']=='wait 200'
+                assert state['last_seq'] is None and (state.get('shop_i',0),state['work_left'])==before
+                trace.append(dict(intercepted_proposal=proposal,actual_command=h.pending['command'],
+                                  seq=h.pending['seq'],cursor_work=before))
+                producer_complete(ns,a,h,info,action)
+            assert h._calibration is None and len(h.calibration_log)==2
+            retry=st.work_and_shop_cycle(**kw)
+            assert retry==expected and h._r4['shop'].get('shop_i',0)==0
+            assert h._r4['shop']['work_left']==burst-2
+            assert not h._r4_shop_cd and not h.bad and not h.cooling and h.no_effect_streak==0
+            action=producer_send(ns,a,h,retry)
+            assert not h.pending['calibration'] and state['last_seq']==h.pending['seq']
+            assert state['work_left']==0
+            outcomes.append(dict(burst=burst,intercepted_proposal=expected,retry=retry,trace=trace,
+                                 calibration_log=h.calibration_log,actual_resumed_seq=h.pending['seq']))
+        return dict(outcomes=outcomes,synthetic_settlement_used=False,
+                    scope='Real missing-baseline work trials -> automatic two-window calibration -> real same shop/work retry; no cycle-state positioning.')
+    case('G1_real_calibration_intercepted_shop_stays_unsent',[4,7,10,11],shop_calibration_unsent)
     return checks
 
 

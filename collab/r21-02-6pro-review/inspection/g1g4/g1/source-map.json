@@ -1,0 +1,222 @@
+{
+  "inspection/g1g4/g1/predecessor-a4dc.ipynb": {
+    "sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+    "symbols": {
+      "be_frame_hashes": {
+        "cell": 13,
+        "start": 2343,
+        "end": 2362
+      },
+      "EvidenceLedger.accepted": {
+        "cell": 13,
+        "start": 2410,
+        "end": 2413
+      },
+      "EvidenceLedger.begin": {
+        "cell": 13,
+        "start": 2436,
+        "end": 2454
+      },
+      "EvidenceLedger.finish": {
+        "cell": 13,
+        "start": 2456,
+        "end": 2506
+      },
+      "EvidenceLedger.observe": {
+        "cell": 13,
+        "start": 2512,
+        "end": 2582
+      },
+      "EvidenceLedger._classify": {
+        "cell": 13,
+        "start": 2584,
+        "end": 2631
+      },
+      "EvidenceLedger._calibration_result": {
+        "cell": 13,
+        "start": 2633,
+        "end": 2678
+      },
+      "_be_observe": {
+        "cell": 13,
+        "start": 2852,
+        "end": 2867
+      },
+      "_be_send": {
+        "cell": 13,
+        "start": 2902,
+        "end": 2926
+      },
+      "_r4_settled_effect": {
+        "cell": 13,
+        "start": 3167,
+        "end": 3187
+      },
+      "pair_interact_cycle": {
+        "cell": 13,
+        "start": 3250,
+        "end": 3321
+      },
+      "work_and_shop_cycle": {
+        "cell": 13,
+        "start": 3346,
+        "end": 3396
+      },
+      "_r4_bind_sent": {
+        "cell": 13,
+        "start": 3477,
+        "end": 3493
+      }
+    }
+  },
+  "inspection/g1g4/g1/candidate-g1.ipynb": {
+    "sha256": "2aa07dea85a63dfa22819d17957e9dc79ee3ed296f5c5702f0e01f28d97b5f77",
+    "symbols": {
+      "be_frame_hashes": {
+        "cell": 13,
+        "start": 2343,
+        "end": 2362
+      },
+      "EvidenceLedger.accepted": {
+        "cell": 13,
+        "start": 2410,
+        "end": 2413
+      },
+      "EvidenceLedger.begin": {
+        "cell": 13,
+        "start": 2436,
+        "end": 2454
+      },
+      "EvidenceLedger.finish": {
+        "cell": 13,
+        "start": 2456,
+        "end": 2506
+      },
+      "EvidenceLedger.observe": {
+        "cell": 13,
+        "start": 2512,
+        "end": 2582
+      },
+      "EvidenceLedger._classify": {
+        "cell": 13,
+        "start": 2584,
+        "end": 2642
+      },
+      "EvidenceLedger._calibration_result": {
+        "cell": 13,
+        "start": 2644,
+        "end": 2689
+      },
+      "_be_observe": {
+        "cell": 13,
+        "start": 2863,
+        "end": 2878
+      },
+      "_be_send": {
+        "cell": 13,
+        "start": 2913,
+        "end": 2937
+      },
+      "_r4_settled_effect": {
+        "cell": 13,
+        "start": 3179,
+        "end": 3199
+      },
+      "pair_interact_cycle": {
+        "cell": 13,
+        "start": 3262,
+        "end": 3333
+      },
+      "work_and_shop_cycle": {
+        "cell": 13,
+        "start": 3358,
+        "end": 3407
+      },
+      "_r4_bind_sent": {
+        "cell": 13,
+        "start": 3488,
+        "end": 3504
+      },
+      "_be_pointer_local_mask": {
+        "cell": 13,
+        "start": 3531,
+        "end": 3545
+      }
+    }
+  },
+  "inspection/g1g4/integration-draft-1/entry.ipynb": {
+    "sha256": "98320dc2c0cd23dee920300c80d558a50f7054b4f4663d4a4ae228e19d60975a",
+    "symbols": {
+      "be_frame_hashes": {
+        "cell": 13,
+        "start": 2359,
+        "end": 2393
+      },
+      "EvidenceLedger.accepted": {
+        "cell": 13,
+        "start": 2441,
+        "end": 2444
+      },
+      "EvidenceLedger.begin": {
+        "cell": 13,
+        "start": 2468,
+        "end": 2486
+      },
+      "EvidenceLedger.finish": {
+        "cell": 13,
+        "start": 2488,
+        "end": 2538
+      },
+      "EvidenceLedger.observe": {
+        "cell": 13,
+        "start": 2544,
+        "end": 2614
+      },
+      "EvidenceLedger._classify": {
+        "cell": 13,
+        "start": 2616,
+        "end": 2674
+      },
+      "EvidenceLedger._calibration_result": {
+        "cell": 13,
+        "start": 2676,
+        "end": 2721
+      },
+      "_be_observe": {
+        "cell": 13,
+        "start": 2919,
+        "end": 2943
+      },
+      "_be_send": {
+        "cell": 13,
+        "start": 2978,
+        "end": 3002
+      },
+      "_r4_settled_effect": {
+        "cell": 13,
+        "start": 3247,
+        "end": 3267
+      },
+      "pair_interact_cycle": {
+        "cell": 13,
+        "start": 3330,
+        "end": 3401
+      },
+      "work_and_shop_cycle": {
+        "cell": 13,
+        "start": 3426,
+        "end": 3475
+      },
+      "_r4_bind_sent": {
+        "cell": 13,
+        "start": 3556,
+        "end": 3572
+      },
+      "_be_pointer_local_mask": {
+        "cell": 13,
+        "start": 3599,
+        "end": 3613
+      }
+    }
+  }
+}

@@ -19,6 +19,9 @@ from source_audit import audit, python_source
 HERE = Path(__file__).resolve().parent
 BASELINE_SHA = "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493"
 ARCHIVE_SHA = "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996"
+PARENT_COMMIT = "ccd2f0f180211dcb6b6850ccd0b511f99b44556c"
+PREVIOUS_CANDIDATE_SHA = "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea"
+PATCH_SEQUENCE = ("rtc_patch", "causal_patch", "g1_patch", "g23_patch", "g4_patch")
 
 
 def digest(path: Path) -> str:
@@ -36,13 +39,16 @@ def set_source(nb, i, code):
 def build(baseline: Path, output: Path) -> dict:
     if digest(baseline) != BASELINE_SHA:
         raise ValueError("refuse an unrecognized baseline; never patch by filename alone")
+    predecessor = HERE / "history/a4dcf7f5/entry.ipynb"
+    if digest(predecessor) != PREVIOUS_CANDIDATE_SHA:
+        raise ValueError("refuse an unrecognized authorized predecessor")
     if output.exists() and any(output.iterdir()):
         raise ValueError("refuse a nonempty build directory; preserve frozen outputs")
     original_text = baseline.read_bytes().decode("utf-8")
     original = json.loads(original_text)
     nb = copy.deepcopy(original)
     patches = []
-    for name in ("rtc_patch", "causal_patch"):
+    for name in PATCH_SEQUENCE:
         path = HERE / "patches" / (name + ".py")
         spec = importlib.util.spec_from_file_location(name, path)
         module = importlib.util.module_from_spec(spec)
@@ -64,6 +70,8 @@ def build(baseline: Path, output: Path) -> dict:
               for i, c in enumerate(nb["cells"][:20]) if c.get("cell_type") == "code"]
     proof = dict(arm="r21-02-independent-6pro-review", candidate_origin="independent_R21_review_build",
                  baseline_sha256=BASELINE_SHA, source_archive_sha256=ARCHIVE_SHA,
+                 authorized_parent_commit=PARENT_COMMIT, predecessor_candidate_sha256=PREVIOUS_CANDIDATE_SHA,
+                 review_revision="G1-G4",
                  retained_prefix_cells=20, retained_code_sha256=prefix, sample_dispatch=False,
                  acceptance_environment=REQUIRED_ENV, coach_think=2000, enabled_by_default=True,
                  cpu_release_status="BLOCK_PENDING_COMPLETE_EVIDENCE",
@@ -126,6 +134,9 @@ for _r21_module, _r21_sha in R21_EMITTED_MODULE_HASHES.items():
     (output / "entry.ipynb.patch").write_bytes("".join(difflib.unified_diff(
         original_text.splitlines(True), entry_text.splitlines(True),
         fromfile="a/entry.ipynb", tofile="b/entry.ipynb")).encode("utf-8"))
+    (output / "from-a4dcf7f5.patch").write_bytes("".join(difflib.unified_diff(
+        predecessor.read_bytes().decode("utf-8").splitlines(True), entry_text.splitlines(True),
+        fromfile="a/entry.ipynb", tofile="b/entry.ipynb")).encode("utf-8"))
     readable_patch = []
     cell_dir = output / "cells"
     cell_dir.mkdir(exist_ok=True)
@@ -178,6 +189,9 @@ def show_log_tail(*args, **kwargs):
     inspection = audit(entry)
     manifest = dict(candidate_origin="independent_R21_review_build", baseline_sha256=BASELINE_SHA,
                     source_archive_sha256=ARCHIVE_SHA, candidate_sha256=digest(entry),
+                    authorized_parent_commit=PARENT_COMMIT, predecessor_candidate_sha256=PREVIOUS_CANDIDATE_SHA,
+                    review_revision="G1-G4", cumulative_patch_base="frozen original f0f8910f; unchanged prior RTC/causal patches applied first",
+                    incremental_patch_sha256=digest(output / "from-a4dcf7f5.patch"),
                     agent_export_sha256=digest(output / "agent.py"), changed_cells=changed,
                     patches=patches, builder_sha256=digest(Path(__file__)),
                     acceptance_environment=REQUIRED_ENV, coach_think=2000,

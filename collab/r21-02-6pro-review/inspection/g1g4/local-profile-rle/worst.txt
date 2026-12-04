@@ -1,0 +1,38 @@
+         727381 function calls in 0.759 seconds
+
+   Ordered by: cumulative time
+   List reduced from 103 to 30 due to restriction <30>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+       20    0.005    0.000    0.759    0.038 /workspace/scratch/f179e0643c0b/inspection/g1g4/profile_rle_g4.py:20(step)
+       20    0.001    0.000    0.573    0.029 /workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13:383(update)
+       20    0.019    0.001    0.496    0.025 /workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13:420(_objects)
+      340    0.263    0.001    0.474    0.001 /workspace/scratch/f179e0643c0b/inspection/g1g4/ctl_blobs_rle_proposal.py:2(ctl_blobs)
+       20    0.019    0.001    0.181    0.009 /workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13:130(ctl_view)
+     6680    0.094    0.000    0.123    0.000 {built-in method numpy.asarray}
+       20    0.039    0.002    0.071    0.004 /workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13:440(_match)
+     1760    0.068    0.000    0.069    0.000 /workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13:3630(_rgb_abs_max)
+   581820    0.055    0.000    0.055    0.000 /workspace/scratch/f179e0643c0b/inspection/g1g4/ctl_blobs_rle_proposal.py:32(root)
+     4440    0.003    0.000    0.054    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:51(_wrapfunc)
+     3060    0.001    0.000    0.047    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:2018(nonzero)
+     3060    0.044    0.000    0.044    0.000 {method 'nonzero' of 'numpy.ndarray' objects}
+       40    0.033    0.001    0.033    0.001 {method 'argmax' of 'numpy.ndarray' objects}
+       20    0.000    0.000    0.029    0.001 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py:809(__array_interface__)
+       20    0.001    0.000    0.028    0.001 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py:847(tobytes)
+      420    0.022    0.000    0.022    0.000 {method 'reshape' of 'numpy.ndarray' objects}
+       20    0.017    0.001    0.017    0.001 {method 'join' of 'bytes' objects}
+      340    0.001    0.000    0.013    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_arraysetops_impl.py:145(unique)
+      340    0.005    0.000    0.012    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_arraysetops_impl.py:348(_unique1d)
+      860    0.010    0.000    0.010    0.000 {method 'encode' of 'ImagingEncoder' objects}
+     1360    0.008    0.000    0.008    0.000 {method 'at' of 'numpy.ufunc' objects}
+     1040    0.008    0.000    0.008    0.000 {method 'argsort' of 'numpy.ndarray' objects}
+     1700    0.002    0.000    0.007    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py:680(flatnonzero)
+      680    0.001    0.000    0.006    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:2879(cumsum)
+     1700    0.005    0.000    0.005    0.000 {method 'tolist' of 'numpy.ndarray' objects}
+      680    0.005    0.000    0.005    0.000 {method 'cumsum' of 'numpy.ndarray' objects}
+      700    0.001    0.000    0.003    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:1129(argsort)
+     3260    0.002    0.000    0.003    0.000 /workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13:257(_near_rgb)
+    14720    0.003    0.000    0.003    0.000 {built-in method builtins.max}
+     2040    0.001    0.000    0.003    0.000 {method 'extend' of 'list' objects}
+
+

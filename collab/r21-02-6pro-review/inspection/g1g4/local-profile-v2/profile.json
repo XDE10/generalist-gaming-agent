@@ -1,0 +1,2618 @@
+{
+  "scope": "Local cProfile UNATTESTED three-function structural prototype; same 32 warmup+20 calls as 7eb, not full paired benchmark or acceptance statistics",
+  "candidate_sha256": "aacdf91819064efdc1575101fec80f3555acf26bc8e22d46930b3eef43bd3b27",
+  "script_sha256": "fd3f706ab12352f0f195feb7e13daed39fa7077678bd9291d9bff7cefe6b6f60",
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "profiles": {
+    "small": {
+      "view_shape": [
+        115,
+        181,
+        3
+      ],
+      "crop": [
+        70,
+        63,
+        251,
+        178
+      ],
+      "tracks": 10,
+      "static_fraction": 1.0,
+      "total_profile_seconds": 0.08431728299999999,
+      "top_cumulative": [
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/profile_v2_g4.py",
+          "line": 20,
+          "function": "step",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000106564,
+          "cumulative_seconds": 0.08427082400000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 383,
+          "function": "update",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00047015800000000003,
+          "cumulative_seconds": 0.070000861
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 420,
+          "function": "_objects",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.004917114,
+          "cumulative_seconds": 0.058341817000000004
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 159,
+          "function": "ctl_blobs",
+          "primitive_calls": 160,
+          "total_calls": 160,
+          "self_seconds": 0.034287575,
+          "cumulative_seconds": 0.05258025
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 2020,
+          "function": "_update_crop",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00019811600000000003,
+          "cumulative_seconds": 0.012540583000000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 1456,
+          "function": "content_box",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.0008930740000000001,
+          "cumulative_seconds": 0.012013055
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 51,
+          "function": "_wrapfunc",
+          "primitive_calls": 740,
+          "total_calls": 740,
+          "self_seconds": 0.000387976,
+          "cumulative_seconds": 0.009037366
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 3630,
+          "function": "_rgb_abs_max",
+          "primitive_calls": 280,
+          "total_calls": 280,
+          "self_seconds": 0.008815121,
+          "cumulative_seconds": 0.008936538
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2018,
+          "function": "nonzero",
+          "primitive_calls": 560,
+          "total_calls": 560,
+          "self_seconds": 0.00018517700000000002,
+          "cumulative_seconds": 0.008807597
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 440,
+          "function": "_match",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.004898106,
+          "cumulative_seconds": 0.008488311
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'nonzero' of 'numpy.ndarray' objects>",
+          "primitive_calls": 560,
+          "total_calls": 560,
+          "self_seconds": 0.008264515,
+          "cumulative_seconds": 0.008264515
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "primitive_calls": 1200,
+          "total_calls": 1200,
+          "self_seconds": 0.000948968,
+          "cumulative_seconds": 0.0029597300000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'at' of 'numpy.ufunc' objects>",
+          "primitive_calls": 640,
+          "total_calls": 640,
+          "self_seconds": 0.0022521940000000003,
+          "cumulative_seconds": 0.0022521940000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 809,
+          "function": "__array_interface__",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 9.041500000000001e-05,
+          "cumulative_seconds": 0.002010762
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "primitive_calls": 16400,
+          "total_calls": 16400,
+          "self_seconds": 0.0019529880000000001,
+          "cumulative_seconds": 0.0019529880000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 3936,
+          "function": "median",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 3.9108000000000006e-05,
+          "cumulative_seconds": 0.001802561
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 847,
+          "function": "tobytes",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.00034654200000000003,
+          "cumulative_seconds": 0.001793197
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 3857,
+          "function": "_ureduce",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 9.3931e-05,
+          "cumulative_seconds": 0.0017634530000000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 130,
+          "function": "ctl_view",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 5.0898000000000006e-05,
+          "cumulative_seconds": 0.001622816
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'discard' of 'set' objects>",
+          "primitive_calls": 15820,
+          "total_calls": 15820,
+          "self_seconds": 0.0015835880000000001,
+          "cumulative_seconds": 0.0015835880000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 0.001544201,
+          "cumulative_seconds": 0.001544201
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 4025,
+          "function": "_median",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00015901900000000002,
+          "cumulative_seconds": 0.001539832
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'list' objects>",
+          "primitive_calls": 15820,
+          "total_calls": 15820,
+          "self_seconds": 0.001510938,
+          "cumulative_seconds": 0.001510938
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'sum' of 'numpy.ndarray' objects>",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 4.3456000000000005e-05,
+          "cumulative_seconds": 0.0013738020000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 49,
+          "function": "_sum",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 2.6960000000000003e-05,
+          "cumulative_seconds": 0.001330346
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 268,
+          "function": "ctl_scene_shift",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.0001597,
+          "cumulative_seconds": 0.001207261
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 680,
+          "function": "flatnonzero",
+          "primitive_calls": 240,
+          "total_calls": 240,
+          "self_seconds": 0.000251707,
+          "cumulative_seconds": 0.000934399
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 757,
+          "function": "partition",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.3768e-05,
+          "cumulative_seconds": 0.0008757080000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'partition' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000824257,
+          "cumulative_seconds": 0.000824257
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 1367,
+          "function": "crop",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 5.7307000000000005e-05,
+          "cumulative_seconds": 0.0008006210000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'ImagingEncoder' objects>",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 0.0007822150000000001,
+          "cumulative_seconds": 0.0007822150000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 324,
+          "function": "full",
+          "primitive_calls": 320,
+          "total_calls": 320,
+          "self_seconds": 0.000400193,
+          "cumulative_seconds": 0.0007105400000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 117,
+          "function": "_mean",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.000203636,
+          "cumulative_seconds": 0.0005787100000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1129,
+          "function": "argsort",
+          "primitive_calls": 180,
+          "total_calls": 180,
+          "self_seconds": 0.00012063900000000001,
+          "cumulative_seconds": 0.000535585
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'extend' of 'list' objects>",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.000253933,
+          "cumulative_seconds": 0.000498691
+        }
+      ],
+      "all_functions": [
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/profile_v2_g4.py",
+          "line": 20,
+          "function": "step",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000106564,
+          "cumulative_seconds": 0.08427082400000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 383,
+          "function": "update",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00047015800000000003,
+          "cumulative_seconds": 0.070000861
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 420,
+          "function": "_objects",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.004917114,
+          "cumulative_seconds": 0.058341817000000004
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 159,
+          "function": "ctl_blobs",
+          "primitive_calls": 160,
+          "total_calls": 160,
+          "self_seconds": 0.034287575,
+          "cumulative_seconds": 0.05258025
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 2020,
+          "function": "_update_crop",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00019811600000000003,
+          "cumulative_seconds": 0.012540583000000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 1456,
+          "function": "content_box",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.0008930740000000001,
+          "cumulative_seconds": 0.012013055
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 51,
+          "function": "_wrapfunc",
+          "primitive_calls": 740,
+          "total_calls": 740,
+          "self_seconds": 0.000387976,
+          "cumulative_seconds": 0.009037366
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 3630,
+          "function": "_rgb_abs_max",
+          "primitive_calls": 280,
+          "total_calls": 280,
+          "self_seconds": 0.008815121,
+          "cumulative_seconds": 0.008936538
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2018,
+          "function": "nonzero",
+          "primitive_calls": 560,
+          "total_calls": 560,
+          "self_seconds": 0.00018517700000000002,
+          "cumulative_seconds": 0.008807597
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 440,
+          "function": "_match",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.004898106,
+          "cumulative_seconds": 0.008488311
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'nonzero' of 'numpy.ndarray' objects>",
+          "primitive_calls": 560,
+          "total_calls": 560,
+          "self_seconds": 0.008264515,
+          "cumulative_seconds": 0.008264515
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "primitive_calls": 1200,
+          "total_calls": 1200,
+          "self_seconds": 0.000948968,
+          "cumulative_seconds": 0.0029597300000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'at' of 'numpy.ufunc' objects>",
+          "primitive_calls": 640,
+          "total_calls": 640,
+          "self_seconds": 0.0022521940000000003,
+          "cumulative_seconds": 0.0022521940000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 809,
+          "function": "__array_interface__",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 9.041500000000001e-05,
+          "cumulative_seconds": 0.002010762
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "primitive_calls": 16400,
+          "total_calls": 16400,
+          "self_seconds": 0.0019529880000000001,
+          "cumulative_seconds": 0.0019529880000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 3936,
+          "function": "median",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 3.9108000000000006e-05,
+          "cumulative_seconds": 0.001802561
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 847,
+          "function": "tobytes",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.00034654200000000003,
+          "cumulative_seconds": 0.001793197
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 3857,
+          "function": "_ureduce",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 9.3931e-05,
+          "cumulative_seconds": 0.0017634530000000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 130,
+          "function": "ctl_view",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 5.0898000000000006e-05,
+          "cumulative_seconds": 0.001622816
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'discard' of 'set' objects>",
+          "primitive_calls": 15820,
+          "total_calls": 15820,
+          "self_seconds": 0.0015835880000000001,
+          "cumulative_seconds": 0.0015835880000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 0.001544201,
+          "cumulative_seconds": 0.001544201
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 4025,
+          "function": "_median",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00015901900000000002,
+          "cumulative_seconds": 0.001539832
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'list' objects>",
+          "primitive_calls": 15820,
+          "total_calls": 15820,
+          "self_seconds": 0.001510938,
+          "cumulative_seconds": 0.001510938
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'sum' of 'numpy.ndarray' objects>",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 4.3456000000000005e-05,
+          "cumulative_seconds": 0.0013738020000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 49,
+          "function": "_sum",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 2.6960000000000003e-05,
+          "cumulative_seconds": 0.001330346
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 268,
+          "function": "ctl_scene_shift",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.0001597,
+          "cumulative_seconds": 0.001207261
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 680,
+          "function": "flatnonzero",
+          "primitive_calls": 240,
+          "total_calls": 240,
+          "self_seconds": 0.000251707,
+          "cumulative_seconds": 0.000934399
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 757,
+          "function": "partition",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.3768e-05,
+          "cumulative_seconds": 0.0008757080000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'partition' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000824257,
+          "cumulative_seconds": 0.000824257
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 1367,
+          "function": "crop",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 5.7307000000000005e-05,
+          "cumulative_seconds": 0.0008006210000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'ImagingEncoder' objects>",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 0.0007822150000000001,
+          "cumulative_seconds": 0.0007822150000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 324,
+          "function": "full",
+          "primitive_calls": 320,
+          "total_calls": 320,
+          "self_seconds": 0.000400193,
+          "cumulative_seconds": 0.0007105400000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 117,
+          "function": "_mean",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.000203636,
+          "cumulative_seconds": 0.0005787100000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1129,
+          "function": "argsort",
+          "primitive_calls": 180,
+          "total_calls": 180,
+          "self_seconds": 0.00012063900000000001,
+          "cumulative_seconds": 0.000535585
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'extend' of 'list' objects>",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.000253933,
+          "cumulative_seconds": 0.000498691
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 378,
+          "function": "static_mask",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.000483244,
+          "cumulative_seconds": 0.000483244
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 3735,
+          "function": "mean",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.2668000000000006e-05,
+          "cumulative_seconds": 0.00039682700000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'numpy.ndarray' objects>",
+          "primitive_calls": 480,
+          "total_calls": 480,
+          "self_seconds": 0.00037659900000000003,
+          "cumulative_seconds": 0.00037659900000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.max>",
+          "primitive_calls": 1780,
+          "total_calls": 1780,
+          "self_seconds": 0.000366755,
+          "cumulative_seconds": 0.000366755
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 681,
+          "function": "_new",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 6.115000000000001e-05,
+          "cumulative_seconds": 0.00035491300000000005
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.zeros>",
+          "primitive_calls": 640,
+          "total_calls": 640,
+          "self_seconds": 0.00033169600000000003,
+          "cumulative_seconds": 0.00033169600000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'astype' of 'numpy.ndarray' objects>",
+          "primitive_calls": 180,
+          "total_calls": 180,
+          "self_seconds": 0.00030587400000000003,
+          "cumulative_seconds": 0.00030587400000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1904,
+          "function": "ravel",
+          "primitive_calls": 240,
+          "total_calls": 240,
+          "self_seconds": 0.000144382,
+          "cumulative_seconds": 0.000282797
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 257,
+          "function": "_near_rgb",
+          "primitive_calls": 280,
+          "total_calls": 280,
+          "self_seconds": 0.000157261,
+          "cumulative_seconds": 0.000274524
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 1392,
+          "function": "_crop",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 7.2394e-05,
+          "cumulative_seconds": 0.000272393
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 678,
+          "function": "_copy_info",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000254673,
+          "cumulative_seconds": 0.000269278
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'argsort' of 'numpy.ndarray' objects>",
+          "primitive_calls": 180,
+          "total_calls": 180,
+          "self_seconds": 0.00026543000000000004,
+          "cumulative_seconds": 0.00026543000000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reshape' of 'numpy.ndarray' objects>",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_seconds": 0.00025507300000000003,
+          "cumulative_seconds": 0.00025507300000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.round>",
+          "primitive_calls": 160,
+          "total_calls": 160,
+          "self_seconds": 0.000243651,
+          "cumulative_seconds": 0.000243651
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'mean' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.5231e-05,
+          "cumulative_seconds": 0.00023978200000000002
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 970,
+          "function": "load",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 8.477300000000001e-05,
+          "cumulative_seconds": 0.000202289
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 2038,
+          "function": "<genexpr>",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 3.5226000000000005e-05,
+          "cumulative_seconds": 0.00020004900000000002
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 434,
+          "function": "<genexpr>",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.000196163,
+          "cumulative_seconds": 0.000196163
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'join' of 'bytes' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.000184272,
+          "cumulative_seconds": 0.000184272
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 314,
+          "function": "_key_events",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 6.3643e-05,
+          "cumulative_seconds": 0.000173647
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'crop' of 'ImagingCore' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000168333,
+          "cumulative_seconds": 0.000168333
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.empty>",
+          "primitive_calls": 320,
+          "total_calls": 320,
+          "self_seconds": 0.00016698600000000002,
+          "cumulative_seconds": 0.00016698600000000002
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 529,
+          "function": "_getencoder",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 8.891500000000001e-05,
+          "cumulative_seconds": 0.000158082
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 105,
+          "function": "__init__",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.00015244500000000002,
+          "cumulative_seconds": 0.00015244500000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.getattr>",
+          "primitive_calls": 780,
+          "total_calls": 780,
+          "self_seconds": 0.00014706500000000002,
+          "cumulative_seconds": 0.00014706500000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "primitive_calls": 860,
+          "total_calls": 860,
+          "self_seconds": 0.000146946,
+          "cumulative_seconds": 0.000146946
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'update' of 'dict' objects>",
+          "primitive_calls": 200,
+          "total_calls": 200,
+          "self_seconds": 0.000124098,
+          "cumulative_seconds": 0.000124098
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 236,
+          "function": "_conv_type_shape",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 8.889000000000001e-05,
+          "cumulative_seconds": 0.000123169
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method math.hypot>",
+          "primitive_calls": 760,
+          "total_calls": 760,
+          "self_seconds": 0.000119017,
+          "cumulative_seconds": 0.000119017
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 1420,
+          "function": "normalize_axis_tuple",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 7.8341e-05,
+          "cumulative_seconds": 0.00011590100000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.sum>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.5974e-05,
+          "cumulative_seconds": 0.00011000400000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "primitive_calls": 600,
+          "total_calls": 600,
+          "self_seconds": 0.00010761600000000001,
+          "cumulative_seconds": 0.00010761600000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 75,
+          "function": "_count_reduce_items",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 8.9262e-05,
+          "cumulative_seconds": 0.000100753
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numerictypes.py",
+          "line": 475,
+          "function": "issubdtype",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.9747e-05,
+          "cumulative_seconds": 0.00010036100000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/multiarray.py",
+          "line": 927,
+          "function": "bincount",
+          "primitive_calls": 1140,
+          "total_calls": 1140,
+          "self_seconds": 9.7613e-05,
+          "cumulative_seconds": 9.7613e-05
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 316,
+          "function": "<genexpr>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 9.403e-05,
+          "cumulative_seconds": 9.403e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.min>",
+          "primitive_calls": 380,
+          "total_calls": 380,
+          "self_seconds": 8.500700000000001e-05,
+          "cumulative_seconds": 8.500700000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'collections.deque' objects>",
+          "primitive_calls": 220,
+          "total_calls": 220,
+          "self_seconds": 8.1896e-05,
+          "cumulative_seconds": 8.1896e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'ravel' of 'numpy.ndarray' objects>",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_seconds": 7.946e-05,
+          "cumulative_seconds": 7.946e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.abs>",
+          "primitive_calls": 880,
+          "total_calls": 880,
+          "self_seconds": 7.2249e-05,
+          "cumulative_seconds": 7.2249e-05
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 111,
+          "function": "rgb",
+          "primitive_calls": 680,
+          "total_calls": 680,
+          "self_seconds": 6.943800000000001e-05,
+          "cumulative_seconds": 6.943800000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'sort' of 'list' objects>",
+          "primitive_calls": 220,
+          "total_calls": 220,
+          "self_seconds": 6.1816e-05,
+          "cumulative_seconds": 6.1816e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setdefault' of 'dict' objects>",
+          "primitive_calls": 280,
+          "total_calls": 280,
+          "self_seconds": 6.0319e-05,
+          "cumulative_seconds": 6.0319e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 643,
+          "function": "im",
+          "primitive_calls": 120,
+          "total_calls": 120,
+          "self_seconds": 3.3246e-05,
+          "cumulative_seconds": 5.8367000000000005e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2014,
+          "function": "_nonzero_dispatcher",
+          "primitive_calls": 560,
+          "total_calls": 560,
+          "self_seconds": 5.2600000000000005e-05,
+          "cumulative_seconds": 5.2600000000000005e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pixel_access' of 'ImagingCore' objects>",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 5.0699000000000004e-05,
+          "cumulative_seconds": 5.0699000000000004e-05
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 476,
+          "function": "<genexpr>",
+          "primitive_calls": 480,
+          "total_calls": 480,
+          "self_seconds": 4.8595000000000005e-05,
+          "cumulative_seconds": 4.8595000000000005e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numerictypes.py",
+          "line": 293,
+          "function": "issubclass_",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 2.1614e-05,
+          "cumulative_seconds": 4.771e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'add' of 'set' objects>",
+          "primitive_calls": 400,
+          "total_calls": 400,
+          "self_seconds": 4.7339e-05,
+          "cumulative_seconds": 4.7339e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "primitive_calls": 1,
+          "total_calls": 1,
+          "self_seconds": 4.6459000000000004e-05,
+          "cumulative_seconds": 4.6459000000000004e-05
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 1390,
+          "function": "_handle_fromlist",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 3.2359e-05,
+          "cumulative_seconds": 4.6377e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 3523,
+          "function": "ndim",
+          "primitive_calls": 280,
+          "total_calls": 280,
+          "self_seconds": 4.2208e-05,
+          "cumulative_seconds": 4.2208e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 666,
+          "function": "mode",
+          "primitive_calls": 180,
+          "total_calls": 180,
+          "self_seconds": 3.8702e-05,
+          "cumulative_seconds": 3.8702e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.issubclass>",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 3.8061e-05,
+          "cumulative_seconds": 3.8061e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asanyarray>",
+          "primitive_calls": 340,
+          "total_calls": 340,
+          "self_seconds": 3.7930000000000004e-05,
+          "cumulative_seconds": 3.7930000000000004e-05
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 645,
+          "function": "parent",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 2.3869e-05,
+          "cumulative_seconds": 3.7415e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method PIL._imaging.raw_encoder>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 3.5323e-05,
+          "cumulative_seconds": 3.5323e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 670,
+          "function": "readonly",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 3.1063000000000004e-05,
+          "cumulative_seconds": 3.1063000000000004e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/multiarray.py",
+          "line": 1106,
+          "function": "copyto",
+          "primitive_calls": 320,
+          "total_calls": 320,
+          "self_seconds": 3.092e-05,
+          "cumulative_seconds": 3.092e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 3519,
+          "function": "_ndim_dispatcher",
+          "primitive_calls": 280,
+          "total_calls": 280,
+          "self_seconds": 2.7570000000000002e-05,
+          "cumulative_seconds": 2.7570000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setimage' of 'ImagingEncoder' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 2.6851e-05,
+          "cumulative_seconds": 2.6851e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 3577,
+          "function": "_decompression_bomb_check",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.4365e-05,
+          "cumulative_seconds": 2.6660000000000002e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 662,
+          "function": "size",
+          "primitive_calls": 300,
+          "total_calls": 300,
+          "self_seconds": 2.5971000000000003e-05,
+          "cumulative_seconds": 2.5971000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'copy' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.548e-05,
+          "cumulative_seconds": 2.548e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 658,
+          "function": "height",
+          "primitive_calls": 80,
+          "total_calls": 80,
+          "self_seconds": 1.9227e-05,
+          "cumulative_seconds": 2.5397e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 654,
+          "function": "width",
+          "primitive_calls": 80,
+          "total_calls": 80,
+          "self_seconds": 1.8981e-05,
+          "cumulative_seconds": 2.5369e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 676,
+          "function": "_flatnonzero_dispatcher",
+          "primitive_calls": 240,
+          "total_calls": 240,
+          "self_seconds": 2.3921e-05,
+          "cumulative_seconds": 2.3921e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 1469,
+          "function": "<genexpr>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 1.5340000000000002e-05,
+          "cumulative_seconds": 2.169e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 633,
+          "function": "__init__",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.9007000000000003e-05,
+          "cumulative_seconds": 2.1661e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.array>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.0993e-05,
+          "cumulative_seconds": 2.0993e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1900,
+          "function": "_ravel_dispatcher",
+          "primitive_calls": 240,
+          "total_calls": 240,
+          "self_seconds": 2.0638e-05,
+          "cumulative_seconds": 2.0638e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hasattr>",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 2.0436000000000002e-05,
+          "cumulative_seconds": 2.0436000000000002e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1125,
+          "function": "_argsort_dispatcher",
+          "primitive_calls": 180,
+          "total_calls": 180,
+          "self_seconds": 1.951e-05,
+          "cumulative_seconds": 1.951e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.lib.array_utils.normalize_axis_index>",
+          "primitive_calls": 60,
+          "total_calls": 60,
+          "self_seconds": 1.4308000000000001e-05,
+          "cumulative_seconds": 1.4308000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'rpartition' of 'str' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 1.3546e-05,
+          "cumulative_seconds": 1.3546e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'items' of 'dict' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 1.0696e-05,
+          "cumulative_seconds": 1.0696e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'get' of 'dict' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 8.252e-06,
+          "cumulative_seconds": 8.252e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'cleanup' of 'ImagingEncoder' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 7.428000000000001e-06,
+          "cumulative_seconds": 7.428000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _operator.index>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.104e-06,
+          "cumulative_seconds": 4.104e-06
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 244,
+          "function": "ctl_keys_dir",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 3.5440000000000003e-06,
+          "cumulative_seconds": 3.5440000000000003e-06
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 3730,
+          "function": "_mean_dispatcher",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 3.4210000000000004e-06,
+          "cumulative_seconds": 3.4210000000000004e-06
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 650,
+          "function": "im",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.824e-06,
+          "cumulative_seconds": 2.824e-06
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py",
+          "line": 3931,
+          "function": "_median_dispatcher",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.7540000000000002e-06,
+          "cumulative_seconds": 2.7540000000000002e-06
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 674,
+          "function": "readonly",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.6540000000000003e-06,
+          "cumulative_seconds": 2.6540000000000003e-06
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/multiarray.py",
+          "line": 188,
+          "function": "concatenate",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.644e-06,
+          "cumulative_seconds": 2.644e-06
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 753,
+          "function": "_partition_dispatcher",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.153e-06,
+          "cumulative_seconds": 2.153e-06
+        }
+      ]
+    },
+    "worst": {
+      "view_shape": [
+        144,
+        256,
+        3
+      ],
+      "crop": null,
+      "tracks": 85,
+      "static_fraction": 1.0,
+      "total_profile_seconds": 0.9183553889999998,
+      "top_cumulative": [
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/profile_v2_g4.py",
+          "line": 20,
+          "function": "step",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.004995926,
+          "cumulative_seconds": 0.9183339070000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 383,
+          "function": "update",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000932194,
+          "cumulative_seconds": 0.7409427070000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 420,
+          "function": "_objects",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.016988986,
+          "cumulative_seconds": 0.663747331
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 159,
+          "function": "ctl_blobs",
+          "primitive_calls": 340,
+          "total_calls": 340,
+          "self_seconds": 0.46907302300000003,
+          "cumulative_seconds": 0.643772439
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 130,
+          "function": "ctl_view",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.017101283000000002,
+          "cumulative_seconds": 0.172384697
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 440,
+          "function": "_match",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.039344885,
+          "cumulative_seconds": 0.070822996
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 3630,
+          "function": "_rgb_abs_max",
+          "primitive_calls": 1760,
+          "total_calls": 1760,
+          "self_seconds": 0.068743833,
+          "cumulative_seconds": 0.069496442
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "primitive_calls": 6000,
+          "total_calls": 6000,
+          "self_seconds": 0.019674449,
+          "cumulative_seconds": 0.047661081
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'discard' of 'set' objects>",
+          "primitive_calls": 379120,
+          "total_calls": 379120,
+          "self_seconds": 0.040691273,
+          "cumulative_seconds": 0.040691273
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 51,
+          "function": "_wrapfunc",
+          "primitive_calls": 2740,
+          "total_calls": 2740,
+          "self_seconds": 0.001393918,
+          "cumulative_seconds": 0.038719185
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'list' objects>",
+          "primitive_calls": 379120,
+          "total_calls": 379120,
+          "self_seconds": 0.037649761000000004,
+          "cumulative_seconds": 0.037649761000000004
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2018,
+          "function": "nonzero",
+          "primitive_calls": 2380,
+          "total_calls": 2380,
+          "self_seconds": 0.0007524820000000001,
+          "cumulative_seconds": 0.037297634
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "primitive_calls": 370640,
+          "total_calls": 370640,
+          "self_seconds": 0.036394747000000005,
+          "cumulative_seconds": 0.036394747000000005
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'nonzero' of 'numpy.ndarray' objects>",
+          "primitive_calls": 2380,
+          "total_calls": 2380,
+          "self_seconds": 0.035175345000000004,
+          "cumulative_seconds": 0.035175345000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'argmax' of 'numpy.ndarray' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.032480218000000005,
+          "cumulative_seconds": 0.032480218000000005
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 809,
+          "function": "__array_interface__",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000202229,
+          "cumulative_seconds": 0.027986632
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 847,
+          "function": "tobytes",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.001075508,
+          "cumulative_seconds": 0.027552741000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reshape' of 'numpy.ndarray' objects>",
+          "primitive_calls": 420,
+          "total_calls": 420,
+          "self_seconds": 0.021731357,
+          "cumulative_seconds": 0.021731357
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'join' of 'bytes' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.018170093000000002,
+          "cumulative_seconds": 0.018170093000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'numpy.ndarray' objects>",
+          "primitive_calls": 1020,
+          "total_calls": 1020,
+          "self_seconds": 0.008735408,
+          "cumulative_seconds": 0.008735408
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'ImagingEncoder' objects>",
+          "primitive_calls": 860,
+          "total_calls": 860,
+          "self_seconds": 0.007569286000000001,
+          "cumulative_seconds": 0.007569286000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'at' of 'numpy.ufunc' objects>",
+          "primitive_calls": 1360,
+          "total_calls": 1360,
+          "self_seconds": 0.007496608,
+          "cumulative_seconds": 0.007496608
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 680,
+          "function": "flatnonzero",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.0016199510000000001,
+          "cumulative_seconds": 0.005653425
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 257,
+          "function": "_near_rgb",
+          "primitive_calls": 3260,
+          "total_calls": 3260,
+          "self_seconds": 0.002791538,
+          "cumulative_seconds": 0.004069396
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'extend' of 'list' objects>",
+          "primitive_calls": 2040,
+          "total_calls": 2040,
+          "self_seconds": 0.0012839910000000002,
+          "cumulative_seconds": 0.002652461
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.max>",
+          "primitive_calls": 14720,
+          "total_calls": 14720,
+          "self_seconds": 0.0026045770000000003,
+          "cumulative_seconds": 0.0026045770000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1129,
+          "function": "argsort",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.00041965000000000004,
+          "cumulative_seconds": 0.0025936830000000003
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 268,
+          "function": "ctl_scene_shift",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000392284,
+          "cumulative_seconds": 0.0024300890000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 324,
+          "function": "full",
+          "primitive_calls": 680,
+          "total_calls": 680,
+          "self_seconds": 0.001307217,
+          "cumulative_seconds": 0.002062005
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1904,
+          "function": "ravel",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.000943062,
+          "cumulative_seconds": 0.0018457590000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'argsort' of 'numpy.ndarray' objects>",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.0014660110000000001,
+          "cumulative_seconds": 0.0014660110000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'astype' of 'numpy.ndarray' objects>",
+          "primitive_calls": 380,
+          "total_calls": 380,
+          "self_seconds": 0.0012738130000000002,
+          "cumulative_seconds": 0.0012738130000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.zeros>",
+          "primitive_calls": 1360,
+          "total_calls": 1360,
+          "self_seconds": 0.001183583,
+          "cumulative_seconds": 0.001183583
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method math.hypot>",
+          "primitive_calls": 8180,
+          "total_calls": 8180,
+          "self_seconds": 0.0011596900000000001,
+          "cumulative_seconds": 0.0011596900000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'update' of 'dict' objects>",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.001081547,
+          "cumulative_seconds": 0.001081547
+        }
+      ],
+      "all_functions": [
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/profile_v2_g4.py",
+          "line": 20,
+          "function": "step",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.004995926,
+          "cumulative_seconds": 0.9183339070000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 383,
+          "function": "update",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000932194,
+          "cumulative_seconds": 0.7409427070000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 420,
+          "function": "_objects",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.016988986,
+          "cumulative_seconds": 0.663747331
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 159,
+          "function": "ctl_blobs",
+          "primitive_calls": 340,
+          "total_calls": 340,
+          "self_seconds": 0.46907302300000003,
+          "cumulative_seconds": 0.643772439
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 130,
+          "function": "ctl_view",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.017101283000000002,
+          "cumulative_seconds": 0.172384697
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 440,
+          "function": "_match",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.039344885,
+          "cumulative_seconds": 0.070822996
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 3630,
+          "function": "_rgb_abs_max",
+          "primitive_calls": 1760,
+          "total_calls": 1760,
+          "self_seconds": 0.068743833,
+          "cumulative_seconds": 0.069496442
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "primitive_calls": 6000,
+          "total_calls": 6000,
+          "self_seconds": 0.019674449,
+          "cumulative_seconds": 0.047661081
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'discard' of 'set' objects>",
+          "primitive_calls": 379120,
+          "total_calls": 379120,
+          "self_seconds": 0.040691273,
+          "cumulative_seconds": 0.040691273
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 51,
+          "function": "_wrapfunc",
+          "primitive_calls": 2740,
+          "total_calls": 2740,
+          "self_seconds": 0.001393918,
+          "cumulative_seconds": 0.038719185
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'list' objects>",
+          "primitive_calls": 379120,
+          "total_calls": 379120,
+          "self_seconds": 0.037649761000000004,
+          "cumulative_seconds": 0.037649761000000004
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2018,
+          "function": "nonzero",
+          "primitive_calls": 2380,
+          "total_calls": 2380,
+          "self_seconds": 0.0007524820000000001,
+          "cumulative_seconds": 0.037297634
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "primitive_calls": 370640,
+          "total_calls": 370640,
+          "self_seconds": 0.036394747000000005,
+          "cumulative_seconds": 0.036394747000000005
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'nonzero' of 'numpy.ndarray' objects>",
+          "primitive_calls": 2380,
+          "total_calls": 2380,
+          "self_seconds": 0.035175345000000004,
+          "cumulative_seconds": 0.035175345000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'argmax' of 'numpy.ndarray' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.032480218000000005,
+          "cumulative_seconds": 0.032480218000000005
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 809,
+          "function": "__array_interface__",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000202229,
+          "cumulative_seconds": 0.027986632
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 847,
+          "function": "tobytes",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.001075508,
+          "cumulative_seconds": 0.027552741000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reshape' of 'numpy.ndarray' objects>",
+          "primitive_calls": 420,
+          "total_calls": 420,
+          "self_seconds": 0.021731357,
+          "cumulative_seconds": 0.021731357
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'join' of 'bytes' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.018170093000000002,
+          "cumulative_seconds": 0.018170093000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'numpy.ndarray' objects>",
+          "primitive_calls": 1020,
+          "total_calls": 1020,
+          "self_seconds": 0.008735408,
+          "cumulative_seconds": 0.008735408
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'ImagingEncoder' objects>",
+          "primitive_calls": 860,
+          "total_calls": 860,
+          "self_seconds": 0.007569286000000001,
+          "cumulative_seconds": 0.007569286000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'at' of 'numpy.ufunc' objects>",
+          "primitive_calls": 1360,
+          "total_calls": 1360,
+          "self_seconds": 0.007496608,
+          "cumulative_seconds": 0.007496608
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 680,
+          "function": "flatnonzero",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.0016199510000000001,
+          "cumulative_seconds": 0.005653425
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 257,
+          "function": "_near_rgb",
+          "primitive_calls": 3260,
+          "total_calls": 3260,
+          "self_seconds": 0.002791538,
+          "cumulative_seconds": 0.004069396
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'extend' of 'list' objects>",
+          "primitive_calls": 2040,
+          "total_calls": 2040,
+          "self_seconds": 0.0012839910000000002,
+          "cumulative_seconds": 0.002652461
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.max>",
+          "primitive_calls": 14720,
+          "total_calls": 14720,
+          "self_seconds": 0.0026045770000000003,
+          "cumulative_seconds": 0.0026045770000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1129,
+          "function": "argsort",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.00041965000000000004,
+          "cumulative_seconds": 0.0025936830000000003
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 268,
+          "function": "ctl_scene_shift",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000392284,
+          "cumulative_seconds": 0.0024300890000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 324,
+          "function": "full",
+          "primitive_calls": 680,
+          "total_calls": 680,
+          "self_seconds": 0.001307217,
+          "cumulative_seconds": 0.002062005
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1904,
+          "function": "ravel",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.000943062,
+          "cumulative_seconds": 0.0018457590000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'argsort' of 'numpy.ndarray' objects>",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 0.0014660110000000001,
+          "cumulative_seconds": 0.0014660110000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'astype' of 'numpy.ndarray' objects>",
+          "primitive_calls": 380,
+          "total_calls": 380,
+          "self_seconds": 0.0012738130000000002,
+          "cumulative_seconds": 0.0012738130000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.zeros>",
+          "primitive_calls": 1360,
+          "total_calls": 1360,
+          "self_seconds": 0.001183583,
+          "cumulative_seconds": 0.001183583
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method math.hypot>",
+          "primitive_calls": 8180,
+          "total_calls": 8180,
+          "self_seconds": 0.0011596900000000001,
+          "cumulative_seconds": 0.0011596900000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'update' of 'dict' objects>",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.001081547,
+          "cumulative_seconds": 0.001081547
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 105,
+          "function": "__init__",
+          "primitive_calls": 2700,
+          "total_calls": 2700,
+          "self_seconds": 0.001025071,
+          "cumulative_seconds": 0.001025071
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 378,
+          "function": "static_mask",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.00098212,
+          "cumulative_seconds": 0.00098212
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'collections.deque' objects>",
+          "primitive_calls": 1680,
+          "total_calls": 1680,
+          "self_seconds": 0.0008192270000000001,
+          "cumulative_seconds": 0.0008192270000000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 111,
+          "function": "rgb",
+          "primitive_calls": 6660,
+          "total_calls": 6660,
+          "self_seconds": 0.000763587,
+          "cumulative_seconds": 0.000763587
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'mean' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.6149e-05,
+          "cumulative_seconds": 0.000757769
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.abs>",
+          "primitive_calls": 9780,
+          "total_calls": 9780,
+          "self_seconds": 0.0007448270000000001,
+          "cumulative_seconds": 0.0007448270000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.getattr>",
+          "primitive_calls": 2760,
+          "total_calls": 2760,
+          "self_seconds": 0.000727105,
+          "cumulative_seconds": 0.000727105
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 434,
+          "function": "<genexpr>",
+          "primitive_calls": 2040,
+          "total_calls": 2040,
+          "self_seconds": 0.000727077,
+          "cumulative_seconds": 0.000727077
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 117,
+          "function": "_mean",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00035843500000000005,
+          "cumulative_seconds": 0.00071162
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'sort' of 'list' objects>",
+          "primitive_calls": 1720,
+          "total_calls": 1720,
+          "self_seconds": 0.00065098,
+          "cumulative_seconds": 0.00065098
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 476,
+          "function": "<genexpr>",
+          "primitive_calls": 4760,
+          "total_calls": 4760,
+          "self_seconds": 0.0006413930000000001,
+          "cumulative_seconds": 0.0006413930000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.0006294870000000001,
+          "cumulative_seconds": 0.0006294870000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setdefault' of 'dict' objects>",
+          "primitive_calls": 3060,
+          "total_calls": 3060,
+          "self_seconds": 0.000563566,
+          "cumulative_seconds": 0.000563566
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.min>",
+          "primitive_calls": 3260,
+          "total_calls": 3260,
+          "self_seconds": 0.000535021,
+          "cumulative_seconds": 0.000535021
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'ravel' of 'numpy.ndarray' objects>",
+          "primitive_calls": 1720,
+          "total_calls": 1720,
+          "self_seconds": 0.000511385,
+          "cumulative_seconds": 0.000511385
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'sum' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.1463e-05,
+          "cumulative_seconds": 0.00048798000000000005
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 49,
+          "function": "_sum",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.4054e-05,
+          "cumulative_seconds": 0.000446517
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.empty>",
+          "primitive_calls": 680,
+          "total_calls": 680,
+          "self_seconds": 0.00043514300000000003,
+          "cumulative_seconds": 0.00043514300000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "primitive_calls": 2800,
+          "total_calls": 2800,
+          "self_seconds": 0.00038937600000000003,
+          "cumulative_seconds": 0.00038937600000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'add' of 'set' objects>",
+          "primitive_calls": 3400,
+          "total_calls": 3400,
+          "self_seconds": 0.00038405000000000004,
+          "cumulative_seconds": 0.00038405000000000004
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 314,
+          "function": "_key_events",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00018883000000000002,
+          "cumulative_seconds": 0.000360574
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "primitive_calls": 1820,
+          "total_calls": 1820,
+          "self_seconds": 0.000344144,
+          "cumulative_seconds": 0.000344144
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/multiarray.py",
+          "line": 927,
+          "function": "bincount",
+          "primitive_calls": 2420,
+          "total_calls": 2420,
+          "self_seconds": 0.000299995,
+          "cumulative_seconds": 0.000299995
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2014,
+          "function": "_nonzero_dispatcher",
+          "primitive_calls": 2380,
+          "total_calls": 2380,
+          "self_seconds": 0.00024534000000000003,
+          "cumulative_seconds": 0.00024534000000000003
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 236,
+          "function": "_conv_type_shape",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00019772000000000002,
+          "cumulative_seconds": 0.000229539
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 529,
+          "function": "_getencoder",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 8.9399e-05,
+          "cumulative_seconds": 0.00022420100000000002
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 3519,
+          "function": "_ndim_dispatcher",
+          "primitive_calls": 1760,
+          "total_calls": 1760,
+          "self_seconds": 0.00022279100000000002,
+          "cumulative_seconds": 0.00022279100000000002
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 3523,
+          "function": "ndim",
+          "primitive_calls": 1760,
+          "total_calls": 1760,
+          "self_seconds": 0.00021640800000000002,
+          "cumulative_seconds": 0.00021640800000000002
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 970,
+          "function": "load",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 5.2687000000000006e-05,
+          "cumulative_seconds": 0.000209377
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asanyarray>",
+          "primitive_calls": 1720,
+          "total_calls": 1720,
+          "self_seconds": 0.00017248300000000002,
+          "cumulative_seconds": 0.00017248300000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.sum>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 3.913e-05,
+          "cumulative_seconds": 0.00017174400000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/numeric.py",
+          "line": 676,
+          "function": "_flatnonzero_dispatcher",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.000159409,
+          "cumulative_seconds": 0.000159409
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1900,
+          "function": "_ravel_dispatcher",
+          "primitive_calls": 1700,
+          "total_calls": 1700,
+          "self_seconds": 0.00013635900000000001,
+          "cumulative_seconds": 0.00013635900000000001
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 316,
+          "function": "<genexpr>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.000132614,
+          "cumulative_seconds": 0.000132614
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/_methods.py",
+          "line": 75,
+          "function": "_count_reduce_items",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00010633800000000001,
+          "cumulative_seconds": 0.000129354
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.arange>",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 0.00012710100000000002,
+          "cumulative_seconds": 0.00012710100000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'transpose' of 'numpy.ndarray' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 0.00010543500000000001,
+          "cumulative_seconds": 0.00010543500000000001
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 643,
+          "function": "im",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 2.4241e-05,
+          "cumulative_seconds": 8.307400000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method PIL._imaging.raw_encoder>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 8.167100000000001e-05,
+          "cumulative_seconds": 8.167100000000001e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/multiarray.py",
+          "line": 1106,
+          "function": "copyto",
+          "primitive_calls": 680,
+          "total_calls": 680,
+          "self_seconds": 7.0568e-05,
+          "cumulative_seconds": 7.0568e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/numpy/_core/fromnumeric.py",
+          "line": 1125,
+          "function": "_argsort_dispatcher",
+          "primitive_calls": 360,
+          "total_calls": 360,
+          "self_seconds": 4.8782e-05,
+          "cumulative_seconds": 4.8782e-05
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 1390,
+          "function": "_handle_fromlist",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.8601000000000003e-05,
+          "cumulative_seconds": 4.4899000000000005e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 670,
+          "function": "readonly",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.3035000000000004e-05,
+          "cumulative_seconds": 4.3035000000000004e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.array>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.1514e-05,
+          "cumulative_seconds": 4.1514e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setimage' of 'ImagingEncoder' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 4.1352e-05,
+          "cumulative_seconds": 4.1352e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pixel_access' of 'ImagingCore' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 3.9936000000000005e-05,
+          "cumulative_seconds": 3.9936000000000005e-05
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 645,
+          "function": "parent",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 2.9776e-05,
+          "cumulative_seconds": 3.8729e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 654,
+          "function": "width",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 2.7106e-05,
+          "cumulative_seconds": 3.087e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 658,
+          "function": "height",
+          "primitive_calls": 40,
+          "total_calls": 40,
+          "self_seconds": 1.8104e-05,
+          "cumulative_seconds": 2.2223e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "primitive_calls": 1,
+          "total_calls": 1,
+          "self_seconds": 2.1482000000000002e-05,
+          "cumulative_seconds": 2.1482000000000002e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 666,
+          "function": "mode",
+          "primitive_calls": 100,
+          "total_calls": 100,
+          "self_seconds": 1.3827000000000002e-05,
+          "cumulative_seconds": 1.3827000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hasattr>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.3792000000000001e-05,
+          "cumulative_seconds": 1.3792000000000001e-05
+        },
+        {
+          "file": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/PIL/Image.py",
+          "line": 662,
+          "function": "size",
+          "primitive_calls": 120,
+          "total_calls": 120,
+          "self_seconds": 1.1458000000000001e-05,
+          "cumulative_seconds": 1.1458000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.lib.array_utils.normalize_axis_index>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.1369e-05,
+          "cumulative_seconds": 1.1369e-05
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 2020,
+          "function": "_update_crop",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 1.0577e-05,
+          "cumulative_seconds": 1.0577e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'items' of 'dict' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 9.924e-06,
+          "cumulative_seconds": 9.924e-06
+        },
+        {
+          "file": "/workspace/scratch/f179e0643c0b/inspection/g1g4/structural-v2-prototype.ipynb:cell13",
+          "line": 244,
+          "function": "ctl_keys_dir",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 9.555e-06,
+          "cumulative_seconds": 9.555e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'rpartition' of 'str' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 8.953e-06,
+          "cumulative_seconds": 8.953e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.issubclass>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 7.641e-06,
+          "cumulative_seconds": 7.641e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'cleanup' of 'ImagingEncoder' objects>",
+          "primitive_calls": 20,
+          "total_calls": 20,
+          "self_seconds": 6.7e-06,
+          "cumulative_seconds": 6.7e-06
+        }
+      ]
+    }
+  }
+}

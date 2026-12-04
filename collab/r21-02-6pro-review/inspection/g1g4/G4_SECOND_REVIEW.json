@@ -1,0 +1,595 @@
+{
+  "schema": "r21.g4.second_structural_review.v1",
+  "status": "FROZEN_FINAL_COMBINED_FUNCTIONAL_PASS_REGISTERED_PERFORMANCE_PENDING",
+  "patch_path": "review-fixes/patches/g4_patch.py",
+  "patch_sha256": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+  "test_path": "review-fixes/tests/test_g4.py",
+  "test_sha256": "446794f088f0cc47f2f64c63bca32d42d615a20f8fc3c275f9e16237ddd09a21",
+  "authoring_script_path": "inspection/g1g4/author_g4_patch.py",
+  "authoring_script_sha256": "ae706155d6588c0e61ef17b481a5029b5329d385d8863556e1dc41c8acd3395c",
+  "final_combined_candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+  "final_combined_result_path": "inspection/g1g4/final-v2/g4-final.json",
+  "local_functional_prototype": {
+    "path": "inspection/g1g4/g4-second-final-prototype.ipynb",
+    "sha256": "1d638343a8c1b049123cd961563299ddf19cd98b296c1e0c1ecc6474754dd271",
+    "baseline_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+    "result_path": "inspection/g1g4/g4-second-prototype-tests.json",
+    "result_sha256": "756506f0c686a3536ae435abcd1853221996ae06816a2cc1d466782da2b10a0c",
+    "passed": 13,
+    "failed": 0,
+    "attested_release_artifact": false,
+    "scope": "A local prototype uses the actual frozen G4 replacement sources on the first combined candidate; old cell20 is never executed. Root must build and revalidate the final combined source."
+  },
+  "changes_since_first": [
+    "content_box uses max3 only for RGB; nonRGB old expression/error path retained",
+    "ctl_view avoids already-RGB copy and uses bincount4096 with original lowest-mode tie; empty sample still raises ValueError; block argmax untouched",
+    "ctl_blobs run-length union-find computes the same 8-neighbor components and restores original tuple-seed component labels before unchanged sparse per-pixel statistics",
+    "QwenAgent._step shared _decode_rgb fully loads bytes, then returns RGB storage or performs original nonRGB convert; no draft/cache/resize"
+  ],
+  "frozen_constraints": {
+    "no_tracker_skips": true,
+    "no_object_or_colour_reduction": true,
+    "no_new_cache_in_second_refinement": true,
+    "no_new_dependency": true,
+    "unchanged_thresholds": true,
+    "unchanged_match_greedy_rules": true,
+    "all_static_and_history_updates_preserved": true
+  },
+  "structural_functional_evidence": {
+    "rgb_abs_max_exact_dtypes_noncontiguous": {
+      "exact_value_dtype_cases": 70,
+      "nan_inf_and_signed_overflow_preserved": true
+    },
+    "full_decode_rgb_pixels_errors_and_actual_caller": {
+      "pixel_size_mode_exact_cases": 21,
+      "error_type_cases": [
+        {
+          "fixture": "empty",
+          "old_type": "UnidentifiedImageError",
+          "new_type": "UnidentifiedImageError"
+        },
+        {
+          "fixture": "unidentified",
+          "old_type": "UnidentifiedImageError",
+          "new_type": "UnidentifiedImageError"
+        },
+        {
+          "fixture": "jpeg_header",
+          "old_type": "OSError",
+          "new_type": "OSError"
+        },
+        {
+          "fixture": "jpeg_payload",
+          "old_type": "OSError",
+          "new_type": "OSError"
+        },
+        {
+          "fixture": "png_header",
+          "old_type": "UnidentifiedImageError",
+          "new_type": "UnidentifiedImageError"
+        },
+        {
+          "fixture": "png_payload",
+          "old_type": "OSError",
+          "new_type": "OSError"
+        }
+      ],
+      "returned_storage_valid": true,
+      "actual_agent_shared_decoder_calls": 1,
+      "metadata_object_identity_equivalence_claim": false
+    },
+    "ctl_view_mode_copy_and_content_box_exact": {
+      "view_exact_cases": 64,
+      "empty_sampling_errors_preserved": 6,
+      "crop_exact_cases": 28,
+      "lowest_mode_and_pixel_argmax_ties": true,
+      "crop_union_and_full_state": true
+    },
+    "ctl_blobs_sparse_exact_outputs_order_ties": {
+      "exact_comparisons": 1080,
+      "equal_size_components": 4,
+      "all_blob_fields_and_order": true,
+      "static_90_percent": true
+    },
+    "tracker_match_prefilter_exact_greedy_ties": {
+      "exact_tracker_snapshots": 90,
+      "includes_150x80": true,
+      "ratio_colour_distance_shift_boundaries": true,
+      "tie_greedy_history_age_order": true
+    },
+    "tracker_update_scene_shift_exact_sequence": {
+      "consecutive_real_tracker_updates": 12,
+      "scene_shift_and_static_masks_equal": true
+    },
+    "tracker_unchanged_pixels_still_updates_static_clock": {
+      "sequence": [
+        {
+          "t": 0.0,
+          "static_fraction": 0.0,
+          "track_count": 1
+        },
+        {
+          "t": 0.2,
+          "static_fraction": 0.0,
+          "track_count": 1
+        },
+        {
+          "t": 4.8,
+          "static_fraction": 0.0,
+          "track_count": 1
+        },
+        {
+          "t": 5.0,
+          "static_fraction": 1.0,
+          "track_count": 1
+        },
+        {
+          "t": 5.2,
+          "static_fraction": 1.0,
+          "track_count": 1
+        },
+        {
+          "t": 5.4,
+          "static_fraction": 1.0,
+          "track_count": 1
+        }
+      ],
+      "all_updates_preserved": true
+    }
+  },
+  "profiles": {
+    "scope": "Local cProfile attribution only; stage profiles have 32 warmups and 20 measured calls per box. These are neither p95 values nor full-paired acceptance runs. Later prototype and RLE overrides are explicitly recorded.",
+    "evidence": [
+      {
+        "path": "inspection/g1g4/local-profile-7eb/profile.json",
+        "sha256": "5eaa58ce8ae1f3369fa6641362f007e847db57746f059ad7488147944a3dc6a0",
+        "scope": "Local cProfile actual crop/view/tracker; 32 warmup+20 profiled calls per box, not full paired benchmark or acceptance statistics",
+        "candidate_sha256": "7eb1343de60e01dd4821012be0acb952125d4c7e0ba094afb7ef199c9b0c0a1a",
+        "script_sha256": "7b7cd79865a44083af0def87ab9491f10ac72e34bc8059228d976d3befa5c4b5",
+        "override_sha256": null
+      },
+      {
+        "path": "inspection/g1g4/local-profile-v2/profile.json",
+        "sha256": "ac584bae1a91a54ac08dade2614ff41186100db4dcd49bb82cb1d0453d752ac1",
+        "scope": "Local cProfile UNATTESTED three-function structural prototype; same 32 warmup+20 calls as 7eb, not full paired benchmark or acceptance statistics",
+        "candidate_sha256": "aacdf91819064efdc1575101fec80f3555acf26bc8e22d46930b3eef43bd3b27",
+        "script_sha256": "fd3f706ab12352f0f195feb7e13daed39fa7077678bd9291d9bff7cefe6b6f60",
+        "override_sha256": null
+      },
+      {
+        "path": "inspection/g1g4/local-profile-rle/profile.json",
+        "sha256": "16b88cd8e161de64214bceb0382203c8b4880bcb5e087b64e300c87430610262",
+        "scope": "Local cProfile UNATTESTED structural prototype plus explicit RLE override; same 32 warmup+20 calls as 7eb, not full paired benchmark or acceptance statistics",
+        "candidate_sha256": "aacdf91819064efdc1575101fec80f3555acf26bc8e22d46930b3eef43bd3b27",
+        "script_sha256": "307c4cad20be2f87a8d55f73dd761b0bdf0a5e32885a3468f12cbec8df65c04b",
+        "override_sha256": "c93e8dda11ef3682f40a86535fbad908e87e2a9dcc05059c690e64a75566f479"
+      }
+    ],
+    "rows": [
+      {
+        "profile": "local-profile-7eb",
+        "box": "small",
+        "cumulative_ms_for_20_calls": {
+          "step": 185.465193,
+          "content_box": 93.522039,
+          "ctl_blobs": 64.41493200000001,
+          "ctl_view": 3.3673310000000005
+        },
+        "view_shape": [
+          115,
+          181,
+          3
+        ],
+        "tracks": 10,
+        "static_fraction": 1.0
+      },
+      {
+        "profile": "local-profile-7eb",
+        "box": "worst",
+        "cumulative_ms_for_20_calls": {
+          "step": 1227.625153,
+          "ctl_blobs": 851.275026,
+          "ctl_view": 244.91412100000002
+        },
+        "view_shape": [
+          144,
+          256,
+          3
+        ],
+        "tracks": 85,
+        "static_fraction": 1.0
+      },
+      {
+        "profile": "local-profile-v2",
+        "box": "small",
+        "cumulative_ms_for_20_calls": {
+          "step": 84.270824,
+          "ctl_blobs": 52.58025,
+          "content_box": 12.013055,
+          "ctl_view": 1.622816
+        },
+        "view_shape": [
+          115,
+          181,
+          3
+        ],
+        "tracks": 10,
+        "static_fraction": 1.0
+      },
+      {
+        "profile": "local-profile-v2",
+        "box": "worst",
+        "cumulative_ms_for_20_calls": {
+          "step": 918.3339070000001,
+          "ctl_blobs": 643.7724390000001,
+          "ctl_view": 172.38469700000002
+        },
+        "view_shape": [
+          144,
+          256,
+          3
+        ],
+        "tracks": 85,
+        "static_fraction": 1.0
+      },
+      {
+        "profile": "local-profile-rle",
+        "box": "small",
+        "cumulative_ms_for_20_calls": {
+          "step": 87.83031600000001,
+          "ctl_blobs": 53.89099100000001,
+          "content_box": 13.268734,
+          "ctl_view": 1.4885850000000003
+        },
+        "view_shape": [
+          115,
+          181,
+          3
+        ],
+        "tracks": 10,
+        "static_fraction": 1.0
+      },
+      {
+        "profile": "local-profile-rle",
+        "box": "worst",
+        "cumulative_ms_for_20_calls": {
+          "step": 759.2000280000001,
+          "ctl_blobs": 474.326122,
+          "ctl_view": 180.660348
+        },
+        "view_shape": [
+          144,
+          256,
+          3
+        ],
+        "tracks": 85,
+        "static_fraction": 1.0
+      }
+    ],
+    "decode_evidence_path": "inspection/g1g4/local-decode-profile.json",
+    "decode_evidence_sha256": "ab05c7f7b9bf122918c618cc84887ab1bd2ebd5cba72cd9f3f7d17b259adfe8d",
+    "decode20": {
+      "original": {
+        "total_profile_ms": 197.834098,
+        "imaging_core_copy_calls": 20,
+        "imaging_core_copy_cumulative_ms": 18.978726,
+        "decoder_cumulative_ms": 169.993538
+      },
+      "exact_proposal": {
+        "total_profile_ms": 145.20858800000002,
+        "imaging_core_copy_calls": 0,
+        "imaging_core_copy_cumulative_ms": 0,
+        "decoder_cumulative_ms": 139.620713
+      }
+    },
+    "decode_attribution_note": "Old RGB convert incurred 20 ImagingCore.copy calls; full RGB load incurred zero. Decoder cost varied between the two sequential profiles, so total-time difference is not attributed solely to copy removal."
+  },
+  "preserved_first_failure": {
+    "candidate_sha256": "7eb1343de60e01dd4821012be0acb952125d4c7e0ba094afb7ef199c9b0c0a1a",
+    "report_path": "inspection/g1g4/final/full-perception/report.json",
+    "report_sha256": "adc0de5ccbd39baf3b658d5af6f1934dfe363a364d0020b7d5d48da578d9493a",
+    "decision": "FAIL_SCOPED",
+    "sample_count": 1080,
+    "paired_branch_timings": 2160,
+    "failed_checks": [
+      {
+        "mode": "opening_scene",
+        "box": "small",
+        "branch": "without_cycle_calls",
+        "metric": "full",
+        "p95_ms": 16.467569,
+        "strict_limit_ms": 10.0,
+        "passed": false
+      },
+      {
+        "mode": "opening_scene",
+        "box": "small",
+        "branch": "with_cycle_calls",
+        "metric": "full",
+        "p95_ms": 16.015119,
+        "strict_limit_ms": 10.0,
+        "passed": false
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "metric": "full",
+        "p95_ms": 64.379815,
+        "strict_limit_ms": 45.0,
+        "passed": false
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "metric": "crop_view_tracker",
+        "p95_ms": 37.953295,
+        "strict_limit_ms": 18.0,
+        "passed": false
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "metric": "decode_motion_small",
+        "p95_ms": 12.544068,
+        "strict_limit_ms": 12.0,
+        "passed": false
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "metric": "full",
+        "p95_ms": 65.68013,
+        "strict_limit_ms": 45.0,
+        "passed": false
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "metric": "crop_view_tracker",
+        "p95_ms": 40.356261,
+        "strict_limit_ms": 18.0,
+        "passed": false
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "metric": "full",
+        "p95_ms": 53.202205,
+        "strict_limit_ms": 45.0,
+        "passed": false
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "metric": "crop_view_tracker",
+        "p95_ms": 40.113994,
+        "strict_limit_ms": 18.0,
+        "passed": false
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "metric": "decode_motion_small",
+        "p95_ms": 12.601572,
+        "strict_limit_ms": 12.0,
+        "passed": false
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "metric": "full",
+        "p95_ms": 53.945869,
+        "strict_limit_ms": 45.0,
+        "passed": false
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "metric": "crop_view_tracker",
+        "p95_ms": 40.272905,
+        "strict_limit_ms": 18.0,
+        "passed": false
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "metric": "decode_motion_small",
+        "p95_ms": 13.462564,
+        "strict_limit_ms": 12.0,
+        "passed": false
+      }
+    ],
+    "source_snapshot_path": "inspection/g1g4/attempt-1-source",
+    "first_review_sha256": "1e7f90481c48203984531e5ec2454b8fd74030387cbfd99e4ad123cd5bd41c20",
+    "first_review_json_sha256": "85fabe618a6e254f70839c0b679c724e42060e072a57d5d370c529690ab6e4f2"
+  },
+  "semantic_equivalence_status": "FAIL_OBSERVED_THRESHOLD_FLIPS_IN_SPECIFIED_RESAMPLING",
+  "pixel_equivalence_claim": false,
+  "zero_semantic_drift_claim": false,
+  "retained_sampling_diagnostics": {
+    "threshold_side_changes": [
+      {
+        "changed_pixels": 464,
+        "old_delta": 0.0032430102583020926,
+        "new_delta": 0.004003268200904131,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 468,
+        "old_delta": 0.003276295028626919,
+        "new_delta": 0.004036553669720888,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 472,
+        "old_delta": 0.0033095802646130323,
+        "new_delta": 0.004069838207215071,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 476,
+        "old_delta": 0.0033428650349378586,
+        "new_delta": 0.004103879444301128,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 480,
+        "old_delta": 0.0033769062720239162,
+        "new_delta": 0.004139434080570936,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 484,
+        "old_delta": 0.003410947974771261,
+        "new_delta": 0.004175744950771332,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 488,
+        "old_delta": 0.0034442327450960875,
+        "new_delta": 0.004209029953926802,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 492,
+        "old_delta": 0.0034775177482515574,
+        "new_delta": 0.004242314491420984,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 496,
+        "old_delta": 0.0035108025185763836,
+        "new_delta": 0.004276356194168329,
+        "old_frozen": true,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": false
+      },
+      {
+        "changed_pixels": 24600,
+        "old_delta": 0.21982571482658386,
+        "new_delta": 0.22013436257839203,
+        "old_frozen": false,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": true
+      },
+      {
+        "changed_pixels": 24616,
+        "old_delta": 0.2199709564447403,
+        "new_delta": 0.2202712893486023,
+        "old_frozen": false,
+        "new_frozen": false,
+        "old_scene": false,
+        "new_scene": true
+      }
+    ],
+    "same_raw_cache_history_motion": [
+      {
+        "size": [
+          320,
+          240
+        ],
+        "cached_motion": 0.0,
+        "draft_fallback_motion": 0.0006535950233228505,
+        "cached_frozen": true,
+        "fallback_frozen": true
+      },
+      {
+        "size": [
+          1280,
+          720
+        ],
+        "cached_motion": 0.0,
+        "draft_fallback_motion": 0.006577561609447002,
+        "cached_frozen": true,
+        "fallback_frozen": false
+      }
+    ],
+    "ledger_gt16_representation_boundaries": [
+      {
+        "intensity": 16,
+        "old_changed_pixels_gt16": 0,
+        "new_changed_pixels_gt16": 0,
+        "global_effect_threshold": 134,
+        "old_crosses_global_effect_threshold": false,
+        "new_crosses_global_effect_threshold": false
+      },
+      {
+        "intensity": 17,
+        "old_changed_pixels_gt16": 0,
+        "new_changed_pixels_gt16": 160,
+        "global_effect_threshold": 134,
+        "old_crosses_global_effect_threshold": false,
+        "new_crosses_global_effect_threshold": true
+      },
+      {
+        "intensity": 18,
+        "old_changed_pixels_gt16": 0,
+        "new_changed_pixels_gt16": 160,
+        "global_effect_threshold": 134,
+        "old_crosses_global_effect_threshold": false,
+        "new_crosses_global_effect_threshold": true
+      },
+      {
+        "intensity": 32,
+        "old_changed_pixels_gt16": 0,
+        "new_changed_pixels_gt16": 160,
+        "global_effect_threshold": 134,
+        "old_crosses_global_effect_threshold": false,
+        "new_crosses_global_effect_threshold": true
+      }
+    ],
+    "interpretation": "Diagnostics, not proof of zero behavioral drift. Approximated representations can change coarse screen keys, frozen/scene threshold sides and visual-change masks."
+  },
+  "performance_acceptance_run": false,
+  "release_evidence_eligible": false,
+  "outstanding": [
+    "Root is running the newly registered complete paired timing for this final candidate identity; this review does not predict its result.",
+    "Specified approximate resampling remains an observed semantic non-equivalence; structural tests do not waive it.",
+    "Synthetic CPU evidence does not close missing original fixtures, production SDK or full runtime release gates."
+  ],
+  "final_combined_result_sha256": "a31dce549f3203d3662b98ee29b9c4e208731977580a39e7c9ddf0f8f66f31a1",
+  "final_combined_functional_result": {
+    "passed": 13,
+    "failed": 0,
+    "test_sha256": "446794f088f0cc47f2f64c63bca32d42d615a20f8fc3c275f9e16237ddd09a21",
+    "runtime_loader_sha256": "58930fc7e67020d5e4ed89c70e5dbcb663bad8375bd24b3ea49422d6cb285e9a",
+    "scope": "G4 exact structural equivalence and explicit resampling/Scene boundaries; CPU synthetic only"
+  }
+}

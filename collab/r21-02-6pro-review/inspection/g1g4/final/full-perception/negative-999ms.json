@@ -1,0 +1,289 @@
+{
+  "passed": true,
+  "decision": "FAIL_SCOPED",
+  "injected_stage": "evidence_ui",
+  "injected_ms": 999,
+  "placement": "every warm sample, both modes/boxes/branches",
+  "failed_checks": [
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.038157,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1015.076872,
+      "strict_limit_ms": 10.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.145415,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1014.429876,
+      "strict_limit_ms": 10.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.052678,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1062.794063,
+      "strict_limit_ms": 45.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "crop_view_tracker",
+      "p95_ms": 37.953295,
+      "strict_limit_ms": 18.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "decode_motion_small",
+      "p95_ms": 12.544068,
+      "strict_limit_ms": 12.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.188398,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1064.263856,
+      "strict_limit_ms": 45.0,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "crop_view_tracker",
+      "p95_ms": 40.356261,
+      "strict_limit_ms": 18.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.032027,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1007.307013,
+      "strict_limit_ms": 10.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.14207,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1007.61067,
+      "strict_limit_ms": 10.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.052908,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1051.807593,
+      "strict_limit_ms": 45.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "crop_view_tracker",
+      "p95_ms": 40.113994,
+      "strict_limit_ms": 18.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "decode_motion_small",
+      "p95_ms": 12.601572,
+      "strict_limit_ms": 12.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "eyes_r4",
+      "p95_ms": 999.185924,
+      "strict_limit_ms": 2.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "full",
+      "p95_ms": 1052.56702,
+      "strict_limit_ms": 45.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "p95_ms": 999.0,
+      "strict_limit_ms": 0.9,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "crop_view_tracker",
+      "p95_ms": 40.272905,
+      "strict_limit_ms": 18.0,
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "decode_motion_small",
+      "p95_ms": 13.462564,
+      "strict_limit_ms": 12.0,
+      "passed": false
+    }
+  ],
+  "scope": "same performance_gate.evaluate as the actual report; all arithmetic kept internally consistent"
+}

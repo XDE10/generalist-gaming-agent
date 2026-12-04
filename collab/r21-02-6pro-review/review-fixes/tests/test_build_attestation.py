@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from build_review import build, BASELINE_SHA
+from build_review import build, BASELINE_SHA, HERE, PREVIOUS_CANDIDATE_SHA
 from preflight import REQUIRED_ENV
 from source_audit import check_identity
 
@@ -79,8 +79,29 @@ def run(baseline: Path, candidate: Path) -> dict:
         proc=subprocess.run(['git','apply','--check',str((root/'first/entry.ipynb.patch').resolve())],cwd=patchroot,capture_output=True,text=True)
         if proc.returncode==0:
             proc=subprocess.run(['git','apply',str((root/'first/entry.ipynb.patch').resolve())],cwd=patchroot,capture_output=True,text=True)
-        rows.append(dict(name='unified_patch_applies_to_isolated_baseline_copy',passed=proc.returncode==0 and digest(patchroot/'entry.ipynb')==expected,
-                         exit_code=proc.returncode,stderr=proc.stderr))
+        valid_patch = proc.returncode==0 and digest(patchroot/'entry.ipynb')==expected
+        tampered_baseline=root/'tampered-baseline.ipynb'
+        tampered_baseline.write_bytes(baseline.read_bytes()+b' ')
+        try:
+            build(tampered_baseline, root/'refuse-tampered')
+        except ValueError as error:
+            baseline_rejected='unrecognized baseline' in str(error)
+        else:
+            baseline_rejected=False
+        shutil.copyfile(baseline,patchroot/'entry.ipynb')
+        corrupt_patch=root/'corrupt.patch'
+        patch_bytes=(root/'first/entry.ipynb.patch').read_bytes()
+        corrupt_patch.write_bytes(patch_bytes.replace(b'@@ -',b'@@ invalid -',1))
+        negative=subprocess.run(['git','apply','--check',str(corrupt_patch)],cwd=patchroot,capture_output=True,text=True)
+        shutil.copyfile(HERE/'history/a4dcf7f5/entry.ipynb',patchroot/'entry.ipynb')
+        incremental=subprocess.run(['git','apply','--check',str((root/'first/from-a4dcf7f5.patch').resolve())],cwd=patchroot,capture_output=True,text=True)
+        if incremental.returncode==0:
+            incremental=subprocess.run(['git','apply',str((root/'first/from-a4dcf7f5.patch').resolve())],cwd=patchroot,capture_output=True,text=True)
+        incremental_ok=incremental.returncode==0 and digest(patchroot/'entry.ipynb')==expected
+        rows.append(dict(name='unified_patch_applies_to_isolated_baseline_copy',passed=valid_patch and incremental_ok and baseline_rejected and negative.returncode!=0,
+                         exit_code=proc.returncode,stderr=proc.stderr,tampered_baseline_rejected=baseline_rejected,
+                         corrupt_patch_rejected=negative.returncode!=0,corrupt_patch_stderr=negative.stderr,
+                         incremental_patch_applied=incremental_ok,predecessor_sha256=PREVIOUS_CANDIDATE_SHA))
     before=json.loads(baseline.read_bytes());after=json.loads(candidate.read_bytes())
     changed=[i for i,(a,b) in enumerate(zip(before['cells'],after['cells'])) if a!=b]
     rows.append(dict(name='only_expected_source_cells_changed',passed=changed==[6,13,19,20]

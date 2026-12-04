@@ -1,7 +1,7 @@
 {
-  "candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+  "candidate_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
   "candidate_origin": "independent_R21_review_build",
-  "commit": "2bcc00934bd6720d7f0465fba13cd01cd30c9198",
+  "commit": null,
   "environment": {
     "GGA_RTC_PREFETCH": "1",
     "GGA_RTC_OPEN_HOLD_FIX": "1",

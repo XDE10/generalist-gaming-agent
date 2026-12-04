@@ -27,6 +27,13 @@ class Agent(TwoTierAgent):
                 pending.cancel()
             self.gemma._new_game()
 
+    def _needs_menu_scene(self, menu_obs):
+        """Always learn an opening; after that only menus can consume Scene."""
+        ctl = getattr(self.gemma, 'ctl', None)
+        return (self.opening is None or
+                ((menu_obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))
+                 and not (ctl is not None and ctl.on)))
+
     def step(self, obs, tools):
         began = time.time()
         receipt = obs.last_action or {}
@@ -42,11 +49,15 @@ class Agent(TwoTierAgent):
         menu_obs = (replace(obs, elapsed_s=obs.elapsed_s - self.opening_started_at)
                     if self.opening_started_at else obs)
         self.steps += 1
-        scene = Scene(obs.image)
-        self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
-                                                      scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
-        self.last_scene = scene
-        self._menu_state(menu_obs, scene)
+        scene = None
+        if self._needs_menu_scene(menu_obs):
+            scene = Scene(obs.image)
+            self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
+                                                          scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
+            self.last_scene = scene
+            self._menu_state(menu_obs, scene)
+        else:
+            self.on_menu = False
         ctl = getattr(self.gemma, 'ctl', None)
         if (self.on_menu and not (RTC_PREFETCH and committed_left_s(self.gemma, obs) > 0)
                 and not (hasattr(self.gemma, "_be_host") and

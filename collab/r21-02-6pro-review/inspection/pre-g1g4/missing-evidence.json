@@ -1,0 +1,98 @@
+{
+  "decision": "BLOCK",
+  "candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+  "items": [
+    {
+      "id": "M1",
+      "files": [
+        "official SDK source or wheel with SHA256",
+        "exact original run_fixture59 dependencies and entry",
+        "admitted original fixture game path/hash and approval"
+      ],
+      "source": "official SDK and authorized fixture owner",
+      "purpose": "Reproduce seed42/350ms/CoachOff, frames4..236, Agent.step p50/p95/missed59 with full raw receipts.",
+      "blocks": [
+        "rtc59",
+        "behavior14",
+        "production_closure"
+      ]
+    },
+    {
+      "id": "M2",
+      "files": [
+        "frozen68 admission manifest",
+        "exact68 image files",
+        "per-frame candidate results"
+      ],
+      "source": "independent explicit development approval",
+      "required_fields": [
+        "asset_id",
+        "source",
+        "resolved_path",
+        "sha256",
+        "approval_ref",
+        "mechanism"
+      ],
+      "purpose": "Keep the same68 denominator and verify zero<=5; Match3 only synthetic_batch2:S37_prism_match3; never sealed.",
+      "blocks": [
+        "snapshots68"
+      ]
+    },
+    {
+      "id": "M3",
+      "files": [
+        "historical142-to0 original raw traces",
+        "runner and numerator/denominator definitions"
+      ],
+      "source": "original measurement owner",
+      "purpose": "Separately count absent grids, explicit skip and active program coverage; do not deduct coverage from missed.",
+      "blocks": [
+        "behavior14_item6"
+      ]
+    },
+    {
+      "id": "M4",
+      "files": [
+        "frozen complete-perception fixture/registration",
+        "raw paired270 samples per scene on any changed candidate",
+        "performance patch and new hashes if optimized"
+      ],
+      "source": "independently reviewed measurement owner",
+      "purpose": "Resolve observed17.97/111.97ms supplemental cost with real full-boundary evidence; cannot substitute helper-only timings or change2ms.",
+      "blocks": [
+        "paired_path"
+      ]
+    },
+    {
+      "id": "M5",
+      "files": [
+        "production runner source/argv",
+        "SDK/wheels/model revision+file hashes",
+        "explicit attachment/cache/input manifest",
+        "actual loaded identity",
+        "production Cell20 output"
+      ],
+      "source": "production package owner",
+      "purpose": "Close glob/rglob/trust-remote-code/import paths and pin COACH_THINK/configuration; freeze runnable B command only after CPU gates.",
+      "blocks": [
+        "no_route",
+        "production_cell20",
+        "B"
+      ]
+    },
+    {
+      "id": "M6",
+      "files": [
+        "admitted controlled click/drag fixture",
+        "generic causal success witness and real-producer positive regression"
+      ],
+      "source": "independent development test and mechanism implementation",
+      "purpose": "Current click/drag localized visuals remain UNKNOWN. Synthetic settlements verify consumers only; real success/end needs actual attributable evidence.",
+      "blocks": [
+        "full_behavior_evidence",
+        "gameplay_efficacy"
+      ]
+    }
+  ],
+  "B_later_only": "After CPU release and separate main-controller authorization: summary/trace/loaded hashes and HUD screenshots with frame numbers. Do not run B to fill this CPU audit."
+}
