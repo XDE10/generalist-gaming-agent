@@ -1,0 +1,7 @@
+# Actor deadline candidate
+
+The baseline is the rush-0400 restart-only agent. The Colab overlay packages the baseline and candidate with the same upstream opener plugins and Flash-Next serving path. Both leave the four sample routes disabled. The notebook is a development candidate.
+
+The baseline synchronously calls the Actor with a 15-second HTTP timeout and pads Actor replies to 250 ms, while the game grants a 200 ms nominal grid. The candidate allows one in-flight Actor request. It budgets up to 100 ms from the outer step start for a fresh reply and returns SDK skip when the result is still pending. Skip preserves any running input program. A late reply is accepted only within 1.2 seconds and with the same crop, matching episode epoch and limited observed visual drift. This changes Actor inference scheduling and removes artificial reply pacing. Coach scheduling, inference settings and prompts are preserved.
+
+CPU tests cover bounded waits, a single worker despite repeated grids, stale responses, the SDK fallback and overlay identity. The budget controls Actor waiting. Total callback duration also includes local perception work. Browser, backend warm-up and controller latency need their own measurement. A skip is a legal reply and does not prove that the agent took an effective action. Measure missed grids, explicit skips, accepted non-skip commands and game score separately.

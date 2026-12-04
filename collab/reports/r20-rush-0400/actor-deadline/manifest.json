@@ -1,0 +1,12 @@
+{
+  "base_commit": "5a0fb534f4d7d7c7d46d731f76f70fccaa7a332d",
+  "base_notebook_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+  "candidate_sha256": "3d389ec4a4d7612304badb2557ce628c6e72a30d5aa07680e77df5276077076b",
+  "g4_overlay_sha256": "a9b51d4bec5770baf5ea34a3cd8241801746b41aed813c7eae05fe4557542f3a",
+  "sample_dispatch": false,
+  "knobs": {
+    "local_inference_wait_ms": 100,
+    "max_reply_age_ms": 1200,
+    "max_screen_delta": 0.045
+  }
+}
