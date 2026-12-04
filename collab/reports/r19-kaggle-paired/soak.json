@@ -1,0 +1,1207 @@
+{
+  "schema_version": "wave18_single_agent_soak_v1",
+  "games": 32,
+  "steps_per_game": 120,
+  "virtual_seconds_per_game": 24.0,
+  "api_version": "1.3",
+  "agent_instances": 1,
+  "steps_completed": 3840,
+  "terminal_actions": 32,
+  "valid_actions": 3872,
+  "clean_game_boundaries": 32,
+  "cross_game_state_leaks": 0,
+  "agent_errors": 0,
+  "cache_high_water": {
+    "r19_effect_requests": 0,
+    "r19_effect_decisions": 0,
+    "r19_queue_steps": 0,
+    "r19_deferred_policy": 0,
+    "r19_policy_request_identity": 0,
+    "ledger_frames": 481,
+    "virtual_thumbnails": 120,
+    "virtual_forensics": 16,
+    "virtual_motion": 15,
+    "bootstrap_verify": 2,
+    "bootstrap_motion": 3,
+    "compiler_completions": 0,
+    "compiler_progress": 251,
+    "agent_step_history": 120,
+    "agent_perception_history": 120,
+    "orchestrator_boundaries": 31,
+    "orchestrator_latency": 121,
+    "ledger_pre": 481,
+    "ledger_post": 121,
+    "virtual_tracks": 13,
+    "compiler_policy_cache": 0,
+    "compiler_role_cache": 0,
+    "compiler_grid_edges": 0,
+    "compiler_ui_cache": 0,
+    "compiler_verified_controls": 0,
+    "compiler_cost_history": 0,
+    "orchestrator_compile_records": 0
+  },
+  "cache_limits": {
+    "r19_effect_requests": 64,
+    "r19_effect_decisions": 128,
+    "r19_queue_steps": 16,
+    "r19_deferred_policy": 1,
+    "r19_policy_request_identity": 1,
+    "ledger_frames": 600,
+    "virtual_thumbnails": 120,
+    "virtual_forensics": 60,
+    "virtual_motion": 15,
+    "bootstrap_verify": 4,
+    "bootstrap_motion": 4,
+    "compiler_completions": 64,
+    "compiler_progress": 256,
+    "agent_step_history": 3000,
+    "agent_perception_history": 3000,
+    "orchestrator_boundaries": 64,
+    "orchestrator_latency": 12000,
+    "ledger_pre": 600,
+    "ledger_post": 600,
+    "virtual_tracks": 32,
+    "compiler_policy_cache": 32,
+    "compiler_role_cache": 32,
+    "compiler_grid_edges": 512,
+    "compiler_ui_cache": 512,
+    "compiler_verified_controls": 32,
+    "compiler_cost_history": 64,
+    "orchestrator_compile_records": 65
+  },
+  "episodes": [
+    {
+      "game_index": 1,
+      "game_id": "synthetic-01",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 73.84765625,
+      "stale_state_frame": null,
+      "episode_epoch": 1,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 2,
+      "game_id": "synthetic-02",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.1171875,
+      "stale_state_frame": null,
+      "episode_epoch": 2,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 3,
+      "game_id": "synthetic-03",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.03515625,
+      "stale_state_frame": null,
+      "episode_epoch": 3,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 4,
+      "game_id": "synthetic-04",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.1171875,
+      "stale_state_frame": null,
+      "episode_epoch": 4,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 5,
+      "game_id": "synthetic-05",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.26171875,
+      "stale_state_frame": null,
+      "episode_epoch": 5,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 6,
+      "game_id": "synthetic-06",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.3359375,
+      "stale_state_frame": null,
+      "episode_epoch": 6,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 7,
+      "game_id": "synthetic-07",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.5703125,
+      "stale_state_frame": null,
+      "episode_epoch": 7,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 8,
+      "game_id": "synthetic-08",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.75390625,
+      "stale_state_frame": null,
+      "episode_epoch": 8,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 9,
+      "game_id": "synthetic-09",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.703125,
+      "stale_state_frame": null,
+      "episode_epoch": 9,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 10,
+      "game_id": "synthetic-10",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.64453125,
+      "stale_state_frame": null,
+      "episode_epoch": 10,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 11,
+      "game_id": "synthetic-11",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.6796875,
+      "stale_state_frame": null,
+      "episode_epoch": 11,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 12,
+      "game_id": "synthetic-12",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.703125,
+      "stale_state_frame": null,
+      "episode_epoch": 12,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 13,
+      "game_id": "synthetic-13",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.77734375,
+      "stale_state_frame": null,
+      "episode_epoch": 13,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 14,
+      "game_id": "synthetic-14",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.94921875,
+      "stale_state_frame": null,
+      "episode_epoch": 14,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 15,
+      "game_id": "synthetic-15",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.92578125,
+      "stale_state_frame": null,
+      "episode_epoch": 15,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 16,
+      "game_id": "synthetic-16",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.71875,
+      "stale_state_frame": null,
+      "episode_epoch": 16,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 17,
+      "game_id": "synthetic-17",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.7578125,
+      "stale_state_frame": null,
+      "episode_epoch": 17,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 18,
+      "game_id": "synthetic-18",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.76171875,
+      "stale_state_frame": null,
+      "episode_epoch": 18,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 19,
+      "game_id": "synthetic-19",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.78125,
+      "stale_state_frame": null,
+      "episode_epoch": 19,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 20,
+      "game_id": "synthetic-20",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.796875,
+      "stale_state_frame": null,
+      "episode_epoch": 20,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 21,
+      "game_id": "synthetic-21",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.43359375,
+      "stale_state_frame": null,
+      "episode_epoch": 21,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 22,
+      "game_id": "synthetic-22",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.44921875,
+      "stale_state_frame": null,
+      "episode_epoch": 22,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 23,
+      "game_id": "synthetic-23",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.5078125,
+      "stale_state_frame": null,
+      "episode_epoch": 23,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 24,
+      "game_id": "synthetic-24",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.52734375,
+      "stale_state_frame": null,
+      "episode_epoch": 24,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 25,
+      "game_id": "synthetic-25",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.62109375,
+      "stale_state_frame": null,
+      "episode_epoch": 25,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 26,
+      "game_id": "synthetic-26",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.6953125,
+      "stale_state_frame": null,
+      "episode_epoch": 26,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 27,
+      "game_id": "synthetic-27",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.65625,
+      "stale_state_frame": null,
+      "episode_epoch": 27,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 28,
+      "game_id": "synthetic-28",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.62890625,
+      "stale_state_frame": null,
+      "episode_epoch": 28,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 29,
+      "game_id": "synthetic-29",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.84765625,
+      "stale_state_frame": null,
+      "episode_epoch": 29,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 30,
+      "game_id": "synthetic-30",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.82421875,
+      "stale_state_frame": null,
+      "episode_epoch": 30,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 31,
+      "game_id": "synthetic-31",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 74.84375,
+      "stale_state_frame": null,
+      "episode_epoch": 31,
+      "next_boundary_sentinels": {
+        "scope": "non-timed lifecycle fixture after terminal; no gameplay/model/effect claim",
+        "enabled": {
+          "tracking": false,
+          "queue": false,
+          "effect_audit": false,
+          "typed_facts": false
+        },
+        "seeded": {},
+        "accepted_receipt": false
+      }
+    },
+    {
+      "game_index": 32,
+      "game_id": "synthetic-32",
+      "valid_actions": 121,
+      "clean_boundary": true,
+      "boundary_checks": {
+        "r19_tracking": true,
+        "r19_queue": true,
+        "r19_effect_audit": true,
+        "r19_typed_facts": true,
+        "same_components": true,
+        "episode_epoch": true,
+        "action_ledger": true,
+        "ui_bootstrap": true,
+        "competition_orchestrator": true,
+        "compiler_controller": true,
+        "neural_virtual_mod": true,
+        "r18_state": true
+      },
+      "rss_mb": 75.01953125,
+      "stale_state_frame": null,
+      "episode_epoch": 32
+    }
+  ],
+  "violations": [],
+  "lifecycle_seeded_boundaries": 31,
+  "latency_limit_ms": 130.0,
+  "rss_limit_mb": 96.0,
+  "latency_unit": "ChimeraAgent.step wall time",
+  "rss_scope": "agent process, sampled at episode end",
+  "preflight": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "Game hardcoding",
+        "summary": "71 Python files, 173 catalog IDs and titles",
+        "issues": [],
+        "passed": true
+      },
+      {
+        "name": "Offline runtime",
+        "summary": "73 Python files scanned",
+        "issues": [],
+        "passed": true
+      },
+      {
+        "name": "Tracked data integrity",
+        "summary": "No tracked data/ changes",
+        "issues": [],
+        "passed": true
+      },
+      {
+        "name": "Blackwell artifacts",
+        "summary": "48 paired samples; 5 Python cells compiled",
+        "issues": [],
+        "passed": true
+      },
+      {
+        "name": "Submission runtime",
+        "summary": "59 Python files compiled",
+        "issues": [],
+        "passed": true
+      }
+    ]
+  },
+  "status": "PASS",
+  "executed": true,
+  "browser_version": "158.0.8127.89",
+  "r19_features": {
+    "consult_effect_audit": false,
+    "queue_context": false,
+    "temporal_motion": false,
+    "typed_fact_memory": false,
+    "causal_tracking": false
+  },
+  "p95_ms": 14.365199999929246,
+  "rss_delta_mb": 1.171875,
+  "rss_baseline_mb": 73.84765625,
+  "rss_peak_mb": 75.01953125,
+  "passed": true
+}
