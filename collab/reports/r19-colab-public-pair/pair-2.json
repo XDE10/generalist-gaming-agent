@@ -1,0 +1,220 @@
+{
+  "case": 2,
+  "seed": 42,
+  "server": {
+    "model": {
+      "model_path": "/content/gga-public-pair/assets/model",
+      "served_model_name": "flashnext",
+      "tokenizer_path": "/content/gga-public-pair/assets/model",
+      "is_generation": true,
+      "preferred_sampling_params": null,
+      "weight_version": "default",
+      "load_format": "safetensors",
+      "reasoning_parser": "qwen3",
+      "tool_call_parser": "qwen3_coder",
+      "has_image_understanding": true,
+      "has_audio_understanding": false,
+      "model_type": "qwen4_exp",
+      "architectures": [
+        "Qwen4ExpForConditionalGeneration"
+      ],
+      "embedding": {
+        "family": "none",
+        "task": "none",
+        "execution": "none",
+        "attention": "none",
+        "pooling": "model_defined",
+        "normalize": false,
+        "postprocessor": "none",
+        "tokenizer_special_tokens": "model_default",
+        "supports_dimensions": false,
+        "supports_token_embeddings": false,
+        "supports_multimodal": false,
+        "requires_embedding_flag": false,
+        "auto_enable_embedding": false,
+        "bcg_eligibility": "disabled",
+        "safe_disable_kv_cache": false,
+        "safe_disable_radix_cache": false,
+        "safe_disable_chunked_prefill": false,
+        "enabled": false,
+        "matryoshka_dimensions": [],
+        "bcg": {
+          "prefill_backend": "disabled",
+          "enabled": false,
+          "capture_token_budget": 8192,
+          "capture_batch_sizes": [
+            4,
+            8,
+            12,
+            16,
+            20,
+            24,
+            28,
+            32,
+            48,
+            64,
+            80,
+            96,
+            112,
+            128,
+            144,
+            160,
+            176,
+            192,
+            208,
+            224,
+            240,
+            256,
+            288,
+            320,
+            352,
+            384,
+            416,
+            448,
+            480,
+            512,
+            576,
+            640,
+            704,
+            768,
+            832,
+            896,
+            960,
+            1024,
+            1280,
+            1536,
+            1792,
+            2048,
+            2304,
+            2560,
+            2816,
+            3072,
+            3328,
+            3584,
+            3840,
+            4096,
+            4608,
+            5120,
+            5632,
+            6144,
+            6656,
+            7168,
+            7680,
+            8192
+          ]
+        },
+        "cache": {
+          "kv_cache_disabled": false,
+          "radix_cache_disabled": false,
+          "chunked_prefill_disabled": false
+        }
+      }
+    },
+    "quantization": "auto-round",
+    "speculative_algorithm": "EAGLE",
+    "version": "0.5.19+gd00d88efc8d6"
+  },
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB",
+  "arms": {
+    "upstream": {
+      "arm": "upstream",
+      "seed": 42,
+      "game_id": "s23_crate_vault",
+      "episode_frames": 12000,
+      "viewport": [
+        800,
+        800
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 900,
+        "floor": 0
+      },
+      "source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327",
+      "raw_score": 579,
+      "normalized_score": 0.6433333333333333,
+      "official_action_receipts": {
+        "accepted_skip": 1014,
+        "accepted_non_skip": 663,
+        "refused": 0,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "controller_active_grids": 0,
+      "coach_stats": {
+        "calls": 50,
+        "fallbacks": 4,
+        "think_chars": 141539,
+        "seconds": 532.2361135482788,
+        "prompt_tokens": 1481371,
+        "cached_tokens": 1199616,
+        "trims": 6,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "wall_seconds": 615.9087644840001,
+      "ok": true
+    },
+    "pr18": {
+      "arm": "pr18",
+      "seed": 42,
+      "game_id": "s23_crate_vault",
+      "episode_frames": 12000,
+      "viewport": [
+        800,
+        800
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 900,
+        "floor": 0
+      },
+      "source_sha256": "54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327",
+      "raw_score": 344,
+      "normalized_score": 0.38222222222222224,
+      "official_action_receipts": {
+        "accepted_skip": 860,
+        "accepted_non_skip": 631,
+        "refused": 0,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "controller_active_grids": 0,
+      "coach_stats": {
+        "calls": 34,
+        "fallbacks": 12,
+        "think_chars": 165010,
+        "seconds": 549.8358588218689,
+        "prompt_tokens": 1047683,
+        "cached_tokens": 792640,
+        "trims": 5,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "wall_seconds": 615.8974546730005,
+      "ok": true
+    }
+  },
+  "drive": [
+    "mydrive:gga_game_pool/g4_stage2/r19_public_pair_20261204/b/pair-2-upstream.json",
+    "mydrive:gga_game_pool/g4_stage2/r19_public_pair_20261204/b/pair-2-pr18.json"
+  ],
+  "manifest": {
+    "arms": {
+      "upstream": {
+        "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+        "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+      },
+      "pr18": {
+        "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+        "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+      }
+    },
+    "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+    "seed": 42,
+    "frames": 12000
+  },
+  "delta": -0.26111111111111107
+}
