@@ -1,0 +1,196 @@
+{
+  "baseline": {
+    "summary": {
+      "arm": "baseline",
+      "game": "cavebots",
+      "seed": 42,
+      "frames": 240,
+      "raw_score": null,
+      "score_source": "missing_sdk_reader",
+      "missed_grids": 41,
+      "eligible_grids": 59,
+      "steps": 18,
+      "hud": [
+        "baseline-hud-00004.jpg"
+      ],
+      "deadline": {},
+      "coach": {
+        "calls": 0,
+        "fallbacks": 0,
+        "think_chars": 0,
+        "seconds": 0.0,
+        "prompt_tokens": 0,
+        "cached_tokens": 0,
+        "trims": 0,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "agent_sha256": "0cf7e917a01b8d84428614542d9baacca4307789ee82778578db376c00fb3e13"
+    },
+    "events": {
+      "_frame_eval": {
+        "n": 255,
+        "median_ms": 15.79,
+        "max_ms": 5343.46
+      },
+      "_shots_after": {
+        "n": 242,
+        "median_ms": 42.46,
+        "max_ms": 170.66
+      },
+      "Scene": {
+        "n": 18,
+        "median_ms": 12.83,
+        "max_ms": 72.85
+      },
+      "_small": {
+        "n": 30,
+        "median_ms": 16.37,
+        "max_ms": 107.19
+      },
+      "_update_crop": {
+        "n": 10,
+        "median_ms": 0.01,
+        "max_ms": 5.55
+      },
+      "ctl_view": {
+        "n": 10,
+        "median_ms": 154.76,
+        "max_ms": 529.74
+      },
+      "ctl_track": {
+        "n": 10,
+        "median_ms": 88.4,
+        "max_ms": 638.31
+      },
+      "_view": {
+        "n": 10,
+        "median_ms": 44.79,
+        "max_ms": 107.31
+      },
+      "actor_http": {
+        "n": 10,
+        "median_ms": 350.67,
+        "max_ms": 391.14
+      },
+      "observe": {
+        "n": 18,
+        "median_ms": 49.75,
+        "max_ms": 342.74
+      },
+      "agent": {
+        "n": 18,
+        "median_ms": 640.0,
+        "max_ms": 1690.78
+      },
+      "apply": {
+        "n": 18,
+        "median_ms": 134.25,
+        "max_ms": 1217.67
+      }
+    },
+    "trace_sha256": "efdc3f4a11dc56ff2b476dcf2fd8c7c86d68ea57868cec2084a7af36216d0b3f",
+    "first_non_menu_grid": 36
+  },
+  "candidate": {
+    "summary": {
+      "arm": "candidate",
+      "game": "cavebots",
+      "seed": 42,
+      "frames": 240,
+      "raw_score": null,
+      "score_source": "missing_sdk_reader",
+      "missed_grids": 31,
+      "eligible_grids": 59,
+      "steps": 28,
+      "hud": [
+        "candidate-hud-00004.jpg"
+      ],
+      "deadline": {
+        "submitted": 10,
+        "busy": 0,
+        "timed_out": 10,
+        "applied": 10,
+        "stale": 0,
+        "errors": 0
+      },
+      "coach": {
+        "calls": 0,
+        "fallbacks": 0,
+        "think_chars": 0,
+        "seconds": 0.0,
+        "prompt_tokens": 0,
+        "cached_tokens": 0,
+        "trims": 0,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "agent_sha256": "531e042cab9fe792fe7559514a89e86733b24c77a1bcd520f3e5b417a4f393d8"
+    },
+    "events": {
+      "_frame_eval": {
+        "n": 255,
+        "median_ms": 12.03,
+        "max_ms": 6402.33
+      },
+      "_shots_after": {
+        "n": 242,
+        "median_ms": 39.78,
+        "max_ms": 74.13
+      },
+      "Scene": {
+        "n": 28,
+        "median_ms": 14.02,
+        "max_ms": 42.66
+      },
+      "_small": {
+        "n": 60,
+        "median_ms": 14.76,
+        "max_ms": 53.42
+      },
+      "_update_crop": {
+        "n": 20,
+        "median_ms": 0.01,
+        "max_ms": 8.38
+      },
+      "ctl_view": {
+        "n": 20,
+        "median_ms": 141.88,
+        "max_ms": 248.27
+      },
+      "ctl_track": {
+        "n": 20,
+        "median_ms": 84.32,
+        "max_ms": 189.05
+      },
+      "_view": {
+        "n": 10,
+        "median_ms": 49.27,
+        "max_ms": 106.26
+      },
+      "actor_http": {
+        "n": 10,
+        "median_ms": 350.63,
+        "max_ms": 363.57
+      },
+      "observe": {
+        "n": 28,
+        "median_ms": 49.19,
+        "max_ms": 279.97
+      },
+      "agent": {
+        "n": 28,
+        "median_ms": 282.72,
+        "max_ms": 557.02
+      },
+      "apply": {
+        "n": 28,
+        "median_ms": 143.32,
+        "max_ms": 293.39
+      }
+    },
+    "trace_sha256": "9e529471ba283b068c9f571f16466b720c04b4e1fc4c1c7be67f47d06029ac0e",
+    "first_non_menu_grid": 36
+  },
+  "scope": "Windows CPU mock backend using SDK Chromium CaveBots, disabled Coach, deterministic 350 ms Actor delay; not Colab or gameplay-score evidence."
+}
