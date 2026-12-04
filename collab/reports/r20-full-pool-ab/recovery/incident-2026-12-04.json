@@ -9,7 +9,9 @@
     "sglang_pid": 5722,
     "cached_shards_loaded": 5,
     "cached_shards_total": 38,
-    "job_frames_proven": 0
+    "job_frames_proven": 0,
+    "recovered": false,
+    "status": "model shards still loading, browser render independently verified"
   },
   "e3": {
     "original_failure": "Playwright pip install 150 second timeout",
@@ -19,7 +21,40 @@
     "sglang_pid": 5406,
     "cached_shards_loaded": 12,
     "cached_shards_total": 38,
-    "job_frames_proven": 0
+    "job_frames_proven": 0,
+    "recovered": true,
+    "verified_first_acute_run": {
+      "s26_prism_paddle": {
+        "arm": "pr18",
+        "frame": 1244
+      },
+      "s23_crate_vault": {
+        "arm": "upstream",
+        "frame": 1252
+      }
+    },
+    "gpu_sample": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 98 %, 93047 MiB, 97887 MiB"
   },
-  "coordinator_count": 1
+  "coordinator_count": 1,
+  "rapid_sprint": {
+    "seconds": 180,
+    "seed": 42,
+    "selection": {
+      "s23_crate_vault": "Push puzzle and largest prior regression",
+      "s26_prism_paddle": "Fast visual tracking and reactions",
+      "s21_survivor_draft": "Continuous survival and builds",
+      "s22_sigil_deck": "Discrete planning and cards",
+      "s24_gem_cascade": "Grid reading and matching",
+      "s28_lore_gate": "Tutorial transition, walking and hazards"
+    },
+    "scope": "Screening only; check material changes at full 600 seconds."
+  },
+  "future_card_preparation": {
+    "applies_to": "future card uploads only",
+    "paths_changed": [
+      "prepare_remote.py"
+    ],
+    "before_sha256": "dbdfa203aa389130f239f3f14ceb67b957fd3f9d18dff3a2a87d1821163ab09d",
+    "sha256": "b86afda3fc63ae145deb3eeb36353b15e7fdc4a5447e8f4e59406d642dc8151c"
+  }
 }
