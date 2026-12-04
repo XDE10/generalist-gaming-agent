@@ -1,0 +1,48 @@
+{
+  "source_sha256": "af79e7d47a62ba0c152b22cf0809c152ef24998a58d00d1d19c33194e8a95135",
+  "scope": "newly authored empty files and metadata only; no real assets read",
+  "checks": [
+    {
+      "name": "nested_sealed_source_metadata",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "sealed identity/path"
+    },
+    {
+      "name": "percent_encoded_sealed_source",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "sealed identity/path"
+    },
+    {
+      "name": "nfkc_sealed_source",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "sealed identity/path"
+    },
+    {
+      "name": "match3_spelling_bypass",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "match3 source is not the explicitly admitted S37 source"
+    },
+    {
+      "name": "archive_alias_duplicate",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "archive_fifo_member",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "archive symlink or special file"
+    },
+    {
+      "name": "literal_glob_pattern_admitted",
+      "expected": "reject",
+      "observed": "reject",
+      "error": "path must be normalized, relative, and free of globs/control characters"
+    }
+  ]
+}

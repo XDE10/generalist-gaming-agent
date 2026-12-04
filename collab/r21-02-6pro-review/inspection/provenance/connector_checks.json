@@ -1,0 +1,392 @@
+{
+  "huggingface_metadata": {
+    "items": [
+      {
+        "kind": "model",
+        "id": "Intel/Qwen3.8-Flash-Next-W4A16-AutoRound",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/tree/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+        "revision": "4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+        "sha": "4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+        "libraryName": "transformers",
+        "license": "other",
+        "baseModels": [
+          {
+            "kind": "model",
+            "id": "Qwen/Qwen3.8-Flash-Next",
+            "uri": "hf://models/Qwen/Qwen3.8-Flash-Next",
+            "url": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next"
+          }
+        ],
+        "config": {
+          "model_type": "qwen4_exp",
+          "architectures": [
+            "Qwen4ExpForConditionalGeneration"
+          ]
+        }
+      }
+    ],
+    "returnedCount": 1,
+    "errorCount": 0
+  },
+  "huggingface_file_inventory": {
+    "repo": {
+      "kind": "model",
+      "id": "Intel/Qwen3.8-Flash-Next-W4A16-AutoRound",
+      "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound",
+      "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound"
+    },
+    "revision": "4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897",
+    "path": "",
+    "items": [
+      {
+        "kind": "file",
+        "id": ".gitattributes",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/.gitattributes",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/.gitattributes",
+        "path": ".gitattributes",
+        "size": 1635,
+        "lfs": false,
+        "oid": "aa7aacd0134a92c3c1943fdecc75cd8b7420cce6"
+      },
+      {
+        "kind": "file",
+        "id": "README.md",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/README.md",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/README.md",
+        "path": "README.md",
+        "size": 2418,
+        "lfs": false,
+        "oid": "6af3c52bf766ee0a4e62c0ddb1c3ca259ba266f6"
+      },
+      {
+        "kind": "file",
+        "id": "chat_template.jinja",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/chat_template.jinja",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/chat_template.jinja",
+        "path": "chat_template.jinja",
+        "size": 8952,
+        "lfs": false,
+        "oid": "c0c686f9c38d70d179fb7b5f5aa7530bc913dda3"
+      },
+      {
+        "kind": "file",
+        "id": "config.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/config.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/config.json",
+        "path": "config.json",
+        "size": 266426,
+        "lfs": false,
+        "oid": "52f62d8c1ac5d34f245f400810274c0b9170bec5"
+      },
+      {
+        "kind": "file",
+        "id": "config.json.autoround.bak",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/config.json.autoround.bak",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/config.json.autoround.bak",
+        "path": "config.json.autoround.bak",
+        "size": 266639,
+        "lfs": false,
+        "oid": "c001bfa12fca664f028d90b39f6224ef4db0ccd1"
+      },
+      {
+        "kind": "file",
+        "id": "generation_config.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/generation_config.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/generation_config.json",
+        "path": "generation_config.json",
+        "size": 214,
+        "lfs": false,
+        "oid": "1f489fac1c66a575e119c65483a27147f0aab231"
+      },
+      {
+        "kind": "file",
+        "id": "model-00001-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00001-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00001-of-00017.safetensors",
+        "path": "model-00001-of-00017.safetensors",
+        "size": 2899311784,
+        "lfs": true,
+        "xet": true,
+        "oid": "9e789fb555d7bb983bf3a6426a02f675a55d3889"
+      },
+      {
+        "kind": "file",
+        "id": "model-00003-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00003-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00003-of-00017.safetensors",
+        "path": "model-00003-of-00017.safetensors",
+        "size": 5370548192,
+        "lfs": true,
+        "xet": true,
+        "oid": "7d60c10ab2ee35489366c5c3089543f5b33bb345"
+      },
+      {
+        "kind": "file",
+        "id": "model-00004-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00004-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00004-of-00017.safetensors",
+        "path": "model-00004-of-00017.safetensors",
+        "size": 5370910416,
+        "lfs": true,
+        "xet": true,
+        "oid": "f0ebd87d91bd6ce81aee3af706b139d5cd3583a6"
+      },
+      {
+        "kind": "file",
+        "id": "model-00005-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00005-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00005-of-00017.safetensors",
+        "path": "model-00005-of-00017.safetensors",
+        "size": 5370140704,
+        "lfs": true,
+        "xet": true,
+        "oid": "94416e4f80cc3ab25c18559dbe4e842ea9dac32a"
+      },
+      {
+        "kind": "file",
+        "id": "model-00006-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00006-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00006-of-00017.safetensors",
+        "path": "model-00006-of-00017.safetensors",
+        "size": 5370205184,
+        "lfs": true,
+        "xet": true,
+        "oid": "6eb8c13b38ec4ef1e3126bc4bab1c6052465a491"
+      },
+      {
+        "kind": "file",
+        "id": "model-00007-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00007-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00007-of-00017.safetensors",
+        "path": "model-00007-of-00017.safetensors",
+        "size": 5370927288,
+        "lfs": true,
+        "xet": true,
+        "oid": "7ec6be28c92c847d61aa61e61aac85f823645b20"
+      },
+      {
+        "kind": "file",
+        "id": "model-00008-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00008-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00008-of-00017.safetensors",
+        "path": "model-00008-of-00017.safetensors",
+        "size": 5344445352,
+        "lfs": true,
+        "xet": true,
+        "oid": "5e75e0e08aa6d376c49b4377c38d5143167f5d7a"
+      },
+      {
+        "kind": "file",
+        "id": "model-00009-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00009-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00009-of-00017.safetensors",
+        "path": "model-00009-of-00017.safetensors",
+        "size": 5370355648,
+        "lfs": true,
+        "xet": true,
+        "oid": "29b7d64a3cbdc45ecfc5827fdf8cfb69542d58b8"
+      },
+      {
+        "kind": "file",
+        "id": "model-00010-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00010-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00010-of-00017.safetensors",
+        "path": "model-00010-of-00017.safetensors",
+        "size": 5370927288,
+        "lfs": true,
+        "xet": true,
+        "oid": "d17028f424d1ea46942ed97eecdddc8f873c626f"
+      },
+      {
+        "kind": "file",
+        "id": "model-00011-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00011-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00011-of-00017.safetensors",
+        "path": "model-00011-of-00017.safetensors",
+        "size": 5324173744,
+        "lfs": true,
+        "xet": true,
+        "oid": "c72b6762be0631a5cbbab7912cdf52956d746276"
+      },
+      {
+        "kind": "file",
+        "id": "model-00012-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00012-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00012-of-00017.safetensors",
+        "path": "model-00012-of-00017.safetensors",
+        "size": 5370438520,
+        "lfs": true,
+        "xet": true,
+        "oid": "6760eea4e834dbec09c1ffb71d992b2833fdf985"
+      },
+      {
+        "kind": "file",
+        "id": "model-00013-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00013-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00013-of-00017.safetensors",
+        "path": "model-00013-of-00017.safetensors",
+        "size": 5370927288,
+        "lfs": true,
+        "xet": true,
+        "oid": "19eccfdd1bdf9e9e42c3263cb3936d92df435d9d"
+      },
+      {
+        "kind": "file",
+        "id": "model-00014-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00014-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00014-of-00017.safetensors",
+        "path": "model-00014-of-00017.safetensors",
+        "size": 5342689856,
+        "lfs": true,
+        "xet": true,
+        "oid": "274ab0f1d46b7ed99cf768fdbea0bf6ce0de7805"
+      },
+      {
+        "kind": "file",
+        "id": "model-00015-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00015-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00015-of-00017.safetensors",
+        "path": "model-00015-of-00017.safetensors",
+        "size": 5050474736,
+        "lfs": true,
+        "xet": true,
+        "oid": "91a87c33899f44b926f3fc54c4b122fcf403ecc3"
+      },
+      {
+        "kind": "file",
+        "id": "model-00016-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00016-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00016-of-00017.safetensors",
+        "path": "model-00016-of-00017.safetensors",
+        "size": 102400512256,
+        "lfs": true,
+        "xet": true,
+        "oid": "470c7119643f68afc39656914680dcd571d3dde6"
+      },
+      {
+        "kind": "file",
+        "id": "model-00017-of-00017.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00017-of-00017.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model-00017-of-00017.safetensors",
+        "path": "model-00017-of-00017.safetensors",
+        "size": 1284526608,
+        "lfs": true,
+        "xet": true,
+        "oid": "43f3b91920905b2c739df81e1ef7c70aab776c22"
+      },
+      {
+        "kind": "file",
+        "id": "model.safetensors.index.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model.safetensors.index.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model.safetensors.index.json",
+        "path": "model.safetensors.index.json",
+        "size": 23794460,
+        "lfs": true,
+        "xet": true,
+        "oid": "d9f890366ea289d7ae81f56d06b00fabb1538ce6"
+      },
+      {
+        "kind": "file",
+        "id": "model_extra_tensors.safetensors",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model_extra_tensors.safetensors",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/model_extra_tensors.safetensors",
+        "path": "model_extra_tensors.safetensors",
+        "size": 5214492152,
+        "lfs": true,
+        "xet": true,
+        "oid": "7d99f6e92b734b947d5f5b0fbc0f34fbe8ad0bb7"
+      },
+      {
+        "kind": "file",
+        "id": "preprocessor_config.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/preprocessor_config.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/preprocessor_config.json",
+        "path": "preprocessor_config.json",
+        "size": 443,
+        "lfs": false,
+        "oid": "8ed39680d90d989c35a3e308338a24875bafbc42"
+      },
+      {
+        "kind": "file",
+        "id": "processor_config.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/processor_config.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/processor_config.json",
+        "path": "processor_config.json",
+        "size": 1220,
+        "lfs": false,
+        "oid": "43c4343ec493f200e452f87a7c6649ecdfcce1ac"
+      },
+      {
+        "kind": "file",
+        "id": "quantization_config.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/quantization_config.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/quantization_config.json",
+        "path": "quantization_config.json",
+        "size": 94026,
+        "lfs": false,
+        "oid": "87676249a21f0a6c38d33783ab2bde77b7068482"
+      },
+      {
+        "kind": "file",
+        "id": "tokenizer.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/tokenizer.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/tokenizer.json",
+        "path": "tokenizer.json",
+        "size": 19989325,
+        "lfs": true,
+        "xet": true,
+        "oid": "5520bfd2dd834ce386c1312c410fa71af56db5ad"
+      },
+      {
+        "kind": "file",
+        "id": "tokenizer_config.json",
+        "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/tokenizer_config.json",
+        "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/tokenizer_config.json",
+        "path": "tokenizer_config.json",
+        "size": 1165,
+        "lfs": false,
+        "oid": "1d134cd298be1e3be25db393d93a1cefe80e3214"
+      }
+    ],
+    "returnedCount": 29,
+    "nextCursor": null,
+    "completeness": {
+      "hasMore": false
+    }
+  },
+  "huggingface_tokenizer_config": {
+    "kind": "file",
+    "id": "tokenizer_config.json",
+    "uri": "hf://models/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound@4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/tokenizer_config.json",
+    "url": "https://huggingface.co/Intel/Qwen3.8-Flash-Next-W4A16-AutoRound/blob/4c67bf686b7f7fd386bae6b07ab59e8ff1d5b897/tokenizer_config.json",
+    "path": "tokenizer_config.json",
+    "content": "{\n  \"add_prefix_space\": false,\n  \"audio_bos_token\": \"<|audio_start|>\",\n  \"audio_eos_token\": \"<|audio_end|>\",\n  \"audio_token\": \"<|audio_pad|>\",\n  \"backend\": \"tokenizers\",\n  \"bos_token\": null,\n  \"clean_up_tokenization_spaces\": false,\n  \"eos_token\": \"<|im_end|>\",\n  \"errors\": \"replace\",\n  \"image_token\": \"<|image_pad|>\",\n  \"is_local\": true,\n  \"local_files_only\": false,\n  \"model_max_length\": 262144,\n  \"model_specific_special_tokens\": {\n    \"audio_bos_token\": \"<|audio_start|>\",\n    \"audio_eos_token\": \"<|audio_end|>\",\n    \"audio_token\": \"<|audio_pad|>\",\n    \"image_token\": \"<|image_pad|>\",\n    \"video_token\": \"<|video_pad|>\",\n    \"vision_bos_token\": \"<|vision_start|>\",\n    \"vision_eos_token\": \"<|vision_end|>\"\n  },\n  \"pad_token\": \"<|endoftext|>\",\n  \"pretokenize_regex\": \"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\\\r\\\\n\\\\p{L}\\\\p{N}]?[\\\\p{L}\\\\p{M}]+|\\\\p{N}| ?[^\\\\s\\\\p{L}\\\\p{M}\\\\p{N}]+[\\\\r\\\\n]*|\\\\s*[\\\\r\\\\n]+|\\\\s+(?!\\\\S)|\\\\s+\",\n  \"processor_class\": \"Qwen3VLProcessor\",\n  \"split_special_tokens\": false,\n  \"tokenizer_class\": \"Qwen2Tokenizer\",\n  \"unk_token\": null,\n  \"video_token\": \"<|video_pad|>\",\n  \"vision_bos_token\": \"<|vision_start|>\",\n  \"vision_eos_token\": \"<|vision_end|>\"\n}\n",
+    "offset": 0,
+    "bytes": 1165,
+    "size": 1165,
+    "truncated": false,
+    "nextOffset": null
+  },
+  "scope": "Read-only metadata/config; no weights or executable model code downloaded; actual Kaggle attachment identity remains unverified.",
+  "remote_desktop": {
+    "status_at_inventory": "Online",
+    "operations": [
+      "list_devices"
+    ],
+    "filesystem_access": false
+  },
+  "kaggle_rules": {
+    "url": "https://www.kaggle.com/competitions/generalist-gaming-agent/rules",
+    "readable_lines": 0,
+    "audit_standard": "user task's project internal no-route rules"
+  },
+  "publication_redaction": {
+    "omitted_fields": [
+      "remote device identifier",
+      "remote device name"
+    ],
+    "reason": "not needed for source audit",
+    "original_record_sha256": "3e664fc2bf5670a023f3fc5332319f0ada5eccda1f6fd3c33e6d5f28a2827b42"
+  }
+}

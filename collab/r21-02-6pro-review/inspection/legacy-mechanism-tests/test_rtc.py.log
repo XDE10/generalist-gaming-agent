@@ -1,0 +1,11 @@
+test_actual_prefix_and_watchdog (__main__.QueueTests.test_actual_prefix_and_watchdog) ... ok
+test_completed_prefix_external_owner_discards_ready_suffix (__main__.QueueTests.test_completed_prefix_external_owner_discards_ready_suffix) ... ok
+test_completed_reply_not_removed_before_prefix_end (__main__.QueueTests.test_completed_reply_not_removed_before_prefix_end) ... ok
+test_crop_scene_age_drop_all_reject (__main__.QueueTests.test_crop_scene_age_drop_all_reject) ... ok
+test_one_slot_and_running_cancel (__main__.QueueTests.test_one_slot_and_running_cancel) ... ok
+test_cancel_closes_live_tcp_before_delayed_response (__main__.TransportTests.test_cancel_closes_live_tcp_before_delayed_response) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.506s
+
+OK

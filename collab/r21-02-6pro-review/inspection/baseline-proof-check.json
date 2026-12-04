@@ -1,0 +1,24 @@
+{
+  "mismatches": [
+    {
+      "cell": 6,
+      "actual": "0a53380c7a878fba2c04766f34b0d3e14d60e96ceabae0576f71cfd965cdd2ee",
+      "claimed": "77af377738c11fe38c56daf11de07d672722d1f39e5b85b729c30fb21ecb9be1",
+      "matches": false
+    },
+    {
+      "cell": 13,
+      "actual": "5ff641eca1a684544130d282ac092b3b1f82e0a0e98928f237f107000a8b135a",
+      "claimed": "847eff67d071ec6835fd67bcc704206b3a526d4ebd68d4718e9a3d45ff1d381b",
+      "matches": false
+    },
+    {
+      "cell": 19,
+      "actual": "34aed38d8d06b5a5f9b982a3a1992211f051b94f3515bd3835f85d1339dc6a9e",
+      "claimed": "fd78f660166dfbe3be851eb0759a7d2e25a4fa73408fd867a3922154cc8c5c1e",
+      "matches": false
+    }
+  ],
+  "runtime_asserts_source_hashes": false,
+  "source_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493"
+}

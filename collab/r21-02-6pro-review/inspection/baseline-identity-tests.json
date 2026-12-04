@@ -1,0 +1,62 @@
+{
+  "candidate_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+  "passed": 6,
+  "total": 6,
+  "checks": [
+    {
+      "name": "notebook_magic_equivalent_compile",
+      "passed": true,
+      "code_cell_count": 11
+    },
+    {
+      "name": "byte_and_cell_identity",
+      "passed": true
+    },
+    {
+      "name": "real_entry_fixed_controller_identity_invariance",
+      "passed": true,
+      "first": {
+        "tool": "press_key",
+        "arguments": {
+          "key": "ArrowRight"
+        }
+      },
+      "second": {
+        "tool": "press_key",
+        "arguments": {
+          "key": "ArrowRight"
+        }
+      },
+      "scope": "two synthetic identities, same pixels/controls/controller; not proof for arbitrary model outputs"
+    },
+    {
+      "name": "real_Agent_step_identity_router_mutation",
+      "passed": true,
+      "action_changed": true,
+      "tripwire_findings": [
+        {
+          "line": 31,
+          "expression": "obs.info.get('game_id') == 'synthetic_router_case'",
+          "kind": "identity_control_flow"
+        }
+      ],
+      "frozen_identity_rejected": true
+    },
+    {
+      "name": "cell_reordering_rejected",
+      "passed": true
+    },
+    {
+      "name": "identity_dictionary_lookup_negative_control",
+      "passed": true,
+      "findings": [
+        {
+          "line": 3,
+          "expression": "routes.get(info.get('game_id'), 'hold ArrowLeft')",
+          "kind": "identity_lookup_call"
+        }
+      ]
+    }
+  ],
+  "scope": "source/byte identity and hermetic real Agent.step with external SDK Action stub; no assets/model/browser"
+}

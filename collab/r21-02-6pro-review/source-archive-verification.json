@@ -1,0 +1,109 @@
+{
+  "source_archive_sha256": "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996",
+  "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+  "verified_at_utc": "2026-12-04T15:26:16.337584+00:00",
+  "file_count": 20,
+  "files": [
+    {
+      "path": "frozen-source/beta-r2-r3/beta/generic/entry.ipynb",
+      "sha256": "9edea7251d7e7ab773a0e17fdd8e1cc1c5dd6f55d6e77a5746c15d34b0c60412",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/beta-r2-r3/beta/manifest.json",
+      "sha256": "f4604dee7d50fc0c489f2f6aaa38a95ce6bca6d9909b5252ec874e3070ac5a56",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/beta-r2-r3/build_beta.py",
+      "sha256": "35a97b3ce47a549c6946dc507fa4b68000c55f9cf7fed6c653f4054e0ff5355e",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/beta-r2-r3/inputs/apply_eyes.py",
+      "sha256": "98246fca365e3fd9e690088b59fd8d1a861a2230f397241368a68639037bafba",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/beta-r2-r3/inputs/evidence.py",
+      "sha256": "d6dcb40e04a9aae934f288e8391e0e02e07c9c90992d738110cc758cfa06f3aa",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/beta-r2-r3/inputs/integration.py",
+      "sha256": "d9e0c4e2de73e47e4fefc94d5ea4f42f9083ead667e3ad3f70e949a01e787b24",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/beta-r2-r3/inputs/rtc.trace.json",
+      "sha256": "b26bd3b089daa14a64adeb84fad22d8099c9b211ad23d3f5e7b88ffdc0ffcc69",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/eyes-r4/build_r4.py",
+      "sha256": "3c5d5f6b3e30bdab25a4c607c181908793c33bc1813623d523b13ae41378bdde",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/eyes-r4/candidate.ipynb",
+      "sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/eyes-r4/r4.py",
+      "sha256": "5d2a0aa4b9ba06bbaf503d298f9b2b732f6c114c6df6045995a2e7289cae10b3",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/eyes-r4/takeover-result.json",
+      "sha256": "3cc1d8f29bbbb9b13e0991d0e56de14bb7c2117bcdd564ba849c879804d4a403",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/eyes-r4/verify_r4.py",
+      "sha256": "d252c6374beeab7ebd5e0dfce42f45a807f248e5f37873e572871893587c8198",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/build_candidate.py",
+      "sha256": "cf1c4ea470bc7eb2af0092abca23599f76e3eaa0426f3ad9287db8828bb31d44",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/commit1/apply_rtc.py",
+      "sha256": "3cdb470704337868d060dfee72b93c2dc78fcf0f60190b85aaae200054dfbfe1",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/commit1/test_rtc.py",
+      "sha256": "3d9e5fee79b99f23c784a327bfab2a62af49958a91ae21088f4bd83f9b7292e2",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/commit2/apply_eyes.py",
+      "sha256": "98246fca365e3fd9e690088b59fd8d1a861a2230f397241368a68639037bafba",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/commit2/evidence.py",
+      "sha256": "3da9148a73006e443db2a0d8cdfc06f26a92a328b409b6e30ab19dc26082502a",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/commit2/integration.py",
+      "sha256": "76d66ddabb6e23efda063adf363b4a51d2eb82cbadadb52e2444a64b7cf042ae",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/commit2/test_evidence.py",
+      "sha256": "c3e81dd8a0b4a89337291d138bd258c45d644276abc12c604ee1ed716a6aca3d",
+      "matched": true
+    },
+    {
+      "path": "frozen-source/6pro-c45f58fa/cpu/run_cpu_pair.py",
+      "sha256": "c79a933d3a2f05b72eeb9432537bc6979d1d6bb74aeab08d890f439a71776091",
+      "matched": true
+    }
+  ],
+  "scope": "20 explicitly listed source files; no sealed content read; original archive unchanged"
+}

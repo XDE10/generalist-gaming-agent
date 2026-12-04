@@ -1,0 +1,23 @@
+{"evidence_state": "CPU \u529f\u80fd\u9a8c\u8bc1", "tests": 17, "failures": 0, "errors": 0}
+test_active_program_is_not_completed (__main__.EvidenceTests.test_active_program_is_not_completed) ... ok
+test_conflicting_sdk_frames_are_missing (__main__.EvidenceTests.test_conflicting_sdk_frames_are_missing) ... ok
+test_crop_and_epoch_boundaries_are_unknown (__main__.EvidenceTests.test_crop_and_epoch_boundaries_are_unknown) ... ok
+test_cross_observation_hash_conflict_cannot_resurrect (__main__.EvidenceTests.test_cross_observation_hash_conflict_cannot_resurrect) ... ok
+test_direction_requires_background (__main__.EvidenceTests.test_direction_requires_background) ... ok
+test_direction_with_calibrated_witness (__main__.EvidenceTests.test_direction_with_calibrated_witness) ... ok
+test_dropped_does_not_count (__main__.EvidenceTests.test_dropped_does_not_count) ... ok
+test_dynamic_background_does_not_mask_stronger_same_roi_action (__main__.EvidenceTests.test_dynamic_background_does_not_mask_stronger_same_roi_action) ... ok
+test_global_release_at_thirty_grids (__main__.EvidenceTests.test_global_release_at_thirty_grids) ... ok
+test_macro_ack_cursor_and_stop (__main__.EvidenceTests.test_macro_ack_cursor_and_stop) ... ok
+test_missing_baseline_keeps_completed_macro_cursor (__main__.EvidenceTests.test_missing_baseline_keeps_completed_macro_cursor) ... ok
+test_missing_intermediate_frames_is_unknown (__main__.EvidenceTests.test_missing_intermediate_frames_is_unknown) ... ok
+test_missing_receipt_is_unknown (__main__.EvidenceTests.test_missing_receipt_is_unknown) ... ok
+test_stale_background_evicted (__main__.EvidenceTests.test_stale_background_evicted) ... ok
+test_transient_return_to_same_endpoint_is_unknown (__main__.EvidenceTests.test_transient_return_to_same_endpoint_is_unknown) ... ok
+test_two_noeffect_cooldown_and_expiry (__main__.EvidenceTests.test_two_noeffect_cooldown_and_expiry) ... ok
+test_unrelated_pixel_response_is_not_effect (__main__.EvidenceTests.test_unrelated_pixel_response_is_not_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.061s
+
+OK

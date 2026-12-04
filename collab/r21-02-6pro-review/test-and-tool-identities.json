@@ -1,0 +1,21 @@
+{
+  "candidate_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+  "recorded_at_utc": "2026-12-04T15:26:16.337584+00:00",
+  "files": {
+    "review-fixes/build_review.py": "9782d5277f8e2ec20ec1f7015d7078cc0c4bff8a3ec6ea49c15414d82f88a58d",
+    "review-fixes/source_audit.py": "cbc62f447a7a8513f684e2196044334947436ca01d4347de25024c9eba528dd9",
+    "review-fixes/asset_admission.py": "af79e7d47a62ba0c152b22cf0809c152ef24998a58d00d1d19c33194e8a95135",
+    "review-fixes/preflight.py": "c6f40fb783f3fededcdc15dc4d898d4049cab50ca6189746a1a75fc011f6fca4",
+    "review-fixes/test_preflight.py": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+    "review-fixes/test_gate_evidence.py": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+    "review-fixes/benchmark_full_perception.py": "4accb4e95d426a500e7d73da1cb3415d749d501f89c6ecd5bfdbd7c256e0d656",
+    "review-fixes/patches/rtc_patch.py": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+    "review-fixes/patches/causal_patch.py": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+    "review-fixes/tests/runtime_loader.py": "58930fc7e67020d5e4ed89c70e5dbcb663bad8375bd24b3ea49422d6cb285e9a",
+    "review-fixes/tests/rtc_regressions.py": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+    "review-fixes/tests/test_causal.py": "5539c9b7fe780e4faf27f74c63ec1dd8873063995424bb70a4aef9d569541846",
+    "review-fixes/tests/test_source_identity.py": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+    "review-fixes/tests/test_build_attestation.py": "2e9b235178c72a9fd8c8074e51ae549fb2198892c02c3c7755f2b4dcdc187bc4"
+  },
+  "note": "Identity record of independently developed final regressions; not the missing original production preregistration"
+}

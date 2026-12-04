@@ -1,0 +1,11 @@
+{
+  "case": "dict_get_router",
+  "source": "def choose(info):\n    routes = {'invented_one': 'tap Space'}\n    return routes.get(info.get('game_id'), 'hold ArrowLeft')\n",
+  "actions": [
+    "tap Space",
+    "hold ArrowLeft"
+  ],
+  "identity_changes_action": true,
+  "tripwire_findings": [],
+  "scope": "synthetic executable negative for supplemental AST tripwire; no candidate code modification"
+}

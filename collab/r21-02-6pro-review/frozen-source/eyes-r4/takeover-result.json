@@ -1,0 +1,210 @@
+{
+  "harness": "D:\\Codex\\Artifacts\\gga-composer-dispatch\\eyes-r4\\verify_r4.py",
+  "assumptions": [
+    "Synthetic obs/frame only: FakeBrowser declared below; no real browser, model, GPU, or competition data.",
+    "EvidenceLedger + be_production_ui_* from pinned beta-r2-r3/inputs supply ledger timing baseline.",
+    "CtlState/QwenAgent are minimal stubs; only r4/integration patches are exercised.",
+    "Behavior tests drive real pair_interact_cycle/work_and_shop_cycle with scripted host.result.",
+    "Normalized click coords use 0..999 grid matching generic entry.ipynb controller grammar.",
+    "Shop NO_EFFECT cooldown expectation: 15 controller decision grids at grid_frames=4 (r4 contract)."
+  ],
+  "pinned_inputs": {
+    "evidence.py": "d6dcb40e04a9aae934f288e8391e0e02e07c9c90992d738110cc758cfa06f3aa",
+    "integration.py": "d9e0c4e2de73e47e4fefc94d5ea4f42f9083ead667e3ad3f70e949a01e787b24"
+  },
+  "scope": {
+    "candidate_cells": 21,
+    "r4_py_sha256": "5d2a0aa4b9ba06bbaf503d298f9b2b732f6c114c6df6045995a2e7289cae10b3",
+    "candidate_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+    "generic_entry_sha256": "9edea7251d7e7ab773a0e17fdd8e1cc1c5dd6f55d6e77a5746c15d34b0c60412",
+    "router_activation": "none_detected",
+    "compile": "ok"
+  },
+  "timing": {
+    "samples_total": 540,
+    "per_box_iterations": 270,
+    "boxes": {
+      "small": {
+        "r3_baseline_warm_ms": {
+          "p50_ms": 1.3684500000000002,
+          "p95_ms": 3.6984,
+          "max_ms": 38.1741,
+          "samples": 260
+        },
+        "r4_paired_path_warm_ms": {
+          "p50_ms": 1.55155,
+          "p95_ms": 3.8917,
+          "max_ms": 38.4845,
+          "samples": 260
+        },
+        "r4_control_helper_warm_ms": {
+          "p50_ms": 0.14675,
+          "p95_ms": 0.3737,
+          "max_ms": 1.6502,
+          "samples": 260
+        },
+        "r4_incremental_warm_ms": {
+          "p50_ms": 0.14675,
+          "p95_ms": 0.3737,
+          "max_ms": 1.6502,
+          "samples": 260
+        },
+        "r3_baseline_cold_init_ms": {
+          "p50_ms": 1.87175,
+          "p95_ms": 4.0912,
+          "max_ms": 4.8898,
+          "samples": 10
+        },
+        "r4_paired_path_cold_init_ms": {
+          "p50_ms": 2.0553,
+          "p95_ms": 4.1981,
+          "max_ms": 5.1656,
+          "samples": 10
+        },
+        "r4_control_helper_cold_init_ms": {
+          "p50_ms": 0.13915,
+          "p95_ms": 0.2758,
+          "max_ms": 0.4013,
+          "samples": 10
+        },
+        "r4_incremental_cold_init_ms": {
+          "p50_ms": 0.13915,
+          "p95_ms": 0.2758,
+          "max_ms": 0.4013,
+          "samples": 10
+        }
+      },
+      "worst": {
+        "r3_baseline_warm_ms": {
+          "p50_ms": 3.5197000000000003,
+          "p95_ms": 6.9159,
+          "max_ms": 71.8699,
+          "samples": 260
+        },
+        "r4_paired_path_warm_ms": {
+          "p50_ms": 3.6331499999999997,
+          "p95_ms": 7.1007,
+          "max_ms": 72.0236,
+          "samples": 260
+        },
+        "r4_control_helper_warm_ms": {
+          "p50_ms": 0.1316,
+          "p95_ms": 0.2613,
+          "max_ms": 2.085,
+          "samples": 260
+        },
+        "r4_incremental_warm_ms": {
+          "p50_ms": 0.1316,
+          "p95_ms": 0.2613,
+          "max_ms": 2.085,
+          "samples": 260
+        },
+        "r3_baseline_cold_init_ms": {
+          "p50_ms": 5.93,
+          "p95_ms": 7.077,
+          "max_ms": 7.1278,
+          "samples": 10
+        },
+        "r4_paired_path_cold_init_ms": {
+          "p50_ms": 6.1667000000000005,
+          "p95_ms": 7.2209,
+          "max_ms": 7.2755,
+          "samples": 10
+        },
+        "r4_control_helper_cold_init_ms": {
+          "p50_ms": 0.15555000000000002,
+          "p95_ms": 0.1702,
+          "max_ms": 0.3182,
+          "samples": 10
+        },
+        "r4_incremental_cold_init_ms": {
+          "p50_ms": 0.15555000000000002,
+          "p95_ms": 0.1702,
+          "max_ms": 0.3182,
+          "samples": 10
+        }
+      }
+    }
+  },
+  "behavior": {
+    "pair_source_target_end_repeat": {
+      "commands": [
+        "click 100 100",
+        "click 500 500",
+        "click 900 50"
+      ],
+      "repeat_first": "click 100 100",
+      "status": "pass"
+    },
+    "confirmed_vs_insufficient": {
+      "commands": [
+        "click 100 100",
+        ""
+      ],
+      "status": "pass"
+    },
+    "target_no_effect_try_next": {
+      "source": "click 100 100",
+      "target": "click 500 500",
+      "after_no_effect": "click 100 100",
+      "alternate_target": "click 600 600",
+      "status": "pass"
+    },
+    "work_burst_then_shop": {
+      "commands": [
+        "tap ArrowRight",
+        "tap ArrowRight",
+        "tap ArrowRight",
+        "tap ArrowRight",
+        "click 800 100",
+        "tap ArrowRight",
+        "tap ArrowRight",
+        "tap ArrowRight",
+        "tap ArrowRight",
+        "click 800 100"
+      ],
+      "primary_hits": 8,
+      "shop_hits": 2,
+      "status": "pass"
+    },
+    "shop_cooldown_15_grid": {
+      "cooldown_until": 160,
+      "retry_commands": [
+        "tap ArrowRight",
+        "click 800 100"
+      ],
+      "status": "pass"
+    },
+    "shop_mismatch_no_cooldown": {
+      "before": {},
+      "after": {},
+      "status": "pass"
+    },
+    "reset": {
+      "epoch_after_reset": 3,
+      "status": "pass"
+    },
+    "candidate_empty": {
+      "commands": [
+        ""
+      ],
+      "status": "pass"
+    },
+    "flag_off": {
+      "status": "pass"
+    },
+    "drag_path": {
+      "commands": [
+        ""
+      ],
+      "note": "see top-level drag.grammar"
+    }
+  },
+  "drag": {
+    "status": "supported",
+    "reason": "runner drag grammar available"
+  },
+  "status": "pass",
+  "ok": true,
+  "gaps": []
+}
