@@ -911,6 +911,7 @@ class CompilerController:
         self._launch_available_frame = 0
         self._quiet_launch_grids = 0
         self._uncertain_live_grids = 0
+        self._static_hud = {}
         self._previous_ui_hero: TargetHandle | None = None
 
     def _reset_vlm_game(self) -> None:
@@ -1591,8 +1592,13 @@ class CompilerController:
         if bootstrap.bootstrap_uncertain:
             self._confirm_recovery_picture(state, ledger, menu_generation, stamp.frame, cadence, ocr_result)
             self._confirm_live_gameplay(snapshot, state, menu_generation, stamp.frame, ocr_result)
+            if not (state.death_suspected or state.respawn_suspected):
+                self._confirm_static_gameplay(snapshot, view, bootstrap, cadence, ocr_result)
+            else:
+                self._static_hud.clear()
         else:
             self._uncertain_live_grids = 0
+            self._static_hud.clear()
 
         effect_frame = next_grid_frame(view)
         targets = ()
@@ -1724,6 +1730,59 @@ class CompilerController:
             "ocr_src_frame": getattr(source, "source_frame", None), "gameplay_signal": "ui_tracker_live",
         }
         self._turn_counts["ui_live_gameplay_handoffs"] += 1
+
+    def _confirm_static_gameplay(self, snapshot: Any, view: FrameView, bootstrap: Any,
+                                 cadence: int, ocr_result: Any) -> None:
+        """Complete a witnessed opening after two fresh HUD samples of a quiet board."""
+        if self._ui_handoff_confirmation is not None:
+            return
+        trace = getattr(bootstrap, "handoff_trace", ())
+        opening = trace[-1] if trace else {}
+        frame = view.stamp.frame
+        issued, applied = opening.get("issued_frame"), opening.get("applied_frame")
+        transition = opening.get("frame")
+        if (opening.get("reason") != "unverified_scene_change"
+                or opening.get("menu_gen") != bootstrap.menu_generation
+                or opening.get("control_exit") is not True
+                or any(opening.get(flag) for flag in ("menu_visible", "seen_menu_after_apply",
+                                                      "centered_submenu", "dialogue_continuation"))
+                or not all(type(value) is int for value in (issued, applied, transition))
+                or not issued < applied <= transition <= frame <= transition + 12 * cadence
+                or snapshot.is_blocking_ui or snapshot.state not in {"unknown", "gameplay"}
+                or view.facts.get("scene_changed") != TriState.FALSE
+                or view.input_state.get("observation_freshness", {}).get("source_advanced") is not True):
+            self._static_hud.clear()
+            return
+        if ocr_result is None:
+            return
+        source = ocr_result.stamp
+        if (source.episode_epoch != view.stamp.episode_epoch or source.menu_epoch != bootstrap.menu_generation
+                or not max(applied + 1, frame - 2 * cadence) <= source.source_frame <= frame):
+            return
+        boxes = ocr_result.boxes[:48]
+        hud = NumericHUDTracker._locate(boxes, source.source_frame)
+        if (_submenu_visible(boxes) or _dialogue_controls(boxes)[0]
+                or any(box.conf >= .65 and (TERMINAL_UI.search(box.text.lower())
+                       or _UI_HANDOFF_MENU_LABEL.fullmatch(box.text.strip().rstrip("!."))) for box in boxes)
+                or not hud.keys() - {"best_score_delta"}
+                or any(hud[name].value <= 0 for name in ("health_delta", "lives_delta") if name in hud)):
+            self._static_hud.clear()
+            return
+        corroborated = any(
+            0 < reading.frame - prior.frame <= 4 * cadence and reading.same_region(prior)
+            for name, reading in hud.items() if name != "best_score_delta"
+            and (prior := self._static_hud.get(name)) is not None
+        )
+        self._static_hud = hud
+        if not corroborated:
+            return
+        self._ui_handoff = None
+        self._ui_handoff_confirmation = {
+            "frame": frame, "menu_gen": bootstrap.menu_generation, "state": "CONFIRMED",
+            "reason": "static_gameplay_handoff", "issued_frame": issued, "applied_frame": applied,
+            "ocr_src_frame": source.source_frame, "gameplay_signal": "repeated_post_opening_hud",
+        }
+        self._turn_counts["ui_static_gameplay_handoffs"] += 1
 
     @staticmethod
     def _recovery_click(view: FrameView, target: TargetHandle, evidence: str, skill: str) -> ActionProposal:
