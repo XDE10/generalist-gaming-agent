@@ -1,6 +1,6 @@
 {
   "scope": "180-second Forge screening, seed 42, both arms no public routes. Confirm at 600 seconds.",
-  "completed": 4,
+  "completed": 5,
   "expected": 6,
   "split": {
     "main": {
@@ -10,8 +10,8 @@
     },
     "blindspot": {
       "expected": 6,
-      "complete": 4,
-      "mean_delta": 0.10675595238095238
+      "complete": 5,
+      "mean_delta": 0.0854047619047619
     },
     "replicated_raw": {
       "expected": 0,
@@ -25,7 +25,8 @@
     "s21_survivor_draft",
     "s22_sigil_deck",
     "s23_crate_vault",
-    "s26_prism_paddle"
+    "s26_prism_paddle",
+    "s28_lore_gate"
   ],
   "errors": {}
 }
