@@ -1,0 +1,40 @@
+{
+  "pr18": {
+    "score_changes": [
+      [
+        301,
+        319
+      ],
+      [
+        2801,
+        344
+      ]
+    ],
+    "actor_step_p50_ms": 42.45,
+    "fallback_frames": [
+      708,
+      1160,
+      1608
+    ],
+    "decisions": 512,
+    "score_read_errors": []
+  },
+  "without_receipt_text": {
+    "score_changes": [
+      [
+        301,
+        319
+      ],
+      [
+        3201,
+        344
+      ]
+    ],
+    "actor_step_p50_ms": 263.22,
+    "fallback_frames": [
+      2960
+    ],
+    "decisions": 434,
+    "score_read_errors": []
+  }
+}
