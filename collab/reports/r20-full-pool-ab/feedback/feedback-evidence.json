@@ -1,0 +1,466 @@
+{
+  "scope": "180-second paired development screen",
+  "games": [
+    {
+      "game": "s21_survivor_draft",
+      "arms": {
+        "upstream": {
+          "raw": 484,
+          "normalized": 0.2688888888888889,
+          "coach_calls": 18,
+          "fallbacks": 0,
+          "trace": {
+            "grids": 786,
+            "p50_step_ms": 54.61,
+            "first_nonzero": {
+              "frame": 201,
+              "phase": "playing",
+              "score": 2,
+              "best_score": 2
+            },
+            "fallback_increases": [],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 640,
+                    "y": 144
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 640,
+                    "y": 144
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 640,
+                    "y": 144
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "pr18": {
+          "raw": 446,
+          "normalized": 0.2477777777777778,
+          "coach_calls": 7,
+          "fallbacks": 1,
+          "trace": {
+            "grids": 572,
+            "p50_step_ms": 56.0,
+            "first_nonzero": {
+              "frame": 301,
+              "phase": "playing",
+              "score": 6,
+              "best_score": 6
+            },
+            "fallback_increases": [
+              1856
+            ],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 640,
+                    "y": 144
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 640,
+                    "y": 144
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 640,
+                    "y": 144
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "normalized_delta": -0.02111111111111111
+    },
+    {
+      "game": "s22_sigil_deck",
+      "arms": {
+        "pr18": {
+          "raw": 18,
+          "normalized": 0.025714285714285714,
+          "coach_calls": 9,
+          "fallbacks": 1,
+          "trace": {
+            "grids": 339,
+            "p50_step_ms": 381.1,
+            "first_nonzero": {
+              "frame": 201,
+              "phase": "playing",
+              "score": 12,
+              "best_score": 12
+            },
+            "fallback_increases": [
+              2136
+            ],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 800,
+                    "y": 180
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "upstream": {
+          "raw": 24,
+          "normalized": 0.03428571428571429,
+          "coach_calls": 6,
+          "fallbacks": 1,
+          "trace": {
+            "grids": 304,
+            "p50_step_ms": 423.14,
+            "first_nonzero": {
+              "frame": 201,
+              "phase": "playing",
+              "score": 12,
+              "best_score": 12
+            },
+            "fallback_increases": [
+              2816
+            ],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 800,
+                    "y": 180
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "normalized_delta": -0.008571428571428574
+    },
+    {
+      "game": "s23_crate_vault",
+      "arms": {
+        "upstream": {
+          "raw": 344,
+          "normalized": 0.38222222222222224,
+          "coach_calls": 9,
+          "fallbacks": 1,
+          "trace": null
+        },
+        "pr18": {
+          "raw": 675,
+          "normalized": 0.75,
+          "coach_calls": 7,
+          "fallbacks": 4,
+          "trace": null
+        }
+      },
+      "normalized_delta": 0.36777777777777776
+    },
+    {
+      "game": "s24_gem_cascade",
+      "arms": {
+        "upstream": {
+          "raw": 2660,
+          "normalized": 1.0,
+          "coach_calls": 7,
+          "fallbacks": 0,
+          "trace": {
+            "grids": 252,
+            "p50_step_ms": 479.29,
+            "first_nonzero": {
+              "frame": 401,
+              "phase": "playing",
+              "score": 300,
+              "best_score": 300
+            },
+            "fallback_increases": [],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 480,
+                    "y": 192
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 480,
+                    "y": 192
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 480,
+                    "y": 192
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "pr18": {
+          "raw": 1300,
+          "normalized": 0.5416666666666666,
+          "coach_calls": 8,
+          "fallbacks": 2,
+          "trace": {
+            "grids": 276,
+            "p50_step_ms": 471.14,
+            "first_nonzero": {
+              "frame": 801,
+              "phase": "playing",
+              "score": 30,
+              "best_score": 30
+            },
+            "fallback_increases": [
+              796,
+              1616
+            ],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 480,
+                    "y": 192
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 480,
+                    "y": 192
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 480,
+                    "y": 192
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "normalized_delta": -0.45833333333333337
+    },
+    {
+      "game": "s26_prism_paddle",
+      "arms": {
+        "pr18": {
+          "raw": 583,
+          "normalized": 0.2082142857142857,
+          "coach_calls": 15,
+          "fallbacks": 0,
+          "trace": null
+        },
+        "upstream": {
+          "raw": 334,
+          "normalized": 0.11928571428571429,
+          "coach_calls": 20,
+          "fallbacks": 0,
+          "trace": null
+        }
+      },
+      "normalized_delta": 0.08892857142857143
+    },
+    {
+      "game": "s28_lore_gate",
+      "arms": {
+        "pr18": {
+          "raw": 3360,
+          "normalized": 1.0,
+          "coach_calls": 4,
+          "fallbacks": 2,
+          "trace": {
+            "grids": 465,
+            "p50_step_ms": 66.93,
+            "first_nonzero": {
+              "frame": 301,
+              "phase": "playing",
+              "score": 50,
+              "best_score": 50
+            },
+            "fallback_increases": [
+              1588,
+              2676
+            ],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 800,
+                    "y": 180
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "upstream": {
+          "raw": 5320,
+          "normalized": 1.0,
+          "coach_calls": 17,
+          "fallbacks": 0,
+          "trace": {
+            "grids": 706,
+            "p50_step_ms": 67.62,
+            "first_nonzero": {
+              "frame": 201,
+              "phase": "playing",
+              "score": 100,
+              "best_score": 100
+            },
+            "fallback_increases": [],
+            "first_action": {
+              "frame": 8,
+              "tool": "sequence",
+              "params": {
+                "steps": [
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 50,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [
+                      "left"
+                    ],
+                    "duration_ms": 100,
+                    "x": 800,
+                    "y": 180
+                  },
+                  {
+                    "keys": [],
+                    "buttons": [],
+                    "duration_ms": 0,
+                    "x": 800,
+                    "y": 180
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "normalized_delta": 0.0
+    }
+  ],
+  "limits": "Temporal alignment locates candidate intervals. Score changes and receipts alone do not identify causality."
+}
