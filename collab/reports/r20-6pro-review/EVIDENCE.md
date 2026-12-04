@@ -30,6 +30,6 @@ official-targeted-probe.json records a CPU replay at frame 16. The official gate
 
 ## 6Pro review output
 
-[6pro-report.txt](6pro-report.txt) is the exact report supplied for this handoff. Its SHA-256 is c850e6b9b53db392d5a1d4970c7028fd0ff61a6446bb2a78a09ede5a2623b7c4. Its findings and reported CPU checks are attributable to 6Pro. The separate Markdown export, ZIP, CSV ledger, and JSONL annotations listed inside the report have not been received in this checkout.
+[6pro-report.txt](outputs/6pro/6pro-report.txt) is the exact report supplied for this handoff. Its SHA-256 is c850e6b9b53db392d5a1d4970c7028fd0ff61a6446bb2a78a09ede5a2623b7c4. Its findings and reported CPU checks are attributable to 6Pro. The separate Markdown export, ZIP, CSV ledger, and JSONL annotations listed inside the report have not been received in this checkout.
 
-Further outputs and replies go in this evidence branch. Link the producing commit or draft PR and include paths and hashes when handing off to the next reviewer.
+Store review deliverables under `outputs/` in this evidence directory, grouped by producer. Store 6Pro results in `outputs/6pro/` and Argon results in `outputs/argon/`. Link the producing commit or draft PR and include paths and hashes when handing off to the next reviewer.
