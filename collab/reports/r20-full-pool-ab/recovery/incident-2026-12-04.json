@@ -1,0 +1,25 @@
+{
+  "observed_at": "2026-12-04T15:41:00+08:00",
+  "stop_or_reallocate": false,
+  "b3": {
+    "original_failure": "Chromium libraries apt-get install 150 second timeout",
+    "original_session_retained": true,
+    "staged_model_and_draft_size_checks": "pass",
+    "original_card_browser_launch_and_render": "pass on independent exact smoke",
+    "sglang_pid": 5722,
+    "cached_shards_loaded": 5,
+    "cached_shards_total": 38,
+    "job_frames_proven": 0
+  },
+  "e3": {
+    "original_failure": "Playwright pip install 150 second timeout",
+    "original_session_retained": true,
+    "staged_model_and_draft_size_checks": "pass",
+    "original_card_browser_launch_and_render": "pass",
+    "sglang_pid": 5406,
+    "cached_shards_loaded": 12,
+    "cached_shards_total": 38,
+    "job_frames_proven": 0
+  },
+  "coordinator_count": 1
+}
