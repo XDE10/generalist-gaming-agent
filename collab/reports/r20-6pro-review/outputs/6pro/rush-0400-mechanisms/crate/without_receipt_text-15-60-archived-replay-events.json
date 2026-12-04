@@ -1,0 +1,5336 @@
+{
+  "evidence_state": "CPU 功能验证",
+  "note": "Archived deterministic replay, NOT original GPU pixel evidence. Replay was not rerun in this audit; no game source read. Does not establish production NO_EFFECT.",
+  "rows": [
+    {
+      "frame": 304,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          5
+        ],
+        "level": 1,
+        "steps": 58
+      },
+      "after": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 57
+      }
+    },
+    {
+      "frame": 312,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 57
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 56
+      }
+    },
+    {
+      "frame": 320,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 56
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 55
+      }
+    },
+    {
+      "frame": 328,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 55
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 54
+      }
+    },
+    {
+      "frame": 336,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 54
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 53
+      }
+    },
+    {
+      "frame": 352,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 53
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 52
+      }
+    },
+    {
+      "frame": 354,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 52
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 360,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 50
+      }
+    },
+    {
+      "frame": 368,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 50
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 50
+      }
+    },
+    {
+      "frame": 376,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 50
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 49
+      }
+    },
+    {
+      "frame": 384,
+      "kind": "key",
+      "code": "Enter",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 49
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 49
+      }
+    },
+    {
+      "frame": 392,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 49
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 400,
+      "kind": "key",
+      "code": "Space",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 424,
+      "kind": "pointer",
+      "x": 400,
+      "y": 496,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 432,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 47
+      }
+    },
+    {
+      "frame": 440,
+      "kind": "pointer",
+      "x": 400,
+      "y": 608,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 47
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 47
+      }
+    },
+    {
+      "frame": 448,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 47
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 46
+      }
+    },
+    {
+      "frame": 456,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 46
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      }
+    },
+    {
+      "frame": 458,
+      "kind": "key",
+      "code": "Enter",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      }
+    },
+    {
+      "frame": 464,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 44
+      }
+    },
+    {
+      "frame": 472,
+      "kind": "pointer",
+      "x": 400,
+      "y": 304,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 44
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 44
+      }
+    },
+    {
+      "frame": 484,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 44
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      }
+    },
+    {
+      "frame": 486,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      }
+    },
+    {
+      "frame": 489,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      }
+    },
+    {
+      "frame": 492,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      }
+    },
+    {
+      "frame": 494,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      }
+    },
+    {
+      "frame": 496,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 508,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 516,
+      "kind": "pointer",
+      "x": 400,
+      "y": 304,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 524,
+      "kind": "pointer",
+      "x": 400,
+      "y": 704,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 532,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 540,
+      "kind": "pointer",
+      "x": 256,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 564,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 572,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 41
+      }
+    },
+    {
+      "frame": 580,
+      "kind": "key",
+      "code": "Enter",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 41
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 41
+      }
+    },
+    {
+      "frame": 588,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 41
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 40
+      }
+    },
+    {
+      "frame": 596,
+      "kind": "key",
+      "code": "Space",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 40
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 40
+      }
+    },
+    {
+      "frame": 620,
+      "kind": "pointer",
+      "x": 400,
+      "y": 496,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 40
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 40
+      }
+    },
+    {
+      "frame": 628,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 40
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 39
+      }
+    },
+    {
+      "frame": 636,
+      "kind": "pointer",
+      "x": 400,
+      "y": 608,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 39
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 39
+      }
+    },
+    {
+      "frame": 644,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 39
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 38
+      }
+    },
+    {
+      "frame": 652,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 38
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 37
+      }
+    },
+    {
+      "frame": 654,
+      "kind": "key",
+      "code": "Enter",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 37
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 37
+      }
+    },
+    {
+      "frame": 676,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 37
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 37
+      }
+    },
+    {
+      "frame": 678,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 37
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      }
+    },
+    {
+      "frame": 681,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      }
+    },
+    {
+      "frame": 684,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      }
+    },
+    {
+      "frame": 686,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      }
+    },
+    {
+      "frame": 688,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 34
+      }
+    },
+    {
+      "frame": 690,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 34
+      },
+      "after": {
+        "hero": [
+          4,
+          2
+        ],
+        "level": 1,
+        "steps": 33
+      }
+    },
+    {
+      "frame": 693,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          2
+        ],
+        "level": 1,
+        "steps": 33
+      },
+      "after": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 32
+      }
+    },
+    {
+      "frame": 696,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 32
+      },
+      "after": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 32
+      }
+    },
+    {
+      "frame": 698,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 32
+      },
+      "after": {
+        "hero": [
+          4,
+          2
+        ],
+        "level": 1,
+        "steps": 31
+      }
+    },
+    {
+      "frame": 701,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          2
+        ],
+        "level": 1,
+        "steps": 31
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 30
+      }
+    },
+    {
+      "frame": 704,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 30
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 30
+      }
+    },
+    {
+      "frame": 706,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 30
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 29
+      }
+    },
+    {
+      "frame": 708,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 29
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 29
+      }
+    },
+    {
+      "frame": 710,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 29
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 28
+      }
+    },
+    {
+      "frame": 713,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 28
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      }
+    },
+    {
+      "frame": 716,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      }
+    },
+    {
+      "frame": 718,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      }
+    },
+    {
+      "frame": 720,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      }
+    },
+    {
+      "frame": 722,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 27
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 26
+      }
+    },
+    {
+      "frame": 725,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 26
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      }
+    },
+    {
+      "frame": 728,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      }
+    },
+    {
+      "frame": 730,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      }
+    },
+    {
+      "frame": 732,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      }
+    },
+    {
+      "frame": 734,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 25
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 24
+      }
+    },
+    {
+      "frame": 737,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 24
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      }
+    },
+    {
+      "frame": 740,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      }
+    },
+    {
+      "frame": 742,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      }
+    },
+    {
+      "frame": 744,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      }
+    },
+    {
+      "frame": 746,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 23
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 22
+      }
+    },
+    {
+      "frame": 749,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 22
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 752,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 754,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 756,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 758,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 20
+      }
+    },
+    {
+      "frame": 761,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 20
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 764,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 766,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 768,
+      "kind": "pointer",
+      "x": 544,
+      "y": 180,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 770,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 18
+      }
+    },
+    {
+      "frame": 773,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 18
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      }
+    },
+    {
+      "frame": 776,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 16
+      }
+    },
+    {
+      "frame": 778,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 16
+      },
+      "after": {
+        "hero": [
+          4,
+          6
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 780,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          6
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          3,
+          6
+        ],
+        "level": 1,
+        "steps": 14
+      }
+    },
+    {
+      "frame": 782,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          6
+        ],
+        "level": 1,
+        "steps": 14
+      },
+      "after": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 13
+      }
+    },
+    {
+      "frame": 785,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 13
+      },
+      "after": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 13
+      }
+    },
+    {
+      "frame": 788,
+      "kind": "pointer",
+      "x": 544,
+      "y": 493,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 13
+      },
+      "after": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 13
+      }
+    },
+    {
+      "frame": 790,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 13
+      },
+      "after": {
+        "hero": [
+          2,
+          7
+        ],
+        "level": 1,
+        "steps": 12
+      }
+    },
+    {
+      "frame": 793,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          7
+        ],
+        "level": 1,
+        "steps": 12
+      },
+      "after": {
+        "hero": [
+          1,
+          7
+        ],
+        "level": 1,
+        "steps": 11
+      }
+    },
+    {
+      "frame": 796,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          7
+        ],
+        "level": 1,
+        "steps": 11
+      },
+      "after": {
+        "hero": [
+          1,
+          6
+        ],
+        "level": 1,
+        "steps": 10
+      }
+    },
+    {
+      "frame": 798,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          6
+        ],
+        "level": 1,
+        "steps": 10
+      },
+      "after": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 9
+      }
+    },
+    {
+      "frame": 800,
+      "kind": "pointer",
+      "x": 400,
+      "y": 640,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 9
+      },
+      "after": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 9
+      }
+    },
+    {
+      "frame": 802,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 9
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 8
+      }
+    },
+    {
+      "frame": 805,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 8
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 7
+      }
+    },
+    {
+      "frame": 808,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 7
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 6
+      }
+    },
+    {
+      "frame": 812,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 6
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 6
+      }
+    },
+    {
+      "frame": 814,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 6
+      },
+      "after": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 5
+      }
+    },
+    {
+      "frame": 817,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          2
+        ],
+        "level": 1,
+        "steps": 5
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 4
+      }
+    },
+    {
+      "frame": 820,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 4
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 3
+      }
+    },
+    {
+      "frame": 822,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 3
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      }
+    },
+    {
+      "frame": 824,
+      "kind": "pointer",
+      "x": 400,
+      "y": 320,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      }
+    },
+    {
+      "frame": 826,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      }
+    },
+    {
+      "frame": 829,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      }
+    },
+    {
+      "frame": 832,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 2
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 834,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 836,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 838,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 841,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 844,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 846,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 848,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 852,
+      "kind": "pointer",
+      "x": 544,
+      "y": 180,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      }
+    },
+    {
+      "frame": 854,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "phase_changed",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 1
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 857,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 860,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 862,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 864,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 866,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 869,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      }
+    },
+    {
+      "frame": 872,
+      "kind": "pointer",
+      "x": 399,
+      "y": 525,
+      "button": "left",
+      "effect": "phase_changed",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 0
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 0,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 880,
+      "kind": "pointer",
+      "x": 399,
+      "y": 525,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 0,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 0,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 892,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 0,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 0,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 894,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "level_changed",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 0,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          2,
+          5
+        ],
+        "level": 1,
+        "steps": 58
+      }
+    },
+    {
+      "frame": 897,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          5
+        ],
+        "level": 1,
+        "steps": 58
+      },
+      "after": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 57
+      }
+    },
+    {
+      "frame": 900,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          5
+        ],
+        "level": 1,
+        "steps": 57
+      },
+      "after": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 56
+      }
+    },
+    {
+      "frame": 902,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          4
+        ],
+        "level": 1,
+        "steps": 56
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 55
+      }
+    },
+    {
+      "frame": 904,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 55
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 54
+      }
+    },
+    {
+      "frame": 908,
+      "kind": "pointer",
+      "x": 320,
+      "y": 493,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 54
+      },
+      "after": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 54
+      }
+    },
+    {
+      "frame": 910,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          3
+        ],
+        "level": 1,
+        "steps": 54
+      },
+      "after": {
+        "hero": [
+          3,
+          3
+        ],
+        "level": 1,
+        "steps": 53
+      }
+    },
+    {
+      "frame": 913,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          3
+        ],
+        "level": 1,
+        "steps": 53
+      },
+      "after": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 52
+      }
+    },
+    {
+      "frame": 920,
+      "kind": "pointer",
+      "x": 320,
+      "y": 338,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 52
+      },
+      "after": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 52
+      }
+    },
+    {
+      "frame": 922,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          3
+        ],
+        "level": 1,
+        "steps": 52
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 925,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 932,
+      "kind": "pointer",
+      "x": 320,
+      "y": 493,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 934,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 937,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 944,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      }
+    },
+    {
+      "frame": 946,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 51
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 50
+      }
+    },
+    {
+      "frame": 949,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 50
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 49
+      }
+    },
+    {
+      "frame": 952,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 49
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 48
+      }
+    },
+    {
+      "frame": 954,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 48
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 47
+      }
+    },
+    {
+      "frame": 956,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 47
+      },
+      "after": {
+        "hero": [
+          3,
+          2
+        ],
+        "level": 1,
+        "steps": 46
+      }
+    },
+    {
+      "frame": 958,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          2
+        ],
+        "level": 1,
+        "steps": 46
+      },
+      "after": {
+        "hero": [
+          3,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      }
+    },
+    {
+      "frame": 960,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          3,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      },
+      "after": {
+        "hero": [
+          3,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      }
+    },
+    {
+      "frame": 962,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          3
+        ],
+        "level": 1,
+        "steps": 45
+      },
+      "after": {
+        "hero": [
+          3,
+          2
+        ],
+        "level": 1,
+        "steps": 44
+      }
+    },
+    {
+      "frame": 965,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          2
+        ],
+        "level": 1,
+        "steps": 44
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      }
+    },
+    {
+      "frame": 968,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 43
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      }
+    },
+    {
+      "frame": 970,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 42
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 41
+      }
+    },
+    {
+      "frame": 972,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 41
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 40
+      }
+    },
+    {
+      "frame": 974,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 40
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 39
+      }
+    },
+    {
+      "frame": 976,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 39
+      },
+      "after": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 39
+      }
+    },
+    {
+      "frame": 978,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          3
+        ],
+        "level": 1,
+        "steps": 39
+      },
+      "after": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 38
+      }
+    },
+    {
+      "frame": 981,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          2
+        ],
+        "level": 1,
+        "steps": 38
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 37
+      }
+    },
+    {
+      "frame": 984,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 37
+      },
+      "after": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 37
+      }
+    },
+    {
+      "frame": 986,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          1,
+          1
+        ],
+        "level": 1,
+        "steps": 37
+      },
+      "after": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      }
+    },
+    {
+      "frame": 988,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          2,
+          1
+        ],
+        "level": 1,
+        "steps": 36
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      }
+    },
+    {
+      "frame": 992,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      }
+    },
+    {
+      "frame": 994,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      }
+    },
+    {
+      "frame": 997,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      }
+    },
+    {
+      "frame": 1000,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      },
+      "after": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      }
+    },
+    {
+      "frame": 1002,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          1
+        ],
+        "level": 1,
+        "steps": 35
+      },
+      "after": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 34
+      }
+    },
+    {
+      "frame": 1004,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          1
+        ],
+        "level": 1,
+        "steps": 34
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 33
+      }
+    },
+    {
+      "frame": 1008,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 33
+      },
+      "after": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 33
+      }
+    },
+    {
+      "frame": 1010,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          1
+        ],
+        "level": 1,
+        "steps": 33
+      },
+      "after": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 32
+      }
+    },
+    {
+      "frame": 1013,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          2
+        ],
+        "level": 1,
+        "steps": 32
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 31
+      }
+    },
+    {
+      "frame": 1016,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 31
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 31
+      }
+    },
+    {
+      "frame": 1020,
+      "kind": "pointer",
+      "x": 544,
+      "y": 180,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 31
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 31
+      }
+    },
+    {
+      "frame": 1022,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 31
+      },
+      "after": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 30
+      }
+    },
+    {
+      "frame": 1025,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 30
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 29
+      }
+    },
+    {
+      "frame": 1028,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 29
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 28
+      }
+    },
+    {
+      "frame": 1030,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 28
+      },
+      "after": {
+        "hero": [
+          4,
+          6
+        ],
+        "level": 1,
+        "steps": 27
+      }
+    },
+    {
+      "frame": 1032,
+      "kind": "key",
+      "code": "ArrowLeft",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          6
+        ],
+        "level": 1,
+        "steps": 27
+      },
+      "after": {
+        "hero": [
+          3,
+          6
+        ],
+        "level": 1,
+        "steps": 26
+      }
+    },
+    {
+      "frame": 1034,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          6
+        ],
+        "level": 1,
+        "steps": 26
+      },
+      "after": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 25
+      }
+    },
+    {
+      "frame": 1037,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 25
+      },
+      "after": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 25
+      }
+    },
+    {
+      "frame": 1040,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          3,
+          7
+        ],
+        "level": 1,
+        "steps": 25
+      },
+      "after": {
+        "hero": [
+          4,
+          7
+        ],
+        "level": 1,
+        "steps": 24
+      }
+    },
+    {
+      "frame": 1042,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          4,
+          7
+        ],
+        "level": 1,
+        "steps": 24
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 23
+      }
+    },
+    {
+      "frame": 1044,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 23
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 23
+      }
+    },
+    {
+      "frame": 1046,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 23
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 22
+      }
+    },
+    {
+      "frame": 1049,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 22
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 1052,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 1054,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 21
+      }
+    },
+    {
+      "frame": 1056,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 21
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 20
+      }
+    },
+    {
+      "frame": 1058,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 20
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1060,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1063,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1072,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1074,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1077,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1080,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1082,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1084,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1086,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1089,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1092,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      }
+    },
+    {
+      "frame": 1096,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 19
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 18
+      }
+    },
+    {
+      "frame": 1098,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 18
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      }
+    },
+    {
+      "frame": 1100,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      }
+    },
+    {
+      "frame": 1103,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      }
+    },
+    {
+      "frame": 1104,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 17
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 16
+      }
+    },
+    {
+      "frame": 1106,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 16
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1109,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1112,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1114,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1117,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1120,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1122,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1124,
+      "kind": "pointer",
+      "x": 322,
+      "y": 186,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1126,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1129,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1132,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1134,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1136,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1140,
+      "kind": "pointer",
+      "x": 400,
+      "y": 400,
+      "button": "left",
+      "effect": "unchanged",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1142,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1145,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1148,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1150,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1152,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1154,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1157,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1160,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1162,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1164,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1166,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1169,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1172,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1174,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      }
+    },
+    {
+      "frame": 1176,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          7
+        ],
+        "level": 1,
+        "steps": 15
+      },
+      "after": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 14
+      }
+    },
+    {
+      "frame": 1178,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          6
+        ],
+        "level": 1,
+        "steps": 14
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 13
+      }
+    },
+    {
+      "frame": 1180,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 13
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 13
+      }
+    },
+    {
+      "frame": 1183,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 13
+      },
+      "after": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 13
+      }
+    },
+    {
+      "frame": 1188,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          5
+        ],
+        "level": 1,
+        "steps": 13
+      },
+      "after": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 12
+      }
+    },
+    {
+      "frame": 1190,
+      "kind": "key",
+      "code": "ArrowUp",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 12
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 11
+      }
+    },
+    {
+      "frame": 1192,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 11
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 11
+      }
+    },
+    {
+      "frame": 1195,
+      "kind": "key",
+      "code": "ArrowRight",
+      "effect": "wall",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 11
+      },
+      "after": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 11
+      }
+    },
+    {
+      "frame": 1200,
+      "kind": "key",
+      "code": "ArrowDown",
+      "effect": "hero_moved",
+      "before": {
+        "hero": [
+          5,
+          3
+        ],
+        "level": 1,
+        "steps": 11
+      },
+      "after": {
+        "hero": [
+          5,
+          4
+        ],
+        "level": 1,
+        "steps": 10
+      }
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "evidence_state": "开发对照",
+  "source_url": "https://github.com/XDE10/generalist-gaming-agent/blob/ba38799a/collab/reports/r19-kaggle-breakpoints/summary.json",
+  "pairs": [
+    {
+      "game": "s22_sigil_deck",
+      "commits": [
+        "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+        "9aa2cec8223265dbbeef71525d671dacdad777c4"
+      ],
+      "arms": {
+        "baseline": {
+          "raw_score": 0,
+          "normalized_score": 0,
+          "generation_attempts": 0,
+          "official_action_receipts": {
+            "accepted_non_skip": 3,
+            "accepted_skip": 2996,
+            "refused": 0,
+            "reported_drops": 0,
+            "first_accepted_non_skip_frame": 20
+          },
+          "no_effect_definition": "no_verified_effect_observed_in_deadline_not_proof_of_zero_effect"
+        },
+        "candidate": {
+          "raw_score": 0,
+          "normalized_score": 0,
+          "generation_attempts": 0,
+          "official_action_receipts": {
+            "accepted_non_skip": 3,
+            "accepted_skip": 2996,
+            "refused": 0,
+            "reported_drops": 0,
+            "first_accepted_non_skip_frame": 20
+          },
+          "no_effect_definition": "no_verified_effect_observed_in_deadline_not_proof_of_zero_effect"
+        }
+      }
+    },
+    {
+      "game": "s21_survivor_draft",
+      "commits": [
+        "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+        "9aa2cec8223265dbbeef71525d671dacdad777c4"
+      ],
+      "arms": {
+        "baseline": {
+          "raw_score": 2164,
+          "normalized_score": 1,
+          "generation_attempts": 1,
+          "official_action_receipts": {
+            "accepted_non_skip": 15,
+            "accepted_skip": 2984,
+            "refused": 0,
+            "reported_drops": 0,
+            "first_accepted_non_skip_frame": 20
+          },
+          "no_effect_definition": "no_verified_effect_observed_in_deadline_not_proof_of_zero_effect"
+        },
+        "candidate": {
+          "raw_score": 2164,
+          "normalized_score": 1,
+          "generation_attempts": 2,
+          "official_action_receipts": {
+            "accepted_non_skip": 15,
+            "accepted_skip": 2984,
+            "refused": 0,
+            "reported_drops": 0,
+            "first_accepted_non_skip_frame": 20
+          },
+          "no_effect_definition": "no_verified_effect_observed_in_deadline_not_proof_of_zero_effect"
+        }
+      }
+    },
+    {
+      "game": "s23_crate_vault",
+      "commits": [
+        "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+        "9aa2cec8223265dbbeef71525d671dacdad777c4"
+      ],
+      "arms": {
+        "baseline": {
+          "raw_score": 0,
+          "normalized_score": 0,
+          "generation_attempts": 1,
+          "official_action_receipts": {
+            "accepted_non_skip": 3,
+            "accepted_skip": 2996,
+            "refused": 0,
+            "reported_drops": 0,
+            "first_accepted_non_skip_frame": 20
+          },
+          "no_effect_definition": "no_verified_effect_observed_in_deadline_not_proof_of_zero_effect"
+        },
+        "candidate": {
+          "raw_score": 0,
+          "normalized_score": 0,
+          "generation_attempts": 2,
+          "official_action_receipts": {
+            "accepted_non_skip": 3,
+            "accepted_skip": 2996,
+            "refused": 0,
+            "reported_drops": 0,
+            "first_accepted_non_skip_frame": 20
+          },
+          "no_effect_definition": "no_verified_effect_observed_in_deadline_not_proof_of_zero_effect"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "evidence_state": "[CPU 功能验证]",
+  "scope": "local source and PDF audit; CPU fixtures only; no GPU score",
+  "papers": [
+    {
+      "id": "P1",
+      "path": "D:/Projects/generalist-gaming-agent/PlayScriptBench-2611.27741.pdf",
+      "sha256": "655502f7196726046bd90a8cfcfad5198a8be72d955ce5bc4bb78938fb600c2b",
+      "pages_read": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "claims": "Oracle swap 0.052 vs 0.600 for Qwen 3.6 Plus; API/prompt split; main table 0.562 retained"
+    },
+    {
+      "id": "P2",
+      "path": "D:/Projects/generalist-gaming-agent/AutoPILOT-2611.28202.pdf",
+      "sha256": "9ba84e453ebc09f016de057da413f4e408cd602ccc9c2c01baae2274b71eb38c",
+      "pages_read": [
+        4,
+        5,
+        6,
+        9,
+        16,
+        17,
+        18,
+        27
+      ],
+      "claims": "120 games=40/40/40; macro/controller handoff; 120s timeout; 1CPU 1GB 60sCPU; screen watch is not causal proof"
+    }
+  ],
+  "repositories": [
+    {
+      "id": "C1",
+      "path": "D:/Projects/generalist-gaming-agent/local_game_pool/external_sources/AutoPILOT",
+      "sha": "27c5d935ca20d9241e66fd7a7a62e2896a5c9598",
+      "file": "assets/praxis-controller.py",
+      "sha256": "b990c7abcb4b71a6a2978f09b944e76204a967badf245e9ba26c707d8cb4e05c",
+      "lines_read": "1-20"
+    }
+  ],
+  "inventories": [
+    {
+      "id": "I1",
+      "path": "D:/Projects/generalist-gaming-agent/local_game_pool/external_sources/AFK-Bench-turn-based.csv",
+      "sha256": "c53b7345d5a1af9d32aaf248ff02e81f02f941ef4fbe4cca3829b4abd9a7214c",
+      "rows": 40
+    },
+    {
+      "id": "I2",
+      "path": "D:/Codex/Artifacts/gga-external-references/ARGON_GGA_GAME_INVENTORY-verified.csv",
+      "sha256": "b9f3b106c2cc1fdc959c5d8355d201aaca29fb9286bedbcaaab57768000fc006",
+      "rows": 257,
+      "replicated_dev_rows": 63,
+      "replicated_dev_ready": 30,
+      "ready_after_pulse_exclusion": 29,
+      "open_gameworld_rows": 35,
+      "open_excluded": 10,
+      "open_duplicates": 1,
+      "metadata_only": true
+    }
+  ],
+  "baseline_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+  "tests": {
+    "ledger_tests": 17,
+    "actual_notebook_ast_checks": 8,
+    "gpu_calls": 0,
+    "performance_gate": "BLOCKED_P95_OVER_2MS",
+    "all_versions_preserved": true,
+    "timing_sampling_checks": 1,
+    "dryrun_fixture": {
+      "arms": 2,
+      "states_per_arm": 20,
+      "model_generated": false,
+      "artifact": "dryrun-fixture-bounded-cloud/cpu-result.json"
+    },
+    "final_functional_platform": "cloud CPU; exact Windows baseline SHA matched; Windows not used during root 59-grid test",
+    "final_functional_artifacts": [
+      "cpu-evidence-final-cloud.log",
+      "cpu-notebook-results-ui-centers-cloud.json"
+    ],
+    "native_operation_deadline": {
+      "artifact": "cpu-dryrun-timeout-bounded-cloud.json",
+      "status": "CPU_PREPROCESS_OR_CONTROLLER_TIMEOUT",
+      "cap_s": 3,
+      "observed_elapsed_s": 3.012209559999974
+    },
+    "ui_button_contract": "Public s.ui_buttons contains (x,y) center pairs in 0..999; internal host boxes remain six-tuples",
+    "timing_sampling_checks_note": "historical only; newest eight AST checks are functional and --skip-benchmark"
+  },
+  "implementation": {
+    "build.py": "98246fca365e3fd9e690088b59fd8d1a861a2230f397241368a68639037bafba",
+    "dryrun.py": "dd6b002ffd71e84eea39cf4d44279eaf921cd04274473b5b9a928ae4b6fb1c05",
+    "evidence.py": "3da9148a73006e443db2a0d8cdfc06f26a92a328b409b6e30ab19dc26082502a",
+    "integration.py": "76d66ddabb6e23efda063adf363b4a51d2eb82cbadadb52e2444a64b7cf042ae",
+    "profile_cpu.py": "2170cd9538cbe67d049100c9c01c754dfd61c15e2477a6c5bd9b64ef50ebd062",
+    "smoke_dryrun.py": "e354b924ee89bc58855f3d924faa9369c68af7353741e05390fd1fa55650d72b",
+    "test_dryrun_timeout.py": "493f6ea9e7f57cea141a56a0ed434b21a24279d1b0294c80c772a9a472e48cc6",
+    "test_evidence.py": "c3e81dd8a0b4a89337291d138bd258c45d644276abc12c604ee1ed716a6aca3d",
+    "test_notebook.py": "5dc2d164a3131e331f178d43003104c90d0695b8b2c39548a5ed8f1234bae660"
+  },
+  "candidate_sha256": "b5549a2250cd3df633c2ab7b182d8f31f3e5a5949fa5a2f6efd8ee311fae5df8",
+  "built_cell13_sha256": "987e9a21b587d246f5c05f9d170065617c8c3177e938aaaebcfa414e8ce66ef9",
+  "previous_candidate_sha256": "28727ff545ca065fef352b9b13f1604f49d20f24c8ec22a803010a4685cf5d58",
+  "candidate_file": "entry-ui-centers.ipynb"
+}

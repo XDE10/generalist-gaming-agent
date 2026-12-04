@@ -1,0 +1,28 @@
+{
+  "pr18": {
+    "sha256": "00a0d71531d05833d760b217b9a89aa2c58c0a96d2195b2ca7e0ae4ca971dfaf",
+    "keys": [
+      "arm",
+      "game",
+      "seed",
+      "frames",
+      "decisions",
+      "score_checkpoints",
+      "read_errors",
+      "score_probe_total_ms"
+    ]
+  },
+  "without_receipt_text": {
+    "sha256": "2b0f0d1c7b64669ac0f96f08291bbb5a94adcf6584edc5455d8a062667c445e3",
+    "keys": [
+      "arm",
+      "game",
+      "seed",
+      "frames",
+      "decisions",
+      "score_checkpoints",
+      "read_errors",
+      "score_probe_total_ms"
+    ]
+  }
+}

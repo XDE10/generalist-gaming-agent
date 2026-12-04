@@ -1,0 +1,94 @@
+{
+  "evidence_state": "[提案]",
+  "description": "deliverable files, no completed GPU experiments",
+  "files": {
+    "snapshot/capture_snapshot50.py": {
+      "sha256": "72279ddea63ffce9e5f1fc362498364617af1c172277435cf60008718b86cd14",
+      "bytes": 17798
+    },
+    "snapshot/make_cpu_fixture.py": {
+      "sha256": "857f57496853d19cd18473b4bc3ba425236c8b921db3b4e0fd1c4c886ff3b4da",
+      "bytes": 2194
+    },
+    "snapshot/pack_requests.py": {
+      "sha256": "21cef88cb92a1b74a1a62a254ee6cf7e79d2f06571b88f58271cba47232059be",
+      "bytes": 6549
+    },
+    "snapshot/plan/family-map-template.json": {
+      "sha256": "f91f06731b9d05e520895c56126d94b9413822dd83a0db9aa58ef4fdf48c2fdd",
+      "bytes": 52378
+    },
+    "snapshot/plan/snapshot50-plan.json": {
+      "sha256": "1e96f70ecaf4645348b82ee9c9e697f88799c116e9b2f6fca91234ce0b118071",
+      "bytes": 51313
+    },
+    "snapshot/plan/snapshot50-selected.csv": {
+      "sha256": "0ed49cf0427886907092ad7402cb51a2fb29ef2bbdd6861f4b892a38c45c3801",
+      "bytes": 16896
+    },
+    "snapshot/README.md": {
+      "sha256": "dc640911d801b65f8d72e2a0976b83d378dbde33f7059eac0e0510cd52c0e135",
+      "bytes": 8800
+    },
+    "snapshot/run_batch90.py": {
+      "sha256": "33f620f6b8cbe76cd8fab6ad4cee5cf3d6a70f4e61c994b5dac0d4cada59fb37",
+      "bytes": 13629
+    },
+    "snapshot/select_snapshot50.py": {
+      "sha256": "8dc216ae91ad39998c89b4e8fd3950f474f367d3d0e260675ff445bcdd787842",
+      "bytes": 8033
+    },
+    "snapshot/snapshot-package.schema.json": {
+      "sha256": "a7741d608a98fcea52814b6b922ba15291a9e6c8930baa697fbf89067cf17c45",
+      "bytes": 6363
+    },
+    "snapshot/snapshot-synthesis-runbook.md": {
+      "sha256": "084255950a271b8e1bda91aa90091a821453ac5e27487e115383ac2a0677e395",
+      "bytes": 21570
+    },
+    "snapshot/snapshot_common.py": {
+      "sha256": "61b6cc2ccf3258356a68a23d8fc6797f06843d66b21800a89b19df7a5121461e",
+      "bytes": 2291
+    },
+    "snapshot/validation/cpu-fixture-missing-playwright.json": {
+      "sha256": "f4ea2ff9f7c260a7bd4698294a39abe6643de393ec3d7f3bf608fb637fd018bc",
+      "bytes": 1260
+    },
+    "snapshot/validation/cpu-fixture-partial-summary.json": {
+      "sha256": "4a26a5ccd8bf72fd23d997304335d623c675e80846fdb103a42ec611ba9d2e27",
+      "bytes": 1476
+    },
+    "snapshot/validation/cpu-fixture-partial.log": {
+      "sha256": "62a859990b956bf440d725ad6e55e1352e555a8903907714b34ba376ae775f1b",
+      "bytes": 956
+    },
+    "snapshot/validation/cpu-fixture-receipt-audit.json": {
+      "sha256": "861efbed174bfae26d2b0fbc14e4c5ce8c6d8e4bbaaf7fbf9def6ea2b216dfcb",
+      "bytes": 35115
+    },
+    "snapshot/validation/cpu-partial-pack-summary.json": {
+      "sha256": "b9a4456a34d311fd191d3d4e24d8a9e2f7617737e753ed89bbc7463771a1ccec",
+      "bytes": 301
+    },
+    "snapshot/validation/cpu-script-validation.json": {
+      "sha256": "7ec6fab77013d65b945ee6101662d092d5639d4323e809d9d69e3711479bf895",
+      "bytes": 1056
+    },
+    "literature/borrowed-eyes-paper-mechanisms.md": {
+      "sha256": "fa190668cdb79d348d99af35aa399de2ebb02be161c07eced10cd641baabd118",
+      "bytes": 16289
+    },
+    "literature/paper-mechanisms.md": {
+      "sha256": "192350f24cd2b5dc05978abd235fdf2c44fa30fdc35fd356aecfe81b5026a9b4",
+      "bytes": 14855
+    },
+    "literature/sigame-prompt-extracts.txt": {
+      "sha256": "c11b972c16c2f8c15ea30b1881a777b870d3df307d0889bb4e37c49d652ffb72",
+      "bytes": 9912
+    },
+    "literature/source-index.json": {
+      "sha256": "39c1932d1a2f0e744e958cef07001b51e3592668ebb53a45188c3158ad94ef0b",
+      "bytes": 25925
+    }
+  }
+}

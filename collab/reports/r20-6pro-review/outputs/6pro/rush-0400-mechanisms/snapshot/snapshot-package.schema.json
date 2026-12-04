@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gga:snapshot-package:1",
+  "title": "[提案] GGA canonical RGB snapshot package",
+  "type": "object",
+  "required": ["schema_version", "evidence_state", "case_id", "family_cluster_id", "family_verified", "sealed_family", "mechanism", "provenance", "capture", "coach_inputs", "s_seq"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "evidence_state": {"const": "[CPU 功能验证]"},
+    "case_id": {"type": "string", "minLength": 1},
+    "family_cluster_id": {"type": "string", "minLength": 1},
+    "family_verified": {"const": true},
+    "sealed_family": {"const": false},
+    "mechanism": {"enum": ["shooter_evade_arcade", "platform_jump_rhythm", "grid_puzzle_tactics", "card_draft_shop", "incremental_economy", "racing_driving", "tower_defense_base", "other_arcade"]},
+    "provenance": {
+      "type": "object",
+      "required": ["inventory_sha256", "source_sha256", "agent_sha256", "family_evidence", "runtime_admission_sha256", "source_dirty"],
+      "properties": {
+        "inventory_sha256": {"$ref": "#/$defs/sha"},
+        "source_sha256": {"$ref": "#/$defs/sha"},
+        "agent_sha256": {"$ref": "#/$defs/sha"},
+        "runtime_admission_sha256": {"$ref": "#/$defs/sha"},
+        "family_evidence": {"type": "string", "minLength": 1},
+        "source_dirty": {"const": false}
+      }
+    },
+    "capture": {
+      "type": "object",
+      "required": ["status", "seed", "fps", "cadence", "game_seconds", "wall_seconds", "gpu_used", "routes_enabled", "cpu_model", "process_isolated", "network_requests_blocked", "startstep"],
+      "properties": {
+        "status": {"enum": ["COMPLETE", "CENSORED_DEADLINE", "LAUNCH_ERROR", "INSUFFICIENT_EVIDENCE"]},
+        "seed": {"type": "integer"},
+        "fps": {"const": 20},
+        "cadence": {"const": 4},
+        "game_seconds": {"type": "number", "minimum": 0, "maximum": 25},
+        "wall_seconds": {"type": "number", "minimum": 0},
+        "gpu_used": {"const": false},
+        "routes_enabled": {"const": false},
+        "cpu_model": {"type": "string", "minLength": 1},
+        "process_isolated": {"const": true},
+        "network_requests_blocked": {"const": true},
+        "startstep": {"$ref": "#/$defs/causal_verdict"}
+      }
+    },
+    "coach_inputs": {
+      "type": "object",
+      "required": ["F_hist", "F_curr", "CHANGES", "controls_brief", "model_sha256", "coach_think", "contains_game_identity", "contains_engine_state"],
+      "properties": {
+        "F_hist": {"type": "array", "maxItems": 2, "items": {"$ref": "#/$defs/image"}},
+        "F_curr": {"$ref": "#/$defs/image"},
+        "CHANGES": {"type": "string"},
+        "controls_brief": {"type": "string"},
+        "model_sha256": {"$ref": "#/$defs/sha"},
+        "coach_think": {"type": "integer", "minimum": 0},
+        "contains_game_identity": {"const": false},
+        "contains_engine_state": {"const": false}
+      }
+    },
+    "s_seq": {
+      "type": "array", "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["image", "frame", "elapsed_s", "scene_epoch", "crop_box", "last_action", "last_action_seq", "source_action", "program_left_s", "committed_program", "background_calibration", "causal_verdict", "host_visual_ms"],
+        "properties": {
+          "image": {"$ref": "#/$defs/image"},
+          "frame": {"type": "integer", "minimum": 0, "multipleOf": 4},
+          "elapsed_s": {"type": "number", "minimum": 0},
+          "scene_epoch": {"type": "integer", "minimum": 0},
+          "crop_box": {"$ref": "#/$defs/crop"},
+          "last_action": {"type": ["object", "null"]},
+          "last_action_seq": {"type": ["integer", "null"], "minimum": 0},
+          "source_action": {"type": ["object", "null"]},
+          "program_left_s": {"type": "number", "minimum": 0},
+          "committed_program": {"type": "array", "items": {"type": "object"}},
+          "background_calibration": {"type": "object", "required": ["calibrated", "scene_epoch", "crop_box"], "properties": {"calibrated": {"type": "boolean"}, "scene_epoch": {"type": ["integer", "null"]}, "crop_box": {"$ref": "#/$defs/crop"}}},
+          "causal_verdict": {"$ref": "#/$defs/causal_verdict"},
+          "host_visual_ms": {"type": "number", "minimum": 0}
+        }
+      }
+    }
+  },
+  "allOf": [{"if": {"properties": {"capture": {"properties": {"status": {"const": "COMPLETE"}}}}}, "then": {"properties": {"s_seq": {"minItems": 20, "maxItems": 20}}}}],
+  "$defs": {
+    "sha": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+    "crop": {"oneOf": [{"type": "null"}, {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "integer", "minimum": 0}}]},
+    "image": {"type": "object", "required": ["path", "sha256", "frame", "scene_epoch", "crop_box"], "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha"}, "frame": {"type": "integer", "minimum": 0}, "scene_epoch": {"type": "integer", "minimum": 0}, "crop_box": {"$ref": "#/$defs/crop"}}},
+    "causal_verdict": {
+      "type": "object",
+      "required": ["input_accepted", "visual_response", "attributable_action_effect", "score_or_progress_delta", "window_aligned", "view_aligned", "unique_input_aligned", "program_completed", "background_calibrated", "insufficient_reasons"],
+      "properties": {
+        "input_accepted": {"type": ["boolean", "null"]},
+        "visual_response": {"type": ["boolean", "null"]},
+        "attributable_action_effect": {"enum": ["EFFECT", "NO_EFFECT", "INSUFFICIENT_EVIDENCE"]},
+        "score_or_progress_delta": {"type": ["number", "null"]},
+        "window_aligned": {"type": "boolean"},
+        "view_aligned": {"type": "boolean"},
+        "unique_input_aligned": {"type": "boolean"},
+        "program_completed": {"type": "boolean"},
+        "background_calibrated": {"type": "boolean"},
+        "insufficient_reasons": {"type": "array", "items": {"type": "string"}}
+      },
+      "allOf": [{"if": {"properties": {"attributable_action_effect": {"enum": ["EFFECT", "NO_EFFECT"]}}}, "then": {"properties": {"input_accepted": {"const": true}, "window_aligned": {"const": true}, "view_aligned": {"const": true}, "unique_input_aligned": {"const": true}, "program_completed": {"const": true}, "background_calibrated": {"const": true}, "insufficient_reasons": {"maxItems": 0}}}}]
+    }
+  }
+}

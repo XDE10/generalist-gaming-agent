@@ -1,0 +1,13 @@
+{
+  "evidence_state": "[CPU \u529f\u80fd\u9a8c\u8bc1]",
+  "fixture": "synthetic native factorial",
+  "controller_compiled": true,
+  "wall_cap_s": 3,
+  "observed_elapsed_s": 3.012209559999974,
+  "result": {
+    "status": "CPU_PREPROCESS_OR_CONTROLLER_TIMEOUT",
+    "abstention": false,
+    "controller_wall_seconds": 3,
+    "static_api_compatible": false
+  }
+}

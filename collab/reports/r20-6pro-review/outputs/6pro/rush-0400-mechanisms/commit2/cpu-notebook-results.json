@@ -1,0 +1,25 @@
+{
+  "evidence_state": "CPU 功能验证",
+  "checks": [
+    "real_ast_macro_compile_and_runtime",
+    "real_ast_explore_and_handoff",
+    "active_program_cannot_be_released_or_replaced",
+    "official_schema_release_validated",
+    "official_schema_sequence_release_fallback",
+    "removed_contradictory_fast_only_and_none_instructions",
+    "switch_off_preserves_controller_api",
+    "bounded_host_extract_ui_benchmark"
+  ],
+  "checks_passed": 8,
+  "model_calls": 0,
+  "source": "exact built Cell13 AST, excludes backend construction only",
+  "performance_scope": "PIL frame resize + RGB extraction + UI candidates; existing tracker excluded",
+  "latency_ms": {
+    "p50": 2.5163,
+    "p95": 4.3515,
+    "maximum": 7.436,
+    "samples": 200
+  },
+  "ui_candidates": 1,
+  "score_or_progress_delta": null
+}

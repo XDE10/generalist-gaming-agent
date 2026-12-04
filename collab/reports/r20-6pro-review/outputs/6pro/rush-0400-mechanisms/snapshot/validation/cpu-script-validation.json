@@ -1,0 +1,24 @@
+{
+  "evidence_state": "[CPU 功能验证]",
+  "scope": "authored fixtures only; no model/GPU/browser called in this script",
+  "checks": [
+    "draft202012_schema_valid",
+    "uncalibrated_NO_EFFECT_rejected",
+    "paired_requests_exact_images_and_sampling_validated",
+    "changed_COACH_THINK_rejected",
+    "sealed_worker_rejected_before_entry_read",
+    "mock_350ms_HTTP_150ms_deadline_censored"
+  ],
+  "checks_passed": 6,
+  "gpu_calls": 0,
+  "model_generated_controllers": 0,
+  "mock_deadline_seconds": 0.15047730300011608,
+  "server_abort_confirmed": false,
+  "files_sha256": {
+    "run_batch90.py": "33f620f6b8cbe76cd8fab6ad4cee5cf3d6a70f4e61c994b5dac0d4cada59fb37",
+    "select_snapshot50.py": "8dc216ae91ad39998c89b4e8fd3950f474f367d3d0e260675ff445bcdd787842",
+    "snapshot_common.py": "61b6cc2ccf3258356a68a23d8fc6797f06843d66b21800a89b19df7a5121461e",
+    "capture_snapshot50.py": "72279ddea63ffce9e5f1fc362498364617af1c172277435cf60008718b86cd14",
+    "pack_requests.py": "21cef88cb92a1b74a1a62a254ee6cf7e79d2f06571b88f58271cba47232059be"
+  }
+}

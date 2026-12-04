@@ -1,0 +1,68 @@
+{
+  "original": {
+    "arm": "original",
+    "source_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+    "source_commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908",
+    "retained_prefix_cells": 20,
+    "sample_dispatch": false,
+    "retained_code_sha256": [
+      "77af377738c11fe38c56daf11de07d672722d1f39e5b85b729c30fb21ecb9be1",
+      "0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac",
+      "5e115b14ee048d79376ece332bea12be477de82a38831743cbdf4a4cf2296a3f",
+      "39e8a77b7227cba9d029fe5eab8373087753f8841c2ddc48f2f93f94ddf8ebf1",
+      "ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c",
+      "a3bf1c15b08bea14aef45b8aaa31b00559934f4c6cf660b65b06862b3ce707ca",
+      "2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7",
+      "3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0",
+      "461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f",
+      "61b3ab33588f9c4f777a10000edbfa7b26f966091c31e8978fa5cc6ff3fe5c8e"
+    ],
+    "kernel": "xuedinge223/gga-r20-official-original-generic",
+    "submission_message": "R20 Original 0388 generic no routes Flash-Next",
+    "notebook_sha256": "e6150c852a65418052351a0d81f42ca76e2d7b751a1ae2fcd94b1df584eaac3d",
+    "models": [
+      "dfranzen/albucino-qwen3-8-flash-next-drafter/Transformers/default/1",
+      "dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/Transformers/default/1"
+    ],
+    "docker_image": "gcr.io/kaggle-private-byod/python@sha256:9a6bcfda6d03b2cd9aa347ee8c1bae62043328ed0f4afe9bda014e4f8bbf9435",
+    "accelerator": "NvidiaRtxPro6000",
+    "offline": true,
+    "entrypoint": "GGAInferenceServer().run()",
+    "version": 1,
+    "state": "RUNNING",
+    "status": "xuedinge223/gga-r20-official-original-generic/1 has status \"KernelWorkerStatus.RUNNING\"\n"
+  },
+  "pr18": {
+    "arm": "pr18",
+    "source_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+    "source_commit": "bd64619a0206bff35b330f47077058982ddb73c1",
+    "retained_prefix_cells": 21,
+    "sample_dispatch": false,
+    "retained_code_sha256": [
+      "77af377738c11fe38c56daf11de07d672722d1f39e5b85b729c30fb21ecb9be1",
+      "0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac",
+      "4ee66946b3c2cb872aa2ec1d308699d37e034d346d223bb0f77f4380176286c3",
+      "39e8a77b7227cba9d029fe5eab8373087753f8841c2ddc48f2f93f94ddf8ebf1",
+      "ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c",
+      "a3bf1c15b08bea14aef45b8aaa31b00559934f4c6cf660b65b06862b3ce707ca",
+      "2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7",
+      "3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0",
+      "461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f",
+      "af6d3738a3452252050761eae9a9baa1611f5c280289e48f08e756433ecf7e76"
+    ],
+    "kernel": "xuedinge223/gga-r20-official-pr18-generic",
+    "submission_message": "R20 PR18 generic no routes Flash-Next",
+    "notebook_sha256": "374222457274025cafc35d9d20a95dc0714a967bc82d864e62de74b7d9849b62",
+    "models": [
+      "dfranzen/albucino-qwen3-8-flash-next-drafter/Transformers/default/1",
+      "dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/Transformers/default/1"
+    ],
+    "docker_image": "gcr.io/kaggle-private-byod/python@sha256:9a6bcfda6d03b2cd9aa347ee8c1bae62043328ed0f4afe9bda014e4f8bbf9435",
+    "accelerator": "NvidiaRtxPro6000",
+    "offline": true,
+    "entrypoint": "GGAInferenceServer().run()",
+    "version": 1,
+    "state": "RUNNING",
+    "status": "xuedinge223/gga-r20-official-pr18-generic/1 has status \"KernelWorkerStatus.RUNNING\"\n"
+  }
+}

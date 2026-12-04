@@ -1,0 +1,5 @@
+snapshot: the wall-clock allowance (64 s) ran out at 18.4 s of game time
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+{"case_id": "case-001", "status": "INSUFFICIENT_EVIDENCE", "package_file": "D:\\Codex\\Artifacts\\gga-rush-6pro-audit-tmp\\rtc_papers\\cpu-fixture-v1\\capture-v2\\cases\\case-001\\package.json", "package_sha256": "328b9868a94eac67e42954d27d9ff56a87d80d7b7104cc8b9d2e3dd7f4206d34", "wall_seconds": 51.45300000000134, "evidence_state": "[CPU 功能验证]"}
