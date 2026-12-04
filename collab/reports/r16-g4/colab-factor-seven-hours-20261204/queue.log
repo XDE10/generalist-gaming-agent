@@ -32,3 +32,19 @@ START_600S_BATCH 3 seed 42 offset 6 cases 4
 {"arm": "hero_only", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": 892, "effective_policy_coverage": 0.2387462487495832, "error": null}
 {"arm": "budget_only", "seed": 42, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": 1044, "effective_policy_coverage": 0.9009669889963321, "error": null}
 START_600S_BATCH 4 seed 43 offset 0 cases 5
+{"arm": "baseline", "seed": 43, "ok": true, "normalized_score": 1.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 43, "ok": true, "normalized_score": 1.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 43, "ok": true, "normalized_score": 1.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "baseline", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "baseline", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "baseline", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "hero_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "budget_only", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+{"arm": "baseline", "seed": 43, "ok": true, "normalized_score": 0.0, "first_verified_control_frame": null, "effective_policy_coverage": 0.0, "error": null}
+SEVEN_HOUR_QUEUE_COMPLETE 27000
