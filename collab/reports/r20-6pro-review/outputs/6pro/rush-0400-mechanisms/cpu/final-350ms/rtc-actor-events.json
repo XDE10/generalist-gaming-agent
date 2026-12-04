@@ -1,0 +1,152 @@
+[
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 1,
+    "call_start_wall_s": 0.7840711999961059,
+    "mock_return_wall_s": 1.1346220999985235,
+    "duration_ms": 350.5509000024176,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 2,
+    "call_start_wall_s": 1.2191688000020804,
+    "mock_return_wall_s": 1.5696346999975503,
+    "duration_ms": 350.46589999546995,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 3,
+    "call_start_wall_s": 1.8084651999961352,
+    "mock_return_wall_s": 2.159795999999915,
+    "duration_ms": 351.3308000037796,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 4,
+    "call_start_wall_s": 2.332769000000553,
+    "mock_return_wall_s": 2.683388699995703,
+    "duration_ms": 350.61969999514986,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 5,
+    "call_start_wall_s": 3.134846100001596,
+    "mock_return_wall_s": 3.485413399997924,
+    "duration_ms": 350.5672999963281,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 6,
+    "call_start_wall_s": 3.950878899995587,
+    "mock_return_wall_s": 4.301316600001883,
+    "duration_ms": 350.4377000062959,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 7,
+    "call_start_wall_s": 4.818043699997361,
+    "mock_return_wall_s": 5.168482100001711,
+    "duration_ms": 350.4384000043501,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 8,
+    "call_start_wall_s": 5.62555369999609,
+    "mock_return_wall_s": 5.975903999998991,
+    "duration_ms": 350.35030000290135,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 9,
+    "call_start_wall_s": 6.417218399998092,
+    "mock_return_wall_s": 6.768112500001735,
+    "duration_ms": 350.89410000364296,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 10,
+    "call_start_wall_s": 7.543208199997025,
+    "mock_return_wall_s": 7.89384599999903,
+    "duration_ms": 350.63780000200495,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 11,
+    "call_start_wall_s": 8.385143899999093,
+    "mock_return_wall_s": 8.735522999995737,
+    "duration_ms": 350.3790999966441,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 12,
+    "call_start_wall_s": 9.517575999998371,
+    "mock_return_wall_s": 9.867970599996625,
+    "duration_ms": 350.3945999982534,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 13,
+    "call_start_wall_s": 10.341151499997068,
+    "mock_return_wall_s": 10.691581400002178,
+    "duration_ms": 350.42990000511054,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 14,
+    "call_start_wall_s": 11.25060339999618,
+    "mock_return_wall_s": 11.600825100002112,
+    "duration_ms": 350.2217000059318,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "request_ordinal": 15,
+    "call_start_wall_s": 12.29658290000225,
+    "mock_return_wall_s": 12.647117499996966,
+    "duration_ms": 350.5345999947167,
+    "coach_overlap": false,
+    "exact_source_frame": null,
+    "server_slot_reclaimed": null
+  }
+]

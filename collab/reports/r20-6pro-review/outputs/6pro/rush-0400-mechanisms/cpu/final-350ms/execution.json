@@ -1,0 +1,19 @@
+{
+  "evidence_state": "CPU \u529f\u80fd\u9a8c\u8bc1",
+  "actor_mock_latency_ms": 350,
+  "coach_enabled": false,
+  "records": [
+    {
+      "label": "control130",
+      "exit_code": 0,
+      "wall_seconds": 33.3709077835083,
+      "agent_sha256": "531e042cab9fe792fe7559514a89e86733b24c77a1bcd520f3e5b417a4f393d8"
+    },
+    {
+      "label": "rtc",
+      "exit_code": 0,
+      "wall_seconds": 33.82461428642273,
+      "agent_sha256": "c42bfe7ff26036c0f01fce29f0e7bae8152690b23461e2b2319adf5832cb666e"
+    }
+  ]
+}

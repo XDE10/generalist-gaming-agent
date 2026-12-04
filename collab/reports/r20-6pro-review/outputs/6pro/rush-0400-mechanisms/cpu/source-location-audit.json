@@ -1,0 +1,59 @@
+{
+  "evidence_state": "[CPU 功能验证]",
+  "source_sha256": "531e042cab9fe792fe7559514a89e86733b24c77a1bcd520f3e5b417a4f393d8",
+  "archived_source": "cpu\\control130-source.py",
+  "sdk_inputs_sha256": "dbb7b98e59107dab2b88866ba908f5c2c373f569f868af665c114da1ada85db2",
+  "mock_actor_command": "tap ArrowUp",
+  "findings": {
+    "program_left_s": [],
+    "commit_until": [
+      {
+        "line": 1761,
+        "text": "        self.commit_until = -1.0"
+      },
+      {
+        "line": 1825,
+        "text": "            self.commit_until = el + self.run_entry['commit']"
+      },
+      {
+        "line": 1887,
+        "text": "        if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05"
+      }
+    ],
+    "ACTOR_WAIT_BUDGET_S": [
+      {
+        "line": 1657,
+        "text": "ACTOR_WAIT_BUDGET_S = 0.130"
+      },
+      {
+        "line": 1780,
+        "text": "            action, pad = self._step(obs, tools, time.monotonic() + ACTOR_WAIT_BUDGET_S if deadline is None else deadline)"
+      },
+      {
+        "line": 2298,
+        "text": "        self.gemma._reply_deadline = time.monotonic() + ACTOR_WAIT_BUDGET_S"
+      }
+    ],
+    "self.actor.decide": [
+      {
+        "line": 1905,
+        "text": "            text = self.actor.decide(request, small, self.box, deadline)"
+      }
+    ],
+    "sdk_default_hold": [
+      {
+        "line": 43,
+        "text": "DEFAULT_HOLD_MS = 100"
+      },
+      {
+        "line": 578,
+        "text": "            hold = _ms(p, \"hold_ms\", DEFAULT_HOLD_MS)"
+      },
+      {
+        "line": 591,
+        "text": "            return press(_ms(p, \"hold_ms\", DEFAULT_HOLD_MS), keys=[normalize_key(p[\"key\"])])"
+      }
+    ]
+  },
+  "interpretation": "The 130ms comparator does not read program_left_s. Its press_key default is 100ms; a 600ms serial-program diagram is conditional, not a reconstruction of the measured 59-grid trace."
+}

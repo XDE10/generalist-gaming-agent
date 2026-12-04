@@ -1,0 +1,1463 @@
+[
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 1,
+    "observation_frame": 4,
+    "game_time_s": 0.2,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 5,
+    "effective_frame": 8,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": null
+    },
+    "agent_ms": 24.116999993566424,
+    "mode": "",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 2,
+    "observation_frame": 8,
+    "game_time_s": 0.4,
+    "decision_recorded": true,
+    "tool": "sequence",
+    "params": {
+      "steps": [
+        {
+          "keys": [],
+          "buttons": [],
+          "duration_ms": 50,
+          "x": 800,
+          "y": 180
+        },
+        {
+          "keys": [],
+          "buttons": [
+            "left"
+          ],
+          "duration_ms": 100,
+          "x": 800,
+          "y": 180
+        },
+        {
+          "keys": [],
+          "buttons": [],
+          "duration_ms": 0,
+          "x": 800,
+          "y": 180
+        }
+      ]
+    },
+    "input_accepted": true,
+    "received_frame": 9,
+    "effective_frame": 12,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": null
+    },
+    "agent_ms": 9.011899994220585,
+    "mode": "",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 3,
+    "observation_frame": 12,
+    "game_time_s": 0.6,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 15,
+    "effective_frame": 16,
+    "program_left_s": 0.15,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        180
+      ]
+    },
+    "agent_ms": 121.41939999855822,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 4,
+    "observation_frame": 16,
+    "game_time_s": 0.8,
+    "decision_recorded": true,
+    "tool": "sequence",
+    "params": {
+      "steps": [
+        {
+          "keys": [],
+          "buttons": [],
+          "duration_ms": 50,
+          "x": 800,
+          "y": 234
+        },
+        {
+          "keys": [],
+          "buttons": [
+            "left"
+          ],
+          "duration_ms": 100,
+          "x": 800,
+          "y": 234
+        },
+        {
+          "keys": [],
+          "buttons": [],
+          "duration_ms": 0,
+          "x": 800,
+          "y": 234
+        }
+      ]
+    },
+    "input_accepted": true,
+    "received_frame": 17,
+    "effective_frame": 20,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        180
+      ]
+    },
+    "agent_ms": 5.633000000671018,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 5,
+    "observation_frame": 20,
+    "game_time_s": 1.0,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 24,
+    "effective_frame": 28,
+    "program_left_s": 0.15,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        234
+      ]
+    },
+    "agent_ms": 152.61420000024373,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 6,
+    "observation_frame": 24,
+    "game_time_s": 1.2,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 7,
+    "observation_frame": 28,
+    "game_time_s": 1.4,
+    "decision_recorded": true,
+    "tool": "sequence",
+    "params": {
+      "steps": [
+        {
+          "keys": [],
+          "buttons": [],
+          "duration_ms": 50,
+          "x": 800,
+          "y": 288
+        },
+        {
+          "keys": [],
+          "buttons": [
+            "left"
+          ],
+          "duration_ms": 100,
+          "x": 800,
+          "y": 288
+        },
+        {
+          "keys": [],
+          "buttons": [],
+          "duration_ms": 0,
+          "x": 800,
+          "y": 288
+        }
+      ]
+    },
+    "input_accepted": true,
+    "received_frame": 29,
+    "effective_frame": 32,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        234
+      ]
+    },
+    "agent_ms": 7.220100000267848,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 8,
+    "observation_frame": 32,
+    "game_time_s": 1.6,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 36,
+    "effective_frame": 40,
+    "program_left_s": 0.15,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 143.32690000446746,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 9,
+    "observation_frame": 36,
+    "game_time_s": 1.8,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 10,
+    "observation_frame": 40,
+    "game_time_s": 2.0,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 45,
+    "effective_frame": 48,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 188.11450000066543,
+    "mode": "rtc-pending",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 11,
+    "observation_frame": 44,
+    "game_time_s": 2.2,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 12,
+    "observation_frame": 48,
+    "game_time_s": 2.4,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 53,
+    "effective_frame": 56,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 189.75830000272254,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 13,
+    "observation_frame": 52,
+    "game_time_s": 2.6,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 14,
+    "observation_frame": 56,
+    "game_time_s": 2.8,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 61,
+    "effective_frame": 64,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 197.60249999671942,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 15,
+    "observation_frame": 60,
+    "game_time_s": 3.0,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 16,
+    "observation_frame": 64,
+    "game_time_s": 3.2,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 69,
+    "effective_frame": 72,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 206.86920000298414,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 17,
+    "observation_frame": 68,
+    "game_time_s": 3.4,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 18,
+    "observation_frame": 72,
+    "game_time_s": 3.6,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 77,
+    "effective_frame": 80,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 197.8099000043585,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 19,
+    "observation_frame": 76,
+    "game_time_s": 3.8,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 20,
+    "observation_frame": 80,
+    "game_time_s": 4.0,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 85,
+    "effective_frame": 88,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 216.92289999919012,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 21,
+    "observation_frame": 84,
+    "game_time_s": 4.2,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 22,
+    "observation_frame": 88,
+    "game_time_s": 4.4,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 94,
+    "effective_frame": 96,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 252.9969999959576,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 23,
+    "observation_frame": 92,
+    "game_time_s": 4.6,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 24,
+    "observation_frame": 96,
+    "game_time_s": 4.8,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 103,
+    "effective_frame": 104,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 277.51680000073975,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 25,
+    "observation_frame": 100,
+    "game_time_s": 5.0,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 26,
+    "observation_frame": 104,
+    "game_time_s": 5.2,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 110,
+    "effective_frame": 112,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 271.00520000385586,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 27,
+    "observation_frame": 108,
+    "game_time_s": 5.4,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 28,
+    "observation_frame": 112,
+    "game_time_s": 5.6,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 119,
+    "effective_frame": 120,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 304.45550000149524,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 29,
+    "observation_frame": 116,
+    "game_time_s": 5.8,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 30,
+    "observation_frame": 120,
+    "game_time_s": 6.0,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 126,
+    "effective_frame": 128,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 244.86520000209566,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 31,
+    "observation_frame": 124,
+    "game_time_s": 6.2,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 32,
+    "observation_frame": 128,
+    "game_time_s": 6.4,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 134,
+    "effective_frame": 136,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 250.3084999989369,
+    "mode": "rtc-pending",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 33,
+    "observation_frame": 132,
+    "game_time_s": 6.6,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 34,
+    "observation_frame": 136,
+    "game_time_s": 6.8,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 141,
+    "effective_frame": 144,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 214.4062999941525,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 35,
+    "observation_frame": 140,
+    "game_time_s": 7.0,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 36,
+    "observation_frame": 144,
+    "game_time_s": 7.2,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 149,
+    "effective_frame": 152,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 197.87350000115111,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 37,
+    "observation_frame": 148,
+    "game_time_s": 7.4,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 38,
+    "observation_frame": 152,
+    "game_time_s": 7.6,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 157,
+    "effective_frame": 160,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 219.44410000287462,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 39,
+    "observation_frame": 156,
+    "game_time_s": 7.8,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 40,
+    "observation_frame": 160,
+    "game_time_s": 8.0,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 166,
+    "effective_frame": 168,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 226.88570000173058,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 41,
+    "observation_frame": 164,
+    "game_time_s": 8.2,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 42,
+    "observation_frame": 168,
+    "game_time_s": 8.4,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 173,
+    "effective_frame": 176,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 210.5777000033413,
+    "mode": "rtc-pending",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 43,
+    "observation_frame": 172,
+    "game_time_s": 8.6,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 44,
+    "observation_frame": 176,
+    "game_time_s": 8.8,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 181,
+    "effective_frame": 184,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 189.1895000007935,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 45,
+    "observation_frame": 180,
+    "game_time_s": 9.0,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 46,
+    "observation_frame": 184,
+    "game_time_s": 9.2,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 189,
+    "effective_frame": 192,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 183.70400000276277,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 47,
+    "observation_frame": 188,
+    "game_time_s": 9.4,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 48,
+    "observation_frame": 192,
+    "game_time_s": 9.6,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 197,
+    "effective_frame": 200,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 206.47599999938393,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 49,
+    "observation_frame": 196,
+    "game_time_s": 9.8,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 50,
+    "observation_frame": 200,
+    "game_time_s": 10.0,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 205,
+    "effective_frame": 208,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 193.0891999945743,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 51,
+    "observation_frame": 204,
+    "game_time_s": 10.2,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 52,
+    "observation_frame": 208,
+    "game_time_s": 10.4,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 213,
+    "effective_frame": 216,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 203.90819999738596,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 53,
+    "observation_frame": 212,
+    "game_time_s": 10.6,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 54,
+    "observation_frame": 216,
+    "game_time_s": 10.8,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 222,
+    "effective_frame": 224,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 266.25890000286745,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 55,
+    "observation_frame": 220,
+    "game_time_s": 11.0,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 56,
+    "observation_frame": 224,
+    "game_time_s": 11.2,
+    "decision_recorded": true,
+    "tool": "press_key",
+    "params": {
+      "key": "ArrowUp"
+    },
+    "input_accepted": true,
+    "received_frame": 231,
+    "effective_frame": 232,
+    "program_left_s": 0.0,
+    "held_inputs": {
+      "keys": [],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 277.9813000015565,
+    "mode": "act",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 57,
+    "observation_frame": 228,
+    "game_time_s": 11.4,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 58,
+    "observation_frame": 232,
+    "game_time_s": 11.6,
+    "decision_recorded": true,
+    "tool": "skip",
+    "params": {},
+    "input_accepted": true,
+    "received_frame": 238,
+    "effective_frame": 240,
+    "program_left_s": 0.1,
+    "held_inputs": {
+      "keys": [
+        "ArrowUp"
+      ],
+      "buttons": [],
+      "pointer": [
+        800,
+        288
+      ]
+    },
+    "agent_ms": 220.65199999633478,
+    "mode": "commit",
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  },
+  {
+    "evidence_state": "[CPU 功能验证]",
+    "grid": 59,
+    "observation_frame": 236,
+    "game_time_s": 11.8,
+    "decision_recorded": false,
+    "tool": null,
+    "params": null,
+    "input_accepted": null,
+    "received_frame": null,
+    "effective_frame": null,
+    "program_left_s": null,
+    "held_inputs": null,
+    "agent_ms": null,
+    "mode": null,
+    "visual_response": null,
+    "attributable_action_effect": "INSUFFICIENT_EVIDENCE",
+    "score_or_progress_delta": null
+  }
+]
