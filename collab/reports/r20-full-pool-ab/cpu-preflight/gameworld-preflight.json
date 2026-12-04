@@ -1,0 +1,354 @@
+{
+  "workers": 3,
+  "seed": 42,
+  "kind": "CPU source-copy GameWorld bootstrap. Not the cloud archive.",
+  "selected_source_copy": 14,
+  "groups": {
+    "cloud_stress_ready": 14
+  },
+  "statuses": {
+    "loaded": 12,
+    "error": 2
+  },
+  "numeric_samples": 4,
+  "records": [
+    {
+      "id": "gameworld:03_astray",
+      "tier": "cloud_stress_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "score": 0,
+        "status": "loading",
+        "actionable": false
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/03_astray/ball.png",
+        "/benchmark/03_astray/brick.png",
+        "/benchmark/03_astray/concrete.png"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "gameworld:06_captaincallisto",
+      "tier": "cloud_stress_ready",
+      "worker": 0,
+      "status": "error",
+      "error": "Page.goto: Timeout 9000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:54678/benchmark/06_captaincallisto/index.html?seed=42\", waiting until \"domcontentloaded\"\n"
+    },
+    {
+      "id": "gameworld:07_chrome-dino",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          599,
+          150
+        ],
+        [
+          600,
+          150
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "score": 0,
+        "status": "ready",
+        "actionable": true
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/07_chrome-dino/dino.png",
+        "/benchmark/07_chrome-dino/offline-sprite-2x.png"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "gameworld:09_cubefield",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [],
+      "reader": null,
+      "bench": {
+        "score": null,
+        "status": "loading",
+        "actionable": false
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/09_cubefield/assets/app.css",
+        "/benchmark/09_cubefield/version.js"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:11_edge-surf",
+      "tier": "cloud_stress_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [
+        "Cannot read properties of undefined (reading 'getInteger')",
+        "Cannot read properties of undefined (reading 'reportError')"
+      ],
+      "missing_assets": [
+        "/benchmark/11_edge-surf/resources/icons/favicon.svg"
+      ],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:12_fireboy-and-watergirl",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [],
+      "reader": null,
+      "bench": {
+        "score": null,
+        "status": "loading",
+        "actionable": false
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/12_fireboy-and-watergirl/assets/css/app.css",
+        "/benchmark/12_fireboy-and-watergirl/icon-60x60.png",
+        "/benchmark/12_fireboy-and-watergirl/version.js"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:14_geodash",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          300,
+          150
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "score": null,
+        "status": "loading",
+        "actionable": false
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/14_geodash/gdash.js"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:16_hextris",
+      "tier": "cloud_stress_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          300,
+          150
+        ]
+      ],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/16_hextris/style/fa/css/font-awesome.min.css",
+        "/benchmark/16_hextris/style/style.css"
+      ],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:18_minecraft-clone-glm",
+      "tier": "cloud_stress_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1280,
+          720
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          16,
+          16
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "score": 124,
+        "status": "playing",
+        "actionable": true
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "gameworld:21_ns-shaft",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "error",
+      "error": "Page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:54678/benchmark/21_ns-shaft/index.html?seed=42\nCall log:\n  - navigating to \"http://127.0.0.1:54678/benchmark/21_ns-shaft/index.html?seed=42\", waiting until \"domcontentloaded\"\n"
+    },
+    {
+      "id": "gameworld:25_rocket-league-2d",
+      "tier": "cloud_stress_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1024,
+          384
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "score": null,
+        "status": "loading",
+        "actionable": false
+      },
+      "external_blocked": [],
+      "page_errors": [
+        "GameMaker_Init is not defined"
+      ],
+      "missing_assets": [
+        "/benchmark/25_rocket-league-2d/html5game/RocketLeague2D.js"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:26_run-3",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [],
+      "reader": null,
+      "bench": {
+        "score": null,
+        "status": "loading",
+        "actionable": false
+      },
+      "external_blocked": [],
+      "page_errors": [
+        "lime is not defined"
+      ],
+      "missing_assets": [
+        "/benchmark/26_run-3/Run3.js"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "gameworld:29_tetris",
+      "tier": "cloud_stress_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          600,
+          500
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "score": 0,
+        "status": "playing",
+        "actionable": true
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/29_tetris/media/background/backdrop.png",
+        "/benchmark/29_tetris/media/background/topbar.png",
+        "/benchmark/29_tetris/media/blueblock.png",
+        "/benchmark/29_tetris/media/buttons/continue.png",
+        "/benchmark/29_tetris/media/buttons/restart.png",
+        "/benchmark/29_tetris/media/cyanblock.png",
+        "/benchmark/29_tetris/media/emptyblock.png",
+        "/benchmark/29_tetris/media/greenblock.png",
+        "/benchmark/29_tetris/media/greyblock.png",
+        "/benchmark/29_tetris/media/orangeblock.png",
+        "/benchmark/29_tetris/media/purpleblock.png",
+        "/benchmark/29_tetris/media/redblock.png",
+        "/benchmark/29_tetris/media/yellowblock.png",
+        "/benchmark/29_tetris/styles.css"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "gameworld:33_worlds-hardest-game",
+      "tier": "cloud_stress_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/benchmark/33_worlds-hardest-game/images/splash.jpg"
+      ],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    }
+  ]
+}

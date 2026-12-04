@@ -1,0 +1,70 @@
+{
+  "game_id": "cavebots",
+  "published": true,
+  "seed": 42,
+  "episode_frames": 24,
+  "episode_seconds": 1.2,
+  "viewport": [
+    1600,
+    900
+  ],
+  "scoring": {
+    "metric": "survival_seconds",
+    "direction": "maximize",
+    "reference": 600,
+    "provisional": false,
+    "reference_provenance": "Episode length, measured 2026-11-04: a 10-minute episode is 600 s of game time and the battle clock runs 1:1 with it at every difficulty (seconds = creepBaseLevel / creepsEvolutionRate). PLAY clicked by the first reply (0.40 s of episode time) starts the battle clock at 0.65 s, so a perfect survivor reads 599 (0.998). A won battle (the mutant base destroyed) reads 600. Replaces the Organizer human-reference sheet value (Final Kaggle Games, 2026-10-06: 900 s; the human Core survived the whole 15-minute recording, session_20260929_120630), which a 10-minute episode cannot reach."
+  },
+  "smoke": true,
+  "mode": "cpu_skip_smoke",
+  "official_sdk_api": "1.3",
+  "source_sha256": "7988bc7e370b12973db3f32189d913614b046da7fd94c93d090fc46045d0f520",
+  "registry_sha256": "827e7180e5d774f64913bd7ff774780e4dbacdc776366da9b70768326aa5ec42",
+  "agent_commit": null,
+  "agent_sha256": null,
+  "withheld_identity_fields": [
+    "game_id",
+    "genre",
+    "title"
+  ],
+  "receipt_confirmed_action_count": 0,
+  "official_action_receipts": {
+    "accepted_skip": 5,
+    "accepted_non_skip": 0,
+    "refused": 0,
+    "reported_drops": 0,
+    "first_accepted_non_skip_frame": null
+  },
+  "controller_active_grids": 0,
+  "skipped_grid_points": 0,
+  "coach_stats": {},
+  "mean_agent_step_s": 5.960000999039039e-06,
+  "max_agent_step_s": 7.100003131199628e-06,
+  "raw_score": null,
+  "normalized_score": null,
+  "score_status": "sdk_reader_unavailable",
+  "hud_samples": [],
+  "wall_seconds": 24.92199999999866,
+  "render_stats": {
+    "load_s": 22.9,
+    "episode_wall_s": 1.2,
+    "game_s": 1.2,
+    "speed": 0.96,
+    "wall_s": 241.2,
+    "wall_capped_s": null,
+    "input_timeouts": 0,
+    "state_s": {},
+    "observer_failures": null,
+    "reader_lost": null,
+    "hangs": 0,
+    "relaunch_reasons": [],
+    "best_by_minute": [],
+    "headless": true,
+    "browser": "158.0.8127.89",
+    "gl_renderer": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.101.7088)",
+    "webgl": "enabled",
+    "cpus": 8
+  },
+  "ok": true,
+  "case": 2
+}

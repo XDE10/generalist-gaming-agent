@@ -1,0 +1,2040 @@
+{
+  "workers": 5,
+  "seed": 42,
+  "kind": "CPU browser load/score-reader preflight",
+  "ready_local": 77,
+  "groups": {
+    "scored_ready": 16,
+    "raw_stress": 8,
+    "replicated_score_ready": 48,
+    "scored_smoke": 5
+  },
+  "statuses": {
+    "loaded": 76,
+    "error": 1
+  },
+  "numeric_samples": 68,
+  "records": [
+    {
+      "id": "js13k:bittrip",
+      "tier": "scored_smoke",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          800,
+          400
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:boing_kat",
+      "tier": "scored_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "js13k:captain_katamov",
+      "tier": "scored_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          800,
+          600
+        ]
+      ],
+      "reader": {
+        "state": "menu",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "js13k:cat_out",
+      "tier": "scored_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1024,
+          600
+        ],
+        [
+          1024,
+          600
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:dive_and_pick",
+      "tier": "scored_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          320,
+          480
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:dodge_that_shit",
+      "tier": "scored_smoke",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          256,
+          256
+        ]
+      ],
+      "reader": {
+        "state": "loading",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "js13k:far_from_ground_control",
+      "tier": "scored_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [
+        "Explosion is not defined"
+      ],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:fat_kids_trampoline",
+      "tier": "scored_smoke",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1200,
+          760
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:glitched_15",
+      "tier": "scored_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          450,
+          450
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 2
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:goblin_tower",
+      "tier": "scored_smoke",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          320,
+          240
+        ],
+        [
+          320,
+          240
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:gravity_golf",
+      "tier": "raw_stress",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1200,
+          800
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:hyperspace",
+      "tier": "scored_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          320,
+          480
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:junojs",
+      "tier": "scored_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:lazer_car",
+      "tier": "scored_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "reader": {
+        "state": "menu",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": false
+    },
+    {
+      "id": "js13k:nine_lives",
+      "tier": "raw_stress",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          960,
+          540
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:off_line",
+      "tier": "scored_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          512,
+          512
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:pulse",
+      "tier": "scored_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          480
+        ],
+        [
+          640,
+          480
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:radius_raid",
+      "tier": "scored_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ],
+        [
+          300,
+          150
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:rainbow_dash",
+      "tier": "scored_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "js13k:ranger_down",
+      "tier": "raw_stress",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          300,
+          150
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:refuel_factory",
+      "tier": "raw_stress",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          800,
+          600
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:reverse_ground_battle",
+      "tier": "scored_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          480
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:space_invaders_reimagined",
+      "tier": "scored_smoke",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          735,
+          600
+        ],
+        [
+          735,
+          600
+        ],
+        [
+          735,
+          600
+        ],
+        [
+          735,
+          600
+        ],
+        [
+          735,
+          600
+        ],
+        [
+          735,
+          600
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:star_crasher",
+      "tier": "raw_stress",
+      "worker": 3,
+      "status": "error",
+      "error": "Page.goto: Timeout 9000ms exceeded.\nCall log:\n  - navigating to \"http://127.0.0.1:54692/open_js13k_54/data/extra_games/Action/star_crasher/index.html?seed=42\", waiting until \"domcontentloaded\"\n"
+    },
+    {
+      "id": "js13k:super_bunny",
+      "tier": "raw_stress",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          960,
+          540
+        ],
+        [
+          24,
+          25
+        ],
+        [
+          775,
+          136
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [
+        "/open_js13k_54/data/extra_games/Platformer/super_bunny/ico.png"
+      ],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:super_section",
+      "tier": "scored_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:terraform",
+      "tier": "scored_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          600,
+          600
+        ],
+        [
+          600,
+          600
+        ],
+        [
+          600,
+          600
+        ],
+        [
+          600,
+          600
+        ],
+        [
+          600,
+          600
+        ],
+        [
+          600,
+          600
+        ],
+        [
+          600,
+          600
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:theos_escape",
+      "tier": "raw_stress",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          533,
+          300
+        ],
+        [
+          800,
+          800
+        ],
+        [
+          192,
+          192
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "js13k:unicorns_trial",
+      "tier": "raw_stress",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "reader": {
+        "state": "playing",
+        "value": 0
+      },
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:apollo",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          720
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1200
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:dank_tomb",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 2000
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:debbies_diner_derby",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          800,
+          560
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 2500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:dusk_child",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          800,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:give_up",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1000
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:golf_sunday",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 900
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:looper",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:shrubnaut",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          800,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 4200
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:the_sun_and_moon",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 700
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_autopilot:ufo_swamp_odyssey",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 4500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:block_coding_games",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 400
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:cellular_automata",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 400
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:cruel_mines",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 2500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:fluid_mix",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1200
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:foosan",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1000
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:gomoku",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          680
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1000
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:grid_garden",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 450
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:hanafuda_koi_koi",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:hexa_battle",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:houseki_gem_puzzles",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 900
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:let_s_part_e",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 600
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:low_battery_2",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1200
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:pulse_fredygames",
+      "tier": "replicated_score_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          768,
+          768
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1000
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:reversiology",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          680
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 64
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:scriptcross",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          720
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:signalworks",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1100
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:sugoroku",
+      "tier": "replicated_score_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 300
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:tenka_world_conquest",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:the_king_is_back",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          512,
+          512
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 250
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:tiny_tactics",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 600
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:vimmonsters_academy",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:word_pluck",
+      "tier": "replicated_score_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 600
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_fredygames:word_tracer",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:13th_floor",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:a_dance_of_fire_and_ice",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1200
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:assemblox",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:deathatron",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 3500
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:dungeon_cleanup_puzzle",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 600
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:five_floors_to_victory",
+      "tier": "replicated_score_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 900
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:galactic_survey_corps",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:potions_11",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:trichromat",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 1600
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "replicated_neighbors:typing_is_fishing",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "frame": 0,
+        "seed_id": 42,
+        "human_reference": 2800
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "synthetic_batch2:S36_slingshot_arc",
+      "tier": "replicated_score_ready",
+      "worker": 3,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "synthetic_batch2:S37_prism_match3",
+      "tier": "replicated_score_ready",
+      "worker": 2,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "moves": 30,
+        "seed_id": 42
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    },
+    {
+      "id": "synthetic_batch2:S38_chrono_rhythm",
+      "tier": "replicated_score_ready",
+      "worker": 0,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "synthetic_batch2:S39_relic_draft",
+      "tier": "replicated_score_ready",
+      "worker": 1,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          640,
+          640
+        ]
+      ],
+      "reader": null,
+      "bench": null,
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": false,
+      "numeric_sample": false
+    },
+    {
+      "id": "synthetic_batch2:S40_spire_hand",
+      "tier": "replicated_score_ready",
+      "worker": 4,
+      "status": "loaded",
+      "http": 200,
+      "canvases": [
+        [
+          720,
+          480
+        ]
+      ],
+      "reader": null,
+      "bench": {
+        "phase": "menu",
+        "score": 0,
+        "best_score": 0,
+        "hp": 30,
+        "enemyHp": 25,
+        "energy": 3,
+        "block": 0,
+        "hand": [],
+        "seed_id": 42
+      },
+      "external_blocked": [],
+      "page_errors": [],
+      "missing_assets": [],
+      "raw_reader_present": true,
+      "numeric_sample": true
+    }
+  ]
+}

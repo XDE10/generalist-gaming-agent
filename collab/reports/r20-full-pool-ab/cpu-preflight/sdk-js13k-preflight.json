@@ -1,0 +1,173 @@
+{
+  "records": [
+    {
+      "game_id": "boing_kat",
+      "seed": 42,
+      "frames": 100,
+      "route": "no_op",
+      "raw_score": 0,
+      "local_normalized": 0,
+      "scoring": {
+        "metric": "reader_value",
+        "direction": "maximize",
+        "reference": 31.0,
+        "idle": 0.0,
+        "provenance": "idle = idle agent; reference = best of the agents that ran: random (random); 2 min, 2026-11-24"
+      },
+      "viewport": [
+        1600,
+        1000
+      ],
+      "grid_count": 24,
+      "score_source": "local_js13k_reader",
+      "receipts": {
+        "accepted_non_skip": 0,
+        "accepted_skip": 24,
+        "refused": 0
+      },
+      "wall_seconds": 47.8279999999977,
+      "reader": true,
+      "reading": {},
+      "exit": 0
+    },
+    {
+      "game_id": "captain_katamov",
+      "seed": 42,
+      "frames": 100,
+      "route": "no_op",
+      "raw_score": null,
+      "local_normalized": null,
+      "scoring": {
+        "metric": "reader_value",
+        "direction": "maximize",
+        "reference": 3200.0,
+        "idle": 0.0,
+        "provenance": "idle = idle agent; reference = best of the agents that ran: random (random); 2 min, 2026-11-24"
+      },
+      "viewport": [
+        1600,
+        1000
+      ],
+      "grid_count": 24,
+      "score_source": "local_js13k_reader",
+      "receipts": {
+        "accepted_non_skip": 0,
+        "accepted_skip": 24,
+        "refused": 0
+      },
+      "wall_seconds": 46.73399999999674,
+      "reader": true,
+      "reading": {},
+      "exit": 0
+    },
+    {
+      "game_id": "cat_out",
+      "seed": 42,
+      "frames": 100,
+      "route": "no_op",
+      "raw_score": 0,
+      "local_normalized": 0,
+      "scoring": {
+        "metric": "reader_value",
+        "direction": "maximize",
+        "reference": 29.0,
+        "idle": 0.0,
+        "provenance": "idle = idle agent; reference = best of random + fixed policies (random); 2 min, 2026-11-24"
+      },
+      "viewport": [
+        1600,
+        1000
+      ],
+      "grid_count": 24,
+      "score_source": "local_js13k_reader",
+      "receipts": {
+        "accepted_non_skip": 0,
+        "accepted_skip": 24,
+        "refused": 0
+      },
+      "wall_seconds": 46.31299999999828,
+      "reader": true,
+      "reading": {},
+      "exit": 0
+    },
+    {
+      "game_id": "dive_and_pick",
+      "seed": 42,
+      "frames": 100,
+      "route": "no_op",
+      "raw_score": 0,
+      "local_normalized": 0,
+      "scoring": {
+        "metric": "reader_value",
+        "direction": "maximize",
+        "reference": 3.0,
+        "idle": 0.0,
+        "provenance": "idle = idle agent; reference = best of the agents that ran: random (random); 2 min, 2026-11-24"
+      },
+      "viewport": [
+        1600,
+        1000
+      ],
+      "grid_count": 24,
+      "score_source": "local_js13k_reader",
+      "receipts": {
+        "accepted_non_skip": 0,
+        "accepted_skip": 24,
+        "refused": 0
+      },
+      "wall_seconds": 50.23399999999674,
+      "reader": true,
+      "reading": {},
+      "exit": 0
+    },
+    {
+      "game_id": "far_from_ground_control",
+      "exit": 124
+    },
+    {
+      "game_id": "glitched_15",
+      "exit": 124
+    },
+    {
+      "game_id": "hyperspace",
+      "exit": 124
+    },
+    {
+      "game_id": "junojs",
+      "exit": 124
+    },
+    {
+      "game_id": "lazer_car",
+      "exit": 124
+    },
+    {
+      "game_id": "off_line",
+      "exit": 124
+    },
+    {
+      "game_id": "pulse",
+      "exit": 124
+    },
+    {
+      "game_id": "radius_raid",
+      "exit": 124
+    },
+    {
+      "game_id": "rainbow_dash",
+      "exit": 124
+    },
+    {
+      "game_id": "reverse_ground_battle",
+      "exit": 124
+    },
+    {
+      "game_id": "super_section",
+      "exit": 124
+    },
+    {
+      "game_id": "terraform",
+      "exit": 124
+    }
+  ],
+  "workers": 4
+}
