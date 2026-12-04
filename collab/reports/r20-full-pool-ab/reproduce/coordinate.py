@@ -9,7 +9,7 @@ base=Path(__file__).resolve().parent
 wbase='/mnt/d/Codex/Artifacts/gga-r19-gates/full-pool-ab'
 root='/content/gga-public-pair'
 cases=json.loads((base/'cases.json').read_bytes())
-slots={'e1':'colab-e','e2':'colab-e','b1':'colab-b'}
+slots={f'{account}{n}':f'colab-{account}' for account in ('e','b') for n in (1,2,3)}
 lock=Lock()
 claimed=set()
 tries={}
@@ -230,7 +230,7 @@ if __name__=='__main__':
     (base/'results').mkdir(exist_ok=True)
     done.update({p.stem:json.loads(p.read_bytes()) for p in (base/'results').glob('*.json')})
     last=-1
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(slots)) as pool:
         tasks=[pool.submit(worker,label,account) for label,account in slots.items()]
         while not all(task.done() for task in tasks):
             with lock:
