@@ -1,6 +1,6 @@
 {
   "scope": "180-second Forge screening, seed 42, both arms no public routes. Confirm at 600 seconds.",
-  "completed": 2,
+  "completed": 3,
   "expected": 6,
   "split": {
     "main": {
@@ -10,8 +10,8 @@
     },
     "blindspot": {
       "expected": 6,
-      "complete": 2,
-      "mean_delta": 0.22835317460317459
+      "complete": 3,
+      "mean_delta": 0.1451984126984127
     },
     "replicated_raw": {
       "expected": 0,
@@ -22,6 +22,7 @@
     }
   },
   "pairs": [
+    "s21_survivor_draft",
     "s23_crate_vault",
     "s26_prism_paddle"
   ],
