@@ -1,0 +1,78 @@
+[
+  {
+    "game": "s21_survivor_draft",
+    "arm": "pr18",
+    "scan_error": "TimeoutExpired",
+    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s21_survivor_draft/pr18.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+  },
+  {
+    "game": "s21_survivor_draft",
+    "arm": "upstream",
+    "scan_error": "TimeoutExpired",
+    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s21_survivor_draft/upstream.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+  },
+  {
+    "game": "s22_sigil_deck",
+    "arm": "pr18",
+    "scan_error": "TimeoutExpired",
+    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s22_sigil_deck/pr18.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+  },
+  {
+    "game": "s22_sigil_deck",
+    "arm": "upstream",
+    "scan_error": "TimeoutExpired",
+    "detail": "Command '['wsl.exe', '-e', 'bash', '-lc', 'source ~/.proxy_env.sh; exec \"$@\"', 'rclone', 'rclone', 'cat', 'mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s22_sigil_deck/upstream.trace.json.gz', '--contimeout', '8s', '--timeout', '20s']' timed out after 40 seconds"
+  },
+  {
+    "game": "s23_crate_vault",
+    "arm": "pr18",
+    "recorded_wall_clock_notes": null,
+    "controller_error_notes": null
+  },
+  {
+    "game": "s23_crate_vault",
+    "arm": "upstream",
+    "recorded_wall_clock_notes": null,
+    "controller_error_notes": null
+  },
+  {
+    "game": "s24_gem_cascade",
+    "arm": "pr18",
+    "recorded_wall_clock_notes": 276,
+    "controller_error_notes": [],
+    "sha256": "ad19ac2b641b47402ee1b64a077cdc43c60c7bfeb0ffc5d81bd9e87f6088af20"
+  },
+  {
+    "game": "s24_gem_cascade",
+    "arm": "upstream",
+    "recorded_wall_clock_notes": 252,
+    "controller_error_notes": [],
+    "sha256": "4aa25c92674c65300c31fdc96ccd9b6d654f553dc909677f7d447aca8add5470"
+  },
+  {
+    "game": "s26_prism_paddle",
+    "arm": "pr18",
+    "recorded_wall_clock_notes": null,
+    "controller_error_notes": null
+  },
+  {
+    "game": "s26_prism_paddle",
+    "arm": "upstream",
+    "recorded_wall_clock_notes": null,
+    "controller_error_notes": null
+  },
+  {
+    "game": "s28_lore_gate",
+    "arm": "pr18",
+    "recorded_wall_clock_notes": 465,
+    "controller_error_notes": [],
+    "sha256": "4538a20b1b9eb71355ca2c1ff5063473900376fc72056b9d8d1406104bd2955f"
+  },
+  {
+    "game": "s28_lore_gate",
+    "arm": "upstream",
+    "recorded_wall_clock_notes": 706,
+    "controller_error_notes": [],
+    "sha256": "2f07c7e2059332664ace8c5edb120977ff7ce3a483735141df8f24b00050775e"
+  }
+]

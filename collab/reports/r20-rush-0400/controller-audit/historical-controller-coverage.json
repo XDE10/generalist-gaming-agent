@@ -1,0 +1,185 @@
+{
+  "rows": [
+    {
+      "suite": "forge_180s",
+      "game": "s21_survivor_draft",
+      "arm": "pr18",
+      "controller_active_grids": 396,
+      "coach_calls": 7,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s21_survivor_draft",
+      "arm": "upstream",
+      "controller_active_grids": 716,
+      "coach_calls": 18,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s22_sigil_deck",
+      "arm": "pr18",
+      "controller_active_grids": 0,
+      "coach_calls": 9,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s22_sigil_deck",
+      "arm": "upstream",
+      "controller_active_grids": 0,
+      "coach_calls": 6,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s23_crate_vault",
+      "arm": "pr18",
+      "controller_active_grids": 0,
+      "coach_calls": 7,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s23_crate_vault",
+      "arm": "upstream",
+      "controller_active_grids": 0,
+      "coach_calls": 9,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s24_gem_cascade",
+      "arm": "pr18",
+      "controller_active_grids": 0,
+      "coach_calls": 8,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s24_gem_cascade",
+      "arm": "upstream",
+      "controller_active_grids": 0,
+      "coach_calls": 7,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s26_prism_paddle",
+      "arm": "pr18",
+      "controller_active_grids": 512,
+      "coach_calls": 15,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s26_prism_paddle",
+      "arm": "upstream",
+      "controller_active_grids": 682,
+      "coach_calls": 20,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s28_lore_gate",
+      "arm": "pr18",
+      "controller_active_grids": 202,
+      "coach_calls": 4,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "forge_180s",
+      "game": "s28_lore_gate",
+      "arm": "upstream",
+      "controller_active_grids": 620,
+      "coach_calls": 17,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "public_600s",
+      "game": "asteroid_capitalist",
+      "arm": "pr18",
+      "controller_active_grids": 1162,
+      "coach_calls": 60,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "public_600s",
+      "game": "cavebots",
+      "arm": "pr18",
+      "controller_active_grids": 0,
+      "coach_calls": 67,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "public_600s",
+      "game": "blarglike",
+      "arm": "pr18",
+      "controller_active_grids": 1700,
+      "coach_calls": 73,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    },
+    {
+      "suite": "public_600s",
+      "game": "off_line",
+      "arm": "pr18",
+      "controller_active_grids": 2821,
+      "coach_calls": 48,
+      "code_none": null,
+      "compile_rejections": null,
+      "runtime_exception_top3": null
+    }
+  ],
+  "no_active_grid_episode_count": 7,
+  "episodes": 16,
+  "raw_public_log_pattern_scan": [
+    {
+      "file": "gga-r20-public-four-generic-a.log",
+      "controller_detail_candidates": {
+        "code_none": 0,
+        "tracker_error": 0,
+        "sandbox_exception": 0
+      }
+    },
+    {
+      "file": "gga-r20-public-four-generic-b.log",
+      "controller_detail_candidates": {
+        "code_none": 0,
+        "tracker_error": 0,
+        "sandbox_exception": 0
+      }
+    }
+  ],
+  "interpretation": "No-active-grid episodes do not measure mount failure. Missing historical telemetry is null."
+}
