@@ -1,0 +1,56 @@
+{
+  "runtime": {
+    "overlay_version": "argon-e-v3-advisory",
+    "seed": 42,
+    "episode_frames": 12000,
+    "coach_think": 2000,
+    "original_overlay_sha256": "65f480e5ed5c8c6e51ca541c8cb8e7915c01d3b5d0f7e5321ba6230fa223bf43",
+    "source_sha256": {
+      "audit": "ef6df179fd77c3c3631e89fa0e05d1d765ce08d027282ea12398bdec2ab31039",
+      "base": "e5299120c4b1e4d7331d327a0c1115f3483193b086f828df1cd6f1e803b48ac4",
+      "direction": "24c3ea1f9c037ceaf1f244a9035a071aeb6b76305411a58ed3c774f04b0f6ae4"
+    },
+    "agents": {
+      "control_eyes_off": [
+        "borrowed-eyes+direction-cooldown/audit+two-tier-perception",
+        "1c578805edb5dbc23475d295e824bfead9413fe9316df1c9dcba2a81e502fb23"
+      ],
+      "borrowed_eyes": [
+        "borrowed-eyes+direction-cooldown/audit+two-tier-perception",
+        "1c578805edb5dbc23475d295e824bfead9413fe9316df1c9dcba2a81e502fb23"
+      ]
+    },
+    "feature_flags": {
+      "control_eyes_off": {
+        "GGA_RTC_PREFETCH": "1",
+        "GGA_BORROWED_EYES_CTL": "0",
+        "GGA_CONTROLLER_AUDIT": "1",
+        "GGA_DIR_COOLDOWN": "1",
+        "GGA_SAFE_CONTROLLER": "0",
+        "GGA_UI_BUTTON_FALLBACK": "1"
+      },
+      "borrowed_eyes": {
+        "GGA_RTC_PREFETCH": "1",
+        "GGA_BORROWED_EYES_CTL": "1",
+        "GGA_CONTROLLER_AUDIT": "1",
+        "GGA_DIR_COOLDOWN": "1",
+        "GGA_SAFE_CONTROLLER": "0",
+        "GGA_UI_BUTTON_FALLBACK": "1"
+      }
+    },
+    "factor": "Borrowed Eyes with its direction-cooldown extension, compared with both absent",
+    "perception_audit_sha256": "9129b7ca8eb548b07983c997fcb9d7b22d4dc6987a764aa861f82c7b41c55d9d"
+  },
+  "overlay_sha256": "8189785b320c083486bc2e657bae4a7390d936e9d085f36e80222a8d9f261d90",
+  "baseline_empty": 21,
+  "updated_empty": 3,
+  "strict_limit_frames": 2,
+  "new_limit_frames": 0,
+  "diagnostics": {
+    "requests": 5,
+    "concurrency": 2,
+    "per_request_s": 12,
+    "advisory": true,
+    "real_g4_outcome": null
+  }
+}

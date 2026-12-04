@@ -1,0 +1,127 @@
+--- agent.py
++++ agent.py
+@@ -897,6 +897,7 @@
+ 
+ 
+ BORROWED_EYES_CTL = os.environ.get('GGA_BORROWED_EYES_CTL') == '1'
++GGA_UI_BUTTON_FALLBACK = os.environ.get('GGA_UI_BUTTON_FALLBACK') == '1'
+ BORROWED_EYES_HELP = """
+ Optional controller state provided by this host:
+   s.ui_buttons: current high-contrast rectangle candidates as (x, y, x0, y0, x1, y1), all on the 0–999 grid.
+@@ -1009,6 +1010,51 @@
+ 
+ 
+ 
++def _rectangle_candidates(im):
++    import cv2
++    im = im.copy()
++    im.thumbnail((640,640))
++    rgb=np.asarray(im)
++    h,w=rgb.shape[:2]
++    # Channel-wise edges retain colored cards with similar luminance.
++    smooth=cv2.GaussianBlur(rgb,(3,3),0)
++    edges=np.bitwise_or.reduce([cv2.Canny(smooth[:,:,c],16,40) for c in range(3)])
++    contours,_=cv2.findContours(edges,cv2.RETR_LIST,cv2.CHAIN_APPROX_SIMPLE)
++    scored=[]
++    for contour in contours:
++        x,y,bw,bh=cv2.boundingRect(contour)
++        area=bw*bh
++        if not (.00030*h*w <= area <= .045*h*w and bw>=12 and bh>=11 and .40<=bw/bh<=4):
++            continue
++        if min(x,y,w-x-bw,h-y-bh)<2:
++            continue
++        density=cv2.contourArea(contour)/area
++        if density<.73:
++            continue
++        contour_length=cv2.arcLength(contour,True)
++        corners=len(cv2.approxPolyDP(contour,.045*contour_length,True))
++        if not 4<=corners<=6:
++            continue
++        v=edges[y:y+bh,x:x+bw]
++        supports=(v[:3].any(axis=0).mean(),v[-3:].any(axis=0).mean(),
++                  v[:,:3].any(axis=1).mean(),v[:,-3:].any(axis=1).mean())
++        if min(supports)<.45:
++            continue
++        scored.append((density+sum(supports)/4,(x,y,x+bw,y+bh)))
++    selected=[]
++    for score, b in sorted(scored,reverse=True):
++        ax,ay,bx,by=b
++        if any((max(0,min(bx,dx)-max(ax,cx))*max(0,min(by,dy)-max(ay,cy)))/
++               min((bx-ax)*(by-ay),(dx-cx)*(dy-cy))>.65 for cx,cy,dx,dy in selected):
++            continue
++        selected.append(b)
++    return tuple((round((x0+x1)*500/w),round((y0+y1)*500/h),round(x0*1000/w),round(y0*1000/h),
++                  min(999,round(x1*1000/w)),min(999,round(y1*1000/h))) for x0,y0,x1,y1 in selected[:14])
++
++def _buttons_overlap(a, b):
++    return min(a[4], b[4]) > max(a[2], b[2]) and min(a[5], b[5]) > max(a[3], b[3])
++
++
+ class BorrowedEyes:
+     """Track attributable controller outcomes only after their SDK programs have completed."""
+ 
+@@ -1044,7 +1090,7 @@
+     def similar(first, second):
+         return float(np.abs(first - second).mean()) <= 6.0
+ 
+-    def button_candidates(self, cur, frame):
++    def button_candidates(self, cur, frame, raw_frame=None, crop=None):
+         rgb = cur[::2, ::2]
+         edge = _np.zeros(rgb.shape[:2], dtype=bool)
+         edge[1:] |= _np.max(_np.abs(rgb[1:] - rgb[:-1]), axis=2) >= 38
+@@ -1069,7 +1115,21 @@
+                    for (a,b), until in self.cooling.items()):
+                 continue
+             result.append((*xy, blob.x0, blob.y0, blob.x1, blob.y1))
+-        return tuple(result[:14])
++        strict = tuple(result[:14])
++        if not GGA_UI_BUTTON_FALLBACK or len(strict) >= 3 or raw_frame is None:
++            return strict
++        image = raw_frame.crop(crop) if crop else raw_frame
++        for candidate in _rectangle_candidates(image):
++            if candidate[1] < 120 or any(_buttons_overlap(candidate, box) for box in result):
++                continue
++            cell = self.target(candidate[:2])
++            if any(until > frame and max(abs(cell[0]-a), abs(cell[1]-b)) <= 1
++                   for (a,b), until in self.cooling.items()):
++                continue
++            result.append(candidate)
++            if len(result) == 10:
++                break
++        return tuple(result)
+ 
+     @staticmethod
+     def target(xy):
+@@ -1264,8 +1324,8 @@
+         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)   # camera moved
+ 
+         if borrowed is not None:
+-            eyes, frame = borrowed
+-            self.ui_buttons = eyes.button_candidates(cur, frame)
++            eyes, frame, *view = borrowed
++            self.ui_buttons = eyes.button_candidates(cur, frame, *view)
+             self.unblocked_dirs = eyes.dirs
+             if eyes.direction_cooldown is not None and eyes.previous is not None:
+                 _, pixels, crop = eyes.previous
+@@ -1310,6 +1370,11 @@
+         if len(self.seen) < 12:
+             self.seen[('find', key[1], key[2])] = self._cache[key]
+         return list(self._cache[key])
++
++    @property
++    def blobs(self):
++        """Compatibility alias for the existing motion query."""
++        return self.moving()
+ 
+     def moving(self, tol=CTL_TOL, min_n=1):
+         key = ('m', int(tol), int(min_n))
+@@ -2893,7 +2958,8 @@
+             if c.still >= CTL_STILL and borrowed is None:
+                 why = 'frozen screen'
+         if not why:
+-            inputs = (borrowed, int(obs.frame or 0)) if borrowed is not None and obs is not None else None
++            inputs = ((borrowed, int(obs.frame or 0), frame, self.fbox)
++                      if borrowed is not None and obs is not None else None)
+             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track, inputs, self.controller_audit)
+             self.mode = 'ctl'
+             if fail:
