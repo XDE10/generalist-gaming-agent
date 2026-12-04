@@ -1,0 +1,4 @@
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+RUSH_START cavebots prefetch 240
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+RUSH_RESULT {"arm": "prefetch", "game": "cavebots", "seed": 42, "frames": 240, "raw_score": null, "score_source": "missing_sdk_reader", "missed_grids": 42, "eligible_grids": 59, "steps": 17, "hud": ["prefetch-hud-00004.jpg"], "deadline": {"submitted": 8, "busy": 0, "timed_out": 6, "applied": 1, "stale": 6, "errors": 0, "prefetched": 2}, "coach": {"calls": 0, "fallbacks": 0, "think_chars": 0, "seconds": 0.0, "prompt_tokens": 0, "cached_tokens": 0, "trims": 0, "errors": 0, "think_in_content": 0}, "agent_sha256": "0bbf093d53dc0760fe1f6b8243f139e096a844322397a8c3eaf051dca2093e92"}

@@ -1,0 +1,150 @@
+{
+  "fixture": {
+    "game": "cavebots",
+    "seed": 42,
+    "frames": 240,
+    "fps": 20,
+    "decision_grid_frames": 4,
+    "actor_mock_latency_ms": 350,
+    "actor_mock_reply": "tap ArrowUp",
+    "coach_enabled": false
+  },
+  "control_130ms_same_session": {
+    "missed": 35,
+    "non_skip_effective": 10,
+    "eligible": 59,
+    "explicit_skips": 14,
+    "deadline": {
+      "submitted": 10,
+      "busy": 0,
+      "timed_out": 10,
+      "applied": 6,
+      "stale": 3,
+      "errors": 0
+    },
+    "sampled_tail_grids": [
+      12,
+      20,
+      28,
+      40,
+      120,
+      148,
+      172,
+      196,
+      216,
+      232
+    ],
+    "tail_grid_program_left_s": [
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1,
+      0.1
+    ],
+    "score_source": "missing_sdk_reader",
+    "median_component_ms": {
+      "_frame_eval": 12.39,
+      "_shots_after": 45.91,
+      "Scene": 18.65,
+      "_small": 19.94,
+      "_update_crop": 0.01,
+      "ctl_view": 186.28,
+      "ctl_track": 114.66,
+      "_view": 68.39,
+      "actor_http": 353.11
+    },
+    "agent_median_ms": 315.76,
+    "agent_sha256": "531e042cab9fe792fe7559514a89e86733b24c77a1bcd520f3e5b417a4f393d8",
+    "trace_sha256": "15da86cca69c66b995315a94363fa0f14f5e0e6b8c1fea0fb2b9851391d18d1d"
+  },
+  "thresholds": {
+    "missed_max": 12,
+    "non_skip_effective_min": 28
+  },
+  "base_130ms": {
+    "missed": 31,
+    "non_skip_effective": 14,
+    "eligible": 59,
+    "explicit_skips": 14,
+    "deadline": {
+      "submitted": 10,
+      "busy": 0,
+      "timed_out": 10,
+      "applied": 10,
+      "stale": 0,
+      "errors": 0
+    },
+    "sampled_tail_grids": null,
+    "tail_grid_program_left_s": null,
+    "score_source": "missing_sdk_reader",
+    "median_component_ms": {
+      "_frame_eval": 12.03,
+      "_shots_after": 39.78,
+      "Scene": 14.02,
+      "_small": 14.76,
+      "_update_crop": 0.01,
+      "ctl_view": 141.88,
+      "ctl_track": 84.32,
+      "_view": 49.27,
+      "actor_http": 350.63
+    },
+    "agent_median_ms": 282.72,
+    "agent_sha256": "531e042cab9fe792fe7559514a89e86733b24c77a1bcd520f3e5b417a4f393d8",
+    "trace_sha256": "9e529471ba283b068c9f571f16466b720c04b4e1fc4c1c7be67f47d06029ac0e"
+  },
+  "prefetch": {
+    "missed": 42,
+    "non_skip_effective": 5,
+    "eligible": 59,
+    "explicit_skips": 12,
+    "deadline": {
+      "submitted": 8,
+      "busy": 0,
+      "timed_out": 6,
+      "applied": 1,
+      "stale": 6,
+      "errors": 0,
+      "prefetched": 2
+    },
+    "sampled_tail_grids": [
+      12,
+      20,
+      28,
+      36,
+      176
+    ],
+    "tail_grid_program_left_s": [
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.1
+    ],
+    "score_source": "missing_sdk_reader",
+    "median_component_ms": {
+      "_frame_eval": 19.1,
+      "_shots_after": 59.18,
+      "Scene": 41.33,
+      "_small": 29.05,
+      "_update_crop": 0.01,
+      "ctl_view": 254.88,
+      "ctl_track": 190.13,
+      "_view": 110.94,
+      "actor_http": 354.63
+    },
+    "agent_median_ms": 519.29,
+    "agent_sha256": "0bbf093d53dc0760fe1f6b8243f139e096a844322397a8c3eaf051dca2093e92",
+    "trace_sha256": "28d86e915171b260e416166e4660dc47049ecb947e462fabb43a0728d66e4164"
+  },
+  "gate_passed": false,
+  "initial_parallel_attempt": {
+    "wall_cap_130ms_game_s": 11.65,
+    "wall_cap_prefetch_game_s": 11.75,
+    "valid": false
+  }
+}

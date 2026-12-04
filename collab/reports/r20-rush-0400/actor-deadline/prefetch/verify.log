@@ -1,0 +1,1 @@
+PASS single flight, prefetch deferral, buffered 0ms Actor wait, freshness, reset {'submitted': 3, 'busy': 0, 'timed_out': 0, 'applied': 1, 'stale': 2, 'errors': 0, 'prefetched': 3}

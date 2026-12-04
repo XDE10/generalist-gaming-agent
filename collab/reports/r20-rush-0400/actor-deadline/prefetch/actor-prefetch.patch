@@ -1,0 +1,74 @@
+--- a/agent.py
++++ b/agent.py
+@@ -1655,9 +1655,10 @@
+ from concurrent.futures import TimeoutError as ActorWaitTimeout
+ 
+ ACTOR_WAIT_BUDGET_S = 0.130
++ACTOR_PREFETCH_WINDOW_S = 0.350
+ ACTOR_MAX_REPLY_AGE_S = 1.200
+ ACTOR_MAX_SCREEN_DELTA = 0.045
+-ACTOR_DEADLINE_STATS = dict(submitted=0, busy=0, timed_out=0, applied=0, stale=0, errors=0)
++ACTOR_DEADLINE_STATS = dict(submitted=0, busy=0, timed_out=0, applied=0, stale=0, errors=0, prefetched=0)
+ 
+ class DeadlineActor:
+     """One in-flight reply; a deadline miss preserves the active input program."""
+@@ -1695,6 +1696,19 @@
+         ACTOR_DEADLINE_STATS['applied'] += 1
+         return text
+ 
++    def _submit(self, request, small, crop):
++        now = time.monotonic()
++        future = self.pool.submit(MANAGER.generate, *request())
++        self.pending = (future, self.epoch, now, small.copy(), crop)
++        ACTOR_DEADLINE_STATS['submitted'] += 1
++        return future
++
++    def prefetch(self, request, small, crop):
++        if self.pending is not None:
++            return
++        self._submit(request, small, crop)
++        ACTOR_DEADLINE_STATS['prefetched'] += 1
++
+     def decide(self, request, small, crop, deadline):
+         text = self.poll(small, crop)
+         if text is not None:
+@@ -1702,10 +1716,7 @@
+         if self.pending is not None:
+             ACTOR_DEADLINE_STATS['busy'] += 1
+             return None
+-        now = time.monotonic()
+-        future = self.pool.submit(MANAGER.generate, *request())
+-        self.pending = (future, self.epoch, now, small.copy(), crop)
+-        ACTOR_DEADLINE_STATS['submitted'] += 1
++        future = self._submit(request, small, crop)
+         remaining = deadline - time.monotonic()
+         if remaining <= 0.0:
+             # A busy CPU can use up the wait window. Still start one request so a
+@@ -1882,6 +1893,17 @@
+             if res is not None:
+                 return res
+ 
++        def request():
++            return (SYSTEM_ACT, [self._view(frame)], self._act_prompt(info, el, refused, skey),
++                    '', T('ACT_MAX_TOKENS'), 'line')
++
++        # Leave the SDK's active program alone while warming its next Actor reply.
++        program_left = getattr(obs, 'program_left_s', 0.0)
++        if 0.0 < program_left <= ACTOR_PREFETCH_WINDOW_S and not refused:
++            self.actor.prefetch(request, small, self.box)
++            self.mode = 'commit'
++            return Action('skip'), 0.0
++
+         # Let the timed part of the running program finish: a reply now would cut it (the model plans
+         # "move, then jump"; without this only the first ~0.4 s of every program ever ran).
+         if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
+@@ -1899,9 +1921,6 @@
+             self.unstick_i += 1
+         else:
+             self.mode = 'act'
+-            def request():
+-                return (SYSTEM_ACT, [self._view(frame)], self._act_prompt(info, el, refused, skey),
+-                        '', T('ACT_MAX_TOKENS'), 'line')
+             text = self.actor.decide(request, small, self.box, deadline)
+             if text is None:
+                 self.mode = 'actor-deadline'
