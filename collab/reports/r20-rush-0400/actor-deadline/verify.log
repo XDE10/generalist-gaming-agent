@@ -1,10 +1,10 @@
 test_build_identity (__main__.ActorTests.test_build_identity) ... ok
+test_expired_budget_admits_without_waiting (__main__.ActorTests.test_expired_budget_admits_without_waiting) ... ok
 test_motion_crop_and_age_are_checked (__main__.ActorTests.test_motion_crop_and_age_are_checked) ... ok
 test_one_request_and_bounded_wait_on_slow_actor (__main__.ActorTests.test_one_request_and_bounded_wait_on_slow_actor) ... ok
 test_reset_invalidates_result_but_does_not_open_new_slot (__main__.ActorTests.test_reset_invalidates_result_but_does_not_open_new_slot) ... ok
-test_zero_budget_is_fail_open_for_active_program (__main__.ActorTests.test_zero_budget_is_fail_open_for_active_program) ... ok
 
 ----------------------------------------------------------------------
-Ran 5 tests in 0.363s
+Ran 5 tests in 0.346s
 
 OK

@@ -78,6 +78,6 @@ with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
         z.writestr(f'{label}/agent.py',combined)
 manifest=dict(base_commit='5a0fb534f4d7d7c7d46d731f76f70fccaa7a332d',base_notebook_sha256=sha(original),
             candidate_sha256=sha(dest.read_bytes()),g4_overlay_sha256=sha(archive.read_bytes()),sample_dispatch=False,
-            knobs=dict(local_inference_wait_ms=100,max_reply_age_ms=1200,max_screen_delta=0.045))
+            knobs=dict(local_inference_wait_ms=130,max_reply_age_ms=1200,max_screen_delta=0.045))
 (here/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
 print(json.dumps(manifest),flush=True)

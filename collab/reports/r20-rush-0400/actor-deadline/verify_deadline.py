@@ -81,11 +81,18 @@ class ActorTests(unittest.TestCase):
             self.assertIsNone(self.actor.poll(screen,crop))
         self.assertEqual(self.stats['stale'],3)
 
-    def test_zero_budget_is_fail_open_for_active_program(self):
+    def test_expired_budget_admits_without_waiting(self):
+        start=time.monotonic()
         self.assertIsNone(self.decide(seconds=-1))
-        self.assertEqual(self.request_calls,0)
+        self.assertLess(time.monotonic()-start,.10)
+        self.assertTrue(self.started.wait(1))
+        self.assertEqual(self.request_calls,1)
         self.assertEqual(validate('skip',{},800,800),{})
         self.assertEqual(Action('skip').tool,'skip')
+        self.release.set()
+        self.actor.pending[0].result(timeout=1)
+        self.assertEqual(self.decide(),'tap Space')
+        self.assertEqual(self.stats['applied'],1)
 
     def test_build_identity(self):
         m=json.loads((HERE/'manifest.json').read_bytes())

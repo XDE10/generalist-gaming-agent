@@ -1,7 +1,7 @@
 coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
 coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
-baseline press_key 469.0 ms
+baseline press_key 485.0 ms
 coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
 coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
-candidate skip 109.0 ms; in-flight skip 32.0 ms; next legal press_key 15.0 ms
+candidate skip 156.0 ms; in-flight skip 78.0 ms; next legal press_key 47.0 ms
 {'submitted': 1, 'busy': 1, 'timed_out': 1, 'applied': 1, 'stale': 0, 'errors': 0}

@@ -1,7 +1,7 @@
 # Actor inference is the only changed policy path in this experiment.
 from concurrent.futures import TimeoutError as ActorWaitTimeout
 
-ACTOR_WAIT_BUDGET_S = 0.100
+ACTOR_WAIT_BUDGET_S = 0.130
 ACTOR_MAX_REPLY_AGE_S = 1.200
 ACTOR_MAX_SCREEN_DELTA = 0.045
 ACTOR_DEADLINE_STATS = dict(submitted=0, busy=0, timed_out=0, applied=0, stale=0, errors=0)
@@ -50,15 +50,17 @@ class DeadlineActor:
             ACTOR_DEADLINE_STATS['busy'] += 1
             return None
         now = time.monotonic()
-        if now >= deadline:
-            ACTOR_DEADLINE_STATS['timed_out'] += 1
-            return None
         future = self.pool.submit(MANAGER.generate, *request())
         self.pending = (future, self.epoch, now, small.copy(), crop)
         ACTOR_DEADLINE_STATS['submitted'] += 1
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            # A busy CPU can use up the wait window. Still start one request so a
+            # later grid can consume it; do not wait here.
+            ACTOR_DEADLINE_STATS['timed_out'] += 1
+            return None
         try:
-            # Bounded local wait; this never waits on a previous inference call.
-            future.result(timeout=max(0.0, deadline - time.monotonic()))
+            future.result(timeout=remaining)
         except ActorWaitTimeout:
             ACTOR_DEADLINE_STATS['timed_out'] += 1
             return None
