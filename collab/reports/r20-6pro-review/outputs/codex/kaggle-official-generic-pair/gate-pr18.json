@@ -1,0 +1,29 @@
+{
+  "arm": "pr18",
+  "source_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+  "source_commit": "bd64619a0206bff35b330f47077058982ddb73c1",
+  "retained_prefix_cells": 21,
+  "sample_dispatch": false,
+  "retained_code_sha256": [
+    "77af377738c11fe38c56daf11de07d672722d1f39e5b85b729c30fb21ecb9be1",
+    "0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac",
+    "4ee66946b3c2cb872aa2ec1d308699d37e034d346d223bb0f77f4380176286c3",
+    "39e8a77b7227cba9d029fe5eab8373087753f8841c2ddc48f2f93f94ddf8ebf1",
+    "ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c",
+    "a3bf1c15b08bea14aef45b8aaa31b00559934f4c6cf660b65b06862b3ce707ca",
+    "2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7",
+    "3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0",
+    "461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f",
+    "af6d3738a3452252050761eae9a9baa1611f5c280289e48f08e756433ecf7e76"
+  ],
+  "status": "passed",
+  "agent_class": "Agent",
+  "serving": {
+    "version": "0.5.19+gd00d88efc8d6",
+    "quantization": "auto-round",
+    "speculative_algorithm": "EAGLE"
+  },
+  "exact_kernel": "xuedinge223/gga-r20-official-pr18-generic/1",
+  "submission_parquet_listed": true,
+  "verified_utc": "2026-12-04T06:11:10.141431+00:00"
+}
