@@ -1,0 +1,12 @@
+{
+  "eligible_grids": 2999,
+  "skipped_grids": 1930,
+  "handled": 1069,
+  "agent_step_mean_ms": 395.4191290065676,
+  "agent_step_max_ms": 4346.158989000287,
+  "total_agent_step_s": 422.7030489080207,
+  "browser_episode_wall_s": 600.1,
+  "coach_background_sum_s": 493.46237206459045,
+  "controller_active_grids": 0,
+  "note": "Agent stepping includes the sync Actor HTTP path and pacing; old artifact has no aligned request/browser spans. Coach time overlaps other work."
+}

@@ -1,0 +1,27 @@
+{
+  "arm": "baseline",
+  "game": "cavebots",
+  "seed": 42,
+  "frames": 320,
+  "raw_score": null,
+  "score_source": "missing_sdk_reader",
+  "missed_grids": 70,
+  "eligible_grids": 79,
+  "steps": 9,
+  "hud": [
+    "baseline-hud-00004.jpg"
+  ],
+  "deadline": {},
+  "coach": {
+    "calls": 0,
+    "fallbacks": 0,
+    "think_chars": 0,
+    "seconds": 0.0,
+    "prompt_tokens": 0,
+    "cached_tokens": 0,
+    "trims": 0,
+    "errors": 1,
+    "think_in_content": 0
+  },
+  "agent_sha256": "17a7459504e2b8b3d975f4deac05f16514ab9a53250bd6e47649fcac48172167"
+}

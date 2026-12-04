@@ -1,0 +1,34 @@
+{
+  "arm": "candidate",
+  "game": "cavebots",
+  "seed": 42,
+  "frames": 320,
+  "raw_score": null,
+  "score_source": "missing_sdk_reader",
+  "missed_grids": 70,
+  "eligible_grids": 79,
+  "steps": 9,
+  "hud": [
+    "candidate-hud-00004.jpg"
+  ],
+  "deadline": {
+    "submitted": 0,
+    "busy": 0,
+    "timed_out": 1,
+    "applied": 0,
+    "stale": 0,
+    "errors": 0
+  },
+  "coach": {
+    "calls": 0,
+    "fallbacks": 0,
+    "think_chars": 0,
+    "seconds": 0.0,
+    "prompt_tokens": 0,
+    "cached_tokens": 0,
+    "trims": 0,
+    "errors": 1,
+    "think_in_content": 0
+  },
+  "agent_sha256": "55929cf3b642a49ad7b8dcc5e0aa4930a192867a52d840ff7aaf6f502c7124f5"
+}
