@@ -1,0 +1,180 @@
+{
+  "game": "s23_crate_vault",
+  "seed": 42,
+  "scope": "controlled CPU fixture, not model play",
+  "rows": [
+    {
+      "tag": "opening",
+      "source_frame": 4,
+      "receipt": {
+        "tool": "click",
+        "ok": true,
+        "error": null,
+        "received_frame": 5,
+        "run_frame": 5,
+        "wall_latency_s": 0.0,
+        "frame": 8,
+        "wall_at_s": 0.406
+      },
+      "params": {
+        "x": 400,
+        "y": 520
+      },
+      "pre": {
+        "phase": "menu",
+        "score": 0,
+        "hero": null,
+        "steps": 0
+      },
+      "post": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          418
+        ],
+        "steps": 48
+      }
+    },
+    {
+      "tag": "walk",
+      "source_frame": 16,
+      "receipt": {
+        "tool": "press_key",
+        "ok": true,
+        "error": null,
+        "received_frame": 17,
+        "run_frame": 17,
+        "wall_latency_s": 0.0,
+        "frame": 20,
+        "wall_at_s": 1.016
+      },
+      "params": {
+        "key": "ArrowUp"
+      },
+      "pre": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          418
+        ],
+        "steps": 48
+      },
+      "post": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          323
+        ],
+        "steps": 47
+      }
+    },
+    {
+      "tag": "blocked_wall",
+      "source_frame": 28,
+      "receipt": {
+        "tool": "press_key",
+        "ok": true,
+        "error": null,
+        "received_frame": 29,
+        "run_frame": 29,
+        "wall_latency_s": 0.0,
+        "frame": 32,
+        "wall_at_s": 1.625
+      },
+      "params": {
+        "key": "ArrowUp"
+      },
+      "pre": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          323
+        ],
+        "steps": 47
+      },
+      "post": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          323
+        ],
+        "steps": 47
+      }
+    },
+    {
+      "tag": "return",
+      "source_frame": 40,
+      "receipt": {
+        "tool": "press_key",
+        "ok": true,
+        "error": null,
+        "received_frame": 41,
+        "run_frame": 41,
+        "wall_latency_s": 0.0,
+        "frame": 44,
+        "wall_at_s": 2.234
+      },
+      "params": {
+        "key": "ArrowDown"
+      },
+      "pre": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          323
+        ],
+        "steps": 47
+      },
+      "post": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          418
+        ],
+        "steps": 46
+      }
+    },
+    {
+      "tag": "solve",
+      "source_frame": 52,
+      "receipt": {
+        "tool": "press_key",
+        "ok": true,
+        "error": null,
+        "received_frame": 53,
+        "run_frame": 53,
+        "wall_latency_s": 0.0,
+        "frame": 56,
+        "wall_at_s": 3.031
+      },
+      "params": {
+        "key": "ArrowLeft"
+      },
+      "pre": {
+        "phase": "playing",
+        "score": 0,
+        "hero": [
+          543,
+          418
+        ],
+        "steps": 46
+      },
+      "post": {
+        "phase": "playing",
+        "score": 315,
+        "hero": [
+          323,
+          495
+        ],
+        "steps": 58
+      }
+    }
+  ]
+}

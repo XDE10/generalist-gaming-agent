@@ -1,0 +1,32 @@
+{
+  "test": "offline source-derived transcript fixture",
+  "ablation_environment": {
+    "GGA_COACH_RECEIPT_PROMPT": "0"
+  },
+  "checks": [
+    "default PR18 transcript identical",
+    "only the appended Coach text removed",
+    "accepted/refused/unknown receipt semantics unchanged",
+    "noop/repeat acceptance gating preserved",
+    "regular recent input history remains",
+    "all Coach budgets 2000",
+    "one source line changed"
+  ],
+  "default_coach_text": "Recent inputs:\nArrowUp\nOfficial input receipts, oldest first. Acceptance only confirms dispatch. Do not infer input effects from unrelated screen motion.\nframe 16: press_key accepted (ArrowUp)\nframe 20: press_key refused (ArrowUp)",
+  "ablation_coach_text": "Recent inputs:\nArrowUp",
+  "receipt_states": [
+    [
+      "accepted",
+      "refused",
+      "unknown"
+    ],
+    [
+      "ArrowUp"
+    ],
+    [
+      1
+    ]
+  ],
+  "baseline_sha256": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+  "candidate_sha256": "5dea78f8c2f0ba3b59f7880a15a6b9296102b20a19ffcbd42eb3f6947825ce5d"
+}
