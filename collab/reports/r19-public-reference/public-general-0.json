@@ -1,0 +1,26 @@
+{
+  "arm": "public_general",
+  "seed": 42,
+  "game_id": "s21_survivor_draft",
+  "episode_frames": 12000,
+  "scoring": {
+    "metric": "score",
+    "direction": "maximize",
+    "reference": 1800,
+    "floor": 0
+  },
+  "source_sha256": "e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579",
+  "raw_score": 2136,
+  "normalized_score": 1.0,
+  "official_action_receipts": {
+    "accepted_skip": 896,
+    "accepted_non_skip": 1773,
+    "refused": 0,
+    "reported_drops": 0,
+    "first_accepted_non_skip_frame": 12
+  },
+  "controller_active_grids": 2457,
+  "verified_effect_telemetry": null,
+  "wall_seconds": 617.869859473,
+  "ok": true
+}

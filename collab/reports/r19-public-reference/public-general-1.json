@@ -1,0 +1,26 @@
+{
+  "arm": "public_general",
+  "seed": 42,
+  "game_id": "s22_sigil_deck",
+  "episode_frames": 12000,
+  "scoring": {
+    "metric": "score",
+    "direction": "maximize",
+    "reference": 700,
+    "floor": 0
+  },
+  "source_sha256": "9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032",
+  "raw_score": 12,
+  "normalized_score": 0.017142857142857144,
+  "official_action_receipts": {
+    "accepted_skip": 527,
+    "accepted_non_skip": 683,
+    "refused": 0,
+    "reported_drops": 0,
+    "first_accepted_non_skip_frame": 12
+  },
+  "controller_active_grids": 0,
+  "verified_effect_telemetry": null,
+  "wall_seconds": 616.377275391,
+  "ok": true
+}

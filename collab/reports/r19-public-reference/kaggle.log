@@ -1,0 +1,66 @@
+[{"stream_name":"stderr","time":4.100826258,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":4.100851868,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":4.100853638,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":4.100854898,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stderr","time":4.392930442,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":4.392949162,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":4.392950722,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":4.392951772,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stdout","time":5.278505988,"data":"rerun=False\n"}
+,{"stream_name":"stdout","time":5.278527528,"data":"wheelhouse=/kaggle/input/datasets/dfranzen/pennyroyal-v253\n"}
+,{"stream_name":"stdout","time":5.278529118,"data":"flash=/kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1\n"}
+,{"stream_name":"stdout","time":5.2785301780000005,"data":"draft=/kaggle/input/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1\n"}
+,{"stream_name":"stdout","time":8.072063155,"data":"common setup done at 3s\n"}
+,{"stream_name":"stdout","time":8.272081082,"data":"server interpreter: /usr/bin/python3.12 (3, 12, True)\n"}
+,{"stream_name":"stdout","time":8.272098652,"data":"Precaching: Started...\n"}
+,{"stream_name":"stdout","time":11.791850843,"data":"Precaching: loaded 211 files (6.70 GB) in 3.38 seconds.\n"}
+,{"stream_name":"stdout","time":11.791864803,"data":"\n"}
+,{"stream_name":"stdout","time":12.117952389,"data":"=== extracting prebuilt SGLang + SM120 cache from /kaggle/input/notebooks/ozertuu/gga-sglang-cache-builder/sgl-intel-prebuilt.tar ===\n"}
+,{"stream_name":"stdout","time":39.236354557,"data":"=== extracted in 27.1s ===\n"}
+,{"stream_name":"stdout","time":39.236370787,"data":"Matching offline bundle already installed at /tmp/sgl-intel/venv\n"}
+,{"stream_name":"stdout","time":39.236372527,"data":"$ /tmp/sgl-intel/venv/lib/python3.12/site-packages/nvidia/cu13/bin/nvcc --version\n"}
+,{"stream_name":"stdout","time":39.236373777,"data":"nvcc: NVIDIA (R) Cuda compiler driver\n"}
+,{"stream_name":"stdout","time":39.236374867,"data":"Copyright (c) 2005-2025 NVIDIA Corporation\n"}
+,{"stream_name":"stdout","time":39.236375877,"data":"Built on Wed_Aug_20_01:58:59_PM_PDT_2025\n"}
+,{"stream_name":"stdout","time":39.236376837,"data":"Cuda compilation tools, release 13.0, V13.0.88\n"}
+,{"stream_name":"stdout","time":39.236377827,"data":"Build cuda_13.0.r13.0/compiler.36424714_0\n"}
+,{"stream_name":"stdout","time":39.236378807,"data":"Host compiler: g++-13\n"}
+,{"stream_name":"stdout","time":39.236379967,"data":"$ /tmp/sgl-intel/venv/bin/python -c 'import sglang, torch; print('\"'\"'sglang'\"'\"', sglang.__version__, '\"'\"'| torch'\"'\"', torch.__version__); assert torch.cuda.is_available(), '\"'\"'CUDA unavailable'\"'\"'; print('\"'\"'GPU:'\"'\"', torch.cuda.get_device_name(0), '\"'\"'capability:'\"'\"', torch.cuda.get_device_capability(0))'\n"}
+,{"stream_name":"stdout","time":54.878458023,"data":"sglang 0.5.19+gd00d88efc8d6 | torch 2.13.0+cu130\n"}
+,{"stream_name":"stdout","time":54.878486113,"data":"GPU: NVIDIA RTX PRO 6000 Blackwell Server Edition capability: (12, 0)\n"}
+,{"stream_name":"stdout","time":55.102742747,"data":"Target: /kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1 | shards: 38 | PLE dtype: checkpoint default (typically BF16)\n"}
+,{"stream_name":"stdout","time":55.102755187,"data":"Draft source: /kaggle/input/models/dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1\n"}
+,{"stream_name":"stdout","time":55.102756877,"data":"SGLang draft view: /tmp/sgl-intel/draft-view-746747f37bf36968 (2 linked weight shards)\n"}
+,{"stream_name":"stdout","time":55.253612463,"data":"\n"}
+,{"stream_name":"stdout","time":55.253632683,"data":"/tmp/sgl-intel/venv/bin/sglang serve --model-path /kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1 --load-format safetensors --model-loader-extra-config '{\"enable_multithread_load\":false}' --served-model-name flashnext --host 127.0.0.1 --port 8001 --tensor-parallel-size 1 --dtype bfloat16 --quantization auto-round --kv-cache-dtype fp8_e4m3 --mem-fraction-static 0.94 --context-length 65536 --page-size 64 --max-running-requests 2 --chunked-prefill-size 8192 --max-prefill-tokens 16384 --cuda-graph-max-bs-decode 2 --cuda-graph-bs-decode 1 2 --mamba-ssm-dtype bfloat16 --max-mamba-cache-size 16 --mamba-radix-cache-strategy extra_buffer --mamba-track-interval 64 --mamba-backend flashinfer --linear-attn-decode-backend flashinfer --linear-attn-prefill-backend flashinfer --moe-runner-backend auto --ple-offload-embedding --trust-remote-code --mm-feature-transport cpu --image-processor-backend pil --reasoning-parser qwen3 --tool-call-parser qwen3_coder --default-chat-template-kwargs '{\"preserve_thinking\":true}' --watchdog-timeout 1800 --schedule-policy lpm --warmups structured_output --enable-cache-report --enable-metrics --enable-request-time-stats-logging --weight-loader-prefetch-checkpoints --weight-loader-drop-cache-after-load --chat-template /kaggle/input/models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1/chat_template.jinja --gdn-mtp-cache-mode none --speculative-algorithm NEXTN --speculative-num-steps 3 --speculative-eagle-topk 1 --speculative-num-draft-tokens 4 --speculative-draft-model-path /tmp/sgl-intel/draft-view-746747f37bf36968 --speculative-draft-model-quantization compressed-tensors --speculative-moe-runner-backend auto --speculative-draft-kv-cache-dtype fp8_e4m3 --speculative-accept-threshold-single 1.0 --speculative-accept-threshold-acc 1.0 --speculative-token-map /kaggle/input/datasets/dfranzen/pennyroyal-v253/hot_tokens_64k.pt\n"}
+,{"stream_name":"stdout","time":55.253638693,"data":"Precaching: Started...\n"}
+,{"stream_name":"stdout","time":55.253639613,"data":"\n"}
+,{"stream_name":"stdout","time":55.253640393,"data":"SGLang pid 436 -\u003e /kaggle/working/serve.log (launched at 50s)\n"}
+,{"stream_name":"stdout","time":55.577499168,"data":"Writing /kaggle/working/o1/o1_perception.py\n"}
+,{"stream_name":"stdout","time":55.587121349,"data":"Writing /kaggle/working/o1/o1_actions.py\n"}
+,{"stream_name":"stdout","time":55.59522266,"data":"Writing /kaggle/working/o1/o1_pickers.py\n"}
+,{"stream_name":"stdout","time":55.604541681,"data":"Writing /kaggle/working/o1/o1_agent.py\n"}
+,{"stream_name":"stdout","time":334.89896107,"data":"Precaching: loaded 62 files (185.40 GB) in 279.41 seconds.\n"}
+,{"stream_name":"stdout","time":334.90352729,"data":"\n"}
+,{"stream_name":"stdout","time":365.302746952,"data":"coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}\n"}
+,{"stream_name":"stdout","time":365.302766472,"data":"START_600S_PUBLIC_GENERAL 0\n"}
+,{"stream_name":"stdout","time":386.536059484,"data":"coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}\n"}
+,{"stream_name":"stdout","time":387.825257061,"data":"Flash-Next ready at notebook 381s\n"}
+,{"stream_name":"stdout","time":983.174791025,"data":"{\"arm\": \"public_general\", \"seed\": 42, \"game_id\": \"s21_survivor_draft\", \"episode_frames\": 12000, \"scoring\": {\"metric\": \"score\", \"direction\": \"maximize\", \"reference\": 1800, \"floor\": 0}, \"source_sha256\": \"e8b25b0edcb1ac42462221d9a858adb7a0280f4391452cc574b6f361c4ead579\", \"raw_score\": 2136, \"normalized_score\": 1.0, \"official_action_receipts\": {\"accepted_skip\": 896, \"accepted_non_skip\": 1773, \"refused\": 0, \"reported_drops\": 0, \"first_accepted_non_skip_frame\": 12}, \"controller_active_grids\": 2457, \"verified_effect_telemetry\": null, \"wall_seconds\": 617.869859473, \"ok\": true}\n"}
+,{"stream_name":"stdout","time":983.175105035,"data":"coach thinking so far: {'calls': 84, 'fallbacks': 1, 'think_chars': 37290, 'seconds': 263.8535656929016, 'prompt_tokens': 2552033, 'cached_tokens': 2013824, 'trims': 10, 'errors': 0, 'think_in_content': 0}\n"}
+,{"stream_name":"stdout","time":983.175114775,"data":"START_600S_PUBLIC_GENERAL 1\n"}
+,{"stream_name":"stdout","time":1002.235449168,"data":"coach thinking so far: {'calls': 84, 'fallbacks': 1, 'think_chars': 37290, 'seconds': 263.8535656929016, 'prompt_tokens': 2552033, 'cached_tokens': 2013824, 'trims': 10, 'errors': 0, 'think_in_content': 0}\n"}
+,{"stream_name":"stdout","time":1599.552707926,"data":"{\"arm\": \"public_general\", \"seed\": 42, \"game_id\": \"s22_sigil_deck\", \"episode_frames\": 12000, \"scoring\": {\"metric\": \"score\", \"direction\": \"maximize\", \"reference\": 700, \"floor\": 0}, \"source_sha256\": \"9cae4946ad23e3461d5cc214af229ce52d2caa539bf5ec009db16a3006c87032\", \"raw_score\": 12, \"normalized_score\": 0.017142857142857144, \"official_action_receipts\": {\"accepted_skip\": 527, \"accepted_non_skip\": 683, \"refused\": 0, \"reported_drops\": 0, \"first_accepted_non_skip_frame\": 12}, \"controller_active_grids\": 0, \"verified_effect_telemetry\": null, \"wall_seconds\": 616.377275391, \"ok\": true}\n"}
+,{"stream_name":"stdout","time":1599.552993716,"data":"coach thinking so far: {'calls': 125, 'fallbacks': 5, 'think_chars': 115257, 'seconds': 632.9697556495667, 'prompt_tokens': 3699782, 'cached_tokens': 2517504, 'trims': 14, 'errors': 0, 'think_in_content': 0}\n"}
+,{"stream_name":"stdout","time":1599.553003016,"data":"START_600S_PUBLIC_GENERAL 2\n"}
+,{"stream_name":"stdout","time":1625.201969479,"data":"coach thinking so far: {'calls': 125, 'fallbacks': 5, 'think_chars': 115257, 'seconds': 632.9697556495667, 'prompt_tokens': 3699782, 'cached_tokens': 2517504, 'trims': 14, 'errors': 0, 'think_in_content': 0}\n"}
+,{"stream_name":"stdout","time":2215.447112608,"data":"{\"arm\": \"public_general\", \"seed\": 42, \"game_id\": \"s23_crate_vault\", \"episode_frames\": 12000, \"scoring\": {\"metric\": \"score\", \"direction\": \"maximize\", \"reference\": 900, \"floor\": 0}, \"source_sha256\": \"54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327\", \"raw_score\": 344, \"normalized_score\": 0.38222222222222224, \"official_action_receipts\": {\"accepted_skip\": 782, \"accepted_non_skip\": 736, \"refused\": 1, \"reported_drops\": 0, \"first_accepted_non_skip_frame\": 12}, \"controller_active_grids\": 0, \"verified_effect_telemetry\": null, \"wall_seconds\": 615.8916388030002, \"ok\": true}\n"}
+,{"stream_name":"stderr","time":2219.708202605,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":2219.708220885,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":2219.877705341,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":2219.877724241,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":2220.33651492,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to notebook\n"}
+,{"stream_name":"stderr","time":2220.377173158,"data":"[NbConvertApp] Writing 263122 bytes to __notebook__.ipynb\n"}
+,{"stream_name":"stderr","time":2221.518951861,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to html\n"}
+,{"stream_name":"stderr","time":2222.275849852,"data":"[NbConvertApp] Writing 1276410 bytes to __results__.html\n"}
+]
