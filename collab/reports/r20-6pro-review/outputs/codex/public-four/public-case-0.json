@@ -1,0 +1,267 @@
+{
+  "game_id": "asteroid_capitalist",
+  "published": true,
+  "seed": 42,
+  "episode_frames": 12000,
+  "episode_seconds": 600.0,
+  "viewport": [
+    1600,
+    1000
+  ],
+  "scoring": {
+    "metric": "dollars",
+    "direction": "maximize",
+    "reference": 5760
+  },
+  "smoke": false,
+  "mode": "generic_no_sample_routes",
+  "official_sdk_api": "1.3",
+  "source_sha256": "8821308ac6deb5e1ba8dd566a0012fe2cb602673e8f9a5b68a29e9fb3e78aefd",
+  "registry_sha256": "827e7180e5d774f64913bd7ff774780e4dbacdc776366da9b70768326aa5ec42",
+  "agent_commit": "bd64619a0206bff35b330f47077058982ddb73c1",
+  "agent_sha256": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+  "withheld_identity_fields": [
+    "game_id",
+    "genre",
+    "title"
+  ],
+  "receipt_confirmed_action_count": 1449,
+  "official_action_receipts": {
+    "accepted_skip": 442,
+    "accepted_non_skip": 1449,
+    "refused": 0,
+    "reported_drops": 0,
+    "first_accepted_non_skip_frame": 12
+  },
+  "controller_active_grids": 1162,
+  "skipped_grid_points": 1108,
+  "coach_stats": {
+    "calls": 60,
+    "fallbacks": 0,
+    "think_chars": 51997,
+    "seconds": 316.4386923313141,
+    "prompt_tokens": 1846869,
+    "cached_tokens": 1088576,
+    "trims": 8,
+    "errors": 0,
+    "think_in_content": 0
+  },
+  "mean_agent_step_s": 0.17600366535165932,
+  "max_agent_step_s": 7.182118853000247,
+  "raw_score": null,
+  "normalized_score": null,
+  "score_status": "sdk_reader_unavailable",
+  "hud_samples": [
+    {
+      "frame": 4,
+      "time_s": 0.2,
+      "file": "frame-00004.jpg",
+      "sha256": "93ad25036c43cdf3db06093939a317842345f906800c9370caedf56a8ef43372"
+    },
+    {
+      "frame": 408,
+      "time_s": 20.4,
+      "file": "frame-00408.jpg",
+      "sha256": "12a7c5ab6d42957b2942f22a3a50ad952a49ee548db4bf631841759ba9755816"
+    },
+    {
+      "frame": 800,
+      "time_s": 40.0,
+      "file": "frame-00800.jpg",
+      "sha256": "a11c81d48f815fc39232f134d1b855532a570545d5419e8c3929b2147ceb181b"
+    },
+    {
+      "frame": 1200,
+      "time_s": 60.0,
+      "file": "frame-01200.jpg",
+      "sha256": "723e210596b0955802f9ecd170b57e50c1cc12a82dc17e161e7c5ccf03e5adf6"
+    },
+    {
+      "frame": 1600,
+      "time_s": 80.0,
+      "file": "frame-01600.jpg",
+      "sha256": "4d06e42d8dd7c0a5fce5a9d66dd1463613bf775d2fd28ef710ed325f2012bfe7"
+    },
+    {
+      "frame": 2000,
+      "time_s": 100.0,
+      "file": "frame-02000.jpg",
+      "sha256": "7b115689126ad0e137a3b50c66510b714744c09f5a1bc8b7ef0c6a3e98803714"
+    },
+    {
+      "frame": 2400,
+      "time_s": 120.0,
+      "file": "frame-02400.jpg",
+      "sha256": "588f26a0b30d9e76158f6de23d3f2c8c875b79cb80c2d372d530b40850ceb68c"
+    },
+    {
+      "frame": 2800,
+      "time_s": 140.0,
+      "file": "frame-02800.jpg",
+      "sha256": "f667ce420479b12e94acedc528299eb4025cfa75d343a0b1a42eb957c2fb8255"
+    },
+    {
+      "frame": 3200,
+      "time_s": 160.0,
+      "file": "frame-03200.jpg",
+      "sha256": "8c7c039f2bc99009a224998def237b1fa4c93cc20196b99b301dea431d6d1352"
+    },
+    {
+      "frame": 3604,
+      "time_s": 180.2,
+      "file": "frame-03604.jpg",
+      "sha256": "35f90cb61082b18ac93f1129bdc77298432afa70a973596847f1cb8a9faaef77"
+    },
+    {
+      "frame": 4000,
+      "time_s": 200.0,
+      "file": "frame-04000.jpg",
+      "sha256": "049da25d9d1c07091ba42b864189a721e105dc2afb9f1db0d66d452f2ff307c0"
+    },
+    {
+      "frame": 4400,
+      "time_s": 220.0,
+      "file": "frame-04400.jpg",
+      "sha256": "0a46f94045885ff2af184280b5598e4d2a9f145bd3556d4aa549cbf2f2fc0114"
+    },
+    {
+      "frame": 4816,
+      "time_s": 240.8,
+      "file": "frame-04816.jpg",
+      "sha256": "1d4905ff0dd78a8da373ee8fc52c6bb0562f75140a8d4ff024b262d85d693953"
+    },
+    {
+      "frame": 5200,
+      "time_s": 260.0,
+      "file": "frame-05200.jpg",
+      "sha256": "6a5e48721fabd63405182c50042842020a34f063dd3294a4fb36e0bcad03fba5"
+    },
+    {
+      "frame": 5600,
+      "time_s": 280.0,
+      "file": "frame-05600.jpg",
+      "sha256": "71ad6d5f46b9fc3dce5b1acbb58a6a5b35b29e62b2882922b6979695cdf7079c"
+    },
+    {
+      "frame": 6004,
+      "time_s": 300.2,
+      "file": "frame-06004.jpg",
+      "sha256": "55f406c5e4c522a457faa67541c5f8b8ba318003835146fb2f2afb79fd1da82e"
+    },
+    {
+      "frame": 6400,
+      "time_s": 320.0,
+      "file": "frame-06400.jpg",
+      "sha256": "75d64eb6af39188683a781e6c33263ec6c88adcc05b9c3500dd648730d9c2d91"
+    },
+    {
+      "frame": 6892,
+      "time_s": 344.6,
+      "file": "frame-06892.jpg",
+      "sha256": "a78149a7f0e02a6e65c0796a76cdc71fd8f19157383029ecb5d90b1ea246fbe4"
+    },
+    {
+      "frame": 7200,
+      "time_s": 360.0,
+      "file": "frame-07200.jpg",
+      "sha256": "fdb416e08a7d4e9ace144af470db5de0032ba002b9b6fc92fe8edd2619a5f79b"
+    },
+    {
+      "frame": 7612,
+      "time_s": 380.6,
+      "file": "frame-07612.jpg",
+      "sha256": "eb640b85aa25e3ad37b59776751998e8885ffd68aa883169bd2758a8eb7c7715"
+    },
+    {
+      "frame": 8048,
+      "time_s": 402.4,
+      "file": "frame-08048.jpg",
+      "sha256": "e641b2ed8227df943acea3fb1784ada3c2bd9cd2121ad607601f1c23b56cf294"
+    },
+    {
+      "frame": 8412,
+      "time_s": 420.6,
+      "file": "frame-08412.jpg",
+      "sha256": "87e7fca916c50244017a63394b720def8228825a916cd828abeb971ffc894cea"
+    },
+    {
+      "frame": 8840,
+      "time_s": 442.0,
+      "file": "frame-08840.jpg",
+      "sha256": "88fd663b4744a5f5d0e1ff4a4168fd33905130aa8a3642b205d6b1c9deb72a95"
+    },
+    {
+      "frame": 9208,
+      "time_s": 460.4,
+      "file": "frame-09208.jpg",
+      "sha256": "d177c199a3bc9c2bf7b7896602da45a3319fbcd817159d3355d10488d04c29b1"
+    },
+    {
+      "frame": 9604,
+      "time_s": 480.2,
+      "file": "frame-09604.jpg",
+      "sha256": "a9531ffe3c1ce602c3e263d26b7ed617ea3c26bdfca53414a0ec99b2169ef7db"
+    },
+    {
+      "frame": 10000,
+      "time_s": 500.0,
+      "file": "frame-10000.jpg",
+      "sha256": "a4ded6922d0ee1976de69941cfa308bf7061b7e46f99bbb7ac56f7d39e74f2d0"
+    },
+    {
+      "frame": 10400,
+      "time_s": 520.0,
+      "file": "frame-10400.jpg",
+      "sha256": "e7815b7cd777d98e51daaf7e7afdc2ba52fc604abc07600591808e199b057dfe"
+    },
+    {
+      "frame": 10800,
+      "time_s": 540.0,
+      "file": "frame-10800.jpg",
+      "sha256": "05dac22cdba171f122878bcf8ea23eaf5217e48ce181b16e5223310786ab193f"
+    },
+    {
+      "frame": 11256,
+      "time_s": 562.8,
+      "file": "frame-11256.jpg",
+      "sha256": "3b49dcb99514d24cc32e6b5326ab561c1e043bf30b8699697db150bbab875fb9"
+    },
+    {
+      "frame": 11608,
+      "time_s": 580.4,
+      "file": "frame-11608.jpg",
+      "sha256": "4880be1b4b91fe9fe68e417403eff7b0919095785e548b9409bc28885de92b65"
+    },
+    {
+      "frame": 12000,
+      "time_s": 600.0,
+      "file": "frame-12000.jpg",
+      "sha256": "0c5202433d9c4e17c173a674dfd6bfdd7cc3405c11922eb5f938b2ff693d3d3e"
+    }
+  ],
+  "wall_seconds": 618.1031304560001,
+  "render_stats": {
+    "load_s": 17.9,
+    "episode_wall_s": 600.0,
+    "game_s": 600.0,
+    "speed": 1.0,
+    "wall_s": 840.0,
+    "wall_capped_s": null,
+    "input_timeouts": 0,
+    "state_s": {},
+    "observer_failures": null,
+    "reader_lost": null,
+    "hangs": 0,
+    "relaunch_reasons": [],
+    "best_by_minute": [],
+    "headless": true,
+    "browser": "148.0.7778.96",
+    "gl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.4)",
+    "webgl": "enabled",
+    "cpus": 46,
+    "load_1m": 1.9,
+    "cpu_max": "4600000 100000"
+  },
+  "ok": true,
+  "case": 0
+}

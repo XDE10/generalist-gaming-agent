@@ -1,0 +1,269 @@
+{
+  "game_id": "cavebots",
+  "published": true,
+  "seed": 42,
+  "episode_frames": 12000,
+  "episode_seconds": 600.0,
+  "viewport": [
+    1600,
+    900
+  ],
+  "scoring": {
+    "metric": "survival_seconds",
+    "direction": "maximize",
+    "reference": 600,
+    "provisional": false,
+    "reference_provenance": "Episode length, measured 2026-11-04: a 10-minute episode is 600 s of game time and the battle clock runs 1:1 with it at every difficulty (seconds = creepBaseLevel / creepsEvolutionRate). PLAY clicked by the first reply (0.40 s of episode time) starts the battle clock at 0.65 s, so a perfect survivor reads 599 (0.998). A won battle (the mutant base destroyed) reads 600. Replaces the Organizer human-reference sheet value (Final Kaggle Games, 2026-10-06: 900 s; the human Core survived the whole 15-minute recording, session_20260929_120630), which a 10-minute episode cannot reach."
+  },
+  "smoke": false,
+  "mode": "generic_no_sample_routes",
+  "official_sdk_api": "1.3",
+  "source_sha256": "7988bc7e370b12973db3f32189d913614b046da7fd94c93d090fc46045d0f520",
+  "registry_sha256": "827e7180e5d774f64913bd7ff774780e4dbacdc776366da9b70768326aa5ec42",
+  "agent_commit": "bd64619a0206bff35b330f47077058982ddb73c1",
+  "agent_sha256": "4e029e578f1362f13fc79aeca4acea4365ab228e4c7527d3a5fb3d71b5f35d41",
+  "withheld_identity_fields": [
+    "game_id",
+    "genre",
+    "title"
+  ],
+  "receipt_confirmed_action_count": 763,
+  "official_action_receipts": {
+    "accepted_skip": 305,
+    "accepted_non_skip": 763,
+    "refused": 1,
+    "reported_drops": 0,
+    "first_accepted_non_skip_frame": 12
+  },
+  "controller_active_grids": 0,
+  "skipped_grid_points": 1930,
+  "coach_stats": {
+    "calls": 67,
+    "fallbacks": 0,
+    "think_chars": 101274,
+    "seconds": 493.46237206459045,
+    "prompt_tokens": 1989924,
+    "cached_tokens": 1559104,
+    "trims": 8,
+    "errors": 0,
+    "think_in_content": 0
+  },
+  "mean_agent_step_s": 0.39541912900656756,
+  "max_agent_step_s": 4.346158989000287,
+  "raw_score": null,
+  "normalized_score": null,
+  "score_status": "sdk_reader_unavailable",
+  "hud_samples": [
+    {
+      "frame": 4,
+      "time_s": 0.2,
+      "file": "frame-00004.jpg",
+      "sha256": "871dbb2c4b7c5117749c5def2d3e9f33f386a6a3703783ee7fd77d2684c5b464"
+    },
+    {
+      "frame": 400,
+      "time_s": 20.0,
+      "file": "frame-00400.jpg",
+      "sha256": "f7862df7909ba393eaea784b9a0ec8b5cf0926edda6479ba5a3b99b46d3c742c"
+    },
+    {
+      "frame": 804,
+      "time_s": 40.2,
+      "file": "frame-00804.jpg",
+      "sha256": "6839dc2dc23ed522cf464b42416cb3a3e717a6adcef403d3b60659f76330d9c4"
+    },
+    {
+      "frame": 1200,
+      "time_s": 60.0,
+      "file": "frame-01200.jpg",
+      "sha256": "2962c8889dd695ba4fc0052f32a22731ad5fe8c9e39c350e7b4f202c9af7b38e"
+    },
+    {
+      "frame": 1608,
+      "time_s": 80.4,
+      "file": "frame-01608.jpg",
+      "sha256": "c94c169670ceb0bec5e0c6c2eb6e41a7273c6b435e4c03b2b82ac9868e07b302"
+    },
+    {
+      "frame": 2008,
+      "time_s": 100.4,
+      "file": "frame-02008.jpg",
+      "sha256": "8b34b943b5f7b306e6e165356452004b96f499a27cddba66251a9d4f3130bb4b"
+    },
+    {
+      "frame": 2404,
+      "time_s": 120.2,
+      "file": "frame-02404.jpg",
+      "sha256": "92a209b642b56d6ff5c2c28ddd302982fbb639f0d7abfe1e819bcd08bb94207c"
+    },
+    {
+      "frame": 2808,
+      "time_s": 140.4,
+      "file": "frame-02808.jpg",
+      "sha256": "0a246fc3f946d30da7679a51ca61ba0d148c2b133543e9ba4901cdec022ec881"
+    },
+    {
+      "frame": 3204,
+      "time_s": 160.2,
+      "file": "frame-03204.jpg",
+      "sha256": "e806475906e093e49bfaa2acd79867f8121af8b4dfb590ff33f917b83f91b53f"
+    },
+    {
+      "frame": 3604,
+      "time_s": 180.2,
+      "file": "frame-03604.jpg",
+      "sha256": "1dc28c90d9b05b243e44546dd89a5dce718102957fec474f1e0fd971271dab67"
+    },
+    {
+      "frame": 4000,
+      "time_s": 200.0,
+      "file": "frame-04000.jpg",
+      "sha256": "1a5c841012e8b6c6d0433b211453b053f10d2e5b0cdab0232fd6bbe9f5df6047"
+    },
+    {
+      "frame": 4400,
+      "time_s": 220.0,
+      "file": "frame-04400.jpg",
+      "sha256": "02d6853b718dbaed8471d9089edc3d9fa868287c2a5303c6a9e8567193ba242d"
+    },
+    {
+      "frame": 4808,
+      "time_s": 240.4,
+      "file": "frame-04808.jpg",
+      "sha256": "8da2c3389333ccf9cf7560d21cc37c4d5d62e3e8a20a4254254ffaddf88a0347"
+    },
+    {
+      "frame": 5204,
+      "time_s": 260.2,
+      "file": "frame-05204.jpg",
+      "sha256": "1c977f572586be225928cad70dcacf05583798aa97e928f0062fc095ce852605"
+    },
+    {
+      "frame": 5600,
+      "time_s": 280.0,
+      "file": "frame-05600.jpg",
+      "sha256": "44863d79b7724d49d6b09253399628437a0f69760f39a6d49c5df687eb95606f"
+    },
+    {
+      "frame": 6000,
+      "time_s": 300.0,
+      "file": "frame-06000.jpg",
+      "sha256": "f3602547ad9c4ff3f3d8fc10cac4d826cf89983e163e32bfa7988d3692fa8f08"
+    },
+    {
+      "frame": 6404,
+      "time_s": 320.2,
+      "file": "frame-06404.jpg",
+      "sha256": "ae9a475747fe1435c09197457e2d33a0e66c33903d60b4745d2d2eaabe342815"
+    },
+    {
+      "frame": 6808,
+      "time_s": 340.4,
+      "file": "frame-06808.jpg",
+      "sha256": "49461a30f61489436efb1ab3bf7f54f9db48875c9ce2bdb77c4c99ea82a88b43"
+    },
+    {
+      "frame": 7208,
+      "time_s": 360.4,
+      "file": "frame-07208.jpg",
+      "sha256": "07dd94c9b9d64f1acf4115f4058beb26e23672ac8fcf8f32565af19cc8bb6c8d"
+    },
+    {
+      "frame": 7604,
+      "time_s": 380.2,
+      "file": "frame-07604.jpg",
+      "sha256": "23c19489b86ad09156a213357cae3a8d4ce80ddb2a82a957b45ca9c9a79b41e8"
+    },
+    {
+      "frame": 8004,
+      "time_s": 400.2,
+      "file": "frame-08004.jpg",
+      "sha256": "a44495ef81428b436de7103b4faf754336810f1f2ca2d54b575a5ea0d039e66d"
+    },
+    {
+      "frame": 8404,
+      "time_s": 420.2,
+      "file": "frame-08404.jpg",
+      "sha256": "f05716e8038b7745de3ff95bfad1d0a988d3779ed724c11fece2feac6a319109"
+    },
+    {
+      "frame": 8820,
+      "time_s": 441.0,
+      "file": "frame-08820.jpg",
+      "sha256": "0d3db83403fb316c77e6ea7b1c4fbef88e2dd28f99b7c39530c367feb7b3c33b"
+    },
+    {
+      "frame": 9204,
+      "time_s": 460.2,
+      "file": "frame-09204.jpg",
+      "sha256": "f40a6add3d6aada939af21cb1a8bfdf9bc34a3d03bf0f6790abab356ba94de62"
+    },
+    {
+      "frame": 9608,
+      "time_s": 480.4,
+      "file": "frame-09608.jpg",
+      "sha256": "e1f325a5bdaef2e6821998a124264f67f618f9622e2fa4b6f790f17efb6ab94f"
+    },
+    {
+      "frame": 10012,
+      "time_s": 500.6,
+      "file": "frame-10012.jpg",
+      "sha256": "c074371b864a14b0d0effd6bf10ac1618fbbaa1c581115483a60c24aa5afb59b"
+    },
+    {
+      "frame": 10400,
+      "time_s": 520.0,
+      "file": "frame-10400.jpg",
+      "sha256": "2af6dfd9d936e6941e02ee6044afdd795742302ea8057293c79da95224cb2e2a"
+    },
+    {
+      "frame": 10808,
+      "time_s": 540.4,
+      "file": "frame-10808.jpg",
+      "sha256": "b8f40bbdcea32863eb0ec0bb6aca73398599ac57117e8118190801f51c9761fe"
+    },
+    {
+      "frame": 11200,
+      "time_s": 560.0,
+      "file": "frame-11200.jpg",
+      "sha256": "f2f4cb9f963adf0b6e8d398b9aecea3f44badefc644add0925dd73581abeb4da"
+    },
+    {
+      "frame": 11600,
+      "time_s": 580.0,
+      "file": "frame-11600.jpg",
+      "sha256": "cd7313c55ca5ede0adcab82e460ba054f196f1ea8d69bdd09fd427476ca9a6ce"
+    },
+    {
+      "frame": 12000,
+      "time_s": 600.0,
+      "file": "frame-12000.jpg",
+      "sha256": "c5f3716a776c45ebcd9b44f0b39f7c5707abe4cc1472e8968612a0b84ceed813"
+    }
+  ],
+  "wall_seconds": 616.9514422039997,
+  "render_stats": {
+    "load_s": 16.3,
+    "episode_wall_s": 600.1,
+    "game_s": 600.0,
+    "speed": 1.0,
+    "wall_s": 840.0,
+    "wall_capped_s": null,
+    "input_timeouts": 0,
+    "state_s": {},
+    "observer_failures": null,
+    "reader_lost": null,
+    "hangs": 0,
+    "relaunch_reasons": [],
+    "best_by_minute": [],
+    "headless": true,
+    "browser": "148.0.7778.96",
+    "gl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.4)",
+    "webgl": "enabled",
+    "cpus": 46,
+    "load_1m": 2.4,
+    "cpu_max": "4600000 100000"
+  },
+  "ok": true,
+  "case": 2
+}
