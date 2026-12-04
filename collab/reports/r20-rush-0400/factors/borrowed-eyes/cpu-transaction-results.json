@@ -1,0 +1,45 @@
+{
+  "visual_logic": {
+    "button_count": 1,
+    "verified_trials": 4,
+    "cooldown_grids": 10
+  },
+  "calibration": {
+    "first_repeats": [
+      "INSUFFICIENT_EVIDENCE",
+      "INSUFFICIENT_EVIDENCE"
+    ],
+    "neutral_controller_replies": [
+      "skip",
+      "skip",
+      "skip"
+    ],
+    "after_matched_neutral": "NO_EFFECT",
+    "moving_screen_skips_calibration": true
+  },
+  "crate": {
+    "checkpoint": {
+      "frame": 301,
+      "phase": "playing",
+      "score": 319,
+      "best_score": 319
+    },
+    "historical_wall_samples": 8,
+    "fixture_statuses": [
+      "NO_EFFECT",
+      "NO_EFFECT",
+      "NO_EFFECT",
+      "NO_EFFECT",
+      "NO_EFFECT",
+      "NO_EFFECT"
+    ],
+    "release_tool": "wait",
+    "handoff_reason_propagated": true,
+    "scope": "Exported checkpoint and event JSON only; stationary images and SDK receipt alignment are a transaction fixture."
+  },
+  "game_over": {
+    "same_view_marker": true,
+    "stale_view_rejected": true,
+    "scope": "Coach-string fixture at 133s, no live visual model"
+  }
+}
