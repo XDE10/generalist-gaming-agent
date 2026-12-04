@@ -1,0 +1,311 @@
+[
+  {
+    "game": "s21_survivor_draft",
+    "arm": "upstream",
+    "controller_active_grids": 716,
+    "first_controller_grid": null,
+    "controller_drop_count": null,
+    "proxy_available": true,
+    "proxy_first_routed_grid": 169,
+    "proxy_last_routed_grid": 899,
+    "proxy_controller_route_count": 716,
+    "observed_decisions": 786,
+    "proxy_runs_with_gaps": [
+      [
+        169,
+        221,
+        53
+      ],
+      [
+        237,
+        899,
+        663
+      ]
+    ],
+    "proxy_contiguous_intervals": [
+      [
+        169,
+        221
+      ],
+      [
+        237,
+        899
+      ]
+    ],
+    "proxy_route_exit_observed_count": 1,
+    "proxy_route_exits": [
+      [
+        221,
+        222,
+        "act"
+      ]
+    ],
+    "proxy_route_exit_adjacent_count": 1,
+    "proxy_adjacent_route_exits": [
+      [
+        221,
+        222,
+        "act"
+      ]
+    ],
+    "trace_sha256": "b02891de115caa361a85212a9725b7e0fd271918ef34ad69f06b24c3be2ff5ab"
+  },
+  {
+    "game": "s21_survivor_draft",
+    "arm": "pr18",
+    "controller_active_grids": 396,
+    "first_controller_grid": null,
+    "controller_drop_count": null,
+    "proxy_available": true,
+    "proxy_first_routed_grid": 193,
+    "proxy_last_routed_grid": 899,
+    "proxy_controller_route_count": 396,
+    "observed_decisions": 572,
+    "proxy_runs_with_gaps": [
+      [
+        193,
+        218,
+        26
+      ],
+      [
+        273,
+        332,
+        60
+      ],
+      [
+        520,
+        730,
+        211
+      ],
+      [
+        801,
+        899,
+        99
+      ]
+    ],
+    "proxy_contiguous_intervals": [
+      [
+        193,
+        218
+      ],
+      [
+        273,
+        332
+      ],
+      [
+        520,
+        730
+      ],
+      [
+        801,
+        899
+      ]
+    ],
+    "proxy_route_exit_observed_count": 3,
+    "proxy_route_exits": [
+      [
+        218,
+        219,
+        "act"
+      ],
+      [
+        332,
+        333,
+        "act"
+      ],
+      [
+        730,
+        731,
+        "act"
+      ]
+    ],
+    "proxy_route_exit_adjacent_count": 3,
+    "proxy_adjacent_route_exits": [
+      [
+        218,
+        219,
+        "act"
+      ],
+      [
+        332,
+        333,
+        "act"
+      ],
+      [
+        730,
+        731,
+        "act"
+      ]
+    ],
+    "trace_sha256": "bffac698304b0841cf36485be5cd4fa196f5a6a15cdab863aabf9bdb766ccfbf"
+  },
+  {
+    "game": "s26_prism_paddle",
+    "arm": "pr18",
+    "controller_active_grids": 512,
+    "first_controller_grid": null,
+    "controller_drop_count": null,
+    "proxy_available": false
+  },
+  {
+    "game": "s26_prism_paddle",
+    "arm": "upstream",
+    "controller_active_grids": 682,
+    "first_controller_grid": null,
+    "controller_drop_count": null,
+    "proxy_available": false
+  },
+  {
+    "game": "s28_lore_gate",
+    "arm": "pr18",
+    "controller_active_grids": 202,
+    "first_controller_grid": null,
+    "controller_drop_count": null,
+    "proxy_available": true,
+    "proxy_first_routed_grid": 433,
+    "proxy_last_routed_grid": 899,
+    "proxy_controller_route_count": 202,
+    "observed_decisions": 465,
+    "proxy_runs_with_gaps": [
+      [
+        433,
+        443,
+        10
+      ],
+      [
+        706,
+        899,
+        192
+      ]
+    ],
+    "proxy_contiguous_intervals": [
+      [
+        433,
+        433
+      ],
+      [
+        435,
+        443
+      ],
+      [
+        706,
+        706
+      ],
+      [
+        708,
+        862
+      ],
+      [
+        864,
+        899
+      ]
+    ],
+    "proxy_route_exit_observed_count": 1,
+    "proxy_route_exits": [
+      [
+        443,
+        444,
+        "act"
+      ]
+    ],
+    "proxy_route_exit_adjacent_count": 1,
+    "proxy_adjacent_route_exits": [
+      [
+        443,
+        444,
+        "act"
+      ]
+    ],
+    "trace_sha256": "4538a20b1b9eb71355ca2c1ff5063473900376fc72056b9d8d1406104bd2955f"
+  },
+  {
+    "game": "s28_lore_gate",
+    "arm": "upstream",
+    "controller_active_grids": 620,
+    "first_controller_grid": null,
+    "controller_drop_count": null,
+    "proxy_available": true,
+    "proxy_first_routed_grid": 265,
+    "proxy_last_routed_grid": 899,
+    "proxy_controller_route_count": 620,
+    "observed_decisions": 706,
+    "proxy_runs_with_gaps": [
+      [
+        265,
+        899,
+        620
+      ]
+    ],
+    "proxy_contiguous_intervals": [
+      [
+        265,
+        348
+      ],
+      [
+        350,
+        378
+      ],
+      [
+        380,
+        463
+      ],
+      [
+        465,
+        531
+      ],
+      [
+        533,
+        597
+      ],
+      [
+        599,
+        627
+      ],
+      [
+        629,
+        657
+      ],
+      [
+        659,
+        687
+      ],
+      [
+        689,
+        717
+      ],
+      [
+        719,
+        747
+      ],
+      [
+        749,
+        777
+      ],
+      [
+        779,
+        807
+      ],
+      [
+        809,
+        837
+      ],
+      [
+        839,
+        867
+      ],
+      [
+        869,
+        897
+      ],
+      [
+        899,
+        899
+      ]
+    ],
+    "proxy_route_exit_observed_count": 0,
+    "proxy_route_exits": [],
+    "proxy_route_exit_adjacent_count": 0,
+    "proxy_adjacent_route_exits": [],
+    "trace_sha256": "2f07c7e2059332664ace8c5edb120977ff7ce3a483735141df8f24b00050775e"
+  }
+]

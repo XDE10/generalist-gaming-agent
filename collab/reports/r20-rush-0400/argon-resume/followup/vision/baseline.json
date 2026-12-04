@@ -1,0 +1,3496 @@
+{
+  "agent_sha256": "84a48af668b6558efa9bd7a8bdb65834cd8c155d780159fdaa3a425d71cfff1a",
+  "snapshot_scope": "startstep_only",
+  "crop_assumptions": "Real crop method, union over the two sampled current frames only; full live history unavailable.",
+  "blob_metric": "Real CtlTracker._objects; CtlState has no s.blobs attribute. Public query calls include s.find and s.moving.",
+  "games": 34,
+  "frames": 68,
+  "games_any_empty": 11,
+  "games_all_empty": 10,
+  "frames_empty": 21,
+  "games_any_above_25": 0,
+  "frames_above_25": 0,
+  "frames_in_3_16": 24,
+  "button_max": 14,
+  "button_frames_hist": {
+    "0": 21,
+    "3": 8,
+    "1": 17,
+    "5": 3,
+    "6": 5,
+    "2": 6,
+    "7": 2,
+    "14": 2,
+    "4": 4
+  },
+  "blob_min": 23,
+  "blob_max": 91,
+  "frames_game_crop": 62,
+  "elapsed_s": 2.705,
+  "per_game": {
+    "gameworld_01_2048": [
+      0,
+      0
+    ],
+    "gameworld_05_breakout": [
+      0,
+      0
+    ],
+    "gameworld_19_minesweeper": [
+      0,
+      0
+    ],
+    "gameworld_23_pacman": [
+      0,
+      0
+    ],
+    "gameworld_29_tetris": [
+      0,
+      0
+    ],
+    "replicated_autopilot_apollo": [
+      3,
+      1
+    ],
+    "replicated_autopilot_dank_tomb": [
+      5,
+      5
+    ],
+    "replicated_autopilot_debbies_diner_derby": [
+      0,
+      0
+    ],
+    "replicated_autopilot_dusk_child": [
+      1,
+      1
+    ],
+    "replicated_autopilot_give_up": [
+      3,
+      3
+    ],
+    "replicated_autopilot_golf_sunday": [
+      1,
+      1
+    ],
+    "replicated_autopilot_looper": [
+      0,
+      0
+    ],
+    "replicated_autopilot_shrubnaut": [
+      6,
+      1
+    ],
+    "replicated_autopilot_the_sun_and_moon": [
+      3,
+      3
+    ],
+    "replicated_autopilot_ufo_swamp_odyssey": [
+      5,
+      1
+    ],
+    "replicated_fredygames_block_coding_games": [
+      0,
+      0
+    ],
+    "replicated_fredygames_cellular_automata": [
+      1,
+      1
+    ],
+    "replicated_fredygames_cruel_mines": [
+      0,
+      0
+    ],
+    "replicated_fredygames_gomoku": [
+      0,
+      0
+    ],
+    "replicated_fredygames_grid_garden": [
+      2,
+      2
+    ],
+    "replicated_fredygames_hanafuda_koi_koi": [
+      1,
+      1
+    ],
+    "replicated_fredygames_hexa_battle": [
+      1,
+      1
+    ],
+    "replicated_fredygames_signalworks": [
+      7,
+      7
+    ],
+    "replicated_fredygames_tenka_world_conquest": [
+      6,
+      6
+    ],
+    "replicated_fredygames_vimmonsters_academy": [
+      6,
+      6
+    ],
+    "replicated_fredygames_word_pluck": [
+      14,
+      14
+    ],
+    "replicated_neighbors_13th_floor": [
+      3,
+      0
+    ],
+    "replicated_neighbors_a_dance_of_fire_and_ice": [
+      2,
+      2
+    ],
+    "replicated_neighbors_assemblox": [
+      3,
+      3
+    ],
+    "replicated_neighbors_five_floors_to_victory": [
+      4,
+      4
+    ],
+    "replicated_neighbors_typing_is_fishing": [
+      1,
+      1
+    ],
+    "synthetic_batch2_S36_slingshot_arc": [
+      1,
+      1
+    ],
+    "synthetic_batch2_S38_chrono_rhythm": [
+      2,
+      2
+    ],
+    "synthetic_batch2_S39_relic_draft": [
+      4,
+      4
+    ]
+  },
+  "per_frame": [
+    {
+      "game": "gameworld_01_2048",
+      "time_s": 15,
+      "crop": [
+        251,
+        0,
+        709,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        152,
+        3
+      ],
+      "blobs_count": 43,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_01_2048",
+      "time_s": 20,
+      "crop": [
+        251,
+        0,
+        709,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        152,
+        3
+      ],
+      "blobs_count": 43,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_05_breakout",
+      "time_s": 15,
+      "crop": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "controller_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "blobs_count": 91,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_05_breakout",
+      "time_s": 20,
+      "crop": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "controller_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "blobs_count": 90,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_19_minesweeper",
+      "time_s": 15,
+      "crop": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "controller_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "blobs_count": 44,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_19_minesweeper",
+      "time_s": 20,
+      "crop": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "controller_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "blobs_count": 44,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_23_pacman",
+      "time_s": 15,
+      "crop": [
+        251,
+        0,
+        709,
+        540
+      ],
+      "controller_view_shape": [
+        180,
+        152,
+        3
+      ],
+      "blobs_count": 86,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_23_pacman",
+      "time_s": 20,
+      "crop": [
+        251,
+        0,
+        709,
+        540
+      ],
+      "controller_view_shape": [
+        180,
+        152,
+        3
+      ],
+      "blobs_count": 87,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_29_tetris",
+      "time_s": 15,
+      "crop": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "controller_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "blobs_count": 77,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "gameworld_29_tetris",
+      "time_s": 20,
+      "crop": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "controller_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "blobs_count": 79,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_autopilot_apollo",
+      "time_s": 15,
+      "crop": [
+        235,
+        4,
+        637,
+        488
+      ],
+      "controller_view_shape": [
+        242,
+        201,
+        3
+      ],
+      "blobs_count": 74,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          667,
+          953,
+          485,
+          933,
+          850,
+          974
+        ],
+        [
+          890,
+          313,
+          851,
+          280,
+          929,
+          346
+        ],
+        [
+          642,
+          300,
+          613,
+          280,
+          672,
+          321
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          503,
+          465
+        ],
+        [
+          593,
+          155
+        ],
+        [
+          493,
+          149
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_apollo",
+      "time_s": 20,
+      "crop": [
+        235,
+        4,
+        645,
+        524
+      ],
+      "controller_view_shape": [
+        173,
+        136,
+        3
+      ],
+      "blobs_count": 76,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          690,
+          964,
+          661,
+          942,
+          719,
+          987
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          518,
+          505
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_dank_tomb",
+      "time_s": 15,
+      "crop": [
+        91,
+        4,
+        869,
+        504
+      ],
+      "controller_view_shape": [
+        125,
+        194,
+        3
+      ],
+      "blobs_count": 46,
+      "s_has_blobs_attr": false,
+      "buttons_count": 5,
+      "buttons_0_999": [
+        [
+          483,
+          935,
+          422,
+          920,
+          545,
+          951
+        ],
+        [
+          705,
+          935,
+          659,
+          920,
+          751,
+          951
+        ],
+        [
+          143,
+          721,
+          123,
+          682,
+          163,
+          760
+        ],
+        [
+          535,
+          721,
+          515,
+          682,
+          555,
+          760
+        ],
+        [
+          787,
+          650,
+          762,
+          619,
+          813,
+          681
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          467,
+          472
+        ],
+        [
+          639,
+          472
+        ],
+        [
+          202,
+          364
+        ],
+        [
+          507,
+          364
+        ],
+        [
+          703,
+          329
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_dank_tomb",
+      "time_s": 20,
+      "crop": [
+        91,
+        4,
+        869,
+        504
+      ],
+      "controller_view_shape": [
+        125,
+        194,
+        3
+      ],
+      "blobs_count": 46,
+      "s_has_blobs_attr": false,
+      "buttons_count": 5,
+      "buttons_0_999": [
+        [
+          483,
+          935,
+          422,
+          920,
+          545,
+          951
+        ],
+        [
+          705,
+          935,
+          659,
+          920,
+          751,
+          951
+        ],
+        [
+          143,
+          721,
+          123,
+          682,
+          163,
+          760
+        ],
+        [
+          535,
+          721,
+          515,
+          682,
+          555,
+          760
+        ],
+        [
+          787,
+          650,
+          762,
+          619,
+          813,
+          681
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          467,
+          472
+        ],
+        [
+          639,
+          472
+        ],
+        [
+          202,
+          364
+        ],
+        [
+          507,
+          364
+        ],
+        [
+          703,
+          329
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_debbies_diner_derby",
+      "time_s": 15,
+      "crop": [
+        87,
+        0,
+        873,
+        536
+      ],
+      "controller_view_shape": [
+        134,
+        196,
+        3
+      ],
+      "blobs_count": 65,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_autopilot_debbies_diner_derby",
+      "time_s": 20,
+      "crop": [
+        87,
+        0,
+        873,
+        536
+      ],
+      "controller_view_shape": [
+        134,
+        196,
+        3
+      ],
+      "blobs_count": 63,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_autopilot_dusk_child",
+      "time_s": 15,
+      "crop": [
+        51,
+        0,
+        909,
+        508
+      ],
+      "controller_view_shape": [
+        127,
+        214,
+        3
+      ],
+      "blobs_count": 84,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          546,
+          850,
+          523,
+          812,
+          569,
+          889
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          519,
+          432
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_dusk_child",
+      "time_s": 20,
+      "crop": [
+        51,
+        0,
+        909,
+        508
+      ],
+      "controller_view_shape": [
+        127,
+        214,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          116,
+          319,
+          93,
+          281,
+          139,
+          358
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          151,
+          162
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_give_up",
+      "time_s": 15,
+      "crop": [
+        131,
+        4,
+        829,
+        508
+      ],
+      "controller_view_shape": [
+        168,
+        232,
+        3
+      ],
+      "blobs_count": 43,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          870,
+          100,
+          793,
+          59,
+          947,
+          141
+        ],
+        [
+          882,
+          695,
+          844,
+          607,
+          921,
+          784
+        ],
+        [
+          137,
+          761,
+          112,
+          726,
+          162,
+          796
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          738,
+          54
+        ],
+        [
+          747,
+          354
+        ],
+        [
+          227,
+          388
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_give_up",
+      "time_s": 20,
+      "crop": [
+        131,
+        4,
+        829,
+        508
+      ],
+      "controller_view_shape": [
+        168,
+        232,
+        3
+      ],
+      "blobs_count": 43,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          870,
+          100,
+          793,
+          59,
+          947,
+          141
+        ],
+        [
+          882,
+          695,
+          844,
+          607,
+          921,
+          784
+        ],
+        [
+          137,
+          761,
+          112,
+          726,
+          162,
+          796
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          738,
+          54
+        ],
+        [
+          747,
+          354
+        ],
+        [
+          227,
+          388
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_golf_sunday",
+      "time_s": 15,
+      "crop": [
+        91,
+        0,
+        869,
+        508
+      ],
+      "controller_view_shape": [
+        127,
+        194,
+        3
+      ],
+      "blobs_count": 23,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          710,
+          233,
+          556,
+          171,
+          864,
+          295
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          643,
+          118
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_golf_sunday",
+      "time_s": 20,
+      "crop": [
+        91,
+        0,
+        869,
+        508
+      ],
+      "controller_view_shape": [
+        127,
+        194,
+        3
+      ],
+      "blobs_count": 23,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          710,
+          233,
+          556,
+          171,
+          864,
+          295
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          643,
+          118
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_looper",
+      "time_s": 15,
+      "crop": [
+        199,
+        0,
+        761,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        187,
+        3
+      ],
+      "blobs_count": 60,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_autopilot_looper",
+      "time_s": 20,
+      "crop": [
+        199,
+        0,
+        761,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        187,
+        3
+      ],
+      "blobs_count": 60,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_autopilot_shrubnaut",
+      "time_s": 15,
+      "crop": [
+        51,
+        4,
+        909,
+        500
+      ],
+      "controller_view_shape": [
+        124,
+        214,
+        3
+      ],
+      "blobs_count": 59,
+      "s_has_blobs_attr": false,
+      "buttons_count": 6,
+      "buttons_0_999": [
+        [
+          181,
+          80,
+          46,
+          32,
+          316,
+          128
+        ],
+        [
+          246,
+          958,
+          46,
+          935,
+          447,
+          982
+        ],
+        [
+          125,
+          668,
+          37,
+          612,
+          213,
+          724
+        ],
+        [
+          406,
+          757,
+          299,
+          709,
+          513,
+          805
+        ],
+        [
+          704,
+          813,
+          607,
+          774,
+          802,
+          853
+        ],
+        [
+          929,
+          789,
+          878,
+          741,
+          980,
+          837
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          206,
+          44
+        ],
+        [
+          262,
+          479
+        ],
+        [
+          158,
+          335
+        ],
+        [
+          399,
+          379
+        ],
+        [
+          655,
+          407
+        ],
+        [
+          848,
+          395
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_shrubnaut",
+      "time_s": 20,
+      "crop": [
+        51,
+        4,
+        909,
+        500
+      ],
+      "controller_view_shape": [
+        124,
+        214,
+        3
+      ],
+      "blobs_count": 45,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          508,
+          523,
+          373,
+          419,
+          643,
+          628
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          487,
+          263
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_the_sun_and_moon",
+      "time_s": 15,
+      "crop": [
+        131,
+        0,
+        829,
+        412
+      ],
+      "controller_view_shape": [
+        137,
+        232,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          460,
+          383,
+          362,
+          333,
+          559,
+          433
+        ],
+        [
+          279,
+          600,
+          181,
+          536,
+          378,
+          665
+        ],
+        [
+          624,
+          767,
+          603,
+          724,
+          645,
+          810
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          452,
+          158
+        ],
+        [
+          326,
+          247
+        ],
+        [
+          567,
+          316
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_the_sun_and_moon",
+      "time_s": 20,
+      "crop": [
+        131,
+        0,
+        829,
+        412
+      ],
+      "controller_view_shape": [
+        137,
+        232,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          460,
+          383,
+          362,
+          333,
+          559,
+          433
+        ],
+        [
+          279,
+          600,
+          181,
+          536,
+          378,
+          665
+        ],
+        [
+          624,
+          767,
+          603,
+          724,
+          645,
+          810
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          452,
+          158
+        ],
+        [
+          326,
+          247
+        ],
+        [
+          567,
+          316
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_ufo_swamp_odyssey",
+      "time_s": 15,
+      "crop": [
+        91,
+        4,
+        869,
+        508
+      ],
+      "controller_view_shape": [
+        126,
+        194,
+        3
+      ],
+      "blobs_count": 64,
+      "s_has_blobs_attr": false,
+      "buttons_count": 5,
+      "buttons_0_999": [
+        [
+          256,
+          78,
+          51,
+          31,
+          462,
+          125
+        ],
+        [
+          813,
+          745,
+          793,
+          714,
+          834,
+          776
+        ],
+        [
+          483,
+          808,
+          463,
+          777,
+          504,
+          840
+        ],
+        [
+          174,
+          777,
+          154,
+          746,
+          194,
+          808
+        ],
+        [
+          844,
+          570,
+          824,
+          539,
+          864,
+          602
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          290,
+          43
+        ],
+        [
+          724,
+          379
+        ],
+        [
+          467,
+          411
+        ],
+        [
+          226,
+          396
+        ],
+        [
+          748,
+          291
+        ]
+      ]
+    },
+    {
+      "game": "replicated_autopilot_ufo_swamp_odyssey",
+      "time_s": 20,
+      "crop": [
+        91,
+        4,
+        869,
+        508
+      ],
+      "controller_view_shape": [
+        126,
+        194,
+        3
+      ],
+      "blobs_count": 50,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          509,
+          523,
+          360,
+          428,
+          658,
+          618
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          487,
+          268
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_block_coding_games",
+      "time_s": 15,
+      "crop": [
+        163,
+        0,
+        797,
+        536
+      ],
+      "controller_view_shape": [
+        178,
+        211,
+        3
+      ],
+      "blobs_count": 82,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_fredygames_block_coding_games",
+      "time_s": 20,
+      "crop": [
+        163,
+        0,
+        797,
+        536
+      ],
+      "controller_view_shape": [
+        178,
+        211,
+        3
+      ],
+      "blobs_count": 82,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_fredygames_cellular_automata",
+      "time_s": 15,
+      "crop": [
+        175,
+        0,
+        717,
+        524
+      ],
+      "controller_view_shape": [
+        174,
+        180,
+        3
+      ],
+      "blobs_count": 75,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          293,
+          73,
+          55,
+          34,
+          532,
+          113
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          334,
+          38
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_cellular_automata",
+      "time_s": 20,
+      "crop": [
+        175,
+        0,
+        717,
+        524
+      ],
+      "controller_view_shape": [
+        174,
+        180,
+        3
+      ],
+      "blobs_count": 75,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          293,
+          73,
+          55,
+          34,
+          532,
+          113
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          334,
+          38
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_cruel_mines",
+      "time_s": 15,
+      "crop": [
+        207,
+        4,
+        505,
+        528
+      ],
+      "controller_view_shape": [
+        174,
+        99,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_fredygames_cruel_mines",
+      "time_s": 20,
+      "crop": [
+        207,
+        4,
+        505,
+        528
+      ],
+      "controller_view_shape": [
+        174,
+        99,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_fredygames_gomoku",
+      "time_s": 15,
+      "crop": [
+        223,
+        4,
+        725,
+        476
+      ],
+      "controller_view_shape": [
+        236,
+        251,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_fredygames_gomoku",
+      "time_s": 20,
+      "crop": [
+        223,
+        4,
+        725,
+        476
+      ],
+      "controller_view_shape": [
+        236,
+        251,
+        3
+      ],
+      "blobs_count": 81,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_fredygames_grid_garden",
+      "time_s": 15,
+      "crop": [
+        163,
+        0,
+        793,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        210,
+        3
+      ],
+      "blobs_count": 79,
+      "s_has_blobs_attr": false,
+      "buttons_count": 2,
+      "buttons_0_999": [
+        [
+          556,
+          386,
+          523,
+          348,
+          589,
+          425
+        ],
+        [
+          332,
+          729,
+          314,
+          707,
+          351,
+          751
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          513,
+          205
+        ],
+        [
+          372,
+          388
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_grid_garden",
+      "time_s": 20,
+      "crop": [
+        163,
+        0,
+        793,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        210,
+        3
+      ],
+      "blobs_count": 79,
+      "s_has_blobs_attr": false,
+      "buttons_count": 2,
+      "buttons_0_999": [
+        [
+          556,
+          386,
+          523,
+          348,
+          589,
+          425
+        ],
+        [
+          332,
+          729,
+          314,
+          707,
+          351,
+          751
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          513,
+          205
+        ],
+        [
+          372,
+          388
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_hanafuda_koi_koi",
+      "time_s": 15,
+      "crop": [
+        175,
+        0,
+        773,
+        512
+      ],
+      "controller_view_shape": [
+        170,
+        199,
+        3
+      ],
+      "blobs_count": 85,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          209,
+          75,
+          50,
+          35,
+          369,
+          116
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          300,
+          38
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_hanafuda_koi_koi",
+      "time_s": 20,
+      "crop": [
+        175,
+        0,
+        773,
+        512
+      ],
+      "controller_view_shape": [
+        170,
+        199,
+        3
+      ],
+      "blobs_count": 85,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          209,
+          75,
+          50,
+          35,
+          369,
+          116
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          300,
+          38
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_hexa_battle",
+      "time_s": 15,
+      "crop": [
+        167,
+        0,
+        793,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        208,
+        3
+      ],
+      "blobs_count": 84,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          292,
+          72,
+          67,
+          33,
+          518,
+          111
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          350,
+          38
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_hexa_battle",
+      "time_s": 20,
+      "crop": [
+        167,
+        0,
+        793,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        208,
+        3
+      ],
+      "blobs_count": 84,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          292,
+          72,
+          67,
+          33,
+          518,
+          111
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          350,
+          38
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_signalworks",
+      "time_s": 15,
+      "crop": [
+        175,
+        0,
+        781,
+        528
+      ],
+      "controller_view_shape": [
+        176,
+        202,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 7,
+      "buttons_0_999": [
+        [
+          207,
+          73,
+          49,
+          34,
+          365,
+          112
+        ],
+        [
+          212,
+          965,
+          49,
+          943,
+          375,
+          987
+        ],
+        [
+          925,
+          766,
+          891,
+          738,
+          959,
+          794
+        ],
+        [
+          93,
+          448,
+          59,
+          420,
+          127,
+          476
+        ],
+        [
+          93,
+          664,
+          59,
+          636,
+          127,
+          692
+        ],
+        [
+          657,
+          442,
+          633,
+          409,
+          682,
+          476
+        ],
+        [
+          929,
+          334,
+          900,
+          306,
+          959,
+          362
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          300,
+          39
+        ],
+        [
+          303,
+          510
+        ],
+        [
+          736,
+          404
+        ],
+        [
+          231,
+          237
+        ],
+        [
+          231,
+          351
+        ],
+        [
+          573,
+          233
+        ],
+        [
+          738,
+          176
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_signalworks",
+      "time_s": 20,
+      "crop": [
+        175,
+        0,
+        781,
+        528
+      ],
+      "controller_view_shape": [
+        176,
+        202,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 7,
+      "buttons_0_999": [
+        [
+          207,
+          73,
+          49,
+          34,
+          365,
+          112
+        ],
+        [
+          212,
+          965,
+          49,
+          943,
+          375,
+          987
+        ],
+        [
+          925,
+          766,
+          891,
+          738,
+          959,
+          794
+        ],
+        [
+          93,
+          448,
+          59,
+          420,
+          127,
+          476
+        ],
+        [
+          93,
+          664,
+          59,
+          636,
+          127,
+          692
+        ],
+        [
+          657,
+          442,
+          633,
+          409,
+          682,
+          476
+        ],
+        [
+          929,
+          334,
+          900,
+          306,
+          959,
+          362
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          300,
+          39
+        ],
+        [
+          303,
+          510
+        ],
+        [
+          736,
+          404
+        ],
+        [
+          231,
+          237
+        ],
+        [
+          231,
+          351
+        ],
+        [
+          573,
+          233
+        ],
+        [
+          738,
+          176
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_tenka_world_conquest",
+      "time_s": 15,
+      "crop": [
+        175,
+        0,
+        725,
+        336
+      ],
+      "controller_view_shape": [
+        112,
+        183,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 6,
+      "buttons_0_999": [
+        [
+          260,
+          106,
+          54,
+          53,
+          466,
+          159
+        ],
+        [
+          515,
+          892,
+          423,
+          803,
+          607,
+          981
+        ],
+        [
+          814,
+          704,
+          760,
+          625,
+          868,
+          784
+        ],
+        [
+          205,
+          526,
+          141,
+          446,
+          270,
+          606
+        ],
+        [
+          298,
+          847,
+          250,
+          767,
+          346,
+          927
+        ],
+        [
+          906,
+          374,
+          858,
+          303,
+          955,
+          445
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          318,
+          36
+        ],
+        [
+          458,
+          300
+        ],
+        [
+          623,
+          237
+        ],
+        [
+          288,
+          177
+        ],
+        [
+          339,
+          285
+        ],
+        [
+          673,
+          126
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_tenka_world_conquest",
+      "time_s": 20,
+      "crop": [
+        175,
+        0,
+        725,
+        336
+      ],
+      "controller_view_shape": [
+        112,
+        183,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 6,
+      "buttons_0_999": [
+        [
+          260,
+          106,
+          54,
+          53,
+          466,
+          159
+        ],
+        [
+          515,
+          892,
+          423,
+          803,
+          607,
+          981
+        ],
+        [
+          814,
+          704,
+          760,
+          625,
+          868,
+          784
+        ],
+        [
+          205,
+          526,
+          141,
+          446,
+          270,
+          606
+        ],
+        [
+          298,
+          847,
+          250,
+          767,
+          346,
+          927
+        ],
+        [
+          906,
+          374,
+          858,
+          303,
+          955,
+          445
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          318,
+          36
+        ],
+        [
+          458,
+          300
+        ],
+        [
+          623,
+          237
+        ],
+        [
+          288,
+          177
+        ],
+        [
+          339,
+          285
+        ],
+        [
+          673,
+          126
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_vimmonsters_academy",
+      "time_s": 15,
+      "crop": [
+        167,
+        0,
+        793,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        208,
+        3
+      ],
+      "blobs_count": 80,
+      "s_has_blobs_attr": false,
+      "buttons_count": 6,
+      "buttons_0_999": [
+        [
+          307,
+          111,
+          67,
+          44,
+          547,
+          178
+        ],
+        [
+          528,
+          370,
+          471,
+          337,
+          585,
+          403
+        ],
+        [
+          556,
+          678,
+          528,
+          651,
+          585,
+          706
+        ],
+        [
+          225,
+          291,
+          201,
+          258,
+          249,
+          324
+        ],
+        [
+          619,
+          521,
+          596,
+          494,
+          643,
+          549
+        ],
+        [
+          287,
+          757,
+          269,
+          730,
+          306,
+          785
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          359,
+          59
+        ],
+        [
+          498,
+          197
+        ],
+        [
+          515,
+          361
+        ],
+        [
+          308,
+          155
+        ],
+        [
+          554,
+          277
+        ],
+        [
+          347,
+          403
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_vimmonsters_academy",
+      "time_s": 20,
+      "crop": [
+        167,
+        0,
+        793,
+        532
+      ],
+      "controller_view_shape": [
+        177,
+        208,
+        3
+      ],
+      "blobs_count": 80,
+      "s_has_blobs_attr": false,
+      "buttons_count": 6,
+      "buttons_0_999": [
+        [
+          307,
+          111,
+          67,
+          44,
+          547,
+          178
+        ],
+        [
+          528,
+          370,
+          471,
+          337,
+          585,
+          403
+        ],
+        [
+          556,
+          678,
+          528,
+          651,
+          585,
+          706
+        ],
+        [
+          225,
+          291,
+          201,
+          258,
+          249,
+          324
+        ],
+        [
+          619,
+          521,
+          596,
+          494,
+          643,
+          549
+        ],
+        [
+          287,
+          757,
+          269,
+          730,
+          306,
+          785
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          359,
+          59
+        ],
+        [
+          498,
+          197
+        ],
+        [
+          515,
+          361
+        ],
+        [
+          308,
+          155
+        ],
+        [
+          554,
+          277
+        ],
+        [
+          347,
+          403
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_word_pluck",
+      "time_s": 15,
+      "crop": [
+        175,
+        4,
+        673,
+        432
+      ],
+      "controller_view_shape": [
+        214,
+        249,
+        3
+      ],
+      "blobs_count": 89,
+      "s_has_blobs_attr": false,
+      "buttons_count": 14,
+      "buttons_0_999": [
+        [
+          279,
+          115,
+          64,
+          46,
+          495,
+          185
+        ],
+        [
+          319,
+          447,
+          256,
+          373,
+          383,
+          522
+        ],
+        [
+          719,
+          812,
+          616,
+          785,
+          823,
+          840
+        ],
+        [
+          319,
+          812,
+          256,
+          785,
+          383,
+          840
+        ],
+        [
+          767,
+          602,
+          704,
+          579,
+          831,
+          625
+        ],
+        [
+          315,
+          602,
+          248,
+          579,
+          383,
+          625
+        ],
+        [
+          767,
+          919,
+          704,
+          897,
+          831,
+          942
+        ],
+        [
+          275,
+          709,
+          256,
+          682,
+          295,
+          737
+        ],
+        [
+          451,
+          293,
+          424,
+          271,
+          479,
+          316
+        ],
+        [
+          899,
+          602,
+          880,
+          579,
+          919,
+          625
+        ],
+        [
+          899,
+          812,
+          880,
+          785,
+          919,
+          840
+        ],
+        [
+          451,
+          919,
+          432,
+          897,
+          471,
+          942
+        ],
+        [
+          539,
+          919,
+          520,
+          897,
+          559,
+          942
+        ],
+        [
+          899,
+          293,
+          880,
+          271,
+          919,
+          316
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          314,
+          53
+        ],
+        [
+          334,
+          195
+        ],
+        [
+          533,
+          352
+        ],
+        [
+          334,
+          352
+        ],
+        [
+          557,
+          262
+        ],
+        [
+          332,
+          262
+        ],
+        [
+          557,
+          397
+        ],
+        [
+          312,
+          307
+        ],
+        [
+          400,
+          129
+        ],
+        [
+          623,
+          262
+        ],
+        [
+          623,
+          352
+        ],
+        [
+          400,
+          397
+        ],
+        [
+          443,
+          397
+        ],
+        [
+          623,
+          129
+        ]
+      ]
+    },
+    {
+      "game": "replicated_fredygames_word_pluck",
+      "time_s": 20,
+      "crop": [
+        175,
+        4,
+        673,
+        432
+      ],
+      "controller_view_shape": [
+        214,
+        249,
+        3
+      ],
+      "blobs_count": 89,
+      "s_has_blobs_attr": false,
+      "buttons_count": 14,
+      "buttons_0_999": [
+        [
+          279,
+          115,
+          64,
+          46,
+          495,
+          185
+        ],
+        [
+          319,
+          447,
+          256,
+          373,
+          383,
+          522
+        ],
+        [
+          767,
+          447,
+          704,
+          373,
+          831,
+          522
+        ],
+        [
+          319,
+          709,
+          256,
+          682,
+          383,
+          737
+        ],
+        [
+          319,
+          919,
+          256,
+          897,
+          383,
+          942
+        ],
+        [
+          763,
+          812,
+          704,
+          785,
+          823,
+          840
+        ],
+        [
+          319,
+          812,
+          256,
+          785,
+          383,
+          840
+        ],
+        [
+          319,
+          293,
+          256,
+          271,
+          383,
+          316
+        ],
+        [
+          455,
+          709,
+          432,
+          682,
+          479,
+          737
+        ],
+        [
+          631,
+          704,
+          608,
+          682,
+          655,
+          727
+        ],
+        [
+          539,
+          919,
+          520,
+          897,
+          559,
+          942
+        ],
+        [
+          635,
+          919,
+          616,
+          897,
+          655,
+          942
+        ],
+        [
+          635,
+          293,
+          616,
+          271,
+          655,
+          316
+        ],
+        [
+          899,
+          704,
+          880,
+          682,
+          919,
+          727
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          314,
+          53
+        ],
+        [
+          334,
+          195
+        ],
+        [
+          557,
+          195
+        ],
+        [
+          334,
+          307
+        ],
+        [
+          334,
+          397
+        ],
+        [
+          555,
+          352
+        ],
+        [
+          334,
+          352
+        ],
+        [
+          334,
+          129
+        ],
+        [
+          402,
+          307
+        ],
+        [
+          489,
+          305
+        ],
+        [
+          443,
+          397
+        ],
+        [
+          491,
+          397
+        ],
+        [
+          491,
+          129
+        ],
+        [
+          623,
+          305
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_13th_floor",
+      "time_s": 15,
+      "crop": [
+        215,
+        8,
+        701,
+        516
+      ],
+      "controller_view_shape": [
+        254,
+        243,
+        3
+      ],
+      "blobs_count": 84,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          503,
+          259,
+          459,
+          220,
+          548,
+          298
+        ],
+        [
+          199,
+          861,
+          163,
+          826,
+          236,
+          896
+        ],
+        [
+          662,
+          558,
+          622,
+          519,
+          703,
+          597
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          459,
+          140
+        ],
+        [
+          312,
+          445
+        ],
+        [
+          537,
+          291
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_13th_floor",
+      "time_s": 20,
+      "crop": [
+        215,
+        8,
+        701,
+        516
+      ],
+      "controller_view_shape": [
+        254,
+        243,
+        3
+      ],
+      "blobs_count": 88,
+      "s_has_blobs_attr": false,
+      "buttons_count": 0,
+      "buttons_0_999": [],
+      "buttons_centers_px": []
+    },
+    {
+      "game": "replicated_neighbors_a_dance_of_fire_and_ice",
+      "time_s": 15,
+      "crop": [
+        107,
+        4,
+        653,
+        508
+      ],
+      "controller_view_shape": [
+        168,
+        182,
+        3
+      ],
+      "blobs_count": 80,
+      "s_has_blobs_attr": false,
+      "buttons_count": 2,
+      "buttons_0_999": [
+        [
+          306,
+          82,
+          54,
+          35,
+          559,
+          129
+        ],
+        [
+          691,
+          904,
+          604,
+          821,
+          779,
+          987
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          274,
+          45
+        ],
+        [
+          484,
+          460
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_a_dance_of_fire_and_ice",
+      "time_s": 20,
+      "crop": [
+        107,
+        4,
+        653,
+        508
+      ],
+      "controller_view_shape": [
+        168,
+        182,
+        3
+      ],
+      "blobs_count": 82,
+      "s_has_blobs_attr": false,
+      "buttons_count": 2,
+      "buttons_0_999": [
+        [
+          306,
+          82,
+          54,
+          35,
+          559,
+          129
+        ],
+        [
+          691,
+          904,
+          604,
+          821,
+          779,
+          987
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          274,
+          45
+        ],
+        [
+          484,
+          460
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_assemblox",
+      "time_s": 15,
+      "crop": [
+        179,
+        4,
+        669,
+        528
+      ],
+      "controller_view_shape": [
+        174,
+        163,
+        3
+      ],
+      "blobs_count": 69,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          108,
+          936,
+          60,
+          885,
+          157,
+          987
+        ],
+        [
+          901,
+          867,
+          865,
+          827,
+          938,
+          907
+        ],
+        [
+          901,
+          205,
+          878,
+          183,
+          925,
+          228
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          232,
+          494
+        ],
+        [
+          620,
+          458
+        ],
+        [
+          620,
+          111
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_assemblox",
+      "time_s": 20,
+      "crop": [
+        179,
+        4,
+        669,
+        528
+      ],
+      "controller_view_shape": [
+        174,
+        163,
+        3
+      ],
+      "blobs_count": 68,
+      "s_has_blobs_attr": false,
+      "buttons_count": 3,
+      "buttons_0_999": [
+        [
+          108,
+          936,
+          60,
+          885,
+          157,
+          987
+        ],
+        [
+          901,
+          867,
+          865,
+          827,
+          938,
+          907
+        ],
+        [
+          901,
+          205,
+          878,
+          183,
+          925,
+          228
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          232,
+          494
+        ],
+        [
+          620,
+          458
+        ],
+        [
+          620,
+          111
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_five_floors_to_victory",
+      "time_s": 15,
+      "crop": [
+        179,
+        4,
+        689,
+        492
+      ],
+      "controller_view_shape": [
+        244,
+        255,
+        3
+      ],
+      "blobs_count": 84,
+      "s_has_blobs_attr": false,
+      "buttons_count": 4,
+      "buttons_0_999": [
+        [
+          307,
+          76,
+          62,
+          40,
+          553,
+          113
+        ],
+        [
+          768,
+          716,
+          734,
+          680,
+          803,
+          753
+        ],
+        [
+          635,
+          499,
+          601,
+          450,
+          670,
+          548
+        ],
+        [
+          292,
+          286,
+          265,
+          254,
+          319,
+          318
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          336,
+          41
+        ],
+        [
+          571,
+          353
+        ],
+        [
+          503,
+          248
+        ],
+        [
+          328,
+          144
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_five_floors_to_victory",
+      "time_s": 20,
+      "crop": [
+        179,
+        4,
+        689,
+        492
+      ],
+      "controller_view_shape": [
+        244,
+        255,
+        3
+      ],
+      "blobs_count": 84,
+      "s_has_blobs_attr": false,
+      "buttons_count": 4,
+      "buttons_0_999": [
+        [
+          307,
+          76,
+          62,
+          40,
+          553,
+          113
+        ],
+        [
+          768,
+          716,
+          734,
+          680,
+          803,
+          753
+        ],
+        [
+          635,
+          499,
+          601,
+          450,
+          670,
+          548
+        ],
+        [
+          292,
+          286,
+          265,
+          254,
+          319,
+          318
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          336,
+          41
+        ],
+        [
+          571,
+          353
+        ],
+        [
+          503,
+          248
+        ],
+        [
+          328,
+          144
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_typing_is_fishing",
+      "time_s": 15,
+      "crop": [
+        163,
+        0,
+        797,
+        536
+      ],
+      "controller_view_shape": [
+        178,
+        211,
+        3
+      ],
+      "blobs_count": 61,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          202,
+          72,
+          66,
+          33,
+          338,
+          111
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          291,
+          39
+        ]
+      ]
+    },
+    {
+      "game": "replicated_neighbors_typing_is_fishing",
+      "time_s": 20,
+      "crop": [
+        163,
+        0,
+        797,
+        536
+      ],
+      "controller_view_shape": [
+        178,
+        211,
+        3
+      ],
+      "blobs_count": 61,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          202,
+          72,
+          66,
+          33,
+          338,
+          111
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          291,
+          39
+        ]
+      ]
+    },
+    {
+      "game": "synthetic_batch2_S36_slingshot_arc",
+      "time_s": 15,
+      "crop": [
+        179,
+        4,
+        745,
+        536
+      ],
+      "controller_view_shape": [
+        177,
+        188,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          190,
+          72,
+          53,
+          33,
+          328,
+          111
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          287,
+          42
+        ]
+      ]
+    },
+    {
+      "game": "synthetic_batch2_S36_slingshot_arc",
+      "time_s": 20,
+      "crop": [
+        179,
+        4,
+        745,
+        536
+      ],
+      "controller_view_shape": [
+        177,
+        188,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 1,
+      "buttons_0_999": [
+        [
+          190,
+          72,
+          53,
+          33,
+          328,
+          111
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          287,
+          42
+        ]
+      ]
+    },
+    {
+      "game": "synthetic_batch2_S38_chrono_rhythm",
+      "time_s": 15,
+      "crop": [
+        211,
+        4,
+        693,
+        508
+      ],
+      "controller_view_shape": [
+        252,
+        241,
+        3
+      ],
+      "blobs_count": 86,
+      "s_has_blobs_attr": false,
+      "buttons_count": 2,
+      "buttons_0_999": [
+        [
+          276,
+          78,
+          66,
+          39,
+          486,
+          118
+        ],
+        [
+          871,
+          301,
+          801,
+          238,
+          941,
+          364
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          344,
+          43
+        ],
+        [
+          631,
+          156
+        ]
+      ]
+    },
+    {
+      "game": "synthetic_batch2_S38_chrono_rhythm",
+      "time_s": 20,
+      "crop": [
+        211,
+        4,
+        693,
+        508
+      ],
+      "controller_view_shape": [
+        252,
+        241,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 2,
+      "buttons_0_999": [
+        [
+          276,
+          78,
+          66,
+          39,
+          486,
+          118
+        ],
+        [
+          871,
+          301,
+          801,
+          238,
+          941,
+          364
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          344,
+          43
+        ],
+        [
+          631,
+          156
+        ]
+      ]
+    },
+    {
+      "game": "synthetic_batch2_S39_relic_draft",
+      "time_s": 15,
+      "crop": [
+        211,
+        4,
+        625,
+        472
+      ],
+      "controller_view_shape": [
+        234,
+        207,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 4,
+      "buttons_0_999": [
+        [
+          306,
+          101,
+          76,
+          42,
+          537,
+          161
+        ],
+        [
+          653,
+          469,
+          471,
+          444,
+          835,
+          494
+        ],
+        [
+          652,
+          563,
+          576,
+          547,
+          729,
+          580
+        ],
+        [
+          306,
+          943,
+          278,
+          914,
+          335,
+          973
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          338,
+          51
+        ],
+        [
+          481,
+          223
+        ],
+        [
+          481,
+          267
+        ],
+        [
+          338,
+          445
+        ]
+      ]
+    },
+    {
+      "game": "synthetic_batch2_S39_relic_draft",
+      "time_s": 20,
+      "crop": [
+        211,
+        4,
+        625,
+        472
+      ],
+      "controller_view_shape": [
+        234,
+        207,
+        3
+      ],
+      "blobs_count": 83,
+      "s_has_blobs_attr": false,
+      "buttons_count": 4,
+      "buttons_0_999": [
+        [
+          306,
+          101,
+          76,
+          42,
+          537,
+          161
+        ],
+        [
+          653,
+          469,
+          471,
+          444,
+          835,
+          494
+        ],
+        [
+          652,
+          563,
+          576,
+          547,
+          729,
+          580
+        ],
+        [
+          306,
+          943,
+          278,
+          914,
+          335,
+          973
+        ]
+      ],
+      "buttons_centers_px": [
+        [
+          338,
+          51
+        ],
+        [
+          481,
+          223
+        ],
+        [
+          481,
+          267
+        ],
+        [
+          338,
+          445
+        ]
+      ]
+    }
+  ]
+}

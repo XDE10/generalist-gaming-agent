@@ -1,0 +1,217 @@
+[
+  {
+    "name": "s22_sigil_deck",
+    "source": "fresh black-box browser capture, not a historical checkpoint",
+    "viewport": [
+      1600,
+      900
+    ],
+    "seed_query": 42,
+    "virtual_elapsed_s": 15,
+    "sha256": "b87faadb4cc0166dcf1c639f48bc4a39398e2ea774ba476900763b3870582ad2"
+  },
+  {
+    "name": "s23_crate_vault",
+    "source": "fresh black-box browser capture, not a historical checkpoint",
+    "viewport": [
+      800,
+      800
+    ],
+    "seed_query": 42,
+    "virtual_elapsed_s": 15,
+    "sha256": "5abef6b94b3f40a6d5ebd22a6bd7ee6b98be670dd2a9b76827b937a7488ed202"
+  },
+  {
+    "name": "s24_gem_cascade",
+    "source": "fresh black-box browser capture, not a historical checkpoint",
+    "viewport": [
+      960,
+      960
+    ],
+    "seed_query": 42,
+    "virtual_elapsed_s": 15,
+    "sha256": "444f3744fedef37f65b9b9d917963d49e4d4e7e36e8026e41cd5ea9b4bd6a510"
+  },
+  {
+    "name": "synthetic_batch2_S39_relic_draft",
+    "source": "fresh black-box browser capture, not a historical checkpoint",
+    "viewport": [
+      960,
+      540
+    ],
+    "seed_query": 42,
+    "virtual_elapsed_s": 2,
+    "sha256": "da41f3b2158e59aae25684dbf9e551ac8f62da04b064bc4eecc2d12c045d5125"
+  },
+  {
+    "name": "gameworld_01_2048",
+    "source": "approved development snapshot pack",
+    "metadata": {
+      "game": "gameworld:01_2048",
+      "entry": "open_gameworld/open_gameworld/benchmark/01_2048/index.html",
+      "sha256": "852447f7e271a4ce519919d0cde1e24fbd431e277853fe397dc596b7619425fb",
+      "seed_query": 42,
+      "clock": "virtual_browser",
+      "scope": "startstep_only",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      },
+      "input_history": [
+        {
+          "t": 0.4,
+          "label": "tap Space",
+          "tool": "sequence"
+        },
+        {
+          "t": 0.8,
+          "label": "tap Enter",
+          "tool": "sequence"
+        },
+        {
+          "t": 1.2,
+          "label": "click 50%,20%",
+          "tool": "sequence"
+        },
+        {
+          "t": 1.6,
+          "label": "click 50%,26%",
+          "tool": "sequence"
+        },
+        {
+          "t": 2.0,
+          "label": "click 50%,32%",
+          "tool": "sequence"
+        },
+        {
+          "t": 2.4,
+          "label": "click 50%,38%",
+          "tool": "sequence"
+        },
+        {
+          "t": 2.8,
+          "label": "click 50%,44%",
+          "tool": "sequence"
+        },
+        {
+          "t": 3.2,
+          "label": "click 50%,50%",
+          "tool": "sequence"
+        },
+        {
+          "t": 3.6,
+          "label": "click 50%,56%",
+          "tool": "sequence"
+        },
+        {
+          "t": 4.0,
+          "label": "click 50%,62%",
+          "tool": "sequence"
+        },
+        {
+          "t": 4.4,
+          "label": "click 50%,68%",
+          "tool": "sequence"
+        },
+        {
+          "t": 4.8,
+          "label": "click 50%,74%",
+          "tool": "sequence"
+        },
+        {
+          "t": 5.2,
+          "label": "click 50%,80%",
+          "tool": "sequence"
+        },
+        {
+          "t": 5.6,
+          "label": "click 50%,86%",
+          "tool": "sequence"
+        },
+        {
+          "t": 6.0,
+          "label": "click 50%,92%",
+          "tool": "sequence"
+        },
+        {
+          "t": 6.4,
+          "label": "tap Space",
+          "tool": "sequence"
+        },
+        {
+          "t": 6.8,
+          "label": "tap Enter",
+          "tool": "sequence"
+        },
+        {
+          "t": 7.2,
+          "label": "click 50%,20%",
+          "tool": "sequence"
+        },
+        {
+          "t": 7.6,
+          "label": "click 50%,26%",
+          "tool": "sequence"
+        },
+        {
+          "t": 8.0,
+          "label": "click 50%,32%",
+          "tool": "sequence"
+        },
+        {
+          "t": 8.4,
+          "label": "click 50%,38%",
+          "tool": "sequence"
+        },
+        {
+          "t": 8.8,
+          "label": "click 50%,44%",
+          "tool": "sequence"
+        },
+        {
+          "t": 9.2,
+          "label": "click 50%,50%",
+          "tool": "sequence"
+        },
+        {
+          "t": 9.6,
+          "label": "click 50%,56%",
+          "tool": "sequence"
+        },
+        {
+          "t": 10.0,
+          "label": "click 50%,62%",
+          "tool": "sequence"
+        },
+        {
+          "t": 11.0,
+          "label": "click 50%,68%",
+          "tool": "sequence"
+        },
+        {
+          "t": 12.0,
+          "label": "click 50%,74%",
+          "tool": "sequence"
+        },
+        {
+          "t": 13.0,
+          "label": "click 50%,80%",
+          "tool": "sequence"
+        },
+        {
+          "t": 14.0,
+          "label": "click 50%,86%",
+          "tool": "sequence"
+        }
+      ],
+      "blocked_requests": [],
+      "page_errors": [],
+      "time_s": 15,
+      "historical_s": [
+        7,
+        12
+      ]
+    },
+    "sha256": "5b45870316a1920c4506b96cc1914bf1783d139e62bf527f0f538e9638e6d39b"
+  }
+]

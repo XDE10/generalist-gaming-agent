@@ -1,0 +1,15 @@
+{
+  "e_overlay_sha256": "4fa549430ec97f539606dac41e508afb89e434a66fb735d469e9525270bdfec9",
+  "e_preflight": {
+    "requests": 5,
+    "wall_budget_s": 30,
+    "locally_verified_with_mock_transport": true,
+    "real_warm_sglang": null,
+    "records_controller_active_per_observed_grid": true
+  },
+  "local_regressions": [
+    "restart after expiry with official observation",
+    "healthy live controller with RTC macro preserved"
+  ],
+  "vision_runtime_changed": false
+}

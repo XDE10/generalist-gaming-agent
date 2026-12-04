@@ -1,0 +1,12 @@
+**结论（仅依据摘录）**
+
+1. **历史首次控制器挂载**：摘录里**没有**单独的 mount/unload 事件或 `first_mount_frame`；`receipts['first_accepted_non_skip_frame']` 是**首次被接受的非 skip 工具**所在帧，不能当作首次挂载。`policy_route`（`model.mode`）和 `action_note`（`last_action` 截断）只是**策略/教练状态代理**，不是挂载时刻的专用记录。
+
+2. **活跃区间**：循环里用 `active += int(ctl is not None and ctl.on)` 做**逐步计数**，但摘录**未显示**该值写入 `trace.decision` 或 `save` 的 `decisions`；若 `decision()` 里也没记 `ctl.on`，则**无法从历史 decisions 还原带起止的活跃区间**，最多只能依赖与 `mode`/`last_action` 相关的**间接代理**（且含义不等于 `ctl.on`）。
+
+3. **卸载次数**：未见 unload 计数；`receipts['reported_drops']` 累的是 receipt 里 `dropped` 的长度，是**投递/丢弃类计数**，不是控制器卸载次数。
+
+4. **能重建什么**：`save` 持久化 `decisions`，因此**每条 decision 里实际写入的字段**（含 `policy_route`、`action_note`、`coach_counters` 等）可按时间序列重建；摘录中的 **refused / accepted_skip / accepted_non_skip / reported_drops** 等是**运行时收据聚合**，除非同样进入 `decisions` 或 checkpoints，否则**不能**从 `decisions`  alone 推出这些总数。
+
+5. **代理 vs 计数**：`policy_route`、`action_note` = **路由/备注代理**；`coach_counters` = **教练调用类计数**；`active+=…` 与各类 `receipts[...]` = **循环内聚合计数**——彼此不可互换，也都不等价于挂载/卸载语义。
+

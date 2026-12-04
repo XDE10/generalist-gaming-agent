@@ -1,0 +1,220 @@
+[
+  {
+    "game": "s21_survivor_draft",
+    "arm": "upstream",
+    "count": 716,
+    "trace_available": true,
+    "trace_sha256": "b02891de115caa361a85212a9725b7e0fd271918ef34ad69f06b24c3be2ff5ab",
+    "record_count": 786,
+    "fields": [
+      "action_note",
+      "actor_step_ms",
+      "coach_counters",
+      "coach_pending",
+      "frame",
+      "last_receipt",
+      "params",
+      "policy_route",
+      "receipt",
+      "tool"
+    ],
+    "route_counts": {
+      "": 17,
+      "act": 52,
+      "ctl": 716,
+      "commit": 1
+    },
+    "examples": {
+      "": {
+        "frame": 4,
+        "action_note": "none"
+      },
+      "act": {
+        "frame": 72,
+        "action_note": "[act] hold ArrowUp 400"
+      },
+      "ctl": {
+        "frame": 676,
+        "action_note": "[ctl] hold d"
+      },
+      "commit": {
+        "frame": 928,
+        "action_note": "[act] hold w+Mouse 470 220 700"
+      }
+    }
+  },
+  {
+    "game": "s21_survivor_draft",
+    "arm": "pr18",
+    "count": 396,
+    "trace_available": true,
+    "trace_sha256": "bffac698304b0841cf36485be5cd4fa196f5a6a15cdab863aabf9bdb766ccfbf",
+    "record_count": 572,
+    "fields": [
+      "action_note",
+      "actor_step_ms",
+      "coach_counters",
+      "coach_pending",
+      "frame",
+      "last_receipt",
+      "params",
+      "policy_route",
+      "receipt",
+      "tool"
+    ],
+    "route_counts": {
+      "": 17,
+      "act": 106,
+      "ctl": 396,
+      "commit": 13,
+      "repeat": 40
+    },
+    "examples": {
+      "": {
+        "frame": 4,
+        "action_note": "none"
+      },
+      "act": {
+        "frame": 72,
+        "action_note": "[act] hold w"
+      },
+      "ctl": {
+        "frame": 772,
+        "action_note": "[ctl] hold d+s"
+      },
+      "commit": {
+        "frame": 916,
+        "action_note": "[act] hold w+a 300; hold w+d 300; hold d+s 300"
+      },
+      "repeat": {
+        "frame": 1364,
+        "action_note": "[repeat] click 283 510"
+      }
+    }
+  },
+  {
+    "game": "s26_prism_paddle",
+    "arm": "pr18",
+    "count": 512,
+    "trace_available": false
+  },
+  {
+    "game": "s26_prism_paddle",
+    "arm": "upstream",
+    "count": 682,
+    "trace_available": false
+  },
+  {
+    "game": "s28_lore_gate",
+    "arm": "pr18",
+    "count": 202,
+    "trace_available": true,
+    "trace_sha256": "4538a20b1b9eb71355ca2c1ff5063473900376fc72056b9d8d1406104bd2955f",
+    "record_count": 465,
+    "fields": [
+      "action_note",
+      "actor_step_ms",
+      "coach_counters",
+      "coach_pending",
+      "frame",
+      "last_receipt",
+      "params",
+      "policy_route",
+      "receipt",
+      "tool"
+    ],
+    "route_counts": {
+      "": 17,
+      "no-model": 2,
+      "act": 116,
+      "commit": 95,
+      "repeat": 18,
+      "unstick": 15,
+      "ctl": 202
+    },
+    "examples": {
+      "": {
+        "frame": 4,
+        "action_note": "none"
+      },
+      "no-model": {
+        "frame": 72,
+        "action_note": "[no-model] click 500 500"
+      },
+      "act": {
+        "frame": 132,
+        "action_note": "[act] click 901 913"
+      },
+      "commit": {
+        "frame": 296,
+        "action_note": "[act] hold Shift+ArrowRight 1200"
+      },
+      "repeat": {
+        "frame": 388,
+        "action_note": "[repeat] hold Shift+ArrowRight 1400"
+      },
+      "unstick": {
+        "frame": 1204,
+        "action_note": "[unstick] tap Space"
+      },
+      "ctl": {
+        "frame": 1732,
+        "action_note": "[ctl] hold d"
+      }
+    }
+  },
+  {
+    "game": "s28_lore_gate",
+    "arm": "upstream",
+    "count": 620,
+    "trace_available": true,
+    "trace_sha256": "2f07c7e2059332664ace8c5edb120977ff7ce3a483735141df8f24b00050775e",
+    "record_count": 706,
+    "fields": [
+      "action_note",
+      "actor_step_ms",
+      "coach_counters",
+      "coach_pending",
+      "frame",
+      "last_receipt",
+      "params",
+      "policy_route",
+      "receipt",
+      "tool"
+    ],
+    "route_counts": {
+      "": 17,
+      "act": 32,
+      "commit": 11,
+      "repeat": 22,
+      "unstick": 4,
+      "ctl": 620
+    },
+    "examples": {
+      "": {
+        "frame": 4,
+        "action_note": "none"
+      },
+      "act": {
+        "frame": 72,
+        "action_note": "[act] click 900 913"
+      },
+      "commit": {
+        "frame": 192,
+        "action_note": "[act] hold Shift+ArrowRight 1400"
+      },
+      "repeat": {
+        "frame": 312,
+        "action_note": "[repeat] hold Shift+ArrowRight 100"
+      },
+      "unstick": {
+        "frame": 952,
+        "action_note": "[unstick] click 500 500"
+      },
+      "ctl": {
+        "frame": 1060,
+        "action_note": "[ctl] hold Shift+ArrowRight"
+      }
+    }
+  }
+]

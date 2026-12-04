@@ -1,0 +1,39 @@
+--- a/agent.py
++++ b/agent.py
+@@ -2238,7 +2238,7 @@
+     STATUSES = (
+         'CODE_NONE', 'CODE_KEEP', 'COMPILE_ERROR', 'RUNTIME_ERROR', 'MOUNTED_OK',
+         'CODE_MISSING', 'CODE_OTHER', 'CODE_NEW', 'COMPILE_REJECTED', 'RUNTIME_REJECTED',
+-        'COMPILED_SAME_SOURCE',
++        'COMPILED_SAME_SOURCE', 'CONTROLLER_STOP', 'CONTROLLER_DROP',
+     )
+     FIELD = re.compile(r'^[ \t*#]*(SCREEN|SCORE|LEARNED|PLAN|NEXT|MODE|ACT|CODE)[ \t*]*:', re.I)
+ 
+@@ -2943,6 +2943,9 @@
+             return
+         if c.on:
+             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
++            if self.controller_audit is not None:
++                self.controller_audit.event('CONTROLLER_DROP' if drop else 'CONTROLLER_STOP',
++                                            code=c.src, reason=why)
+         c.on, c.stopped, c.stop_t = False, why, el
+         self.ctl_cur = self.ctl_prev = None
+         if drop:
+--- a/g4-game.py
++++ b/g4-game.py
+@@ -126,12 +126,13 @@
+         assert isinstance(action,Action)
+         params=validate(action.tool,action.params,*viewport)
+         ctl=getattr(getattr(agent,'gemma',None),'ctl',None)
+-        active+=int(ctl is not None and ctl.on)
++        controller_active=bool(ctl is not None and ctl.on)
++        active+=int(controller_active)
+         receipt=game.handle_tool(action.tool,params)
+         done=clock()
+         timings.append(dict(frame=frame,gap=(frame-previous)//CADENCE-1,observe=[start,ready],
+             non_agent_s=enter-ready,agent=[enter,left],apply=[left,done],
+-            tool=action.tool,ok=receipt['ok'],received=receipt.get('received_frame'),effective=receipt.get('frame')))
++            tool=action.tool,ok=receipt['ok'],received=receipt.get('received_frame'),effective=receipt.get('frame'),controller_active=controller_active))
+         if controller_audit is not None:
+             controller_events=controller_audit.drain()
+             if controller_events:

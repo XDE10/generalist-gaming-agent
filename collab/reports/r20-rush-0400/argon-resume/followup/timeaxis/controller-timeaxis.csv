@@ -1,0 +1,7 @@
+﻿game,arm,controller_active_grids,first_controller_grid,controller_drop_count,proxy_first_routed_grid,proxy_last_routed_grid,proxy_route_exit_observed_count,proxy_route_exit_adjacent_count,proxy_runs_with_gaps,proxy_contiguous_intervals
+s21_survivor_draft,upstream,716,,,169,899,1,1,"[[169, 221, 53], [237, 899, 663]]","[[169, 221], [237, 899]]"
+s21_survivor_draft,pr18,396,,,193,899,3,3,"[[193, 218, 26], [273, 332, 60], [520, 730, 211], [801, 899, 99]]","[[193, 218], [273, 332], [520, 730], [801, 899]]"
+s26_prism_paddle,pr18,512,,,,,,,,
+s26_prism_paddle,upstream,682,,,,,,,,
+s28_lore_gate,pr18,202,,,433,899,1,1,"[[433, 443, 10], [706, 899, 192]]","[[433, 433], [435, 443], [706, 706], [708, 862], [864, 899]]"
+s28_lore_gate,upstream,620,,,265,899,0,0,"[[265, 899, 620]]","[[265, 348], [350, 378], [380, 463], [465, 531], [533, 597], [599, 627], [629, 657], [659, 687], [689, 717], [719, 747], [749, 777], [779, 807], [809, 837], [839, 867], [869, 897], [899, 899]]"
