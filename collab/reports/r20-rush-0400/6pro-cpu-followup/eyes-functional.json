@@ -1,0 +1,27 @@
+{
+  "evidence_state": "CPU 功能验证",
+  "checks": [
+    "real_ast_ui_button_center_pair_unpack_and_bounds",
+    "real_ast_macro_compile_and_runtime",
+    "real_ast_explore_and_handoff",
+    "active_program_cannot_be_released_or_replaced",
+    "official_schema_release_validated",
+    "official_schema_sequence_release_fallback",
+    "removed_contradictory_fast_only_and_none_instructions",
+    "switch_off_preserves_controller_api"
+  ],
+  "checks_passed": 8,
+  "model_calls": 0,
+  "source": "exact built Cell13 AST, excludes backend construction only",
+  "performance_gate": "BLOCKED; see preserved cpu-profile.json and cpu-profile-v3.json",
+  "baseline_sha256": "7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99",
+  "built_cell13_sha256": "5afdd90e47767900a434c06255d86d015bc8f82bcb6ed84a728cc2706832b5a7",
+  "files_sha256": {
+    "apply_eyes.py": "98246fca365e3fd9e690088b59fd8d1a861a2230f397241368a68639037bafba",
+    "build.py": "98246fca365e3fd9e690088b59fd8d1a861a2230f397241368a68639037bafba",
+    "evidence.py": "3da9148a73006e443db2a0d8cdfc06f26a92a328b409b6e30ab19dc26082502a",
+    "integration.py": "d9e0c4e2de73e47e4fefc94d5ea4f42f9083ead667e3ad3f70e949a01e787b24",
+    "profile_cpu.py": "200d7ceed8820c6c03ad53acc19b1c46a661b6e2eb46a2cf5894b74af2616913",
+    "test_notebook.py": "5dc2d164a3131e331f178d43003104c90d0695b8b2c39548a5ed8f1234bae660"
+  }
+}

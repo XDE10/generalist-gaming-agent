@@ -1,0 +1,165 @@
+{
+  "evidence_state": "CPU 功能验证",
+  "profile": {
+    "button/idle": {
+      "extract": {
+        "p50": 0.55455,
+        "p95": 0.7639,
+        "maximum": 0.8796,
+        "samples": 40
+      },
+      "hash": {
+        "p50": 0.0212,
+        "p95": 0.0332,
+        "maximum": 0.0511,
+        "samples": 40
+      },
+      "ui": {
+        "p50": 0.0052499999999999995,
+        "p95": 0.0075,
+        "maximum": 0.0093,
+        "samples": 40
+      },
+      "ledger": {
+        "p50": 0.33245,
+        "p95": 0.4895,
+        "maximum": 0.7767,
+        "samples": 40
+      },
+      "total": {
+        "p50": 0.93815,
+        "p95": 1.2726,
+        "maximum": 1.5813,
+        "samples": 40
+      },
+      "ui_miss": {
+        "p50": 0.31745,
+        "p95": 0.3746,
+        "maximum": 0.4828,
+        "samples": 12
+      }
+    },
+    "button/completed_action": {
+      "extract": {
+        "p50": 0.56875,
+        "p95": 0.7586,
+        "maximum": 0.8621,
+        "samples": 40
+      },
+      "hash": {
+        "p50": 0.02185,
+        "p95": 0.0405,
+        "maximum": 0.0979,
+        "samples": 40
+      },
+      "ui": {
+        "p50": 0.0054,
+        "p95": 0.0085,
+        "maximum": 0.018,
+        "samples": 40
+      },
+      "ledger": {
+        "p50": 1.0716999999999999,
+        "p95": 1.4506,
+        "maximum": 1.6367,
+        "samples": 40
+      },
+      "total": {
+        "p50": 1.6763499999999998,
+        "p95": 2.3023,
+        "maximum": 2.418,
+        "samples": 40
+      },
+      "ui_miss": {
+        "p50": 0.35075,
+        "p95": 0.4346,
+        "maximum": 0.4554,
+        "samples": 12
+      }
+    },
+    "dense/idle": {
+      "extract": {
+        "p50": 0.4931,
+        "p95": 0.5421,
+        "maximum": 0.6742,
+        "samples": 40
+      },
+      "hash": {
+        "p50": 0.19215,
+        "p95": 0.2203,
+        "maximum": 0.2555,
+        "samples": 40
+      },
+      "ui": {
+        "p50": 0.0051,
+        "p95": 0.0077,
+        "maximum": 0.0094,
+        "samples": 40
+      },
+      "ledger": {
+        "p50": 0.19755,
+        "p95": 0.391,
+        "maximum": 0.4262,
+        "samples": 40
+      },
+      "total": {
+        "p50": 0.9056,
+        "p95": 1.139,
+        "maximum": 1.1931,
+        "samples": 40
+      },
+      "ui_miss": {
+        "p50": 0.2493,
+        "p95": 0.342,
+        "maximum": 0.3638,
+        "samples": 12
+      }
+    },
+    "dense/completed_action": {
+      "extract": {
+        "p50": 0.49675,
+        "p95": 0.7211,
+        "maximum": 0.8338,
+        "samples": 40
+      },
+      "hash": {
+        "p50": 0.1928,
+        "p95": 0.2717,
+        "maximum": 0.3157,
+        "samples": 40
+      },
+      "ui": {
+        "p50": 0.0052,
+        "p95": 0.0107,
+        "maximum": 0.013,
+        "samples": 40
+      },
+      "ledger": {
+        "p50": 0.9843,
+        "p95": 1.4567,
+        "maximum": 2.6282,
+        "samples": 40
+      },
+      "total": {
+        "p50": 1.68625,
+        "p95": 2.398,
+        "maximum": 3.3975,
+        "samples": 40
+      },
+      "ui_miss": {
+        "p50": 0.24365,
+        "p95": 0.2689,
+        "maximum": 0.4417,
+        "samples": 12
+      }
+    }
+  },
+  "scope": "added extraction/UI/hashes/ledger only; existing decode/tracker excluded",
+  "all_p95_under_2ms": false,
+  "p95_gate_passed": false,
+  "source_hashes": {
+    "evidence.py": "3da9148a73006e443db2a0d8cdfc06f26a92a328b409b6e30ab19dc26082502a",
+    "profile_cpu.py": "1a5ffd3ce45c486a9c4076e5c522dade9522b997c9fe4a9c2ba06e7ad7dbf5b2",
+    "integration.py": "d9e0c4e2de73e47e4fefc94d5ea4f42f9083ead667e3ad3f70e949a01e787b24"
+  }
+}

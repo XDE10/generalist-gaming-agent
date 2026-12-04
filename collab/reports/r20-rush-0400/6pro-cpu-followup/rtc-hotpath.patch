@@ -1,0 +1,91 @@
+--- 6pro-final-rtc/agent.py
++++ rtc-hotpath/agent.py
+@@ -272,7 +272,7 @@
+ RTC_MAX_AGE_S = 1.20
+ _RTC_LOCAL = _rtc_threading.local()
+ ACTOR_DEADLINE_STATS = dict(submitted=0, prefetched=0, applied=0, stale=0,
+-                            cancelled=0, protected=0, errors=0, busy=0)
++                            cancelled=0, protected=0, errors=0, busy=0, tracker_skipped=0, tap_prefetched=0)
+ 
+ 
+ class RTCTransport:
+@@ -461,7 +461,7 @@
+     return grid_overlay(im) if GRID_OVERLAY else im
+ 
+ 
+-def rtc_request(agent, frame, info, el, refused, skey, prefix, obs_frame):
++def rtc_request(agent, frame, info, el, refused, skey, prefix, obs_frame, tap=None):
+     image, crop = frame.copy(), agent.fbox
+     prompt = agent._act_prompt(info, el, refused, skey)
+     if prefix is not None:
+@@ -471,6 +471,9 @@
+                    + _rtc_json.dumps(rows, separators=(',', ':'))
+                    + '\nThese inputs finish before your new commands. Predict that boundary state. '
+                      'Return only the suffix; do not repeat or replace this prefix.')
++    if tap is not None:
++        prompt += ('\nA single short tap has just been issued after this screenshot: ' + tap
++                   + '\nPredict the state after that tap. Return the next action only.')
+     return lambda: (SYSTEM_ACT, [rtc_view(image, crop)], prompt, '', T('ACT_MAX_TOKENS'), 'line')
+ 
+ 
+@@ -621,7 +624,10 @@
+     code = (q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2]
+     vals, cnt = _np.unique(code, return_counts=True)
+     bg = s[code == vals[cnt.argmax()]].mean(0)
+-    d = _np.abs(a - bg.astype(_np.int16)).max(-1)
++    bg = bg.astype(_np.int16)
++    d = _np.abs(a[:, :, 0] - bg[0])
++    _np.maximum(d, _np.abs(a[:, :, 1] - bg[1]), out=d)
++    _np.maximum(d, _np.abs(a[:, :, 2] - bg[2]), out=d)
+     blocks = d.reshape(H2 // k, k, W2 // k, k).transpose(0, 2, 1, 3).reshape(H2 // k, W2 // k, k * k)
+     by, bx = _np.divmod(blocks.argmax(-1), k)
+     yy = _np.arange(H2 // k)[:, None] * k + by
+@@ -1985,13 +1991,20 @@
+         if delta > BIG_CHANGE and self.frames and self.steps > 2:
+             self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
+         self.frames.append((el, obs.image))
+-        try:
+-            held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
+-            self.ctl_vnow = ctl_view(frame, self.fbox)
+-            self.ctl_track.update(self.ctl_vnow, el, held, scene_change=delta > BIG_CHANGE)
+-        except Exception as e:
+-            print('ctl tracker error:', repr(e)[:160])
+-            self.ctl_vnow = None
++        # When there is neither a live controller nor advice to accept or start,
++        # this frame has no consumer for the controller representation.
++        tracking_needed = (not RTC_PREFETCH or (self.ctl is not None and self.ctl.on)
++                           or self.pending_plan is not None or BACKGROUND_COACH.available())
++        self.ctl_vnow = None
++        if tracking_needed:
++            try:
++                held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
++                self.ctl_vnow = ctl_view(frame, self.fbox)
++                self.ctl_track.update(self.ctl_vnow, el, held, scene_change=delta > BIG_CHANGE)
++            except Exception as e:
++                print('ctl tracker error:', repr(e)[:160])
++        else:
++            ACTOR_DEADLINE_STATS['tracker_skipped'] += 1
+         self.steps += 1
+ 
+         if RTC_PREFETCH:
+@@ -2085,7 +2098,19 @@
+             good = self._last_good()
+             if good:
+                 ops, self.mode = good, 'repeat'   # no dead turn: keep playing what last moved the screen
+-        return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
++        action = self._send(ops, W, H, el, skey)
++        # Submit only after compiling the accepted Actor reply. Doing it before
++        # _send would invalidate this request as soon as the tap is issued.
++        if (RTC_PREFETCH and self.mode == 'act' and not refused and obs.frame is not None
++                and delta <= BIG_CHANGE and self.rtc_actor.pending is None
++                and (self.ctl is None or not self.ctl.on)
++                and action.tool == 'press_key' and self.next_entry['commit'] == 0
++                and len(ops) == 1 and ops[0]['op'] == 'tap'):
++            request = rtc_request(self, frame, info, el, refused, skey, None, obs.frame,
++                                  tap=self.next_entry['cmd'])
++            if self.rtc_actor.submit(request, self.box, obs.frame):
++                ACTOR_DEADLINE_STATS['tap_prefetched'] += 1
++        return action, T('ACT_SECONDS')
+ 
+     def _send(self, ops, W, H, el, skey):
+         comp = Compiler(W, H, self.table, self.pointer, self.box)

@@ -1,0 +1,46 @@
+{
+  "pinned": {
+    "agent_p50_ms": 393.83,
+    "missed": 37,
+    "non_skip": 8,
+    "nonterminal_non_skip": 8,
+    "components_mean_ms": {
+      "ctl_view": 209.57,
+      "ctl_track": 138.95
+    },
+    "rtc": {
+      "submitted": 12,
+      "prefetched": 8,
+      "applied": 6,
+      "stale": 6,
+      "cancelled": 6,
+      "protected": 8,
+      "errors": 0,
+      "busy": 0
+    },
+    "agent_sha256": "c42bfe7ff26036c0f01fce29f0e7bae8152690b23461e2b2319adf5832cb666e"
+  },
+  "hotpath": {
+    "agent_p50_ms": 83.55,
+    "missed": 2,
+    "non_skip": 24,
+    "nonterminal_non_skip": 23,
+    "components_mean_ms": {
+      "ctl_view": null,
+      "ctl_track": null
+    },
+    "rtc": {
+      "submitted": 25,
+      "prefetched": 3,
+      "applied": 21,
+      "stale": 3,
+      "cancelled": 3,
+      "protected": 23,
+      "errors": 0,
+      "busy": 0,
+      "tracker_skipped": 53,
+      "tap_prefetched": 21
+    },
+    "agent_sha256": "6af17949ed2a989997870e077656947d6d5437078ee28ca2e8a80554e4d1af08"
+  }
+}

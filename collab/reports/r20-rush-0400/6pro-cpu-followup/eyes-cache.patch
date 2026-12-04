@@ -1,0 +1,254 @@
+diff --git a/commit2/integration.py b/commit2/integration.py
+index 0afa89b..e9c2725 100644
+--- a/commit2/integration.py
++++ b/commit2/integration.py
+@@ -11,6 +11,55 @@ s.request_handoff(reason): finish the active program, release inputs, ask Coach.
+ Unknown evidence never bans an action. Pixel motion is not a score/progress claim.
+ """
+ 
++_be_ui_cache = None
++_be_ui_cache_last_hit = False
++
++
++def be_production_ui_cache_clear():
++    global _be_ui_cache, _be_ui_cache_last_hit
++    _be_ui_cache = None
++    _be_ui_cache_last_hit = False
++
++
++def be_production_ui_episode(obs, host):
++    info = getattr(obs, 'info', None) or {}
++    return (info.get('scene_epoch'), info.get('reset_epoch'), host.epoch)
++
++
++def be_production_ui_visual_id(obs, cur, frame_hashes):
++    if cur is None:
++        return None
++    digest = (frame_hashes or {}).get(int(obs.frame))
++    if digest:
++        return ('jpeg', digest)
++    view = cur if getattr(cur, 'flags', None) is None or cur.flags.c_contiguous else cur.copy()
++    return ('pixels', view.tobytes())
++
++
++def be_production_ui_candidates(cur, *, episode, crop, visual_id):
++    """UI candidates only; ledger click cooling remains in observe()."""
++    global _be_ui_cache, _be_ui_cache_last_hit
++    if cur is None:
++        _be_ui_cache_last_hit = False
++        return ()
++    key = (episode, crop, visual_id)
++    if _be_ui_cache is not None and _be_ui_cache['key'] == key:
++        _be_ui_cache_last_hit = True
++        return _be_ui_cache['buttons']
++    _be_ui_cache_last_hit = False
++    buttons = be_ui_candidates(cur)
++    _be_ui_cache = dict(key=key, buttons=buttons)
++    return buttons
++
++
++def _be_after_view(self, obs, frame, frame_hashes):
++    h = self._be_host
++    crop = tuple(self.fbox or (0, 0, *frame.size))
++    episode = be_production_ui_episode(obs, h)
++    visual = be_production_ui_visual_id(obs, self.ctl_vnow, frame_hashes)
++    return be_production_ui_candidates(
++        self.ctl_vnow, episode=episode, crop=crop, visual_id=visual)
++
+ 
+ def _be_state_init(self, *args, **kwargs):
+     _be_old_state_init(self, *args, **kwargs)
+@@ -68,6 +117,7 @@ def _be_request(self, reason):
+ def _be_new_game(self):
+     epoch = getattr(getattr(self, '_be_host', None), 'epoch', -1)+1
+     _be_old_new_game(self)
++    be_production_ui_cache_clear()
+     self._be_host = EvidenceLedger(epoch)
+     self._be_obs = None
+ 
+@@ -85,7 +135,7 @@ def _be_observe(self, obs, frame):
+     prior_seq = h.result['seq'] if h.result else None
+     hashes = be_frame_hashes(obs)
+     h.observe(obs, pixels, tuple(self.fbox or (0,0,*frame.size)), player, tracker.shift,
+-              be_ui_candidates(self.ctl_vnow) if self.ctl_vnow is not None else (), hashes)
++              _be_after_view(self, obs, frame, hashes), hashes)
+     if h.result and h.result['seq'] != prior_seq:
+         self.ctl_events.append('evidence ' + json.dumps(h.result, separators=(',',':')))
+ 
+diff --git a/commit2/profile_cpu.py b/commit2/profile_cpu.py
+index d29c724..79889d8 100644
+--- a/commit2/profile_cpu.py
++++ b/commit2/profile_cpu.py
+@@ -2,66 +2,129 @@
+ import hashlib
+ import io
+ import json
++import os
+ import statistics
+ import sys
+ import time
+ from pathlib import Path
+ from types import SimpleNamespace as S
++import runpy
++
+ import numpy as np
+ from PIL import Image, ImageDraw
+ from evidence import EvidenceLedger, be_ui_candidates, be_frame_hashes
+ 
+ 
++def _load_production_ui_helpers():
++    """Notebook Cell 13 provides os/be_ui_candidates; load helpers without CTL hooks."""
++    prior = os.environ.get('GGA_BORROWED_EYES_CTL')
++    os.environ['GGA_BORROWED_EYES_CTL'] = '0'
++    try:
++        ns = runpy.run_path(
++            str(Path(__file__).with_name('integration.py')),
++            init_globals={'os': os, 'be_ui_candidates': be_ui_candidates},
++        )
++    finally:
++        if prior is None:
++            os.environ.pop('GGA_BORROWED_EYES_CTL', None)
++        else:
++            os.environ['GGA_BORROWED_EYES_CTL'] = prior
++    return ns
++
++
++_be_integration = _load_production_ui_helpers()
++be_production_ui_cache_clear = _be_integration['be_production_ui_cache_clear']
++be_production_ui_candidates = _be_integration['be_production_ui_candidates']
++be_production_ui_episode = _be_integration['be_production_ui_episode']
++be_production_ui_visual_id = _be_integration['be_production_ui_visual_id']
++
++
+ def stats(values):
+-    return dict(p50=statistics.median(values),p95=sorted(values)[int(.95*len(values))-1],
+-                maximum=max(values),samples=len(values))
++    if not values:
++        return dict(p50=0.0, p95=0.0, maximum=0.0, samples=0)
++    ordered = sorted(values)
++    return dict(p50=statistics.median(values),
++                p95=ordered[int(.95 * len(ordered)) - 1],
++                maximum=max(values), samples=len(values))
+ 
+ 
+-def obs(frame,raw,tool='skip',left=0):
+-    return S(frame=frame,info={'fps':20,'grid_frames':4},image=raw,
+-             frames=[((frame-i)/20,raw) for i in (3,2,1,0)],history=[],held={},program_left_s=left,
+-             last_action=dict(frame=frame,received_frame=frame-1,tool=tool,ok=True,dropped=[]))
++def obs(frame, raw, tool='skip', left=0):
++    return S(frame=frame, info={'fps': 20, 'grid_frames': 4}, image=raw,
++             frames=[((frame - i) / 20, raw) for i in (3, 2, 1, 0)], history=[], held={},
++             program_left_s=left,
++             last_action=dict(frame=frame, received_frame=frame - 1, tool=tool, ok=True, dropped=[]))
+ 
+ 
+ def run():
+-    button=Image.new('RGB',(640,480),(35,35,35))
+-    ImageDraw.Draw(button).rectangle((220,185,420,295),fill=(200,205,220),outline=(250,250,250),width=4)
+-    noise=Image.fromarray(np.random.default_rng(42).integers(0,256,(480,640,3),dtype=np.uint8))
+-    results={}
+-    for name,image in [('button',button),('dense',noise)]:
+-        buf=io.BytesIO();image.save(buf,'JPEG',quality=85);raw=buf.getvalue()
+-        cur=np.asarray(image.resize((256,192)),dtype=np.int16)
+-        fixed=np.asarray(image.reduce(6).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
+-        for mode in ['idle','completed_action']:
+-            parts={k:[] for k in ['extract','ui','hash','ledger','total']}
++    try:
++        os.sched_setaffinity(0, {0})
++    except (AttributeError, OSError, NotImplementedError):
++        pass
++    button = Image.new('RGB', (640, 480), (35, 35, 35))
++    ImageDraw.Draw(button).rectangle((220, 185, 420, 295), fill=(200, 205, 220), outline=(250, 250, 250), width=4)
++    noise = Image.fromarray(np.random.default_rng(42).integers(0, 256, (480, 640, 3), dtype=np.uint8))
++    results = {}
++    for name, image in [('button', button), ('dense', noise)]:
++        buf = io.BytesIO()
++        image.save(buf, 'JPEG', quality=85)
++        raw = buf.getvalue()
++        cur = np.asarray(image.resize((256, 192)), dtype=np.int16)
++        fixed = np.asarray(image.reduce(6).resize((112, 80), Image.Resampling.BILINEAR), dtype=np.int16)
++        crop = (0, 0, 640, 480)
++        for mode in ['idle', 'completed_action']:
++            parts = {k: [] for k in ['extract', 'hash', 'ui', 'ledger', 'total']}
++            miss_ui = []
++            be_production_ui_cache_clear()
+             for i in range(45):
+-                h=EvidenceLedger()
+-                for f in range(0,29,4):
+-                    o=obs(f,raw);h.observe(o,fixed,(0,0,640,480),frame_hashes=be_frame_hashes(o))
+-                if mode=='completed_action':
+-                    h.begin(obs(28,raw),S(tool='click'),[{'op':'click','xy':[500,500]}],'click 500 500')
+-                    o=obs(32,raw,'click',.1)
+-                    h.observe(o,fixed,(0,0,640,480),frame_hashes=be_frame_hashes(o))
+-                    o=obs(36,raw)
++                h = EvidenceLedger()
++                for f in range(0, 29, 4):
++                    o = obs(f, raw)
++                    h.observe(o, fixed, crop, frame_hashes=be_frame_hashes(o))
++                if mode == 'completed_action':
++                    h.begin(obs(28, raw), S(tool='click'), [{'op': 'click', 'xy': [500, 500]}], 'click 500 500')
++                    o = obs(32, raw, 'click', .1)
++                    h.observe(o, fixed, crop, frame_hashes=be_frame_hashes(o))
++                    o = obs(36, raw)
+                 else:
+-                    o=obs(32,raw)
+-                t0=time.perf_counter_ns()
+-                pixels=np.asarray(image.reduce(6).resize((112,80),Image.Resampling.BILINEAR),dtype=np.int16)
+-                t1=time.perf_counter_ns();candidates=be_ui_candidates(cur)
+-                t2=time.perf_counter_ns();hashes=be_frame_hashes(o)
+-                t3=time.perf_counter_ns();h.observe(o,pixels,(0,0,640,480),buttons=candidates,frame_hashes=hashes)
+-                t4=time.perf_counter_ns()
+-                if i>=5:
+-                    for key,value in zip(parts,[(t1-t0),(t2-t1),(t3-t2),(t4-t3),(t4-t0)]):
+-                        parts[key].append(value/1e6)
+-            results[name+'/'+mode]={k:stats(v) for k,v in parts.items()}
+-    return dict(evidence_state='CPU 功能验证',profile=results,
++                    o = obs(32, raw)
++                t0 = time.perf_counter_ns()
++                pixels = np.asarray(image.reduce(6).resize((112, 80), Image.Resampling.BILINEAR), dtype=np.int16)
++                t1 = time.perf_counter_ns()
++                hashes = be_frame_hashes(o)
++                t2 = time.perf_counter_ns()
++                episode = be_production_ui_episode(o, h)
++                visual = be_production_ui_visual_id(o, cur, hashes)
++                if i < 5:
++                    be_production_ui_cache_clear()
++                candidates = be_production_ui_candidates(cur, episode=episode, crop=crop, visual_id=visual)
++                t3 = time.perf_counter_ns()
++                h.observe(o, pixels, crop, buttons=candidates, frame_hashes=hashes)
++                t4 = time.perf_counter_ns()
++                if i >= 5:
++                    for key, value in zip(parts, [(t1 - t0), (t2 - t1), (t3 - t2), (t4 - t3), (t4 - t0)]):
++                        parts[key].append(value / 1e6)
++            for _ in range(12):
++                be_production_ui_cache_clear()
++                o = obs(32, raw)
++                hashes = be_frame_hashes(o)
++                episode = be_production_ui_episode(o, EvidenceLedger())
++                visual = be_production_ui_visual_id(o, cur, hashes)
++                t0 = time.perf_counter_ns()
++                be_production_ui_candidates(cur, episode=episode, crop=crop, visual_id=visual)
++                miss_ui.append((time.perf_counter_ns() - t0) / 1e6)
++            row = {k: stats(v) for k, v in parts.items()}
++            row['ui_miss'] = stats(miss_ui)
++            results[name + '/' + mode] = row
++    gate = all(v['total']['p95'] < 2 for v in results.values())
++    return dict(evidence_state='CPU 功能验证', profile=results,
+                 scope='added extraction/UI/hashes/ledger only; existing decode/tracker excluded',
+-                all_p95_under_2ms=all(v['total']['p95']<2 for v in results.values()),
+-                source_hashes={n:hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest()
+-                               for n in ['evidence.py','profile_cpu.py']})
++                all_p95_under_2ms=gate, p95_gate_passed=gate,
++                source_hashes={n: hashlib.sha256(Path(__file__).with_name(n).read_bytes()).hexdigest()
++                                for n in ['evidence.py', 'profile_cpu.py', 'integration.py']})
+ 
+ 
+-if __name__=='__main__':
+-    result=run();text=json.dumps(result,ensure_ascii=False,indent=2)+'\n'
+-    Path(sys.argv[1]).write_text(text,encoding='utf-8');print(text)
++if __name__ == '__main__':
++    result = run()
++    text = json.dumps(result, ensure_ascii=False, indent=2) + '\n'
++    Path(sys.argv[1]).write_text(text, encoding='utf-8')
++    print(text)
+\ No newline at end of file
