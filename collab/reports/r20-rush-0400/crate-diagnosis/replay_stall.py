@@ -1,13 +1,16 @@
 from pathlib import Path
 from types import SimpleNamespace
-import asyncio,collections,gzip,hashlib,itertools,json,math,subprocess
-from replay_window import HERE, Inputs, Page
+import asyncio,collections,gzip,hashlib,itertools,json,subprocess,zipfile
+from replay_window import HERE, PAYLOAD, Inputs, Page
 
 START=301
 END=2701
 HEAD=START/20
 TAIL=END/20
-ARMS=('pr18','without_receipt_text')
+TRACES = {
+    'pr18': '00a0d71531d05833d760b217b9a89aa2c58c0a96d2195b2ca7e0ae4ca971dfaf',
+    'without_receipt_text': '2b0f0d1c7b64669ac0f96f08291bbb5a94adcf6584edc5455d8a062667c445e3',
+}
 SOURCE_HASH='54084ca49d8f203043066d61b54f61bf6569451be82eb1ca2c1a56e75385e327'
 
 def hist(values):
@@ -31,9 +34,9 @@ async def replay(trace, finish):
             await inputs._lock_apply_due()
     return host.page.events
 
-def stage(label,summary):
+def stage(label,trace_hash):
     raw=(HERE/f'{label}.trace.json.gz').read_bytes()
-    assert hashlib.sha256(raw).hexdigest()==summary['decision_trace']['sha256']
+    assert hashlib.sha256(raw).hexdigest()==trace_hash
     trace=json.loads(gzip.decompress(raw))
     checkpoints=[c for c in trace['score_checkpoints'] if c['frame']<=END]
     events=asyncio.run(replay(trace,END))
@@ -69,9 +72,11 @@ def stage(label,summary):
       events_timeline=applied,decision_timeline=decisions)
 
 def main():
-    assert hashlib.sha256((HERE/'crate-source-pinned.html').read_bytes()).hexdigest()==SOURCE_HASH
-    suite=json.loads((HERE.parent.parent/'full-pool-ab/crate-ablation-summary.json').read_bytes())
-    out={arm:stage(arm,suite['arms'][arm]) for arm in ARMS}
+    with zipfile.ZipFile(PAYLOAD) as archive:
+        source = archive.read('harness/games/S23_crate_vault/index.html')
+    assert hashlib.sha256(source).hexdigest() == SOURCE_HASH
+    (HERE/'crate-source-pinned.html').write_bytes(source)
+    out = {arm: stage(arm, trace_hash) for arm, trace_hash in TRACES.items()}
     (HERE/'crate-stall-15-135.json').write_text(json.dumps({
       'frames':[START,END], 'seconds':[HEAD,TAIL], 'trace_limits':'No Coach PLAN/NEXT/CODE response bodies in either trace.',
       'arms':out},indent=2)+'\n',encoding='utf-8')
