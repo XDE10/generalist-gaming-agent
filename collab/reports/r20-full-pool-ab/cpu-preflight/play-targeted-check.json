@@ -1,0 +1,431 @@
+[
+  {
+    "id": "s01_cinder_wake",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.58
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.58
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s06_four_rail",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.6204049744897959,
+        "y": 0.859375
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.8612149234693878,
+        "y": 0.859375
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s10_key_warden",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.24166666666666667,
+        "y": 0.25833333333333336
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.30625,
+        "y": 0.25833333333333336
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s12_deadend_clock",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.1625,
+        "y": 0.1625
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 4,
+      "hero": {
+        "x": 0.2,
+        "y": 0.1625
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s15_late_banner",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.1125,
+        "y": 0.35
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.1125,
+        "y": 0.35
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s18_kiln_ledger",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.22,
+        "y": 0.28
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.22,
+        "y": 0.28
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s28_lore_gate",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        90,
+        490
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        90,
+        490
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s04_glass_ribbon",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.35,
+        "y": 0.5
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.351815625,
+        "y": 0.5
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s07_thorn_mile",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.043125,
+        "y": 0.6477777777777778
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.04374312500000002,
+        "y": 0.6477777777777778
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s11_shutter_maze",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 13,
+      "hero": {
+        "x": 0.19375,
+        "y": 0.15
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 13,
+      "hero": {
+        "x": 0.20256249999999998,
+        "y": 0.15
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s13_kiln_keep",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.90625,
+        "y": 0.28
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.90625,
+        "y": 0.28
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s17_pend_window",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.7239463147430754,
+        "y": 0.42036583150916934
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.7657816166035379,
+        "y": 0.35042850958655997
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  },
+  {
+    "id": "s26_prism_paddle",
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        640,
+        678
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        642,
+        678
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    }
+  }
+]

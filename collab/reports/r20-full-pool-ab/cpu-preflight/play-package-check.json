@@ -1,0 +1,1427 @@
+[
+  {
+    "id": "s01_cinder_wake",
+    "title": "Cinder Wake",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s03_keel",
+    "title": "Keel",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s05_herring_drift",
+    "title": "Herring Drift",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.4
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.4
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s07_thorn_mile",
+    "title": "Thorn Mile",
+    "http": 200,
+    "before": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s09_watt_cellar",
+    "title": "Watt Cellar",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.2,
+        "y": 0.2125
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.26,
+        "y": 0.2125
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s11_shutter_maze",
+    "title": "Shutter Maze",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s13_kiln_keep",
+    "title": "Kiln Keep",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s15_late_banner",
+    "title": "Late Banner",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s17_pend_window",
+    "title": "Pend Window",
+    "http": 200,
+    "before": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s19_false_menu",
+    "title": "False Menu",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.2,
+        "y": 0.3055555555555556
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.2,
+        "y": 0.3055555555555556
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s21_survivor_draft",
+    "title": "Survivor Draft",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        640,
+        403
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        640,
+        403
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s23_crate_vault",
+    "title": "Crate Vault",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        543,
+        418
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        638,
+        323
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s25_coil_serpent",
+    "title": "Coil Serpent",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        336,
+        336
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        368,
+        336
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s27_scroll_bazaar",
+    "title": "Scroll Bazaar",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        140,
+        270
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        140,
+        270
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s29_pixel_mire",
+    "title": "Pixel Mire",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        480,
+        360
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        480,
+        360
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s31_tidegrid",
+    "title": "Tidegrid",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": [
+        105,
+        163
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        105,
+        163
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        165,
+        111
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s33_slipstream_mile",
+    "title": "Slipstream Mile",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": [
+        360,
+        520
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        360,
+        520
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 3,
+      "hero": [
+        360,
+        520
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "asteroid_capitalist",
+    "title": "Asteroid Capitalist",
+    "http": 200,
+    "before": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": false,
+    "errors": [
+      "There is no audio asset with key \"background\" in the audio cache"
+    ],
+    "missing": []
+  },
+  {
+    "id": "cavebots",
+    "title": "Cavebots",
+    "http": 200,
+    "before": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": false,
+    "errors": [
+      "Permissions check failed"
+    ],
+    "missing": []
+  },
+  {
+    "id": "s02_paper_parade",
+    "title": "Paper Parade",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.908
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.908
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s04_glass_ribbon",
+    "title": "Glass Ribbon",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s06_four_rail",
+    "title": "Four Rail",
+    "http": 200,
+    "before": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s08_hold_lantern",
+    "title": "Hold Lantern",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.0609375,
+        "y": 0.7430555555555556
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.0609375,
+        "y": 0.7569444444444444
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s10_key_warden",
+    "title": "Key Warden",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s12_deadend_clock",
+    "title": "Deadend Clock",
+    "http": 200,
+    "before": {
+      "phase": "loading",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s14_burrow_ordnance",
+    "title": "Burrow Ordnance",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.105,
+        "y": 0.4444444444444444
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.105,
+        "y": 0.4444444444444444
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s16_sling_seal",
+    "title": "Sling Seal",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.14583333333333334,
+        "y": 0.3
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.14583333333333334,
+        "y": 0.31274343000000004
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s18_kiln_ledger",
+    "title": "Kiln Ledger",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s20_well_ray",
+    "title": "Well Ray",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s22_sigil_deck",
+    "title": "Sigil Deck",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        190,
+        414
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        190,
+        414
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s24_gem_cascade",
+    "title": "Gem Cascade",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        220,
+        220
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        220,
+        220
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s26_prism_paddle",
+    "title": "Prism Paddle",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s28_lore_gate",
+    "title": "Lore Gate",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s30_icon_atelier",
+    "title": "Icon Atelier",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        400,
+        400
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        400,
+        400
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s32_foundry_loop",
+    "title": "Foundry Loop",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 0,
+      "dom": "FOUNDRY LOOP\nPress START to begin. Mine ore and sell it for credits.\nSTART / RESTART\nMINE ORE\nSELL O"
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 0,
+      "dom": "FOUNDRY LOOP\nCREDITS 0 ORE 0 DRILL 1 AUTO 0 STABILITY 100 BEST 0 TIME 600s\nSTART / RESTART\nMINE ORE\n"
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": null,
+      "hook": true,
+      "canvases": 0,
+      "dom": "FOUNDRY LOOP\nCREDITS 0 ORE 3 DRILL 1 AUTO 0 STABILITY 100 BEST 0 TIME 600s\nSTART / RESTART\nMINE ORE\n"
+    },
+    "started_transition": true,
+    "gameplay_response": true,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "s34_circuit_loom",
+    "title": "Circuit Loom",
+    "http": 200,
+    "before": {
+      "phase": "menu",
+      "raw": 0,
+      "hero": [
+        68,
+        604
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        68,
+        604
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": "playing",
+      "raw": 0,
+      "hero": [
+        68,
+        604
+      ],
+      "hook": true,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": true,
+    "gameplay_response": false,
+    "numeric_score": true,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "blarglike",
+    "title": "Blarglike: Ascend. Detonate. Bloom.",
+    "http": 200,
+    "before": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 2,
+      "dom": ""
+    },
+    "started": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": false,
+    "errors": [],
+    "missing": []
+  },
+  {
+    "id": "off_line",
+    "title": "Off Line",
+    "http": 200,
+    "before": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "after": {
+      "phase": null,
+      "raw": null,
+      "hero": null,
+      "hook": false,
+      "canvases": 1,
+      "dom": ""
+    },
+    "started_transition": false,
+    "gameplay_response": false,
+    "numeric_score": false,
+    "errors": [],
+    "missing": []
+  }
+]
