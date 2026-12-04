@@ -1,0 +1,1 @@
+{"naive_frame_delta_cross_family": {"replicated_autopilot": {"threshold": null, "validation": null}, "replicated_fredygames": {"threshold": null, "validation": null}, "replicated_neighbors": {"threshold": 5.0, "validation": {"positives": 0, "background": 0, "recall": null, "background_fpr": null}}}}
