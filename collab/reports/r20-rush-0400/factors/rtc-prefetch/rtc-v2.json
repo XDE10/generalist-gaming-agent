@@ -1,0 +1,42 @@
+{
+  "arm": "rtc",
+  "game": "cavebots",
+  "seed": 42,
+  "frames": 240,
+  "raw_score": null,
+  "score_source": "missing_sdk_reader",
+  "missed_grids": 25,
+  "eligible_grids": 59,
+  "steps": 34,
+  "hud": [
+    "rtc-hud-00004.jpg"
+  ],
+  "deadline": {
+    "submitted": 12,
+    "busy": 4,
+    "timed_out": 1,
+    "applied": 10,
+    "stale": 1,
+    "errors": 0,
+    "prefetched": 11,
+    "prefetch_applied": 9,
+    "protected_grids": 14,
+    "stale_epoch": 0,
+    "stale_age": 1,
+    "stale_crop": 0,
+    "stale_pixels": 0,
+    "stale_prefix": 0
+  },
+  "coach": {
+    "calls": 0,
+    "fallbacks": 0,
+    "think_chars": 0,
+    "seconds": 0.0,
+    "prompt_tokens": 0,
+    "cached_tokens": 0,
+    "trims": 0,
+    "errors": 0,
+    "think_in_content": 0
+  },
+  "agent_sha256": "e698d77d98115b1e6dddb151089716b6a16e8232300c729f5f432761d2bf1512"
+}

@@ -1,0 +1,17 @@
+{
+  "kaggle": {
+    "original": {"ref": 59335053, "status": "PENDING", "public_score": null, "private_score": null},
+    "pr18": {"ref": 59335054, "status": "PENDING", "public_score": null, "private_score": null},
+    "source": "Authenticated competition submissions listing"
+  },
+  "colab": {
+    "B": {"active_sessions": 0, "active_assignments": 0, "compute_units": 216.45},
+    "E": {"active_sessions": 0, "active_assignments": 0, "compute_units": 1882.87},
+    "source": "Account-specific sessions and usage calls"
+  },
+  "original_rush_branch": "5a0fb534f4d7d7c7d46d731f76f70fccaa7a332d",
+  "existing_130ms_g4_branch": "3f4b8d8336aa13b8887082604e7ce276d93990ef",
+  "historical_crate_report": "30678465a61a950d8c853359e4779b0ce3e95bfe",
+  "historical_controller_coverage": "dd6ec4df9533aa0a2f7f7c68714d79f6ab7bddfd",
+  "historical_simple_prefetch": "eb867c64c425d669d7a5dd5350aeb4263f31994e"
+}
