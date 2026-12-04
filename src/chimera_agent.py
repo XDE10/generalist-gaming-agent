@@ -755,7 +755,13 @@ class ChimeraAgent:
             menu_ep = self.bootstrap.menu_generation
             handoff_min = self._compiler.recovery_ocr_min_frame(self.ledger, menu_ep, curr_frame, cadence)
             # A choice prompt can ground the first recovery action, before any handoff receipt.
-            recovery_min = max(self.bootstrap.ocr_min_frame, curr_frame - cadence)
+            opening = self.bootstrap.handoff_trace[-1] if self.bootstrap.handoff_trace else {}
+            delayed_hud = (opening.get("reason") == "unverified_scene_change"
+                           and opening.get("control_exit") is True
+                           and type(opening.get("frame")) is int
+                           and 0 <= curr_frame - opening["frame"] <= 20 * cadence)
+            max_age = 8 * cadence if delayed_hud else cadence
+            recovery_min = max(self.bootstrap.ocr_min_frame, curr_frame - max_age)
             if handoff_min is not None:
                 recovery_min = max(recovery_min, handoff_min)
             ocr_res = self.ocr.poll_stamped(episode_epoch, menu_ep, min_frame=recovery_min)

@@ -81,6 +81,11 @@ class UncertainLiveHandoffTest(unittest.TestCase):
                 self.assertIsNone(self._static_sample(48))
                 self.controller._reset_recovery()
 
+    def test_static_board_control_needs_matching_text_at_the_same_position(self):
+        self.assertIsNone(self._static_sample(40, label="END TURN"))
+        handoff = self._static_sample(44, label="END TURN")
+        self.assertEqual(handoff["gameplay_signal"], "repeated_post_opening_hud")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -912,6 +912,7 @@ class CompilerController:
         self._quiet_launch_grids = 0
         self._uncertain_live_grids = 0
         self._static_hud = {}
+        self._static_board_text = None
         self._previous_ui_hero: TargetHandle | None = None
 
     def _reset_vlm_game(self) -> None:
@@ -1596,9 +1597,11 @@ class CompilerController:
                 self._confirm_static_gameplay(snapshot, view, bootstrap, cadence, ocr_result)
             else:
                 self._static_hud.clear()
+                self._static_board_text = None
         else:
             self._uncertain_live_grids = 0
             self._static_hud.clear()
+            self._static_board_text = None
 
         effect_frame = next_grid_frame(view)
         targets = ()
@@ -1747,34 +1750,45 @@ class CompilerController:
                 or any(opening.get(flag) for flag in ("menu_visible", "seen_menu_after_apply",
                                                       "centered_submenu", "dialogue_continuation"))
                 or not all(type(value) is int for value in (issued, applied, transition))
-                or not issued < applied <= transition <= frame <= transition + 12 * cadence
+                or not issued < applied <= transition <= frame <= transition + 20 * cadence
                 or snapshot.is_blocking_ui or snapshot.state not in {"unknown", "gameplay"}
                 or view.facts.get("scene_changed") != TriState.FALSE
                 or view.input_state.get("observation_freshness", {}).get("source_advanced") is not True):
             self._static_hud.clear()
+            self._static_board_text = None
             return
         if ocr_result is None:
             return
         source = ocr_result.stamp
         if (source.episode_epoch != view.stamp.episode_epoch or source.menu_epoch != bootstrap.menu_generation
-                or not max(applied + 1, frame - 2 * cadence) <= source.source_frame <= frame):
+                or not max(applied + 1, frame - 8 * cadence) <= source.source_frame <= frame):
             return
         boxes = ocr_result.boxes[:48]
         hud = NumericHUDTracker._locate(boxes, source.source_frame)
         if (_submenu_visible(boxes) or _dialogue_controls(boxes)[0]
                 or any(box.conf >= .65 and (TERMINAL_UI.search(box.text.lower())
                        or _UI_HANDOFF_MENU_LABEL.fullmatch(box.text.strip().rstrip("!."))) for box in boxes)
-                or not hud.keys() - {"best_score_delta"}
                 or any(hud[name].value <= 0 for name in ("health_delta", "lives_delta") if name in hud)):
             self._static_hud.clear()
+            self._static_board_text = None
             return
         corroborated = any(
-            0 < reading.frame - prior.frame <= 4 * cadence and reading.same_region(prior)
+            0 < reading.frame - prior.frame <= 8 * cadence and reading.same_region(prior)
             for name, reading in hud.items() if name != "best_score_delta"
             and (prior := self._static_hud.get(name)) is not None
         )
         self._static_hud = hud
-        if not corroborated:
+        # Some boards expose a turn control or step count instead of numeric score HUD.
+        board_text = tuple((box.text.strip().casefold(), box.cx, box.cy) for box in boxes
+                           if box.conf >= .82 and re.fullmatch(
+                               r"(?:end\s+turn|(?:steps?|moves?)\s*[:=]?\s*\d+)",
+                               box.text.strip(), re.I))
+        prior = self._static_board_text
+        self._static_board_text = (source.source_frame, board_text)
+        same_board_text = (prior is not None and 0 < source.source_frame - prior[0] <= 8 * cadence
+                           and any(label == previous and abs(x - ox) < .03 and abs(y - oy) < .03
+                                   for label, x, y in board_text for previous, ox, oy in prior[1]))
+        if not (corroborated or same_board_text):
             return
         self._ui_handoff = None
         self._ui_handoff_confirmation = {
