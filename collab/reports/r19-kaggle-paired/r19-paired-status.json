@@ -1,0 +1,27 @@
+{
+  "status": "complete",
+  "horizon_seconds": 600,
+  "seed": 42,
+  "rows": [
+    "pair-0-baseline.json",
+    "pair-0-candidate.json",
+    "pair-1-candidate.json",
+    "pair-1-baseline.json",
+    "pair-2-baseline.json",
+    "pair-2-candidate.json"
+  ],
+  "commits": {
+    "baseline": "21b22b1abdb7dbef0847f31a7b346bc41fa2f24f",
+    "candidate": "9610f893e7ecf437c904721ed20016e4dafb9b0e"
+  },
+  "server": {
+    "quantization": "auto-round",
+    "speculative_algorithm": "EAGLE",
+    "speculative_draft_model_path": "/tmp/sgl-intel/draft-view-746747f37bf36968",
+    "version": "0.5.19+gd00d88efc8d6"
+  },
+  "active": {
+    "pair": 2,
+    "arm": "candidate"
+  }
+}
