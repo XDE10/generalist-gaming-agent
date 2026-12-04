@@ -301,6 +301,19 @@ class UUBRRouter:
             return RouteDecision("REACTIVE", urgency, uncertainty, branching, "event_idle")
 
         # Full UUBR: consult when U is LOW and (H is HIGH or B is HIGH without valid macro)
+        # A confirmed pointer-driven board may animate its UI indefinitely
+        # without yielding a hero or a collision estimate. Read the frame
+        # asynchronously under the normal budget while the shield stays live.
+        pointer_consult = (
+            urgency == "MED" and not has_ttc and not has_valid_macro
+            and view.facts.get("gameplay_confirmed") == TriState.TRUE
+            and view.facts.get("scene_changed") == TriState.FALSE
+            and "mouse" in view.capabilities and not view.input_state.get("allowed_move_keys")
+            and not view.input_state.get("modal_open") and not view.input_state.get("awaiting_commit")
+        )
+        if pointer_consult:
+            self._offer(view.stamp, estimated_next_gpu_s)
+            return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "pointer_board_consult")
         if urgency == "LOW" and (uncertainty == "HIGH" or (branching == "HIGH" and not has_valid_macro)):
             self._offer(view.stamp, estimated_next_gpu_s)
             return RouteDecision("REQUEST_COMPILE", urgency, uncertainty, branching, "uubr_low_u_high_hb")
