@@ -1,0 +1,286 @@
+思考了 19m 55s
+
+一页结论
+
+今天尚不具备当前候选的正式记分验收条件。最优先的工作是闭合“策略被接受以后，是否产生合法输入，以及输入是否推动任务”这条链。 现有证据支持继续进行 CPU 诊断和独立开关修复；尚不足以证明当前方案能够可复现地超过公开分 0.400。
+
+以下五项按预期得分影响排序。标记含义：事实为固定源码或归档直接支持；本轮 CPU为此次独立运行结果；推断需要下一轮实验；建议为实施要求。
+
+1. 已找到“策略存在，但不可执行，仍阻止重新咨询”的源码级断点。
+   **事实：**历史三局 R19 中，s22 没有模型请求；s23 两次策略被接受，却零派发；s21 唯一请求因场景换代而失效。当前 controller 把 has_vlm_policy 传成 router 的 has_valid_macro。**本轮 CPU：**全部绑定目标缺失时，availability 为 false，router 仍返回 REUSE；只改变事前绑定就绪布尔，同一观察变为 REQUEST_COMPILE。**推断：**这可能解释部分低分，但历史 s23 没有保存足够的逐阶段拒绝原因，尚不能认定它是唯一根因。应先补日志，再做默认关闭的绑定重新咨询实验。来源：历史原始输出、当前 controller、本轮 CPU 反例。
+
+2. “增加派发”与“提高分数”必须分别验收。
+   **事实：**45 局完整长跑包含 15 个 game/seed、3 个实验臂，三臂均分均为 0.133333，所有配对分差为零。其中 39/45 行零派发；另 6 行在 s29/s30 大量派发仍零分，预算臂的策略覆盖率达到 0.803601、0.900967。这使“执行链中断”和“执行后的动作语义无效”成为两套必须竞争检验的解释。来源：45 局固定归档、独立复算。
+
+3. 公开通用版是值得复现的系统参照，但三局优势不能归给动态控制器。
+   **事实：**同源码、seed、时长和公式下，公开通用版均分 0.466455026，R19 与旧版均为 0.333333333，均差 +0.133121693。优势来自 s22/s23，而这两局公开方案的 controller_active_grids 都为 0。优先移植与消融的应是连续 Actor 交互、输入编译、反馈记忆、启动与失败恢复；动态控制器的独立贡献仍待验证。来源：用户指定的固定汇总、公开版原始输出。
+
+4. Argon 的效果判别与排序目前只能留在影子模式。
+   **事实与本轮复算：**背景样本先被同一差分特征筛成 ≤0.001，随后用最低 0.002 阈值评测，表面零误报存在循环验证；109 份盲包的动作臂分配为 X107/Y2。107 条模型辅助盲标得到 36 阳性、53 无效果、18 证据不足；简单差分基线一个来源留出折只检出 6/10。独立人类标签为 0，正式召回与背景误报门尚未满足。来源：选样脚本、本轮校准输出。
+
+5. 当前 head、受测版本、正式成绩仍未形成完整对应关系。
+   **事实：**正式提交 59306034 = COMPLETE / 0.013。PR #17 当前 head 比已归档 CPU 受测版本又多 5 个源码/测试文件、+162/−1；PR #18 指定的新 G4 分支本轮最后一次查询仍为 404。旧 CPU、旧三局和旧 Kaggle 成绩均不能直接给当前 head 背书。PR18 另有已复现的旧 Coach 请求占槽、审计首个后续帧即结窗问题。来源：正式结果、版本与访问凭证、PR18 CPU 探针。
+
+完整交付
+
+- GGA_R20_Independent_Audit_2026-12-04.md：完整审查、固定来源、调用链、实验与验收标准。
+- GGA_R20_Audit_Package_2026-12-04.zip：三个详细子审查、离线复算脚本、输入哈希清单、CPU 输出、盲标、冻结凭证和 6 份未应用的修复 diff 草案。
+- evidence-ledger.csv：54 个实际 scored row 的逐局账本。
+- model-assisted-blind-labels.jsonl：109 行，其中 107 条模型辅助标注、2 条先验暴露后留空。
+
+
+---
+
+一、版本、访问范围与证据账本
+
+1. PR #17、#18 的准确身份
+
+项目	PR #17	PR #18
+
+状态	Open / Draft	Open / Draft
+base SHA	21b22b1abdb7dbef0847f31a7b346bc41fa2f24f	cc67f172fd3a6ff2b93eef66a0f2708c8d6961c2
+base 分支	codex/r16-qwen-profile	main
+当前 head SHA	9aa2cec8223265dbbeef71525d671dacdad777c4	bd64619a0206bff35b330f47077058982ddb73c1
+head 分支	codex/r16-6pro-next	codex/gga-0388-public-coach
+当前完整 diff	228 文件，+54091/−124，大量为证据归档	4 个新增文件，+244/−0；Notebook 为单行 JSON
+实际已归档 CPU 受测 SHA	845956420da1daba38cf5f73277488cd89536fa2	当前 head 有作者描述的 CPU 检查；本轮另做 4 个合成 AST 探针
+三局实际 candidate SHA	9610f893e7ecf437c904721ed20016e4dafb9b0e，与上述 CPU 版本运行时代码一致	旧 public-general 三局运行上游通用代码，不能算当前 PR18 head 的实测
+新 G4 归档	当前 head 缺对应完整配对	指定分支未见，真实作业状态未知
+
+
+固定差异来源：PR17 base→head、PR18 base→head、PR17 受测版→当前 head。
+
+PR17 后续实际增加了 pointer consultation、静态板面 handoff、delayed OCR、queue preservation 修复。pointer 门已在当前 head 实现，不应再列成尚待实施的同一项修复。 PR18 相对真正上游的代码变化集中在 FULL_COMMIT、COACH_THINK 开关和 ReceiptAwareQwen/restart/影子审计；默认完整 Notebook 仍保留四个公开样例路由。运行链详审、公开方案详审。
+
+2. 访问缺口
+
+最初当前目录没有指定材料，后在固定 SHA 790406ce… 的审查包中找到 EVIDENCE、Argon 节录、采集摘要、校准脚本和盲审说明，并以该版本为准。审查包
+
+Kaggle 的主页、rules、leaderboard、code、discussion 和原 Notebook 页面均未返回可读正文；没有观察到可确认的登录页，因此记录为正文访问缺口。组织者的一手材料能够确认 10 分钟游戏、整体 32 局评测、0–1 封顶归一化、4 个公开练习游戏和离线单 GPU 运行要求；完整规则、当前榜单以及公开分具体子集仍待核验。未用检索摘要或榜分反推未公开实现。
+
+3. 核心证据账本
+
+下表的“未知”是缺少对应原始材料，不以其他运行填补。
+
+记录	版本、模型与来源	游戏、seed、帧与评分	有效样本、失败及结论边界
+
+正式 59306034	结果归档 b3ada7f…；Notebook v1；official gate 指向 source 21b22b1…；Qwen W4A16 + draft 路线	官方任务；逐局游戏、seed、帧与分数分解未知	1 次正式结果，COMPLETE、0.013、error=null；启动 gate 通过不等于得分验收
+公开 0.388	kindasomethin 原 Notebook，镜像 be7b10e…；原文件哈希已核	原完整系统，含四个样例路由；逐局原始评测未知	公开方案报告值；本轮未独立读到当前榜单
+通用版 0.466455	原始归档 c85e6d…；9 个保留代码 Cell 哈希匹配原版；FULL_COMMIT=True、排除样例路由	s21/s22/s23 开发来源，seed42，各 12000 帧/600 秒	3/3 完成；raw 2136/12/344；拒绝动作 0/0/1
+6Pro 0.333333	candidate 9610f893…，归档 99ec58ab…；Qwen/SGLang，三图，384 输出 tokens，thinking=false	同三局、同源码哈希、seed、视口、时长与评分	3/3 完成，agent_errors=0；raw 2164/0/0；同时开启 10 个因子
+旧版 0.333333	baseline 21b22b1…；同后端契约与默认咨询预算	与 6Pro 三局配对身份一致	3/3 完成；raw 2164/0/0；6Pro−旧版逐局差全部为 0
+45 局因子长跑	runtime 2e3ba7e…；最终归档 47a0cd7…；Qwen W4A16 + EAGLE	10 个开发游戏；seed42 覆盖 10 个，seed43 覆盖前 5 个；15 个配对点×3 臂×12000 帧	45/45 完整；共 27000 游戏秒；三臂均分均 0.133333。此前 libatk 启动失败属于另一轮，不并入这 45 局
+PR17 CPU	tested 845956…，archive 9610f893…	无模型和游戏评分；432 测试，另有 16 个延迟组合	424 pass、8 skip、0 fail/error；整体仍为 BLOCKED_PREFLIGHT，官方入口及 32×120-step 未执行
+PR18 新 G4 对照	指定 codex/r19-colab-public-pair-evidence 分支	计划不能当实测；实际评测 SHA 未取得	未见归档／真实运行状态未知；不借旧 Kaggle 或旧 public-general 填空
+
+
+主要原始来源：正式结果及同目录 gate、公开版原始结果、6Pro/旧版原始结果、CPU summary。
+
+4. 配对复算
+
+这三局归档均为 maximize、floor=0，复算公式为：
+
+\[
+s=\operatorname{clip}\left(\frac{\text{raw}}{\text{reference}},0,1\right)
+\]
+
+游戏 / 视口 / reference	公开通用版 raw / norm	R19 raw / norm	旧版 raw / norm	通用版−R19
+
+s21 / 1280×720 / 1800	2136 / 1	2164 / 1	2164 / 1	0
+s22 / 1600×900 / 700	12 / 0.017142857	0 / 0	0 / 0	+0.017142857
+s23 / 800×800 / 900	344 / 0.382222222	0 / 0	0 / 0	+0.382222222
+均值	0.466455026	0.333333333	0.333333333	+0.133121693
+
+
+用户指定的 a4cd22…/PAIRED_RESULTS.md 已读取。只读 diff 确认：相对 c85e6d…，该目录只新增汇总和 paired-summary，其他原始通用版运行文件不变。公开 raw row 缺少自带 viewport 字段，但 producer 对观察与 terminal canvas/viewport 有断言；下一轮应将其直接写入每行结果。指定汇总、复算 JSON。
+
+三点必须保留：
+
+- s21 的 raw 差为 −28，归一分因封顶同为 1。高分保护必须检查 raw。
+- 45 局中同名 s21/s22/s23 与三局对照的源码哈希全部不同，不能跨批按同名、同 seed 配对。
+- 长跑预算臂不仅把预算从 16/6 改为 32/180，还把 accounting 从 backend_reported 改为 request_wall。下一轮预算消融必须固定 accounting。
+
+这些都是开发诊断；没有据此估计榜分或统计显著性。逐局证据与跨批身份检查。
+
+二、调用链与最小验证矩阵
+
+完整函数级矩阵在 runtime_chain_review.md。下面列出最影响下一轮实现的节点；PR17 行号均对应固定 9aa2cec…。
+
+环节与源码	已核事实／触发条件	最小复现与下一轮验收
+
+官方入口：submission/agent.py:29–180	默认 CHIMERA_MODE=rule；compiler 不可用可 fallback；异常可使本局 safe-stop	显式 compiler、GGC_EVAL_FAIL_FAST=1；落盘 requested/effective mode、fallback、step_faults；不得把安全停机写成正常零分
+观察与动作时钟：chimera_agent.py:631–655、action_ledger.py:230–350	obs frame、elapsed_s、4 帧 cadence、请求与生效边界不同；episode 与 document reset 分开	重复观察、缺帧、同局 restart、新局 reset 分别测；每条事件同时记录 source/received/effective/observed
+Actor/Coach：compiler.py:614–621	当前 PR17 fast actor 为本地 executor；worker 实际路径是 compile 或 compile/coach	不把预留 actor 字段算作已运行 VLM Actor；记录每种实际请求与执行秒数
+触发与预算：controller.py:1284–1382、consultation_budget.py:15–69	bootstrap 35 秒；默认 16 次/6 秒、25% 保留，普通预算 12 次/4.5 秒；另有 freshness、scene、cooldown 等门	spent=3.15、estimate=1.58 的原 router CPU 反例被预算挡住；实测仍须记录究竟是哪一道门拒绝
+异步代际：compiler.py:716–840,911–962	一个 active、一个可替换 pending；旧代结果可丢弃但费用仍计入原 episode；join 超时不等于取消 HTTP	running/queued/done × reset/restart；验证旧代不派发、成本不丢、槽释放有上界
+策略复用：controller.py:1284–1293,1325–1330,2584–2604	“已有策略”与“绑定就绪／实际可执行”不同	已复现 mounted/unresolved 仍 REUSE；修复必须覆盖 route 与 wants_compile 两道门
+执行与仲裁：controller.py:2385–2550、queue_context.py:91–258	无 verified controls/static targets 可无 proposal；executor 有状态；skip 可维持已有输入尾部	预检不得额外调用 PolicyExecutor.step；记录 proposal→guard→selected→validated，避免重复消费
+回执与生效：action_ledger.py:63–88、control_metrics.py:402–493	decision、参数、代际、帧边界匹配；非 skip 可替换 owner，输入丢失进入 unknown	重复回执只计一次；同 keys 不等于同 owner；覆盖和丢回执不能标 NO_EFFECT
+效果：control_metrics.py:209–348	当前使用 ProgressLedger、匹配回执、8 帧窗口、置信阈值	ACCEPTED_NO_EFFECT 仅表示截止前未验证；不能升级成永久无效金标
+最终记分：run_wave16_g4_ab_suite.py:175–299	terminal truth、raw/best_score 与 normalize 独立于视觉审计	score、visible_effect、task_progress 三列分开；保留原始 scoring metadata
+
+
+固定源码入口：官方入口、controller、compiler、control metrics。
+
+修复时应保留的反证：
+
+- 当前 ProgramRuntime 已处理“后继 owner 开始后，旧 program 只 retire、不迟到 release 清掉新输入”，重复图片时也处理 input loss。不要改成无条件 release。现有实现
+- PR18 的 running Future 无法被 cancel() 中止，旧 Coach 会继续占槽；本轮反例中旧回复只写入旧 conversation，没有证明污染新局。
+- PR18 单调帧 0/4/8 重复旧 receipt 时，accepted 只计一次；未发现这个最简单的重复消费漏洞。PR18 四个探针
+
+分母目前也不完整。 三局 R19 的 observed_episode_frames=11996，但 idle_eligible_frames=0、idle_fraction=null，死亡／卡死相关分母缺失。不能报告“空闲率为零”；skip 也可能维持长输入。下一轮至少同时报告总 episode 时间、输入状态已知时间、有效 Actor 时间、未知覆盖时间和任务推进时间。三局原始归档
+
+三、公开教练与控制器：移植顺序
+
+原 Notebook 字节哈希与三局 provenance、9 个保留代码 Cell 已核对一致。仓库镜像随附 Apache-2.0 与署名；原 Kaggle 页面许可字段、模型权重许可仍需独立核读。通用对照剔除了原 Cells20–33 的样例 solver/dispatch，且 driver 删除 agent info 中的 game_id/title/genre；这是可检查的排除证据。原版镜像、通用版 producer 与 provenance
+
+机制	源码行为	建议独立消融
+
+Actor 交互	约 0.25 秒节奏，最多 56 tokens；当前 crop、brief、notes、最近输入	先移植合法输入编译与 receipt-aware 历史，再单独比较节奏
+Coach	默认 15 秒，controller 工作时 6 秒；思考 2000＋回答 1000 tokens；代码的旧回复期限为 75 秒	分开测试触发时机、思考预算和截止时间
+状态记忆	64k context；44k 后 trim；journal 8 轮、4000 字符	等 token 预算比较有状态对话与结构化 notes
+视觉上下文	约 8 秒前、3 秒前、当前图；场景前图与 CHANGES；crop 坐标	固定请求次数、时钟与 crop，单独比较单图／多图
+程序控制器	有界 Python AST、3000 字符、20000 执行行；约 0.2 秒调用；错误和静止触发退出	首先确认它在该病例确实执行，再做开关消融
+输入与恢复	0–999 坐标映射、短程序、尾释放、重发节奏；错误后回退 Actor	以 owner、held、program tail 和回执验证，避免覆盖唯一有效输入
+并发	SGLang MAXREQ=2；Coach 全局一个 worker	先记录旧请求占槽时间，再做有界 deadline 修复
+
+
+这些机制有源码证据，整套方案有三局运行证据；单模块效果尚无对应消融。固定浏览器 seed 也不保证模型输出可重复：原代码仅在启动时 seed Python/NumPy，Coach temperature=.6，未见逐请求 seed。检查点应重放已冻结输入前缀，不重新询问模型来重建同一轨迹。逐 Cell 详审
+
+四、五类检查点：覆盖与采集契约
+
+1. 现有实证覆盖
+
+检查点	原始事件证据	当前判定
+
+gate stall	两段 trace 在原 grid=4/8 等待 fresh OCR，grid=12 已点击，grid=28 BOOT false/false	2 个真实开局等待锚点；持续 stall 未证实；匹配重放 0
+首次效果之前	缺对应唯一回执的 first_verified_effect 帧	缺失
+连续无效	缺连续、完整结窗、唯一送达且可观察的无效果序列	缺失
+策略交接	历史 s23 有 frame732/1332 的接受事件，但缺同状态候选、输入前缀和完整 owner 链	事件候选存在，检查点反事实覆盖缺失
+准备动作后失败	缺 verified_prime、其回执和后继失败的完整窗口	缺失
+
+
+原解析器直接把 trace 的 grid 数字写成 frame；当前摘录不足以独立确认它是帧号还是格序号，不能直接换算秒数。覆盖与 trace、解析器
+
+独立 apollo/seed104 短探针另有可重复 click 响应：anchor16，received/run17，receipt frame20，留图16/20/24/28；click 在24/28与 skip 分离，ArrowRight 与 skip 一致，但 relation_to_game_progress=unadjudicated。它证明可重复视觉响应，尚未证明任务推进。若 frame20 是输入前观察边界，完整“生效后12帧”还需要 frame32。官方短探针原始结果
+
+2. 下一轮必须实现的协议
+
+1. 状态身份。 保存 source/assets hash、seed、viewport、episode/document/scene、crop、输入前缀哈希、held/program/queue/owner，以及 RNG/time 契约。快照不完整时回退到原输入前缀重放。
+2. 检查点上限。 每 game/seed 最多四个不同状态；同帧多标签只占一个名额。首效果前按实际帧差选 12–20 帧，不能按事件数组下标选。
+3. 候选与对照。 从当下公开合法 controls 构造最多四个候选，加一个等长 no-op。必须写清 no-op 是维持已有程序，还是已经验证的 neutral input；不能偷偷 release 后仍声称 prestate 相同。
+4. 重复与留样。 候选和 no-op 都重复两次；分歧补第三次，仍不一致记 unknown。以核实的生效边界观测 12 帧，每 4 帧留样；长延迟效果另列扩展窗。
+5. 回执和覆盖。 原始网关回执、浏览器 event 分开；关联 decision、参数、代际和三时钟。丢回执、输入覆盖、scene/crop 改变、窗口不完整分别记 unknown reason。
+6. 效果和泄漏。 分开 visible_effect / task_progress / score_delta。teacher 只能在隔离裁决侧使用；学生输入采用字段白名单，并做 teacher 注入反例测试。
+
+建议首轮上限为 12 游戏×2 seed×4 检查点＝96 状态；最多 960 次双重复分支，全部需要第三次时上限 1440。若 unknown 超过 45%，暂停扩采，先修重放和观测。现有 CLI 仅支持 smoke/collect；counterfactual_checkpoints 模式尚未实现，不能把它写成已可运行命令。现有 CLI
+
+五、盲标与 CPU 校准
+
+本轮按 blind/ 与 labels 模板进行视觉判断，冻结标签后再打开 review-key。EVIDENCE 已提前暴露 cal006/cal010 的旧 pilot 判断，这两条留空并排除。标签明确写有 model_assisted、human_label=false；没有把模型标签算作人类标注。冻结凭证
+
+指标	本轮结果
+
+盲包 / 有效模型辅助标注	109 / 107
+ATTRIBUTABLE_EFFECT	36
+NO_EFFECT	53
+INSUFFICIENT_EVIDENCE	18，16.82%
+独立人类标签	0
+proxy 背景中模型判断 NO_EFFECT 的支持数	19
+9 个 delayed proxy	全部 unknown，且同一来源
+
+
+标注引用 X1–X3/Y1–Y3 和声明的 60/180/420 ms 面板位置，没有虚构官方帧号。纯背景、延迟、可见性不足分别记录；未送达样本已被 builder 的 delivered 条件排除，因此不能从该包估计送达失败率。标签、校准复算
+
+现有简单差分基线按声明来源族留出：
+
+留出来源	阳性支持 / 检出	Recall	背景支持 / 表面 FPR
+
+replicated_autopilot	13 / 13	100%	2 / 0%
+replicated_fredygames	10 / 6	60%	1 / 0%
+replicated_neighbors	11 / 11	100%	13 / 0%
+synthetic_batch2	2 / 2	100%	3 / 0%
+合计	36 / 32	88.89%	19 / 0%
+
+
+四个漏检均为微小细胞交互。表中的阈值按训练来源选择，各折不同；背景样本又受循环筛选影响，0% FPR 不具备独立验收意义。原评分器输出
+
+此外，588 窗口全部使用 100/240 ms 锚点和 60/180/420 ms 后帧，只有 no-op 重复字段；归成 55 个状态后，46 个状态超过四候选、最多 17 个。train/validation 的源码哈希和 prehash 交集为零，但同源 fork、共用资产和状态变体的跨边界问题尚未排除。本轮结构审计
+
+建议校准门：
+
+- 独立人类盲审至少 120 个窗口，覆盖短点击、持续键、跨来源延迟、纯背景和死区；允许缺项和 unknown，配额不预设正负标签。
+- 采样排序与盲臂随机化使用独立随机源；按来源族、同源谱系、序列和状态分组切分。
+- 在同一批完整轨迹上比较现有审计、简单帧差和 matched-noop 审计。PR17 的 8 帧 ProgressLedger 与 PR18 的历史状态式 RGB 审计，不能在缺前史的图片包上硬报同口径召回。
+- 报告阳性支持、背景支持、unknown、各来源表现与区间。
+- 目标召回≥95%、纯背景误报≤20%；召回<88%或背景误报>20%直接阻断策略接入。88%–95%或支持不足继续影子。
+
+六、是否值得排序，以及三套竞争假设
+
+当前不进入排序训练或在线重排。 尚未证明同检查点至少两个合法候选具有可重复、不同的真实任务效果，也没有独立开发来源上优于稳定排序基线的证据。
+
+若以后晋级，建议仅在合法候选内做有界软降权，例如非负原权重乘 [0.8,1.0]；unknown 不降权、唯一合法非 skip 动作保留原优先级、最多两次决策后恢复试探，保留原策略回退和独立开关。延迟动作、准备动作和隐藏状态动作最容易被短窗错杀；分数上升也不能单独证明所有子机制有效。
+
+假设	支持证据	单变量检验	可证伪结果
+
+H1：执行资格／恢复门是主要瓶颈	s22 零请求、s23 接受零派发；mounted→REUSE CPU 反例；长跑39行零派发	固定模型、提示、预算和数据，只开绑定重新咨询；跟踪每个策略的首个阻断阶段	bindings 已就绪而真正阻断在 shield/lease；或派发增加但任务仍零推进，则停止扩大 H1 解释
+H2：动作语义、顺序和反馈不足是主要瓶颈	公开低分局有得分且 controller 未运行；长跑部分高覆盖仍零分	执行链修复后，单独移植 receipt-aware 历史或公开 Actor 输入编译／时序	只有动作数和像素变化增加，任务状态与分数不变，则该变量失败
+H3：有效规划预算／模型质量是主要瓶颈	默认普通4.5秒预算紧，部分回复跨 scene；但扩大预算旧实验未提分	H1/H2可观测后，固定 accounting 单独扩大预算；有效后再单独换思考设置或模型	更多生成仍没有真实效果，停止加预算；不同时换模型、结构和执行策略
+
+
+七、两周内的实施与验收计划
+
+以下为建议计划。GPU、600 秒配对、正式记分和发布仍等待授权；现有 Colab 不动。
+
+阶段	修改文件／入口	样本与限额	停止条件、输出和主要风险
+
+D1–2：诊断	run_wave16_g4_ab_suite.py::_runtime_telemetry；controller/compiler 的只读策略事件日志	6个PR17＋4个PR18 CPU反例；3局历史字段审计；16延迟组合；CPU首轮≤2h	日志 on/off 动作必须逐字相同。输出每策略终态、首阻断点、预算、fallback、完整 manifest；风险是日志改变时序或把缺失填零
+D3–4：归因修复	controller 两道请求门＋纯 bindings helper；PR18 Cell20 窗口；校准采样／身份／selector	每项独立开关；reset/restart×running/queued/done；0.5/1.5/3/6秒；采集上限96状态/1440分支	重复执行、旧代派发、迟到 release、审计改变 Action 任一即停；unknown>45%暂停采集
+D5–6：回归	run_r19_cpu_validation.py、官方 submission/agent.py、run_32game_soak_check.py	精确候选重跑432项＋新增测试；原8个skip逐项补证；32×120-step仅允许开发资产；CPU≤4h	不把skip改称pass；effective compiler、step_faults=0、source_dirty=false；真实资产缺失继续 BLOCKED
+D7–11：600秒配对，获授权后	现有配对入口＋待实现的通用双臂 runner	首轮8游戏×2seed×2臂=32局；再补64局，最终8游戏×3seed×2臂×2重复=96局，16游戏小时	同源码/assets/seed/视口/12000帧/模型/解码/预算/accounting/flags；AB/BA平衡；失败完整保留。先过高分保护与低分破零
+D12–14：发布准备	bundle builder、preflight、不可变 run manifest；独立分支和 Draft PR	一个冻结候选；完整离线冷启动／入口／生命周期验收	规则、许可、包、回归和600秒证据齐全后才申请正式记分；新 submission_id/SHA/score 单独归档；不合 main
+
+
+高分保护门槛
+
+建议至少覆盖三个开发来源、三个 seed、两次重复。每对 raw 至少为 baseline 的 95%，中位比例≥98%；归一分下降超过 0.02 且可重复，立即回滚。
+
+对 raw2164 的基线，整数下限是 2056；对 raw2136 的上游基线，下限是 2030。不能跨臂统一硬编码一个阈值。封顶局同时报告 raw、任务进度、死亡、错误释放与有效 Actor 时间。
+
+低分破零门槛
+
+至少两个独立开发来源，各三个 seed、每 seed 两次重复。baseline 为零的预先冻结病例中，至少 2/3 seed 的两次重复都出现真实任务推进与正分，首次推进≤120秒。accepted 动作增加、背景动画或自动生存得分不足以证明动作机制成功。
+
+八、可拆分补丁与回滚标准
+
+交付包中的 diff 均为未应用草案，仓库源码没有修改。本轮也没有创建需要验收的新运行分支或 PR。
+
+补丁	最小改动	验收与回滚
+
+P0：诊断落盘	导出已有 router、policy、program、queue、fatal 统计；后续增加有界策略事件环	不改变任何 Action；保留缺失值与错误原因；日志失败不能悄悄变“健康”
+P1：绑定未就绪时重新咨询	GGC_BINDING_REQUERY=0；纯函数判断绑定，同时修改 route 与 wants_compile 门	默认行为兼容；保留预算、cooldown、shield、旧 policy；请求风暴或高分回归即关闭
+P2：PR18 12帧影子窗口	pending 保留至12帧；留0/4/8/12；覆盖、scene/crop、terminal 单列 unknown	保留旧累计输出；新窗口始终 ranking_eligible=false；审计不得影响动作
+P3：校准契约	独立臂随机、独立背景采样、类型化 reviewer 身份、帧级去重 selector	旧标签可读取但缺人类验证字段不得进入人工分母；保留旧包与key
+P4：反事实采集器	实现 prefix/snapshot、合法候选、2＋1重复、teacher隔离	先CPU协议测试；输入身份不一致就unknown；不把尚不存在CLI当已完成
+P5：取消与截止时间	先加 generation、cancel_result、blocked_slot_ms；再贯穿所有HTTP及fallback的deadline	running Future 取消失败不能靠清指针或无界扩worker掩盖；并发、槽释放和旧回复隔离均需可测
+
+
+P1 最关键的逻辑草案是：
+
+reusable_policy = has_vlm_policy and (
+    not binding_requery_enabled
+    or policy_bindings_resolved(policy, view)
+)
+
+# router 和 wants_compile 两道门都使用 reusable_policy。
+# 原 policy 继续保留，由原执行与安全门决定是否使用。
+
+不能直接拿 active_vlm_policy_mount().available 作为事前门。 当前 tick 在路由前清空 executable stamp，真正派发后才设置；这样改会把事后标记错误用作事前资格，造成新的过度咨询。也不能为了预检重复调用有状态 executor。
+
+任何以下情况触发回滚：可重复高分下降、唯一有效动作长期被压制、unknown 被当负样本、teacher 或不可见字段进入策略、重复动作／回执、旧代派发、错误释放新 owner、预算超限，或审计改变正式 Action 契约。
+
+本轮已完成的可复现验证
+
+交付包已在全新目录执行固定输入物化和全部审查脚本：28 项输入哈希匹配，54 行 CSV、分数 JSON、校准 JSON 与原结果一致，6＋4 个合成 CPU 用例通过。使用独立网络 namespace，未运行模型、真实游戏或 GPU。package-validation.json
+
+正式记分的下一道门是：取得精确当前候选的完整回归与600秒配对证据，并核清规则、许可和离线包。 如果效果审计或排序仍只在影子模式，它们尚未通过人工校准不会阻断其他独立验收的候选；一旦参与动作决策，就必须先通过上述校准与跨来源效果门。600 秒开发配对和 Kaggle 正式记分继续分别记录，最终是否超过 0.400 只由新的正式提交结果确认。

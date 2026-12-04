@@ -27,3 +27,9 @@ codex-visual-pilot.jsonl records five model-assisted visual spot checks. The pos
 The naive frame-delta sweep on the five model-assisted examples yielded no evaluable held-out source-family fold with both positive and background-negative support. See codex-visual-threshold-pilot.json.
 
 official-targeted-probe.json records a CPU replay at frame 16. The official gateway accepted both candidates and the skip. All branches repeated byte-identically from the same pre-frame. Click diverged from skip at frames 24 and 28. ArrowRight matched skip through frame 28. The probe measures visible response and does not establish score progress. This is a separate bootstrap probe from the two PR #17 trace anchors.
+
+## 6Pro review output
+
+[6pro-report.txt](6pro-report.txt) is the exact report supplied for this handoff. Its SHA-256 is c850e6b9b53db392d5a1d4970c7028fd0ff61a6446bb2a78a09ede5a2623b7c4. Its findings and reported CPU checks are attributable to 6Pro. The separate Markdown export, ZIP, CSV ledger, and JSONL annotations listed inside the report have not been received in this checkout.
+
+Further outputs and replies go in this evidence branch. Link the producing commit or draft PR and include paths and hashes when handing off to the next reviewer.
