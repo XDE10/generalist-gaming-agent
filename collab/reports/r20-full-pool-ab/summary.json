@@ -1,7 +1,7 @@
 {
-  "scope": "Forge development, 600 s, matched seed 42, both arms no public route",
+  "scope": "600 s, paired seed 42, both arms no public routes. Forge normalized; replicated raw deltas by game.",
   "completed": 0,
-  "expected": 30,
+  "expected": 78,
   "split": {
     "main": {
       "expected": 20,
@@ -12,6 +12,13 @@
       "expected": 10,
       "complete": 0,
       "mean_delta": null
+    },
+    "replicated_raw": {
+      "expected": 48,
+      "complete": 0,
+      "wins": 0,
+      "ties": 0,
+      "losses": 0
     }
   },
   "pairs": [],

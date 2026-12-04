@@ -178,5 +178,293 @@
     "game": "s20_well_ray",
     "seed": 42,
     "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_apollo",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_dank_tomb",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_debbies_diner_derby",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_dusk_child",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_give_up",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_golf_sunday",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_looper",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_shrubnaut",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_the_sun_and_moon",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_autopilot_ufo_swamp_odyssey",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_block_coding_games",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_cellular_automata",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_cruel_mines",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_fluid_mix",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_foosan",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_gomoku",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_grid_garden",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_hanafuda_koi_koi",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_hexa_battle",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_houseki_gem_puzzles",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_let_s_part_e",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_low_battery_2",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_pulse_fredygames",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_reversiology",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_scriptcross",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_signalworks",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_sugoroku",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_tenka_world_conquest",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_the_king_is_back",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_tiny_tactics",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_vimmonsters_academy",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_word_pluck",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_fredygames_word_tracer",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_13th_floor",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_a_dance_of_fire_and_ice",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_assemblox",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_deathatron",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_dungeon_cleanup_puzzle",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_five_floors_to_victory",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_galactic_survey_corps",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_potions_11",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_trichromat",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_replicated_neighbors_typing_is_fishing",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_synthetic_batch2_s36_slingshot_arc",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_synthetic_batch2_s37_prism_match3",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_synthetic_batch2_s38_chrono_rhythm",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_synthetic_batch2_s39_relic_draft",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "replicated_raw",
+    "game": "rep_synthetic_batch2_s40_spire_hand",
+    "seed": 42,
+    "frames": 12000
   }
 ]

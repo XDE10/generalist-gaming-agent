@@ -8,7 +8,7 @@ from threading import Lock
 base=Path(__file__).resolve().parent
 wbase='/mnt/d/Codex/Artifacts/gga-r19-gates/full-pool-ab'
 root='/content/gga-public-pair'
-cases=json.loads((base/'cases.json').read_bytes())
+cases=json.loads((base/'cpu'/'cases-with-replicated-raw.json').read_bytes())
 slots={f'{account}{n}':f'colab-{account}' for account in ('e','b') for n in (1,2,3)}
 lock=Lock()
 claimed=set()
@@ -106,7 +106,7 @@ def collect(status):
         done[key]=row
         claimed.discard(key)
         errors.pop(key,None)
-        log('ARCHIVED',key,len(done),row['normalized_delta'])
+        log('ARCHIVED',key,len(done),row.get('normalized_delta',row.get('raw_delta')))
 
 def release(account,session):
     remote(account,session,'stop')
@@ -128,7 +128,7 @@ def worker(label,account):
     log(label,'ALLOCATED',session)
     for attempt in range(3):
         try:
-            remote(account,session,'upload',f'{wbase}/payload.zip','/content/gga-public-pair-payload.zip',timeout=110)
+            remote(account,session,'upload',f'{wbase}/cpu/payload-with-replicated-raw.zip','/content/gga-public-pair-payload.zip',timeout=110)
             remote(account,session,'upload','/home/xde10/.config/rclone/rclone.conf','/content/gga-public-pair.drive.conf')
             log(label,'BOOT',script(account,session,'bootstrap.py').strip())
             break
@@ -205,7 +205,10 @@ def publish(rows,failed):
         group=[r for r in rows.values() if r['case']['split']==split]
         splits[split]=dict(expected=sum(r['split']==split for r in cases),complete=len(group),
                           mean_delta=sum(r['normalized_delta'] for r in group)/len(group) if group else None)
-    summary=dict(scope='Forge development, 600 s, matched seed 42, both arms no public route',
+    raw=[r['raw_delta'] for r in rows.values() if r['case']['split']=='replicated_raw']
+    splits['replicated_raw']=dict(expected=sum(r['split']=='replicated_raw' for r in cases),complete=len(raw),
+                                 wins=sum(x>0 for x in raw),ties=sum(x==0 for x in raw),losses=sum(x<0 for x in raw))
+    summary=dict(scope='600 s, paired seed 42, both arms no public routes. Forge normalized; replicated raw deltas by game.',
                  completed=len(rows),expected=len(cases),split=splits,pairs=sorted(rows),errors=failed)
     files={**rows,'cases':cases,'summary':summary}
     entries=[dict(path=f'{folder}/{name}.json',mode='100644',type='blob',
@@ -214,8 +217,11 @@ def publish(rows,failed):
     for name in ('build.py','evaluate.py','bootstrap.py','coordinate.py','allocate.sh','allocation-watch.sh'):
         entries.append(dict(path=f'{folder}/reproduce/{name}',mode='100644',type='blob',
                             content=(base/name).read_text(encoding='utf-8')))
+    for name in ('add_replicated_to_payload.py','smoke_replicated_merged_payload.py'):
+        entries.append(dict(path=f'{folder}/reproduce/cpu/{name}',mode='100644',type='blob',
+                            content=(base/'cpu'/name).read_text(encoding='utf-8')))
     tree=api('git/trees','POST',dict(base_tree=base_tree,tree=entries))['sha']
-    sha=api('git/commits','POST',dict(message=f'Archive Forge full-pool paired benchmark ({len(rows)}/30)',tree=tree,parents=[parent]))['sha']
+    sha=api('git/commits','POST',dict(message=f'Archive full-pool paired benchmark ({len(rows)}/{len(cases)})',tree=tree,parents=[parent]))['sha']
     if existing:
         api(f'git/refs/heads/{branch}','PATCH',dict(sha=sha,force=False))
     else:
@@ -247,7 +253,7 @@ if __name__=='__main__':
     if len(done)!=last:
         publish(dict(done),dict(errors))
     if len(done)==len(cases):
-        notify('[GGA 全池对照] Forge 30/30 已核验并归档。https://github.com/XDE10/generalist-gaming-agent/blob/codex/r20-full-pool-ab/collab/reports/r20-full-pool-ab/summary.json')
+        notify('[GGA 全池对照] 30 款 Forge 与 48 款原始分对照已核验并归档。https://github.com/XDE10/generalist-gaming-agent/blob/codex/r20-full-pool-ab/collab/reports/r20-full-pool-ab/summary.json')
     else:
         log('INCOMPLETE',len(done),len(cases))
 
