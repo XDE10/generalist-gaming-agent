@@ -1,0 +1,182 @@
+[
+  {
+    "split": "blindspot",
+    "game": "s21_survivor_draft",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s22_sigil_deck",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s23_crate_vault",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s24_gem_cascade",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s25_coil_serpent",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s26_prism_paddle",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s27_scroll_bazaar",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s28_lore_gate",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s29_pixel_mire",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "blindspot",
+    "game": "s30_icon_atelier",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s01_cinder_wake",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s02_paper_parade",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s03_keel",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s04_glass_ribbon",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s05_herring_drift",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s06_four_rail",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s07_thorn_mile",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s08_hold_lantern",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s09_watt_cellar",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s10_key_warden",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s11_shutter_maze",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s12_deadend_clock",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s13_kiln_keep",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s14_burrow_ordnance",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s15_late_banner",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s16_sling_seal",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s17_pend_window",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s18_kiln_ledger",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s19_false_menu",
+    "seed": 42,
+    "frames": 12000
+  },
+  {
+    "split": "main",
+    "game": "s20_well_ray",
+    "seed": 42,
+    "frames": 12000
+  }
+]

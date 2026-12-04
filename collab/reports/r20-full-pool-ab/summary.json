@@ -1,0 +1,19 @@
+{
+  "scope": "Forge development, 600 s, matched seed 42, both arms no public route",
+  "completed": 0,
+  "expected": 30,
+  "split": {
+    "main": {
+      "expected": 20,
+      "complete": 0,
+      "mean_delta": null
+    },
+    "blindspot": {
+      "expected": 10,
+      "complete": 0,
+      "mean_delta": null
+    }
+  },
+  "pairs": [],
+  "errors": {}
+}
