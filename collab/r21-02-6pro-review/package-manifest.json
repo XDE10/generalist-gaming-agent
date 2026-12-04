@@ -6,27 +6,27 @@
   "files": [
     {
       "path": "AUDIT.md",
-      "size": 11261,
-      "sha256": "cfb9055afcd8fb2a6fa080d9b3d0449c95b06979aa9abd3b355a25f033d4f5d4",
-      "git_blob_sha1": "0afc5a319de1a5e32b040baa67101667739471f0"
+      "size": 11539,
+      "sha256": "e51975d20b75a576f22cedbbca976e496724f8f6b03c7a26292dd296ea824547",
+      "git_blob_sha1": "a9626509bc7942cc898dd62215da41fa4bf17a24"
     },
     {
       "path": "CHANGELOG.md",
-      "size": 7599,
-      "sha256": "da3a7026d9027a067b72071a98274f6171dfb8e6e3b6004474357ddbf91ce4cf",
-      "git_blob_sha1": "6a9339592757d5e8f435513175da524616517492"
+      "size": 7787,
+      "sha256": "fd99ea2f016176f0e38c98a22442e0d26fce2a40b472f5c439926f680334f1fe",
+      "git_blob_sha1": "5b2ebaa863f1007abedb01aa17fd0b85b1602820"
     },
     {
       "path": "README.md",
-      "size": 5248,
-      "sha256": "88b702e8564e714d1f9bc9078810d2ef4107a148a45ef06d1f0305e0d2d277f2",
-      "git_blob_sha1": "dc7746b750569e29a620dfbb1be4231d604fa219"
+      "size": 5652,
+      "sha256": "30e873005166ad449a7bc99c0917b31351dd298a64070e00f8bb0635f7ce8dd6",
+      "git_blob_sha1": "f4de49962f97c71b901657337e561cc91847ead8"
     },
     {
       "path": "audit.json",
-      "size": 45280,
-      "sha256": "add8b7dc7e3e20410e5d65a771316a0d8c459d85e1485a2005b502bca9879e12",
-      "git_blob_sha1": "a31630fe786c3a67d39ec332292f56674694c29f"
+      "size": 45453,
+      "sha256": "a7ed2e9fdcc9874ef6dd18e3891d03873469fa4ac8eef10c4896b1bf2d81aff0",
+      "git_blob_sha1": "67591f36f964b532f88951a4539ed5965d73bee1"
     },
     {
       "path": "b-plan.json",
@@ -36,15 +36,15 @@
     },
     {
       "path": "cpu-evidence-incomplete.json",
-      "size": 859,
-      "sha256": "9c3b3549c6a5199fcd48d4b8e1e31dcdca1605ed4f823f4aeae8a474433edcaf",
-      "git_blob_sha1": "bee59501358e342440d7cf57801121fab33a626f"
+      "size": 897,
+      "sha256": "aff5a2f2ebece85e78a7cf562b3f195f4d0ffc41321a6ba0f57e870492857433",
+      "git_blob_sha1": "6f89b98709debd691d33e98c621a3289a6438133"
     },
     {
       "path": "cpu-preflight-result.json",
       "size": 1428,
-      "sha256": "6fe07ffd375dd7a479cb6ea62b862184f52022bf35d7cd4455136f986814f74c",
-      "git_blob_sha1": "f177aa0da8392049544b7b285b992d3bf1032c29"
+      "sha256": "2c422a442d9af81a2ded806095e03f79ec93b859de2b0e770bc7e9fc0bb3fa11",
+      "git_blob_sha1": "c43da70d64ebe78a826d28431f8afada2feb6058"
     },
     {
       "path": "frozen-source/6pro-c45f58fa/build_candidate.py",
@@ -2448,9 +2448,9 @@
     },
     {
       "path": "inspection/r21-ultimate/final-summary.json",
-      "size": 56232,
-      "sha256": "eb21552c850ded56b0b224dc60a2f087375f6bf4030c5957ccb7520b99e53615",
-      "git_blob_sha1": "848f224bc73940590e1d120924be43a2c0b9a742"
+      "size": 56431,
+      "sha256": "cd710fd43d7c1f3f93b94d728da522d3fc3f62d33f7859e95831bd7e84d9530b",
+      "git_blob_sha1": "07afeabecaae0ae83c05daf04c52ec914d4e689a"
     },
     {
       "path": "inspection/r21-ultimate/g4-hotpath-integration-1.json",
@@ -3415,8 +3415,8 @@
     {
       "path": "inspection/r21-ultimate/production-preflight-optimized.json",
       "size": 1428,
-      "sha256": "6fe07ffd375dd7a479cb6ea62b862184f52022bf35d7cd4455136f986814f74c",
-      "git_blob_sha1": "f177aa0da8392049544b7b285b992d3bf1032c29"
+      "sha256": "2c422a442d9af81a2ded806095e03f79ec93b859de2b0e770bc7e9fc0bb3fa11",
+      "git_blob_sha1": "c43da70d64ebe78a826d28431f8afada2feb6058"
     },
     {
       "path": "inspection/r21-ultimate/properties-base-counterexamples.json",
@@ -3882,15 +3882,15 @@
     },
     {
       "path": "missing-evidence.json",
-      "size": 9770,
-      "sha256": "30a075f5101783603aa8aec9bb7703fb1c2c03964413514bfc6a00ea3b68943e",
-      "git_blob_sha1": "f2e5e6a2864d9cf137d8ed7b5dcd0614a7c07ac2"
+      "size": 9869,
+      "sha256": "51434d6b8ec0e42b5fca74f624fd0ea29e018ca01acec5fee126a922edf4f9cb",
+      "git_blob_sha1": "dbc454a938672195bb2200dd6b5e836214905d60"
     },
     {
       "path": "remote-verification.json",
-      "size": 1032,
-      "sha256": "7c37231b2902d70505718933307c307bc74a85564a42f2178ee5b591702bb77e",
-      "git_blob_sha1": "c1755647906a5b5e2c8ff06ec31d3ec17696c4ef"
+      "size": 4813,
+      "sha256": "07d1147240d35f38a006ec52b576e77feec72751ea82d9ac45fec3a088598ac2",
+      "git_blob_sha1": "926e9cea3616e49f77f072af13a82df8e3616a1d"
     },
     {
       "path": "review-fixes/asset_admission.py",
@@ -4272,9 +4272,9 @@
     },
     {
       "path": "staged-files.json",
-      "size": 46017,
-      "sha256": "ebe7ff37ebfd4c87738027cf508c5184cf79e0e4d6845151f8d42ee92f4254de",
-      "git_blob_sha1": "f5911dac48f883881e07561f85d70e933095d782"
+      "size": 46083,
+      "sha256": "d0bd747512f6b220506feddbc8b34fc5e8878af3d41772a6b0f1a9de935f4945",
+      "git_blob_sha1": "1b29f27bb26fdf09e40d16d060436db18324e3bf"
     },
     {
       "path": "test-and-tool-identities.json",
@@ -4282,5 +4282,6 @@
       "sha256": "05a4a9e63cf047faf2ae31138a50a9ef4e58b7daa3542344b1ee866a77956deb",
       "git_blob_sha1": "1c7870ebef5cae4c4f2c169f2f5a1e5cfb2ed654"
     }
-  ]
+  ],
+  "code_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e"
 }

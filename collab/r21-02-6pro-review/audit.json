@@ -8,9 +8,9 @@
   "branch": "codex/r21-02-6pro-review-fixes",
   "authorized_parent_commit": "5fcdf1af943510dba67e487fc83a0ca1410b5fa0",
   "predecessor_code_commit": "e55ab6cccdefc6e6dcf839b780056a976dd98da3",
-  "candidate_commit": null,
-  "remote_receipt_status": "PENDING",
-  "remote_receipt": null,
+  "candidate_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+  "remote_receipt_status": "VERIFIED_CODE_COMMIT",
+  "remote_receipt": "remote-verification.json",
   "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
   "agent_export_sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
   "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
@@ -1275,9 +1275,10 @@
     "inspection/r21-ultimate/final-regressions/optimized/r21_architecture.json": "49c10bd5e58b1610930c04021f73276338f5120991c3352ea9cedde3774d05fa",
     "inspection/r21-ultimate/FINAL_INDEPENDENT_REVIEW.md": "3e61b9059853b7f88993807161c914d1a8c8efb986e61aaaed2be3a4aa8bb3a4",
     "test-and-tool-identities.json": "05a4a9e63cf047faf2ae31138a50a9ef4e58b7daa3542344b1ee866a77956deb",
-    "cpu-preflight-result.json": "6fe07ffd375dd7a479cb6ea62b862184f52022bf35d7cd4455136f986814f74c",
-    "inspection/r21-ultimate/production-preflight-optimized.json": "6fe07ffd375dd7a479cb6ea62b862184f52022bf35d7cd4455136f986814f74c",
-    "inspection/r21-ultimate/production-preflight-executions.json": "cda87dab35557901d020e59b4e4faa41670934b9b7fd90afe7ca28916b8e8506"
+    "cpu-preflight-result.json": "2c422a442d9af81a2ded806095e03f79ec93b859de2b0e770bc7e9fc0bb3fa11",
+    "inspection/r21-ultimate/production-preflight-optimized.json": "2c422a442d9af81a2ded806095e03f79ec93b859de2b0e770bc7e9fc0bb3fa11",
+    "inspection/r21-ultimate/production-preflight-executions.json": "cda87dab35557901d020e59b4e4faa41670934b9b7fd90afe7ca28916b8e8506",
+    "remote-verification.json": "07d1147240d35f38a006ec52b576e77feec72751ea82d9ac45fec3a088598ac2"
   },
   "independent_final_review": "inspection/r21-ultimate/FINAL_INDEPENDENT_REVIEW.md"
 }

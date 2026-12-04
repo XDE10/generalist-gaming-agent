@@ -113,7 +113,7 @@ Eyes为逐样本evidence_ui+state_and_cycles之和，严格<1.5。完整门为�
 
 M1官方SDK/原59格runner、M2冻结68帧及准入、M3历史142→0原始轨迹、M5生产依赖/实际加载/Cell20保持BLOCK。M6仅CPU可见机制闭合。官方Cell20与生产B未运行。没有触碰main、封存盲测源码、GPU/Colab/Kaggle。
 
-旧五文档已逐字节归档predecessor-docs，CHANGELOG完整保留旧历史。candidate_commit=null、remote_receipt_status=PENDING；本页不声称已推送或已远端回读。
+旧五文档已逐字节归档predecessor-docs，CHANGELOG完整保留旧历史。candidate_commit=0aca786d82c85077809b7ad34b66ac287003dd1e、remote_receipt_status=VERIFIED_CODE_COMMIT。714个包内文件对象与清单匹配；7个关键blob全文回读一致；授权目录外565个文件对象及main ref不变。回执见 [remote-verification.json](remote-verification.json)。后续回执提交仅更新元数据，不改变候选或既有回归/计时。
 
 生产preflight已在普通和-O模式实际执行，均exit=1、decision=BLOCK；执行记录见 [production-preflight-executions.json](inspection/r21-ultimate/production-preflight-executions.json)。
 

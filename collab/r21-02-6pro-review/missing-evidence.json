@@ -3,8 +3,8 @@
   "revision": "R21-ultimate",
   "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
   "agent_export_sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
-  "candidate_commit": null,
-  "remote_receipt_status": "PENDING",
+  "candidate_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+  "remote_receipt_status": "VERIFIED_CODE_COMMIT",
   "items": [
     {
       "id": "M1",
@@ -292,5 +292,6 @@
   "official_Cell20": "NOT_RUN",
   "B": "NOT_RUN",
   "B_later_only": "本轮不运行GPU/Colab/Kaggle或生产B；CPU合成证据不能替代官方SDK、准入资产、真实依赖与实际加载。",
-  "predecessor_document": "inspection/r21-ultimate/predecessor-docs/missing-evidence.json"
+  "predecessor_document": "inspection/r21-ultimate/predecessor-docs/missing-evidence.json",
+  "remote_receipt": "remote-verification.json"
 }

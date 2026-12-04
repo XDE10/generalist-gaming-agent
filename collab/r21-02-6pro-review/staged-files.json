@@ -2,7 +2,7 @@
   "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
   "agent_export_sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
   "authorized_parent_commit": "5fcdf1af943510dba67e487fc83a0ca1410b5fa0",
-  "scope": "Current authorized review subtree inventory. Historical unchanged entries are preserved from the parent manifest. The manifest excludes itself; this inventory contains names only.",
+  "scope": "Authorized review subtree inventory after verified code commit; following metadata-only commit records the remote receipt. Manifest excludes itself; this inventory contains names only.",
   "files": [
     "AUDIT.md",
     "CHANGELOG.md",
@@ -718,5 +718,6 @@
     "source-archive-verification.json",
     "staged-files.json",
     "test-and-tool-identities.json"
-  ]
+  ],
+  "code_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e"
 }

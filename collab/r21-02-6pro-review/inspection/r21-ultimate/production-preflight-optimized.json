@@ -37,6 +37,6 @@
     }
   ],
   "limitation": "Separate registration and matching hashes do not prove truthful collection; independent runner/source/provenance review remains required. Synthetic schema tests never authorize release.",
-  "evidence_file_sha256": "9c3b3549c6a5199fcd48d4b8e1e31dcdca1605ed4f823f4aeae8a474433edcaf",
+  "evidence_file_sha256": "aff5a2f2ebece85e78a7cf562b3f195f4d0ffc41321a6ba0f57e870492857433",
   "registration_file_sha256": null
 }

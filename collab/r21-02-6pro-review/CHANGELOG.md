@@ -10,7 +10,7 @@
 6. 修复背景变化菜单漏检、Coach snapshot格式回退后续失败、response登记前取消丢失；旧反例JSON保留。
 7. 测试体与runtime_loader fixture均compile(optimize=0)保assert，候选仍真实-O运行并有sentinel；此前harness报告另归档。两次空目录构建16输出一致，官方Cell20未运行。
 8. 主270×4动态计时完整落盘；with-cycle opening small/worst=10.702548/60.320379ms，gameplay=6.350965/54.442753ms，worst Eyes=4.860596/3.958112ms。1.5/5/25/35门整体FAIL，5×–10×未兑现；静态60样本/未见历史端点仅诊断；999ms真实负例被拒绝。
-9. M1/M2/M3/M5继承BLOCK；发布commit和remote receipt目前null/PENDING，只可后续填真实回执。
+9. M1/M2/M3/M5继承BLOCK；代码/证据已发布为`0aca786d82c85077809b7ad34b66ac287003dd1e`。远端714个包内文件对象与清单匹配，7个关键blob完整回读一致，main及授权目录外565个对象不变。后续仅记录真实回执元数据；性能FAIL与生产BLOCK保持。
 
 以下完整保留上一轮CHANGELOG原文；改写前五份根文档另有逐字节归档。
 

@@ -1,13 +1,84 @@
 {
-  "status": "PENDING",
+  "status": "VERIFIED_CODE_COMMIT",
   "repository": "XDE10/generalist-gaming-agent",
   "branch": "codex/r21-02-6pro-review-fixes",
   "authorized_parent_commit": "5fcdf1af943510dba67e487fc83a0ca1410b5fa0",
-  "code_commit": null,
+  "code_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+  "code_tree": "bede4732acf8f0379f37db7a4c978ca4e82d2629",
+  "remote_head_at_verification": "0aca786d82c85077809b7ad34b66ac287003dd1e",
   "candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
   "agent_export_sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
-  "main_before_publication": "cc67f172fd3a6ff2b93eef66a0f2708c8d6961c2",
+  "verified_at_utc": "2026-12-04T17:47:55.446Z",
+  "verified_subtree_files": 714,
+  "changed_entries": 427,
+  "unchanged_outside_prefix_leaves": 565,
+  "modified_outside_prefix": 0,
+  "main_unchanged": true,
+  "main_before": "cc67f172fd3a6ff2b93eef66a0f2708c8d6961c2",
+  "main_after": "cc67f172fd3a6ff2b93eef66a0f2708c8d6961c2",
+  "deletions": [
+    "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/from-a4dcf7f5.patch"
+  ],
   "force_push": false,
+  "critical_file_content_readbacks": [
+    {
+      "path": "review-fixes/eyes-r4-fix/entry.ipynb",
+      "git_blob_sha1": "cc3dfd424fc46a5cb1dbbd8a4d2b1235c32b8d4a",
+      "sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+      "size": 400081,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    },
+    {
+      "path": "review-fixes/eyes-r4-fix/agent.py",
+      "git_blob_sha1": "ffb318aa6372e5fa457371f8e7b4f601579f3a85",
+      "sha256": "fd09249fd2a55f13b29aa6acfeedcaaeec816d1bf0e252daa9293a25f0883dda",
+      "size": 233568,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    },
+    {
+      "path": "review-fixes/eyes-r4-fix/manifest.json",
+      "git_blob_sha1": "c9bb4408f6ca5111455da442088844c17eae5cb5",
+      "sha256": "3be16d5259cca841d5019fb72e1b7730eb27690ba2f63b0e548ee65859092d70",
+      "size": 9064,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    },
+    {
+      "path": "inspection/r21-ultimate/final-performance/raw_samples.json",
+      "git_blob_sha1": "fa4dad6f638ed6617643b0f14ad9529dc4cba985",
+      "sha256": "2f773f768ab60d109acf3793da972e3937ac8d8bd16df42ec7a887c4114edcb6",
+      "size": 2363271,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    },
+    {
+      "path": "inspection/r21-ultimate/final-performance/report.json",
+      "git_blob_sha1": "58fc8375a36b84812da18b6cc803dd642736fe13",
+      "sha256": "a417a832e8af4f6d1db1eab384ffca091bf19836e12ba06e881bce85bbba3273",
+      "size": 29181,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    },
+    {
+      "path": "inspection/r21-ultimate/final-regressions/summary.json",
+      "git_blob_sha1": "92cfa0a746eeb7b80134cd1662b6cf94b4e392ed",
+      "sha256": "13f5b0cd999e40d559645018ad3bd8830544f04531bffdf99107db2f3f675ff3",
+      "size": 29254,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    },
+    {
+      "path": "package-manifest.json",
+      "git_blob_sha1": "ca9aec0f901d2e7545bd5c13992169251b3c62d0",
+      "sha256": "556403b284c1e54ab6080cf8c97489cf11411427b3cb07edfda683b95ce7bea1",
+      "size": 183951,
+      "readback_exact": true,
+      "method": "Independent GitHub blob content readback exactly equals complete local UTF-8 bytes; local byte SHA256 and Git blob SHA1 separately pinned."
+    }
+  ],
+  "code_commit_package_manifest_sha256": "556403b284c1e54ab6080cf8c97489cf11411427b3cb07edfda683b95ce7bea1",
   "full_performance_decision": "FAIL_SCOPED",
   "cpu_regressions": {
     "normal": {
@@ -22,5 +93,5 @@
     }
   },
   "overall_release_decision": "BLOCK",
-  "scope": "Current source/evidence commit has not yet been published or read back. Previous verified receipt is preserved under inspection/r21-ultimate/predecessor-docs/remote-verification.json. Update only after actual remote verification."
+  "scope": "This receipt verifies code/evidence commit 0aca786d82c85077809b7ad34b66ac287003dd1e. A following metadata-only commit records the receipt; the receipt does not purport to contain its own enclosing commit SHA. All file bytes outside the authorized review prefix and main ref were unchanged."
 }

@@ -52,7 +52,7 @@ python review-fixes/r21_performance_gate.py repro-r21-performance --candidate re
 
 ## 发布回执
 
-`candidate_commit=null`；`remote_receipt_status=PENDING`。本候选推送和远端blob回读尚未由本页认证；后续只能填入实际提交/回读，不套用前代收据。
+代码/证据提交 [`0aca786d82c85077809b7ad34b66ac287003dd1e`](https://github.com/XDE10/generalist-gaming-agent/commit/0aca786d82c85077809b7ad34b66ac287003dd1e) 已推送至授权分支，`remote_receipt_status=VERIFIED_CODE_COMMIT`。714个包内文件对象与完整清单匹配；7个关键blob完整回读逐字节一致，含entry、agent和2.36MB配对原始计时。授权目录外565个文件对象及main ref保持不变。见 [remote-verification.json](remote-verification.json)。随后仅追加本回执及关联元数据；源码、冻结产物、测试和计时不变。
 
 生产preflight已在普通和-O模式实际执行，均exit=1、decision=BLOCK；执行记录见 [production-preflight-executions.json](inspection/r21-ultimate/production-preflight-executions.json)。
 
