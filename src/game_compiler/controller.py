@@ -1396,6 +1396,10 @@ class CompilerController:
             if guarded is not hold:
                 self._discard_deferred("QUEUE_GUARD_ABORT", stamp.frame)
             return guarded
+        if (not has_vlm_policy and not has_queued_plan and not self.macro.active and self._option is None
+                and route.urgency == "LOW" and self._keep_quiet_consult_queue(view)):
+            self._turn_counts["quiet_consult_queue_preserved"] += 1
+            return self._guard_proposal(view, state, ActionProposal("skip", {}, 1, "quiet_consult:preserve_queue"), fps)
         if self._program is not None and self._program.active:
             if os.environ.get("GGC_DISABLE_CPG") == "1" or state.respawn_suspected:
                 self._revoke_program("policy_disabled_or_respawn")
@@ -1504,6 +1508,19 @@ class CompilerController:
         if self.macro.last_reason.startswith("invalidated:") and proposal is not None:
             self._plan_failed = True
         return proposal
+
+    def _keep_quiet_consult_queue(self, view: FrameView) -> bool:
+        """Keep a short existing tail without replacing the coach's input context."""
+        return (
+            self._queue_context is not None and self.worker.inflight and self._last_compile_frame is not None
+            and 0 <= view.stamp.frame - self._last_compile_frame < 40
+            and view.facts.get("gameplay_confirmed") == TriState.TRUE
+            and view.facts.get("animation_active") == TriState.FALSE
+            and view.facts.get("scene_changed") == TriState.FALSE
+            and view.facts.get("hazard_imminent") == TriState.FALSE
+            and not (view.input_state.get("modal_open") or view.input_state.get("awaiting_commit"))
+            and can_preserve_inputs(view)
+        )
 
     def recovery_ocr_min_frame(self, ledger: Any, menu_generation: int, frame: int, cadence: int) -> int | None:
         handoff = self._ui_handoff
