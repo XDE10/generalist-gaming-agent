@@ -1,0 +1,8 @@
+grid 4 skip wait_fresh_ocr BOOT True False phase BOOTSTRAP view ('UNKNOWN', 'FALSE', None, None, None, []) ui ('unknown', 0.25) policy None
+grid 8 skip wait_fresh_ocr BOOT True False phase BOOTSTRAP view ('UNKNOWN', 'FALSE', None, None, None, []) ui ('title_or_menu', 0.86) policy None
+grid 12 click bootstrap:ocr_brief:UNSEAL BOOT True False phase BOOTSTRAP view ('UNKNOWN', 'FALSE', None, None, None, [('ocr_text', 'UNSEAL'), ('ocr_text', 'CRATEVAULT'), ('ocr_text', 'PusheverycrateontoaslotCorners can trapacrate')]) ui ('title_or_menu', 0.86) policy None
+grid 16 skip verify_transition BOOT True False phase BOOTSTRAP view ('UNKNOWN', 'FALSE', None, None, None, []) ui ('title_or_menu', 0.86) policy None
+grid 20 skip verify_transition BOOT True False phase BOOTSTRAP view ('UNKNOWN', 'FALSE', None, None, None, []) ui ('unknown', 0.25) policy None
+grid 24 skip verify_transition BOOT True False phase BOOTSTRAP view ('UNKNOWN', 'FALSE', None, None, None, []) ui ('unknown', 0.25) policy None
+grid 28 sequence coded_probe:w BOOT False False phase BOOTSTRAP view ('TRUE', 'UNKNOWN', None, None, None, []) ui ('unknown', 0.25) policy None
+grid 32 wait safety_shield:unknown:release BOOT False False phase BOOTSTRAP view ('TRUE', 'UNKNOWN', None, None, None, []) ui ('unknown', 0.25) policy None

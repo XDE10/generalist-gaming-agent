@@ -1,0 +1,266 @@
+{
+  "selected": [
+    {
+      "canonical_id": "replicated_autopilot:apollo",
+      "entry": "replicated/autopilot/apollo/index.html",
+      "sha256": "b2ed04fe7823cdfe3791f95b95076c43843ca0a9927f87f6582f4b1400c7bc0e",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "other_arcade"
+    },
+    {
+      "canonical_id": "replicated_autopilot:dank_tomb",
+      "entry": "replicated/autopilot/dank_tomb/index.html",
+      "sha256": "b2714265fe971a77eb0599537502671b401750bfb90e9db113f8c89b2047772e",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "replicated_autopilot:debbies_diner_derby",
+      "entry": "replicated/autopilot/debbies_diner_derby/index.html",
+      "sha256": "e33c14b35b5350be7ec26f903c44d6b13cc26d049b15faecaaf8d153a7292b85",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "other_arcade"
+    },
+    {
+      "canonical_id": "replicated_autopilot:dusk_child",
+      "entry": "replicated/autopilot/dusk_child/index.html",
+      "sha256": "cdea2602f9701aa477277a9150593bae6278b7dc3d74339227a3bdc06b93846e",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "replicated_autopilot:give_up",
+      "entry": "replicated/autopilot/give_up/index.html",
+      "sha256": "88e33500a0844d9328c208b11233d0c215287ab429f4224a03cea24d470f08ed",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "replicated_autopilot:golf_sunday",
+      "entry": "replicated/autopilot/golf_sunday/index.html",
+      "sha256": "44095f5b72b0eb0fc16bd752878f264964d4344f15d5664b7a87da95d6eb9d4e",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "other_arcade"
+    },
+    {
+      "canonical_id": "replicated_autopilot:looper",
+      "entry": "replicated/autopilot/looper/index.html",
+      "sha256": "bd0c9539eaafd7f73d4b0c2ccd0dc91734402847d6df1570412971ab7587c68e",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "replicated_autopilot:shrubnaut",
+      "entry": "replicated/autopilot/shrubnaut/index.html",
+      "sha256": "886bc1ecd4ff74e097316c493c6d9ec64a7f1f9b18662159b4cc3f77a63534c9",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "shooter_evade_arcade"
+    },
+    {
+      "canonical_id": "replicated_autopilot:the_sun_and_moon",
+      "entry": "replicated/autopilot/the_sun_and_moon/index.html",
+      "sha256": "247b287849997e1545346a6671ccda7cdc85404e68fdb28c01448aed5c55bbd0",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "replicated_autopilot:ufo_swamp_odyssey",
+      "entry": "replicated/autopilot/ufo_swamp_odyssey/index.html",
+      "sha256": "b7b2ef64530c167e7056280baefd4a13082474e2f233a9ea62ecf98b23d81036",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_autopilot",
+      "mechanism_family": "shooter_evade_arcade"
+    },
+    {
+      "canonical_id": "replicated_fredygames:block_coding_games",
+      "entry": "replicated/fredygames/block_coding_games/index.html",
+      "sha256": "d32ff92e631203b14cd0c0bf95d41fbcf12545add92d3dffaa7ca4272335f970",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:cellular_automata",
+      "entry": "replicated/fredygames/cellular_automata/index.html",
+      "sha256": "ef04af2356cdef930181ae514abcfc4b24b9c4ad20d13f9db28b288756d20626",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:cruel_mines",
+      "entry": "replicated/fredygames/cruel_mines/index.html",
+      "sha256": "bb9aa1fb4e366de1e3f97d957dcf870f21c23f5ad3b02040fb2447e3e964ecff",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:gomoku",
+      "entry": "replicated/fredygames/gomoku/index.html",
+      "sha256": "c9cc3eab9bac7e9070a8b247c0a0f45ddef299cf7f274d694df1a8041a745333",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:grid_garden",
+      "entry": "replicated/fredygames/grid_garden/index.html",
+      "sha256": "a35b69fbd9af8e6dcf98ac9a2016b731314b6f1af2f7d0a447be77b404368f65",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:hanafuda_koi_koi",
+      "entry": "replicated/fredygames/hanafuda_koi_koi/index.html",
+      "sha256": "f978db3afdb611b4bf8b061cd4c6852cd02c20635a0431a8714f2df0231c13a0",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "card_draft_shop"
+    },
+    {
+      "canonical_id": "replicated_fredygames:hexa_battle",
+      "entry": "replicated/fredygames/hexa_battle/index.html",
+      "sha256": "9d1394274501027f61713fbf0eb0ea5eaa73d8bf19af94c717aaa9912cdd346b",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:signalworks",
+      "entry": "replicated/fredygames/signalworks/index.html",
+      "sha256": "f05d645f9a0f33064b241c7ab1ef27a55375c52a8222022c29ddf6b1705e5d47",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:tenka_world_conquest",
+      "entry": "replicated/fredygames/tenka_world_conquest/index.html",
+      "sha256": "cc5e9c793d64de3d18b9b9c2867b520f91ad3c56e06d1b1f9a0a9f70f63a0219",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "other_arcade"
+    },
+    {
+      "canonical_id": "replicated_fredygames:vimmonsters_academy",
+      "entry": "replicated/fredygames/vimmonsters_academy/index.html",
+      "sha256": "aa41ea9beab6b551c41c9869e5db7b75d553a9a77a662ba66402bee20f2456b4",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_fredygames:word_pluck",
+      "entry": "replicated/fredygames/word_pluck/index.html",
+      "sha256": "c7982e1b4f4eca0f74b6ebac8333b2a20a1ca87c6b72d72e2659b33863a1bb7d",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_fredygames",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_neighbors:13th_floor",
+      "entry": "replicated/neighbors/13th_floor/index.html",
+      "sha256": "a275388b6f57215c31b8a7f67921e0f67f37cc1cd33c8d96f37032519bcfe6ac",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_neighbors",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_neighbors:a_dance_of_fire_and_ice",
+      "entry": "replicated/neighbors/a_dance_of_fire_and_ice/index.html",
+      "sha256": "a8f78faed75cec24556c029af00f292c9a88da5eefb32e3f5190f1cfe7624f82",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_neighbors",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "replicated_neighbors:assemblox",
+      "entry": "replicated/neighbors/assemblox/index.html",
+      "sha256": "cb027ee62ca3855e0eabf8759859c4e01e15c55ef9891a8c5f1fa14c3553215f",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_neighbors",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_neighbors:five_floors_to_victory",
+      "entry": "replicated/neighbors/five_floors_to_victory/index.html",
+      "sha256": "b7f696d57289b0c1cb7176c598b1b1358a4a22e3659f9b786c503df45068efe3",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_neighbors",
+      "mechanism_family": "grid_puzzle_tactics"
+    },
+    {
+      "canonical_id": "replicated_neighbors:typing_is_fishing",
+      "entry": "replicated/neighbors/typing_is_fishing/index.html",
+      "sha256": "cbcbf0e3c585ae4b7798f552ee51f101074003a3357d2f8adbd045c0c121b87d",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "replicated_neighbors",
+      "mechanism_family": "incremental_economy"
+    },
+    {
+      "canonical_id": "synthetic_batch2:S36_slingshot_arc",
+      "entry": "synthetic_batch2/S36_slingshot_arc/index.html",
+      "sha256": "b78b5c85853d6f2fea064353d44bb867fc93f1888ee61a6214884b25c777a461",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "synthetic_batch2",
+      "mechanism_family": "shooter_evade_arcade"
+    },
+    {
+      "canonical_id": "synthetic_batch2:S38_chrono_rhythm",
+      "entry": "synthetic_batch2/S38_chrono_rhythm/index.html",
+      "sha256": "a60e4a39b338c62277d5871bb9ee1779f0d8456fa689b5137fbfbb097a05374a",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "synthetic_batch2",
+      "mechanism_family": "platform_jump_rhythm"
+    },
+    {
+      "canonical_id": "synthetic_batch2:S39_relic_draft",
+      "entry": "synthetic_batch2/S39_relic_draft/index.html",
+      "sha256": "f936764e665bdc02a5f8fe46ebacb274d84cebb4b099da8abab3cb3f5eef7812",
+      "status": "ready",
+      "split": "replicated_dev",
+      "pool_group": "synthetic_batch2",
+      "mechanism_family": "card_draft_shop"
+    }
+  ],
+  "excluded_count": 1
+}

@@ -1,0 +1,983 @@
+[
+  {
+    "review_id": "cal-001",
+    "window_id": "004237c60fedd5bf440e1003acce1a5c41493e09e8668127e4946cc4b25b76cf",
+    "game": "replicated_fredygames:hanafuda_koi_koi",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-002",
+    "window_id": "00c78d0cbb40df089ec7d6a22a44470126320061f6b0b1640c7c52a5938b1803",
+    "game": "replicated_fredygames:block_coding_games",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-003",
+    "window_id": "02d72ddb39d30f8d707a811616fbefa48481bd29e84a3685afa4d3e72942bc62",
+    "game": "replicated_neighbors:typing_is_fishing",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-004",
+    "window_id": "033395297b1b850f29b1c4c7ffcd709d63602790429a37c5e227d06ecc018fbe",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-005",
+    "window_id": "04df9ac55bb59e0ba55b030b620e59c54c5c3e05a5a4a376c5c920a4438ca0bf",
+    "game": "replicated_fredygames:signalworks",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-006",
+    "window_id": "05a2e267630273b80ed66b43fb78c87f158464fb2a385e5da24a4c91eb293b0c",
+    "game": "replicated_autopilot:the_sun_and_moon",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 9.3156
+  },
+  {
+    "review_id": "cal-007",
+    "window_id": "0612745d100102626c29a21a1ec3adffe7847211c9f2ab50eb1fa5ad54971c6c",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-008",
+    "window_id": "066641ab892c813542cc9967af25c30200829637f6e4d109abe0fc0d82093a7a",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-009",
+    "window_id": "06ec24e10ce77946328ea9a9f3b7648ee11fcbeb9d92526271ab21568d4c4a08",
+    "game": "replicated_neighbors:typing_is_fishing",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-010",
+    "window_id": "0701e0ce00500c8bd50c4248fc56e8860ee958e8382f4cff3d5f254925e75ee9",
+    "game": "replicated_fredygames:signalworks",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-011",
+    "window_id": "0708f0de136130c18764ad6b551fca9ad500e040db2c9b0df4e7c89232d80ca8",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-012",
+    "window_id": "0776d8a6324b17040bc939bf63fddccee0b7ecd38d465ee8873f874bc9a32aed",
+    "game": "synthetic_batch2:S39_relic_draft",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-013",
+    "window_id": "0799b5aa99aa15111fd763e578178fbf8f1bca88cbb616d1f9a7d90158ade514",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-014",
+    "window_id": "07ccbec47a7f2afa1ab2ea169a64c10ec90879744fce85d7d83d2a8c26b6e960",
+    "game": "replicated_fredygames:signalworks",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-015",
+    "window_id": "087bf6cf2ea628c81ad66ee3d80c353f1cab6381b7b9dd674ea0b58e8ef1c2ef",
+    "game": "replicated_autopilot:golf_sunday",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-016",
+    "window_id": "0886e567dcb2a3acf81580d2d385fa885795ac87cfa6b84d229dc521d60da1c6",
+    "game": "replicated_autopilot:ufo_swamp_odyssey",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-017",
+    "window_id": "08d0379dd4e2ed4596dcd69845c2e5f6c3941e0bfa7fc45ec08d625f29afdab9",
+    "game": "synthetic_batch2:S39_relic_draft",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.11905
+  },
+  {
+    "review_id": "cal-018",
+    "window_id": "0902e6f2c3a708ffa2ac4f3819aadfb778d10d3ae44aaf5e2f9d5b6369fe80a7",
+    "game": "replicated_fredygames:tenka_world_conquest",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-019",
+    "window_id": "0969c16b64834560a6e4ba797df4c30256a8899dda07df3711ea31fc331ade74",
+    "game": "synthetic_batch2:S38_chrono_rhythm",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-020",
+    "window_id": "09e6364dc174345c236777204b19d06da390f6b2d551d45aff460ec81b4f3aa9",
+    "game": "replicated_autopilot:give_up",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.23842
+  },
+  {
+    "review_id": "cal-021",
+    "window_id": "09f852bd23c84c9858832636a9d3035caf45e88d99533f350eea5450ecdd702c",
+    "game": "replicated_neighbors:typing_is_fishing",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-022",
+    "window_id": "09faf607a885c5538f578d82e3ee5c9258f638d29e715de18fa3675950a61824",
+    "game": "replicated_neighbors:typing_is_fishing",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-023",
+    "window_id": "0a2a7459e47de9b1502cbdc10a990d2ea8d694bf3e109e083934b87deac0f2ef",
+    "game": "replicated_fredygames:cellular_automata",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-024",
+    "window_id": "0af6c54505ae2822fff7be1f47b9fc55529b40ec56344cc9815dd091e8dc0314",
+    "game": "replicated_fredygames:hexa_battle",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-025",
+    "window_id": "0c49df9a700d1f3325107b6787ab82f63321283c9d343f7021c75926ae8614cc",
+    "game": "replicated_fredygames:vimmonsters_academy",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-026",
+    "window_id": "0c65ee58b89049497bfe2b29a30807c2fa598ad50228f1d88b55ecfd7de9b2ef",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.31875
+  },
+  {
+    "review_id": "cal-027",
+    "window_id": "0cceac8aab89488ffe62ba497b89848f7dd2031a3c968c86e4c5020128184e57",
+    "game": "replicated_fredygames:block_coding_games",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-028",
+    "window_id": "0cd7f76708b592136f811e7862e16ef0941c7d85fe45863309a25340d35c6777",
+    "game": "replicated_fredygames:hexa_battle",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-029",
+    "window_id": "0d47b681649de547f52bde13e2ad1b9487eb38bee72ff64ff839a1bfc351a943",
+    "game": "replicated_fredygames:grid_garden",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.1478
+  },
+  {
+    "review_id": "cal-030",
+    "window_id": "0dc1ead05084de07efcf6576693b7e192f093fdf42c49378d5327dbf633a7a8e",
+    "game": "replicated_neighbors:a_dance_of_fire_and_ice",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-031",
+    "window_id": "0e4fc6e4e55adf9795efa2aef8aaabe5b3cad90a510627f1903b435f8cdeec35",
+    "game": "replicated_autopilot:give_up",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.48623
+  },
+  {
+    "review_id": "cal-032",
+    "window_id": "0ea8f6ecc5b26b2b3a7c9542b4045ae29b0fba02ff9c087c123abc14d8aef834",
+    "game": "replicated_fredygames:block_coding_games",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-033",
+    "window_id": "0ef5d17f3727391c1921a68c9c4668c5882e0d159c3a549d294fef844f7ffd62",
+    "game": "replicated_fredygames:hanafuda_koi_koi",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-034",
+    "window_id": "0f0f6ce047f9b8bcd251477bf05b6c0f5b4dc620ffe71d05917e44e1e6ee2c8c",
+    "game": "replicated_autopilot:dusk_child",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.01961
+  },
+  {
+    "review_id": "cal-035",
+    "window_id": "0f6b69ac01503a6e6cb093e799cd58e829ac5f3257f1773ef4f47582e1ae4e9e",
+    "game": "replicated_autopilot:ufo_swamp_odyssey",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 15.32961
+  },
+  {
+    "review_id": "cal-036",
+    "window_id": "0f88a7fb19799c6b3f3e9fcc74f18fe0ec976ace7aae42b5ae96c5dca6fb1211",
+    "game": "replicated_neighbors:five_floors_to_victory",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.26903
+  },
+  {
+    "review_id": "cal-037",
+    "window_id": "102fd66e10468d0355af6f5f7c66b1d8551a3208febc6173b71a90f6587538ba",
+    "game": "replicated_fredygames:hexa_battle",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-038",
+    "window_id": "10c83008dba17063173d55352af26911e2e7233f4afc31410bbedf52946074e1",
+    "game": "replicated_autopilot:the_sun_and_moon",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-039",
+    "window_id": "10d4eb962fce821e42e050efbf53b624ea509ae4948a725a0934946df627b0e3",
+    "game": "replicated_autopilot:dusk_child",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-040",
+    "window_id": "11d2995dde78cb50da1e669a7af75d5fcc6c60cc65eb86dc5a4442f408f9b639",
+    "game": "replicated_fredygames:cellular_automata",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.0388
+  },
+  {
+    "review_id": "cal-041",
+    "window_id": "11f9eb5fe832a78394f78e1857f15096eefbe8fada50b8053ac5394a93647e9a",
+    "game": "replicated_fredygames:grid_garden",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-042",
+    "window_id": "11fe98299013503d8d0100bd47b2c95b53972d87556253e991414902d83f6588",
+    "game": "replicated_fredygames:cellular_automata",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-043",
+    "window_id": "127ac9539352ea37be3b58136cf3f370318f64e2ce5d8bb5577aee3dc199ab31",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-044",
+    "window_id": "1467920f0d981ea467a2ca888a078b03f81b7b29a2d66ef5e69ec12156b3018b",
+    "game": "replicated_fredygames:block_coding_games",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "dead_zone_candidate",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-045",
+    "window_id": "1486c6be019962935b03eaecb74dcd9e6edac8e3465e007eb23fb167ad1a4179",
+    "game": "replicated_neighbors:a_dance_of_fire_and_ice",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-046",
+    "window_id": "1493dab5266d312e85470e9b221e11597fb332178bea7932ca2429efd3d98e5e",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-047",
+    "window_id": "14da0b79c877f4aa748be6bd8a1958dabaec800e9ccfc241f63ad3c077d0a110",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-048",
+    "window_id": "14db3b871b25fcfd5147faf3571144945c34755011ea4401261815b9609349d0",
+    "game": "synthetic_batch2:S36_slingshot_arc",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.06751
+  },
+  {
+    "review_id": "cal-049",
+    "window_id": "16e11200ef7c3ceab234039709e3ce25e18d8252471ef4de57214ac6b5ab81d9",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.76073
+  },
+  {
+    "review_id": "cal-050",
+    "window_id": "1773957e033be0e3dd8c3bff9972e6c0d19069d4c0ac112b95e1d9f6089a8c42",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-051",
+    "window_id": "18a029b3cc2cd8a97cd475f7b851f1efdf7a68be806afdfc08f4e94fcd6f4c0a",
+    "game": "replicated_autopilot:dank_tomb",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.43433
+  },
+  {
+    "review_id": "cal-052",
+    "window_id": "18e89751f61df539ba5ec47155324d3d9225b2aedb724e3f8ebdf808990b9ccb",
+    "game": "synthetic_batch2:S38_chrono_rhythm",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-053",
+    "window_id": "1ab718c8fed0203bc723d4488d682062676d79c558f87838cefe3a77eefa9647",
+    "game": "replicated_autopilot:looper",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-054",
+    "window_id": "1b7ea967b21a8efa05c13abc0dbe978c57a2a281065e1057dad4894230d9fe4d",
+    "game": "replicated_neighbors:a_dance_of_fire_and_ice",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-055",
+    "window_id": "1c0844b97d9bb7ee1aa17b6bae56b0f2480a563f38790c08e058feaeedb27975",
+    "game": "replicated_neighbors:five_floors_to_victory",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.26903
+  },
+  {
+    "review_id": "cal-056",
+    "window_id": "1cc00e55eb829b5545aad3565915175b9d623965e7e5a5d8a73278d2d054aaca",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.28554
+  },
+  {
+    "review_id": "cal-057",
+    "window_id": "1ce3551781ee29a4413e40c8a972785ace1e1a4db608a9b57d335ac211661ed5",
+    "game": "replicated_fredygames:vimmonsters_academy",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.39983
+  },
+  {
+    "review_id": "cal-058",
+    "window_id": "1fd98801eb3c38fcef482b7a5128473556a273d729ed9a447c59751ae4d88f92",
+    "game": "replicated_autopilot:dank_tomb",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.43433
+  },
+  {
+    "review_id": "cal-059",
+    "window_id": "2156c0e5dca0b0f67b870e70a0c918506c59a0d3a50ea7bb30352f5373fdc16b",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.28554
+  },
+  {
+    "review_id": "cal-060",
+    "window_id": "2184f69d16afe032d7b02f89ea99fd00d850b9bbde48a7d810b5050b1bf31aa1",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-061",
+    "window_id": "21cafb5f201ffa65a1c03ddaacd054b58302206bdd219ddef05ec46ff1cc0f64",
+    "game": "synthetic_batch2:S36_slingshot_arc",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.03517
+  },
+  {
+    "review_id": "cal-062",
+    "window_id": "22201d3cbdd0c916d63c4ad12469001b64fbf33160c6f1ea0600d5b708f73b3d",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-063",
+    "window_id": "225ba2ac8f87b11946ef7e525c41963866b81d675553644d4fe368ec9f682ca8",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-064",
+    "window_id": "2486fc1bb1c211b25dcc802434defae21ed80169480bc37ddde7d65461952658",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.20716
+  },
+  {
+    "review_id": "cal-065",
+    "window_id": "260c488c97afef11b2feb891fd17d8c80f8b1ab7049cdbf38a583cf1a290d46c",
+    "game": "replicated_autopilot:looper",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.08534
+  },
+  {
+    "review_id": "cal-066",
+    "window_id": "26b036b4cfa9402519151f1a2897c2654163b57d69c9d6687a878be237c2b5af",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-067",
+    "window_id": "279b663fcc98eedc543b96970e51d4d78b29a88564a741adb6232caa4ce8e245",
+    "game": "replicated_autopilot:dusk_child",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.40915
+  },
+  {
+    "review_id": "cal-068",
+    "window_id": "27ae4b0268f353f73a640c88fbb379503f6b19f031d3c53882c55ebc439d7f2c",
+    "game": "replicated_autopilot:shrubnaut",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.00184
+  },
+  {
+    "review_id": "cal-069",
+    "window_id": "27fd960f8017c823c3c69e40f0d27cc06a47c7966be889b151c912133ad92596",
+    "game": "replicated_autopilot:dank_tomb",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.31657
+  },
+  {
+    "review_id": "cal-070",
+    "window_id": "281f389b2f9d562910c99aa7124cc221dc278ebd43b1f72cfb33f0e9a2c989e1",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.28544
+  },
+  {
+    "review_id": "cal-071",
+    "window_id": "28c5d27c02648b179e0aba17e90ca362ba9fbaf442663b3d1d5cd1532790f7b6",
+    "game": "replicated_autopilot:shrubnaut",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.18013
+  },
+  {
+    "review_id": "cal-072",
+    "window_id": "29120378335b1caa5d76a7581dbba1a19c8f0d1d1e8a6fd7cadd23ee9f29d6d6",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.72259
+  },
+  {
+    "review_id": "cal-073",
+    "window_id": "29e9520da35a90f19416b91f079f7685de07c97401804040936d8f4c1ce62e1f",
+    "game": "replicated_autopilot:dusk_child",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.01961
+  },
+  {
+    "review_id": "cal-074",
+    "window_id": "2a6e3bb7b9921ba6d463209cf75efa53d21477b557bf6b7075751ae3d7d5a396",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-075",
+    "window_id": "2adef5418a228b5e2e894c2d4c3aa1fa8310fcf96553acf0757e10f3b543f57d",
+    "game": "replicated_autopilot:give_up",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.48682
+  },
+  {
+    "review_id": "cal-076",
+    "window_id": "2b2aa2561ba77d3662dece8ab4468e1818e2b380c3dd554622be8c090aa4f2e4",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.28544
+  },
+  {
+    "review_id": "cal-077",
+    "window_id": "2c09a7cf5c528a23a9fa6c4d2c91ea7c857a60a79693075ee94a554cb0621d54",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-078",
+    "window_id": "2c3a7bb06bcee9c71863941ebe2703753e2b9016a635c7b93cbfb02b086c75f0",
+    "game": "replicated_fredygames:signalworks",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-079",
+    "window_id": "2c5d3d2d655d9ba0958a7cb84dd449ba3e524e74974ad59170086cf27c07c4e0",
+    "game": "replicated_autopilot:ufo_swamp_odyssey",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 14.42547
+  },
+  {
+    "review_id": "cal-080",
+    "window_id": "2c63641be04fde31fedf84650e8bc08f370b770efc2cc219b5cf0c6505ca1af1",
+    "game": "synthetic_batch2:S36_slingshot_arc",
+    "group": "synthetic_batch2",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.05826
+  },
+  {
+    "review_id": "cal-081",
+    "window_id": "2f666b93a53cf2ad491d5b3cf0d742ac548ac9c4cd5d4d14d4d3a323cf8847fb",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-082",
+    "window_id": "2f9e69bbd4c1d809d229ee833f2e7648436f8ddc52f0e000c5dd9e5db5181c00",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-083",
+    "window_id": "304b4828c8c42cd7638e17e2bcee92d40b99c53d6e8376f7776deaf21e651e8f",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-084",
+    "window_id": "32d745c28b1dfa9eec64635071e417bab5003d9825451426082bed346af53fbc",
+    "game": "replicated_neighbors:13th_floor",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-085",
+    "window_id": "33233667758b110329cb456ae7f7c977733955d192370460f91181e13689f2d0",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "moving_no_input_control",
+    "action_arm": "X",
+    "effect_score": 0.0
+  },
+  {
+    "review_id": "cal-086",
+    "window_id": "34524864861a34ba53ce20b46850fa23da6e56c2cac0e076d3c0b404183121dd",
+    "game": "replicated_fredygames:cellular_automata",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.04512
+  },
+  {
+    "review_id": "cal-087",
+    "window_id": "349cc90a06fb459fa92a2ebecd7e74f709e8f10068931f475b90230559d02174",
+    "game": "replicated_autopilot:give_up",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.31796
+  },
+  {
+    "review_id": "cal-088",
+    "window_id": "3588e4d85aedb37e5106566bb1d40530f4db0e04a33985e1dfbb12aafe006051",
+    "game": "replicated_autopilot:shrubnaut",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.00184
+  },
+  {
+    "review_id": "cal-089",
+    "window_id": "360728934ecccd168a847cd4d8fe05f57921e780106c93ec7037124943d634df",
+    "game": "replicated_autopilot:dank_tomb",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.23943
+  },
+  {
+    "review_id": "cal-090",
+    "window_id": "3680fefc6befefdf184b2204e69b5c8de17b71cdaa2b6ae464edc327946957e5",
+    "game": "replicated_fredygames:cellular_automata",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.03323
+  },
+  {
+    "review_id": "cal-091",
+    "window_id": "36c2d23e8adcb772573a8d27641a29eb3ff23abe106650a983599ee731feee2a",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.20834
+  },
+  {
+    "review_id": "cal-092",
+    "window_id": "3768bbdea5eeaed5543d425fa6900f8f0295717242ac38b1459b77adca6189f2",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.71507
+  },
+  {
+    "review_id": "cal-093",
+    "window_id": "38a8d1e5d36ac6437b9f42031737e1e4958b464f6b4e2965ba376b665c818b5d",
+    "game": "replicated_fredygames:word_pluck",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.76375
+  },
+  {
+    "review_id": "cal-094",
+    "window_id": "3c7e9d2c4fc35047ea469981d9658933ee0c1f27f8c5763b1bfd674fe38a74e5",
+    "game": "replicated_autopilot:looper",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.00704
+  },
+  {
+    "review_id": "cal-095",
+    "window_id": "3d3cceeec33aae03a89fc1a03c4df57ccdc4f0b82613eaf608d7bbf4a43a5f75",
+    "game": "replicated_neighbors:a_dance_of_fire_and_ice",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.90188
+  },
+  {
+    "review_id": "cal-096",
+    "window_id": "3e8f242d2773f0c7eb422e17c32881fd48f0190db8a003f077bb375e4a82ae7d",
+    "game": "replicated_fredygames:cellular_automata",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.03361
+  },
+  {
+    "review_id": "cal-097",
+    "window_id": "433b1139e6bbfa81f9ef78abcaace7bdf951a6799be6c4ed7278ca34b97ec3ea",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-098",
+    "window_id": "4629fd59227d11029244868e2c0d82ec8df67a0dd26349a46a44156ef4ce2733",
+    "game": "replicated_autopilot:give_up",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "key_input",
+    "action_arm": "X",
+    "effect_score": 0.31796
+  },
+  {
+    "review_id": "cal-099",
+    "window_id": "487ddf25169f808de5044d20a7231b6b39338267b3cf58290ef6625c3bca6a03",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.32133
+  },
+  {
+    "review_id": "cal-100",
+    "window_id": "4bb80bbcb8d095ad1b0da5a535e81ad8641b555d05ca6f962181e5d827793fb6",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-101",
+    "window_id": "4fc06da774b0ec2f13bf30cf45b6565fa688f56bd15e0bd1b5adc68381f184e6",
+    "game": "replicated_neighbors:a_dance_of_fire_and_ice",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.90188
+  },
+  {
+    "review_id": "cal-102",
+    "window_id": "50bff90136ec9fe41740e718d008a3aceb3565d8819521768fa511db302d89d2",
+    "game": "replicated_neighbors:assemblox",
+    "group": "replicated_neighbors",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.3249
+  },
+  {
+    "review_id": "cal-103",
+    "window_id": "539a767f06e75333094e6515805b82f5d2c7e1211708cc5dfcd78170a6813de9",
+    "game": "replicated_autopilot:ufo_swamp_odyssey",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 14.42034
+  },
+  {
+    "review_id": "cal-104",
+    "window_id": "5500c03c783179c5b8cb0276fcb68ba7556535f226079a5337af0ad80d3d6a50",
+    "game": "replicated_autopilot:looper",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.00704
+  },
+  {
+    "review_id": "cal-105",
+    "window_id": "597b2bfecbb681b9e3d9a77757daf4a4b67aecbd4a0ca790fccc825536f870a2",
+    "game": "replicated_autopilot:looper",
+    "group": "replicated_autopilot",
+    "stratum_proxy": "short_click",
+    "action_arm": "X",
+    "effect_score": 0.00704
+  },
+  {
+    "review_id": "cal-106",
+    "window_id": "65ce36222a0114df9fee3e5918786a7306fe6ba58e8750abd272b83fd4678e54",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-107",
+    "window_id": "6e45e22cbb0f9acfd17c3d8998bf0e41f276bd19fbd07655729f88a67ac70233",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "X",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-108",
+    "window_id": "d58be2dc6e1870e9933d37bdbebb218f90166ce7867542d4f99a1fab7f7ad5a1",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "Y",
+    "effect_score": 0.00934
+  },
+  {
+    "review_id": "cal-109",
+    "window_id": "f9482d53e7ede71e50e0f4c807b9532c7bfac5c522d54c612f763f5327adbcae",
+    "game": "replicated_fredygames:cruel_mines",
+    "group": "replicated_fredygames",
+    "stratum_proxy": "delayed_candidate",
+    "action_arm": "Y",
+    "effect_score": 0.00934
+  }
+]

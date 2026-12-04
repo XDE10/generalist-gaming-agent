@@ -1,0 +1,19 @@
+{
+  "windows": 588,
+  "game_groups": 28,
+  "declared_development_games": 29,
+  "split_counts": {
+    "train": 438,
+    "development_validation": 150
+  },
+  "source_splits": {
+    "replicated_autopilot": "train",
+    "replicated_fredygames": "train",
+    "replicated_neighbors": "development_validation",
+    "synthetic_batch2": "development_validation"
+  },
+  "cloud_shards": 2,
+  "target_passed": true,
+  "new_receipts": "trusted browser events with GGA validation",
+  "old_official_receipts": 525
+}

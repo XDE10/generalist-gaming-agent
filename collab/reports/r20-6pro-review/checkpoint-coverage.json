@@ -1,0 +1,29 @@
+{
+  "observed_anchors": [
+    {
+      "kind": "CP_GATE_STALL",
+      "frame": 4,
+      "trace": "trace-pr17-final-1.log",
+      "line": 1,
+      "anchor_status": "observed_bootstrap_wait",
+      "counterfactual_replay_status": "requires_original_input_prefix"
+    },
+    {
+      "kind": "CP_GATE_STALL",
+      "frame": 4,
+      "trace": "trace-pr17-final-2.log",
+      "line": 1,
+      "anchor_status": "observed_bootstrap_wait",
+      "counterfactual_replay_status": "requires_original_input_prefix"
+    }
+  ],
+  "validated_anchors_by_type": {
+    "CP_GATE_STALL": 2,
+    "CP_PRE_FIRST_EFFECT": 0,
+    "CP_REPEATED_NO_EFFECT": 0,
+    "CP_CONTROLLER_HANDOFF": 0,
+    "CP_POST_PRIME_FAIL": 0
+  },
+  "matched_replays_at_these_anchors": 0,
+  "missing": "Frame-indexed effect, matched replay provenance and controller lifecycle records are required to count the other types."
+}

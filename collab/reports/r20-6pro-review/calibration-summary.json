@@ -1,0 +1,15 @@
+{
+  "available_windows": 588,
+  "blind_packets": 109,
+  "groups": 26,
+  "strata": {
+    "dead_zone_candidate": 25,
+    "moving_no_input_control": 25,
+    "key_input": 25,
+    "short_click": 25,
+    "delayed_candidate": 9
+  },
+  "heldout_opened": false,
+  "human_labels": 0,
+  "ranker_approved": false
+}

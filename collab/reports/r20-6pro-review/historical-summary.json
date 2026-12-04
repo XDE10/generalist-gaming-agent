@@ -1,0 +1,7 @@
+{
+  "input_files": 5,
+  "accepted_non_skip_records": 1227,
+  "deduplicated_receipts": 525,
+  "games": 2,
+  "eligible_as_causal_pairs": 0
+}

@@ -1,0 +1,18 @@
+{
+  "annotated": 5,
+  "classes": {
+    "INSUFFICIENT_EVIDENCE": 1,
+    "NO_EFFECT": 3,
+    "ATTRIBUTABLE_EFFECT": 1
+  },
+  "positive_arm_errors": 0,
+  "verified_background_negatives": 1,
+  "source_families": [
+    "replicated_autopilot",
+    "replicated_fredygames",
+    "replicated_neighbors"
+  ],
+  "calibration_ready": false,
+  "ordering_authorized": false,
+  "model_assisted_pilot": true
+}
