@@ -1,0 +1,35 @@
+--- a/g4-game.py
++++ b/g4-game.py
+@@ -41,6 +41,9 @@
+ elif not m.MANAGER.ready():
+     raise RuntimeError('Inference model failed prewarm before game')
+ agent=m.Agent()
++controller_audit=getattr(agent.gemma,'controller_audit',None)
++if os.environ.get('GGA_CONTROLLER_AUDIT')=='1' and controller_audit is None:
++    raise RuntimeError('Telemetry requested on an uninstrumented agent')
+ clock=time.perf_counter
+ events=defaultdict(list); timings=[]; hud=[]
+ lock=Lock(); is_coach=0
+@@ -112,6 +115,10 @@
+         timings.append(dict(frame=frame,gap=(frame-previous)//CADENCE-1,observe=[start,ready],
+             non_agent_s=enter-ready,agent=[enter,left],apply=[left,done],
+             tool=action.tool,ok=receipt['ok'],received=receipt.get('received_frame'),effective=receipt.get('frame')))
++        if controller_audit is not None:
++            controller_events=controller_audit.drain()
++            if controller_events:
++                timings[-1]['controller_events']=controller_events
+         if frame//400 != previous//400: print('RUSH_FRAME',key,arm,frame,flush=True)
+         previous=frame
+     game._driver.result(timeout=20)
+@@ -130,6 +137,11 @@
+   feature_flags={name:os.environ.get(name,'0') for name in
+                  ('GGA_RTC_PREFETCH','GGA_BORROWED_EYES_CTL')},
+   agent_sha256=hashlib.sha256(Path(spec.origin).read_bytes()).hexdigest())
++if controller_audit is not None:
++    audit_summary,final_controller_events=controller_audit.finish()
++    summary.update(audit_summary)
++    if final_controller_events and timings:
++        timings[-1]['controller_events_after_last_step']=final_controller_events
+ trace=target.with_suffix('.trace.json')
+ trace_tmp=target.with_suffix('.trace.tmp')
+ trace_tmp.write_text(json.dumps(dict(timings=timings,events=events),separators=(',',':')),encoding='utf-8')

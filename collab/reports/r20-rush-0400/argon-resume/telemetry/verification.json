@@ -1,0 +1,58 @@
+{
+  "summary": {
+    "coach_code_status_counts": {
+      "CODE_NONE": 1,
+      "CODE_KEEP": 1,
+      "COMPILE_ERROR": 2,
+      "RUNTIME_ERROR": 1,
+      "MOUNTED_OK": 1,
+      "CODE_MISSING": 1,
+      "CODE_OTHER": 1,
+      "CODE_NEW": 1,
+      "COMPILE_REJECTED": 1,
+      "RUNTIME_REJECTED": 1,
+      "COMPILED_SAME_SOURCE": 1
+    },
+    "controller_exceptions_top3": [
+      {
+        "type": "SyntaxError",
+        "count": 1,
+        "status": "COMPILE_ERROR",
+        "detail": "SyntaxError: '(' was never closed (<unknown>, line 2)",
+        "code_excerpt": "def control(s):\n    return ("
+      },
+      {
+        "type": "ZeroDivisionError",
+        "count": 1,
+        "status": "COMPILE_ERROR",
+        "detail": "ZeroDivisionError: division by zero",
+        "code_excerpt": "x = 1 / 0\ndef control(s):\n    return ''"
+      },
+      {
+        "type": "IndexError",
+        "count": 1,
+        "status": "RUNTIME_ERROR",
+        "detail": "IndexError: list index out of range",
+        "code_excerpt": "def control(s):\n    return [][0]\n"
+      }
+    ],
+    "coach_last_plan_and_code": [
+      {
+        "PLAN": " preserve \n continuation\n",
+        "NEXT": " sequence\n",
+        "CODE": "\n```python\ndef control(s):\n    return 'PLAN: part of code'\n```\n"
+      },
+      {
+        "PLAN": " no source\n",
+        "NEXT": null,
+        "CODE": null
+      },
+      {
+        "PLAN": null,
+        "NEXT": null,
+        "CODE": " malformed\n"
+      }
+    ]
+  },
+  "event_count": 12
+}

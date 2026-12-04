@@ -1,0 +1,274 @@
+[
+  {
+    "game": "gameworld:01_2048",
+    "ok": true,
+    "packs": 2,
+    "probes": 29,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "gameworld:05_breakout",
+    "ok": true,
+    "packs": 2,
+    "probes": 29,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "gameworld:19_minesweeper",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "gameworld:23_pacman",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "gameworld:29_tetris",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:apollo",
+    "ok": true,
+    "packs": 2,
+    "probes": 4,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:dank_tomb",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:debbies_diner_derby",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:dusk_child",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:give_up",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:golf_sunday",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:looper",
+    "ok": true,
+    "packs": 2,
+    "probes": 0,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:shrubnaut",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:the_sun_and_moon",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_autopilot:ufo_swamp_odyssey",
+    "ok": true,
+    "packs": 2,
+    "probes": 4,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:block_coding_games",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:cellular_automata",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:cruel_mines",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:gomoku",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:grid_garden",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:hanafuda_koi_koi",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:hexa_battle",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:signalworks",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:tenka_world_conquest",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:vimmonsters_academy",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_fredygames:word_pluck",
+    "ok": true,
+    "packs": 2,
+    "probes": 2,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_neighbors:13th_floor",
+    "ok": true,
+    "packs": 2,
+    "probes": 2,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_neighbors:a_dance_of_fire_and_ice",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_neighbors:assemblox",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_neighbors:five_floors_to_victory",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "replicated_neighbors:typing_is_fishing",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "synthetic_batch2:S36_slingshot_arc",
+    "ok": true,
+    "packs": 2,
+    "probes": 29,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "synthetic_batch2:S38_chrono_rhythm",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  },
+  {
+    "game": "synthetic_batch2:S39_relic_draft",
+    "ok": true,
+    "packs": 2,
+    "probes": 1,
+    "page_errors": [],
+    "blocked_requests": []
+  }
+]

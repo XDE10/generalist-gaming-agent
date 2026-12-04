@@ -1,0 +1,235 @@
+--- a/agent.py
++++ b/agent.py
+@@ -1299,32 +1299,48 @@
+     return '\n'.join(body)
+ 
+ 
+-def ctl_compile(src):
++def ctl_compile(src, audit=None):
+     """(control function, '') or (None, reason). Static checks, then exec with a small set of builtins."""
+     if not src or 'def control' not in src:
++        if audit is not None:
++            audit.event('COMPILE_REJECTED', code=src or '', reason='no def control(s)')
+         return None, 'no def control(s)'
+     src = '\n'.join(l for l in src.splitlines() if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#'))
+     if len(src) > CTL_SRC_MAX:                         # (comment lines do not count: they are dropped)
++        if audit is not None:
++            audit.event('COMPILE_REJECTED', code=src or '', reason=f'too long ({len(src)} characters)')
+         return None, f'too long ({len(src)} characters)'
+     try:
+         tree = _ast.parse(src)
+     except SyntaxError as e:
++        if audit is not None:
++            audit.event('COMPILE_ERROR', code=src, exception=e)
+         return None, f'syntax error line {e.lineno}: {e.msg}'
+     for node in _ast.walk(tree):
+         if isinstance(node, _BAD_NODES):
++            if audit is not None:
++                audit.event('COMPILE_REJECTED', code=src or '', reason=f'{type(node).__name__} is not allowed')
+             return None, f'{type(node).__name__} is not allowed'
+         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
++            if audit is not None:
++                audit.event('COMPILE_REJECTED', code=src or '', reason=f'attribute {node.attr} is not allowed')
+             return None, f'attribute {node.attr} is not allowed'
+         if isinstance(node, _ast.Name) and (node.id in _BAD_NAMES or node.id.startswith('__')):
++            if audit is not None:
++                audit.event('COMPILE_REJECTED', code=src or '', reason=f'{node.id} is not allowed')
+             return None, f'{node.id} is not allowed'
+     g = dict(_MATH_NAMES)
+     g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random})
+     try:
+         _limited(exec, (compile(tree, _CTL_FILE, 'exec'), g), 5000)
+     except BaseException as e:
++        if audit is not None:
++            audit.event('COMPILE_ERROR', code=src, exception=e)
+         return None, f'{type(e).__name__}: {str(e)[:80]}'
+     fn = g.get('control')
+     if not callable(fn):
++        if audit is not None:
++            audit.event('COMPILE_REJECTED', code=src or '', reason='no def control(s)')
+         return None, 'no def control(s)'
+     return fn, ''
+ 
+@@ -1340,7 +1356,7 @@
+         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
+         self.last_seen = {}
+ 
+-    def call(self, cur, prev, el, tracker=None, borrowed=None):
++    def call(self, cur, prev, el, tracker=None, borrowed=None, audit=None):
+         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
+         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker, borrowed)
+         t0 = _time.perf_counter()
+@@ -1348,13 +1364,19 @@
+         try:
+             out = _limited(self.fn, (s,))
+         except BaseException as e:
++            if audit is not None:
++                audit.event('RUNTIME_ERROR', code=self.src, exception=e)
+             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
+         dt = _time.perf_counter() - t0
+         self.n += 1
+         if not why and dt > CTL_SLOW_S:
+             why = f'call took {dt * 1000:.0f} ms'
++            if audit is not None:
++                audit.event('RUNTIME_REJECTED', code=self.src, reason=why)
+         if not why and out is not None and not isinstance(out, str):
+             why = f'returned {type(out).__name__}, not a command line'
++            if audit is not None:
++                audit.event('RUNTIME_REJECTED', code=self.src, reason=why)
+         self.handoff = '' if why else getattr(s, '_handoff', '')
+         self.last_seen = s.seen
+         if why:
+@@ -2101,8 +2123,102 @@
+             for start, end, keys, buttons, x, y in prefix[1]]
+ 
+ 
++class ControllerAudit:
++    """Observations only. One collector per evaluation episode, across resets."""
++    STATUSES = (
++        'CODE_NONE', 'CODE_KEEP', 'COMPILE_ERROR', 'RUNTIME_ERROR', 'MOUNTED_OK',
++        'CODE_MISSING', 'CODE_OTHER', 'CODE_NEW', 'COMPILE_REJECTED', 'RUNTIME_REJECTED',
++        'COMPILED_SAME_SOURCE',
++    )
++    FIELD = re.compile(r'^[ \t*#]*(SCREEN|SCORE|LEARNED|PLAN|NEXT|MODE|ACT|CODE)[ \t*]*:', re.I)
++
++    def __init__(self):
++        self.lock = threading.Lock()
++        self.counts = dict.fromkeys(self.STATUSES, 0)
++        self.exceptions = _collections.Counter()
++        self.samples = {}
++        self.replies = _collections.deque(maxlen=3)
++        self.pending_events = []
++        self.closed = False
++
++    @classmethod
++    def reply_fields(cls, raw):
++        found = dict.fromkeys(('PLAN', 'NEXT', 'CODE'))
++        field, start, offset, fenced = None, 0, 0, False
++        for line in raw.splitlines(keepends=True):
++            if line.lstrip().startswith(chr(96)*3):
++                fenced = not fenced
++            match = None if fenced else cls.FIELD.match(line)
++            if match is not None:
++                if field in found:
++                    found[field] = raw[start:offset]
++                field, start = match.group(1).upper(), offset + match.end()
++            offset += len(line)
++        if field in found:
++            found[field] = raw[start:]
++        return found
++
++    def coach_completed(self, future):
++        if future.cancelled() or future.exception() is not None:
++            return
++        raw = future.result()
++        if not isinstance(raw, str) or not raw.strip():
++            return
++        fields = self.reply_fields(raw)
++        code = fields['CODE']
++        if code is None:
++            status = 'CODE_MISSING'
++        elif 'def control' in code:
++            status = 'CODE_NEW'
++        elif code.lstrip().lower().startswith('keep'):
++            status = 'CODE_KEEP'
++        elif code.lstrip().lower().startswith(('none', 'no', 'stop', 'n/a', '-')):
++            status = 'CODE_NONE'
++        else:
++            status = 'CODE_OTHER'
++        with self.lock:
++            if self.closed:
++                return
++            self.replies.append(fields)
++            self.counts[status] += 1
++            self.pending_events.append(dict(status=status, **fields))
++
++    def event(self, status, *, code='', reason='', exception=None):
++        exc_type = type(exception).__name__ if exception is not None else None
++        detail = f'{exc_type}: {str(exception)[:120]}' if exc_type else reason[:160]
++        row = dict(status=status, detail=detail, code_excerpt=code[:240])
++        with self.lock:
++            if self.closed:
++                return
++            self.counts[status] += 1
++            if exc_type:
++                self.exceptions[exc_type] += 1
++                self.samples[exc_type] = row
++            self.pending_events.append(row)
++
++    def drain(self):
++        with self.lock:
++            events, self.pending_events = self.pending_events, []
++            return events
++
++    def finish(self):
++        """Atomically finalize episode counts and remaining step events."""
++        with self.lock:
++            self.closed = True
++            final_events, self.pending_events = self.pending_events, []
++            return dict(
++                coach_code_status_counts=dict(self.counts),
++                controller_exceptions_top3=[
++                    dict(type=kind, count=n, **self.samples[kind])
++                    for kind, n in self.exceptions.most_common(3)
++                ],
++                coach_last_plan_and_code=list(self.replies),
++            ), final_events
++
++
+ class QwenAgent:
+     def __init__(self):
++        self.controller_audit = ControllerAudit() if os.environ.get('GGA_CONTROLLER_AUDIT') == '1' else None
+         self.last_elapsed = float('inf')
+         self.desc = None
+         self.table, self._tools_id = ToolTable([]), None
+@@ -2300,6 +2416,8 @@
+                     self.borrowed.end_confirmed = False
+         if need_plan and self.pending_plan is None and BACKGROUND_COACH.available():
+             self.pending_plan = BACKGROUND_COACH.start(self._plan_request(info, el, refused))
++            if self.controller_audit is not None:
++                self.pending_plan.add_done_callback(self.controller_audit.coach_completed)
+             self.plan_t = el
+ 
+         def request(prefix=None):
+@@ -2663,7 +2781,7 @@
+                 why = 'frozen screen'
+         if not why:
+             inputs = (borrowed, int(obs.frame or 0)) if borrowed is not None and obs is not None else None
+-            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track, inputs)
++            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track, inputs, self.controller_audit)
+             self.mode = 'ctl'
+             if fail:
+                 if c.errors < CTL_MAX_ERR:
+@@ -2687,6 +2805,8 @@
+                     return action, 0.0
+                 c.errors += 1
+                 c.err = 'unreadable command ' + repr(text[:60])
++                if self.controller_audit is not None:
++                    self.controller_audit.event('RUNTIME_REJECTED', code=c.src, reason=c.err)
+                 if c.errors < CTL_MAX_ERR:
+                     self.last_action = '[ctl] ' + c.err
+                     return Action('skip'), 0.0
+@@ -2725,18 +2845,22 @@
+                 self.ctl = None
+             return
+         code = ctl_source(rest)
+-        fn, err = ctl_compile(code)
++        fn, err = ctl_compile(code, self.controller_audit)
+         if fn is None:
+             self.ctl_note = f'your last controller was rejected: {err}'
+             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
+             return
+         if self.ctl is not None and self.ctl.src == code:
++            if self.controller_audit is not None:
++                self.controller_audit.event('COMPILED_SAME_SOURCE', code=code)
+             if not self.ctl.on:
+                 self.ctl_events.append(f'resume {el:.1f}s (same code)')
+                 self.ctl.still = 0
+             self.ctl.on, self.ctl.renewed, self.ctl.errors = True, el, 0
+             return
+         self.ctl = Controller(fn, code, el)
++        if self.controller_audit is not None:
++            self.controller_audit.event('MOUNTED_OK', code=code)
+         if self.borrowed is not None:
+             self.borrowed.last_bad.clear()
+         self.ctl_note = ''
