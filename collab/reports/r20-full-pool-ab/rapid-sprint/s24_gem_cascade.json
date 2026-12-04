@@ -1,0 +1,245 @@
+{
+  "case": {
+    "split": "blindspot",
+    "game": "s24_gem_cascade",
+    "seed": 42,
+    "frames": 3600
+  },
+  "order": [
+    "upstream",
+    "pr18"
+  ],
+  "arms": {
+    "upstream": {
+      "arm": "upstream",
+      "seed": 42,
+      "game_id": "s24_gem_cascade",
+      "episode_frames": 3600,
+      "viewport": [
+        960,
+        960
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 2400,
+        "floor": 0
+      },
+      "source_sha256": "841bdc924a4a1a0b7c3eb0425e6479e48e8a551c0f81d4e833073a58905eb11c",
+      "raw_score": 2660,
+      "normalized_score": 1.0,
+      "official_action_receipts": {
+        "accepted_skip": 10,
+        "accepted_non_skip": 241,
+        "refused": 1,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "controller_active_grids": 0,
+      "coach_stats": {
+        "calls": 7,
+        "fallbacks": 0,
+        "think_chars": 27252,
+        "seconds": 161.07848286628723,
+        "prompt_tokens": 138648,
+        "cached_tokens": 112832,
+        "trims": 0,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "wall_seconds": 196.9982292919999,
+      "ok": true,
+      "decision_trace": {
+        "sha256": "4aa25c92674c65300c31fdc96ccd9b6d654f553dc909677f7d447aca8add5470",
+        "decisions": 252,
+        "checkpoints": 37,
+        "read_errors": 0,
+        "probe_total_ms": 25.06,
+        "drive": "mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s24_gem_cascade/upstream.trace.json.gz"
+      }
+    },
+    "pr18": {
+      "arm": "pr18",
+      "seed": 42,
+      "game_id": "s24_gem_cascade",
+      "episode_frames": 3600,
+      "viewport": [
+        960,
+        960
+      ],
+      "scoring": {
+        "metric": "score",
+        "direction": "maximize",
+        "reference": 2400,
+        "floor": 0
+      },
+      "source_sha256": "841bdc924a4a1a0b7c3eb0425e6479e48e8a551c0f81d4e833073a58905eb11c",
+      "raw_score": 1300,
+      "normalized_score": 0.5416666666666666,
+      "official_action_receipts": {
+        "accepted_skip": 10,
+        "accepted_non_skip": 265,
+        "refused": 1,
+        "reported_drops": 0,
+        "first_accepted_non_skip_frame": 12
+      },
+      "controller_active_grids": 0,
+      "coach_stats": {
+        "calls": 8,
+        "fallbacks": 2,
+        "think_chars": 31341,
+        "seconds": 170.4486095905304,
+        "prompt_tokens": 209498,
+        "cached_tokens": 177792,
+        "trims": 1,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "wall_seconds": 196.46721816499985,
+      "ok": true,
+      "decision_trace": {
+        "sha256": "ad19ac2b641b47402ee1b64a077cdc43c60c7bfeb0ffc5d81bd9e87f6088af20",
+        "decisions": 276,
+        "checkpoints": 37,
+        "read_errors": 0,
+        "probe_total_ms": 26.05,
+        "drive": "mydrive:gga_game_pool/g4_stage2/full_pool_fast180_20261204/s24_gem_cascade/pr18.trace.json.gz"
+      }
+    }
+  },
+  "session": "gga-fullpool-b3-1204",
+  "server": {
+    "phase": "ready",
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB",
+    "server": {
+      "max_running_requests": 4,
+      "quantization": "auto-round",
+      "speculative_algorithm": "EAGLE",
+      "version": "0.5.19+gd00d88efc8d6",
+      "model": {
+        "model_path": "/content/gga-public-pair/assets/model",
+        "served_model_name": "flashnext",
+        "tokenizer_path": "/content/gga-public-pair/assets/model",
+        "is_generation": true,
+        "preferred_sampling_params": null,
+        "weight_version": "default",
+        "load_format": "safetensors",
+        "reasoning_parser": "qwen3",
+        "tool_call_parser": "qwen3_coder",
+        "has_image_understanding": true,
+        "has_audio_understanding": false,
+        "model_type": "qwen4_exp",
+        "architectures": [
+          "Qwen4ExpForConditionalGeneration"
+        ],
+        "embedding": {
+          "family": "none",
+          "task": "none",
+          "execution": "none",
+          "attention": "none",
+          "pooling": "model_defined",
+          "normalize": false,
+          "postprocessor": "none",
+          "tokenizer_special_tokens": "model_default",
+          "supports_dimensions": false,
+          "supports_token_embeddings": false,
+          "supports_multimodal": false,
+          "requires_embedding_flag": false,
+          "auto_enable_embedding": false,
+          "bcg_eligibility": "disabled",
+          "safe_disable_kv_cache": false,
+          "safe_disable_radix_cache": false,
+          "safe_disable_chunked_prefill": false,
+          "enabled": false,
+          "matryoshka_dimensions": [],
+          "bcg": {
+            "prefill_backend": "disabled",
+            "enabled": false,
+            "capture_token_budget": 8192,
+            "capture_batch_sizes": [
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32,
+              48,
+              64,
+              80,
+              96,
+              112,
+              128,
+              144,
+              160,
+              176,
+              192,
+              208,
+              224,
+              240,
+              256,
+              288,
+              320,
+              352,
+              384,
+              416,
+              448,
+              480,
+              512,
+              576,
+              640,
+              704,
+              768,
+              832,
+              896,
+              960,
+              1024,
+              1280,
+              1536,
+              1792,
+              2048,
+              2304,
+              2560,
+              2816,
+              3072,
+              3328,
+              3584,
+              3840,
+              4096,
+              4608,
+              5120,
+              5632,
+              6144,
+              6656,
+              7168,
+              7680,
+              8192
+            ]
+          },
+          "cache": {
+            "kv_cache_disabled": false,
+            "radix_cache_disabled": false,
+            "chunked_prefill_disabled": false
+          }
+        }
+      }
+    }
+  },
+  "manifest": {
+    "arms": {
+      "upstream": {
+        "notebook_sha256": "d5b8b899f708291b454aff66dc01412e775e9a6badbd7e085e44a0b909c327fc",
+        "commit": "be7b10e28b7a3ad4dc283537bacaf25913b40908"
+      },
+      "pr18": {
+        "notebook_sha256": "f9f572c7d5f4e97446ce9aab06e735825c87a5642bba27104a73ae2f2b9abe00",
+        "commit": "bd64619a0206bff35b330f47077058982ddb73c1"
+      }
+    },
+    "harness_revision": "9610f893e7ecf437c904721ed20016e4dafb9b0e",
+    "seed": 42,
+    "frames": 12000
+  },
+  "normalized_delta": -0.45833333333333337
+}
