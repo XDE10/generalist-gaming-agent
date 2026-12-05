@@ -44,7 +44,8 @@ def set_source(nb, i, code):
 def _replace_be_ui_candidates(cell13: str, detector_text: str) -> str:
     compile(detector_text, str(R21_07_UI_DETECTOR), "exec")
     det_tree = ast.parse(detector_text)
-    expected = ("_be_grid_candidates", "_be_foreground_components", "be_ui_candidates")
+    expected = ("_be_rgb_int16", "_be_grid_candidates", "_be_foreground_components",
+                "_be_normalize_box", "be_ui_candidates")
     if (len(det_tree.body) != len(expected)
             or any(not isinstance(n, ast.FunctionDef) for n in det_tree.body)
             or tuple(n.name for n in det_tree.body) != expected):

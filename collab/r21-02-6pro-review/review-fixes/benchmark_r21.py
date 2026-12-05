@@ -49,6 +49,7 @@ def generated_raw(box, sample_id, base_image):
 def perception(ns, wrapper, obs, *, cycles):
     """Time actual candidate helper bodies; do not dispatch generated proposals."""
     clock = time.perf_counter_ns
+    cpu_started = time.process_time_ns()
     points = [clock()]
     agent = wrapper.gemma
     frame = agent._frame_for(obs)
@@ -75,8 +76,10 @@ def perception(ns, wrapper, obs, *, cycles):
         commands.append(state.pair_interact_cycle(sources=((150,250),), targets=((650,450),), end_btn=(900,900), use_drag=False))
         commands.append(state.work_and_shop_cycle("tap ArrowRight", shop_buttons=((800,100),), work_burst=3))
     points.append(clock())
+    process_cpu_ns = time.process_time_ns() - cpu_started
     stages = {s: points[i+1]-points[i] for i, s in enumerate(STAGES)}
     return dict(total_ns=points[-1]-points[0], stage_ns=stages, stage_boundaries_ns=points,
+                wall_ns=points[-1]-points[0], process_cpu_ns=process_cpu_ns,
                 eyes_r4_ns=stages["evidence_ui"]+stages["state_and_cycles"], scene_constructed=bool(constructed),
                 crop=agent.fbox, ui_cache_hit=bool(ns.get("_be_ui_cache_last_hit")),
                 ui_candidate_count=len(agent._be_host.buttons), tracker_objects=len(agent.ctl_track.tracks),

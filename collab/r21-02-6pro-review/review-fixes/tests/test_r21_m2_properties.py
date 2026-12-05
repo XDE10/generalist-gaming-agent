@@ -396,7 +396,144 @@ def dual_grid_tiers_share_per_call_differences(ns, rng, i):
     return {'unique_strip_differences_per_call': counts, 'rgb_difference_axes': visits}
 
 
+def ce1b_float_grid_cleaning(ns, rng, i):
+    source, truth = board(rng, 6 + i % 15, thin=(i % 2 == 0), phase=i % 5)
+    lines = np.any(source != source[0, 0], axis=2)
+    base = np.float32(int(rng.integers(28, 150)) + (0.5 if i % 2 else 0.75))
+    frame = np.full(source.shape, (base, 0, 255), dtype=np.float32)
+    frame[lines, 0] = np.float32(rng.integers(256, 4097)) + np.float32(0.75)
+    frame[lines & (rng.random(lines.shape) < 0.25), 0] = np.inf
+    selector = rng.integers(0, 4, size=lines.shape)
+    frame[selector == 0, 1] = np.nan
+    frame[selector == 1, 1] = -np.inf
+    frame[selector == 2, 1] = -np.float32(300.75)
+    frame[selector == 3, 2] = np.inf
+
+    reference = np.zeros(frame.shape, dtype=np.int16)
+    finite = np.isfinite(frame)
+    reference[finite] = np.rint(np.clip(frame[finite], 0, 255)).astype(np.int16)
+    reference[np.isposinf(frame)] = 255
+
+    cleaned = ns['_be_rgb_int16'](frame)
+    require(cleaned.dtype == np.int16 and np.array_equal(cleaned, reference),
+            'float32 RGB samples differ from the exact saturated, rounded reference')
+    expected = ns['be_ui_candidates'](reference)
+    actual = ns['be_ui_candidates'](frame)
+    matches = board_oracle(expected, truth)
+    contract(actual)
+    require(byte_boxes(actual) == byte_boxes(expected),
+            f'float32 grid changed proposals after cleaning; expected={expected}, actual={actual}')
+    return dict(interior_matches=matches, proposals=len(actual))
+
+
+def ce2_reverse_edge_range(ns, rng, i):
+    h, w, n = 80, 96, 6
+    pitch = int(rng.integers(6, 9))
+    x0, y0 = int(rng.integers(10, 19)), int(rng.integers(14, 23))
+    rise = int(rng.integers(24, 30))
+    gap = int(rng.integers(6, 10))
+    xs = x0 + pitch * np.arange(n + 1)
+    ys = y0 + pitch * np.arange(n + 1)
+    x_reset, y_reset = int(xs[-1]) + gap, int(ys[-1]) + gap
+    xx, yy = np.arange(w), np.arange(h)
+    red = rise * np.searchsorted(xs, xx, side='right')
+    green = rise * np.searchsorted(ys, yy, side='right')
+    red[x_reset:] = 0
+    green[y_reset:] = 0
+    frame = np.full((h, w, 3), 20, dtype=np.int16)
+    frame[..., 0] += red
+    frame[..., 1] += green[:, None]
+
+    expected = set()
+    for r in range(1, n - 1):
+        for c in range(1, n - 1):
+            l, t, right, bottom = map(int, (xs[c], ys[r], xs[c + 1], ys[r + 1]))
+            expected.add(((l + right) * 999 // (2 * w), (t + bottom) * 999 // (2 * h),
+                          l * 999 // w, t * 999 // h, right * 999 // w, bottom * 999 // h))
+
+    grid = ns['_be_grid_candidates'](frame)
+    truth = dict(n=n, pitch=pitch, x0=x0, y0=y0, w=w, h=h)
+    matches = board_oracle(grid, truth)
+    require(len(grid) == len(set(grid)) == 14 and set(grid) <= expected,
+            f'distant reverse edges shifted lattice boundaries or centers; resets={(x_reset, y_reset)}, grid={grid}')
+    require(ns['be_ui_candidates'](frame) == grid,
+            'public detector did not return the verified lattice cells')
+    return dict(interior_matches=matches, proposals=len(grid), reverse_edge_gap=gap)
+
+
+def ce3_duotone_background(ns, rng, i):
+    h, w = 64, 96
+    dominant = np.array((30, rng.integers(40, 180), rng.integers(40, 180)), dtype=np.int16)
+    secondary = dominant.copy()
+    secondary[0] = 10
+    yy, xx = np.indices((h, w))
+    background = np.where((((xx // 2 + yy // 2 + i) % 3) != 0)[..., None],
+                          dominant, secondary)
+    x0, y0 = 12 + 2 * int(rng.integers(0, 13)), 25 + 2 * int(rng.integers(0, 7))
+    x1, y1 = x0 + 30, y0 + 10
+    original = ns['_BENP']
+    histograms = []
+
+    class Trace:
+        def __getattr__(self, name):
+            return getattr(original, name)
+
+        def bincount(self, values, *args, **kwargs):
+            result = original.bincount(values, *args, **kwargs)
+            if kwargs.get('minlength') == 4096:
+                histograms.append(result)
+            return result
+
+    def detect(delta, rectangle):
+        frame = background.copy()
+        left, top = (30, 10) if rectangle else (x0, y0)
+        right, bottom = left + 30, top + 10
+        frame[top - 2:bottom + 2, left - 2:right + 2] = dominant
+        foreground = dominant.copy()
+        foreground[0] += delta
+        if rectangle:
+            frame[top:bottom, left:right] = foreground
+        else:
+            frame[top, left:right] = foreground
+            frame[top:bottom, left] = foreground
+
+        histograms.clear()
+        found = ns['be_ui_candidates'](frame)
+        contract(found)
+        require(len(histograms) == 1, f'tier 3 did not compute its RGB histogram at delta={delta}')
+        q = frame[(h * 12 // 100)::2, ::2].astype(np.intp)
+        bins = ((q[..., 0] // 16) * 256 + (q[..., 1] // 16) * 16 + q[..., 2] // 16)
+        expected = np.bincount(bins.ravel(), minlength=4096)
+        require(np.array_equal(histograms[0], expected),
+                'tier 3 histogram differs from the actual sampled RGB background')
+        return found
+
+    ns['_BENP'] = Trace()
+    try:
+        control = detect(23, rectangle=True)
+        negative = detect(22, rectangle=False)
+        positive = detect(-23, rectangle=False)
+    finally:
+        ns['_BENP'] = original
+
+    require(any(30 * 999 < b[0] * w < 60 * 999 and
+                10 * 999 < b[1] * h < 20 * 999 for b in control),
+            f'legitimate 30-by-10 rectangle at [30,10] was missed; boxes={control}')
+    require(not negative, f'delta=22 nonrectangular foreground produced proposals: {negative}')
+    require(any(abs(b[2] * w / 999 - x0) <= 3 and
+                abs(b[3] * h / 999 - y0) <= 3 and
+                abs(b[4] * w / 999 - x1) <= 3 and
+                abs(b[5] * h / 999 - y1) <= 3 for b in positive),
+            f'delta=23 foreground did not recover both arms on a duotone background; '
+            f'target={(x0, y0, x1, y1)}, boxes={positive}')
+    return dict(histogram_bins=4096, rectangle_proposals=len(control),
+                delta22_proposals=len(negative), delta23_proposals=len(positive))
+
+
 FAMILIES=(
+    ('ce1b_float_grid_cleaning',ce1b_float_grid_cleaning),
+    ('ce2_reverse_edge_range',ce2_reverse_edge_range),
+    ('ce3_duotone_background',ce3_duotone_background),
     ('dense_grids_5_to_20_and_15_16',dense_grid),
     ('one_pixel_lattice_stride_phase_and_translation',thin_phase_grid),
     ('pure_board_title_bar_zero_false_candidates',title_bar),
