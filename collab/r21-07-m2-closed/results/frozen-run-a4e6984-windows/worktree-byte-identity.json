@@ -1,0 +1,20 @@
+{
+  "scope": "Git status EOL normalization flags accepted only after direct frozen HEAD byte equality; no source content modified",
+  "rows": [
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/benchmark_full_perception.py",
+      "byte_equal_to_frozen_HEAD": true,
+      "sha256": "4accb4e95d426a500e7d73da1cb3415d749d501f89c6ecd5bfdbd7c256e0d656"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/benchmark_r21.py",
+      "byte_equal_to_frozen_HEAD": true,
+      "sha256": "c200639ae9248bd2407f35b47c780bdfff4ce67ddadbdeae633ff1e974ca0093"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/runtime_loader.py",
+      "byte_equal_to_frozen_HEAD": true,
+      "sha256": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1"
+    }
+  ]
+}

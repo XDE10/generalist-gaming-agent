@@ -1,0 +1,43 @@
+{
+  "candidate_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+  "scope": "Windows normal/-O negative controls on copies of actual same-commit raw measurements; no positive performance claim",
+  "commands": [
+    {
+      "command": [
+        "D:\\DevTools\\Anaconda3\\python.exe",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-02-6pro-review\\review-fixes\\r21_07_performance_gate.py",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-a4e6984-windows",
+        "--negative-controls",
+        "--output",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-a4e6984-windows\\negative-controls-normal.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 0,
+      "started_unix_ns": 1796441519462525600,
+      "completed_unix_ns": 1796441521013638800,
+      "result_path": "negative-controls-normal.json",
+      "result_sha256": "1cea2d04e34dd1a468e137e92aedd8daf8e4c0611f8525fbed978bd309d9d9da",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\DevTools\\Anaconda3\\python.exe",
+        "-O",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-02-6pro-review\\review-fixes\\r21_07_performance_gate.py",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-a4e6984-windows",
+        "--negative-controls",
+        "--output",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-a4e6984-windows\\negative-controls-optimized.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 1,
+      "started_unix_ns": 1796441521021633500,
+      "completed_unix_ns": 1796441522852962400,
+      "result_path": "negative-controls-optimized.json",
+      "result_sha256": "1cea2d04e34dd1a468e137e92aedd8daf8e4c0611f8525fbed978bd309d9d9da",
+      "stderr": ""
+    }
+  ],
+  "gate_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+  "raw_sha256": "b3a2886993db322c9f4d2b11d6a9acdf84f547112a02de9be29da47b073496ff"
+}
