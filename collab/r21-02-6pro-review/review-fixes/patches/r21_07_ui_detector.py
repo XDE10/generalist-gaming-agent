@@ -32,7 +32,7 @@ def _be_grid_candidates(cur):
         size = len(strip)
         first = int(np.ceil(ystart)) if axis == 0 else 1
         raw = np.ascontiguousarray(strip)
-        rows = raw.view(np.dtype((np.void, raw.shape[1] * 3 * raw.itemsize))).reshape(size)
+        rows = raw.reshape(size, -1).view(np.dtype((np.void, raw.shape[1] * 3 * raw.itemsize))).reshape(size)
         changes = np.flatnonzero(rows[1:] != rows[:-1])
         if primary:
             aliased = len(changes) == 2
