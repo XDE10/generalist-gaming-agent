@@ -2928,37 +2928,22 @@ def _be_grid_candidates(cur):
         rg = np.where(red >= green, d[..., 0], d[..., 1])
         return np.where(np.maximum(red, green) >= blue, rg, d[..., 2])
 
-    aliased = False
-
-    def projection(indices, axis, primary=False):
-        nonlocal aliased
-        strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3].swapaxes(0, 1)
-        size = len(strip)
-        first = int(np.ceil(ystart)) if axis == 0 else 1
-        raw = np.ascontiguousarray(strip)
-        rows = raw.reshape(size, -1).view(np.dtype((np.void, raw.shape[1] * 3 * raw.itemsize))).reshape(size)
-        changes = np.flatnonzero(rows[1:] != rows[:-1])
-        if primary:
-            aliased = len(changes) == 2
-        lo, hi = changes.searchsorted((first-1, size-2))
-        if hi-lo < 6 or changes[hi-1] - changes[lo] < 15:
-            return None
-        if len(changes) * 4 > size:
-            raw = _be_rgb_int16(raw)
-            return signature(np.diff(raw, axis=0)) if axis == 0 else signature(np.diff(raw.swapaxes(0, 1), axis=1)).T
-        selected = _be_rgb_int16(raw[np.r_[0, changes+1]])
-        signed = signature(np.diff(selected, axis=0)) if axis == 0 else signature(np.diff(selected.swapaxes(0, 1), axis=1)).T
-        result = np.zeros((size-1, len(indices)), dtype=np.int16)
-        result[changes] = signed
-        return result
+    def projection(indices, axis):
+        strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3]
+        raw = _be_rgb_int16(strip)
+        signed = signature(np.diff(raw, axis=axis))
+        return signed if axis == 0 else signed.T
 
     def periodic(signed, start, contrast):
-        if signed is None:
-            return ()
         first = max(1, int(np.ceil(start)))
-        counts = np.r_[0, np.count_nonzero(signed > contrast, axis=1)]
-        center, before, after = counts[first:-1], counts[first-1:-2], counts[first+1:]
-        ix = np.flatnonzero((center >= before) & (center > after) & (center > 3*np.minimum(before, after))) + first
+        votes = np.count_nonzero(signed > contrast, axis=1)
+        center, after = votes[first-1:-1], votes[first:]
+        before = np.empty_like(center)
+        if center.size:
+            before[0] = votes[first-2] if first > 1 else 0
+            before[1:] = votes[first-1:-2]
+        ix = np.flatnonzero((center >= before) & (center > after)
+                            & (center > 3*np.minimum(before, after))) + first
         if ix.size < 6:
             return ()
         gap = ix[1:] - ix[:-1]
@@ -2973,16 +2958,21 @@ def _be_grid_candidates(cur):
             if run > best_length:
                 best_length, best_end = (run, end)
         return ix[best_end - best_length + 1:best_end + 1] if best_length >= 6 else ()
-    base = [projection(xs, 0, True), projection(ys, 1)]
+    base = [projection(xs, 0), projection(ys, 1)]
+    aliased = np.count_nonzero(base[0].any(axis=1)) == 2
+    if not aliased and all(np.count_nonzero((axis > 2).any(axis=1)) < 6 for axis in base):
+        return ()
     recovery, starts = {}, (ystart, 0)
     primary_hits = False
-    cached_x = {level: periodic(base[1], 0, level) for level in (22, 2)}
+    cached_x = {}
     for phase, contrast in ((0, 22), (0, 2), (1, 22), (1, 2)):
         if phase and contrast == 22:
             if primary_hits or not aliased:
                 break
             base[0] = projection([min(x+1, W-1) for x in xs], 0)
         raw = base.copy()
+        if contrast not in cached_x:
+            cached_x[contrast] = periodic(raw[1], 0, contrast)
         lattice = [periodic(raw[0], ystart, contrast), cached_x[contrast]]
         if not any(map(len, lattice)):
             continue
@@ -3065,7 +3055,73 @@ def _be_grid_candidates(cur):
 
 
 def _be_foreground_components(mask):
-    return ctl_blobs(mask, limit=14, min_n=3)
+    """Exact CTL_CELL 8-connectivity for the bounded UI mask, with original tie order."""
+    np = _BENP
+    yb, xb = np.nonzero(mask)
+    if len(yb) < 3:
+        return []
+    h, w = mask.shape
+    C = CTL_CELL
+    gh, gw = (h+C-1)//C, (w+C-1)//C
+    cy, cx = yb//C, xb//C
+    cells = np.zeros((gh, gw), dtype=bool)
+    cells[cy, cx] = True
+    ys, xs = np.nonzero(cells)
+    remaining = int.from_bytes(np.packbits(cells.ravel(), bitorder='little').tobytes(), 'little')
+    first_column = ((1 << (gh*gw))-1) // ((1 << gw)-1)
+    last_column = first_column << (gw-1)
+    component = remaining & -remaining
+    while True:
+        spread = component | ((component & ~first_column) >> 1) | ((component & ~last_column) << 1)
+        spread = (spread | (spread << gw) | (spread >> gw)) & remaining
+        if spread == component:
+            break
+        component = spread
+    if component == remaining:
+        count = len(xb)
+        gx, gy = 1000.0/w, 1000.0/h
+        x0, y0, x1, y1 = xb.min(), yb.min(), xb.max(), yb.max()
+        return [Blob(int((xb.sum()/count+0.5)*gx), int((yb.sum()/count+0.5)*gy),
+                     max(1,int((x1-x0+1)*gx)), max(1,int((y1-y0+1)*gy)), count,
+                     int(x0*gx), int(y0*gy), int((x1+1)*gx)-1, int((y1+1)*gy)-1, 0, 0, 0, static=False)]
+    labels = np.zeros(gh*gw, dtype=np.int16)
+    n = 0
+    # This is the same tuple-set traversal used to prioritize equal-sized
+    # components in _ctl_blob_pixels, independent of flood expansion order.
+    for y, x in set(zip(ys.tolist(), xs.tolist())):
+        component = 1 << (y*gw+x)
+        if not remaining & component:
+            continue
+        while True:
+            spread = component | ((component & ~first_column) >> 1) | ((component & ~last_column) << 1)
+            spread = (spread | (spread << gw) | (spread >> gw)) & remaining
+            if spread == component:
+                break
+            component = spread
+        remaining ^= component
+        n += 1
+        while component:
+            bit = component & -component
+            labels[bit.bit_length()-1] = n
+            component ^= bit
+    lb = labels[cy*gw+cx]
+    cnt = np.bincount(lb, minlength=n+1)
+    order = [int(i) for i in (-cnt[1:]).argsort(kind='stable')+1 if cnt[i] >= 3][:14]
+    if not order:
+        return []
+    sx = np.bincount(lb, weights=xb, minlength=n+1)
+    sy = np.bincount(lb, weights=yb, minlength=n+1)
+    x0, y0 = np.full(n+1, w), np.full(n+1, h)
+    x1, y1 = np.zeros(n+1, int), np.zeros(n+1, int)
+    np.minimum.at(x0, lb, xb)
+    np.minimum.at(y0, lb, yb)
+    np.maximum.at(x1, lb, xb)
+    np.maximum.at(y1, lb, yb)
+    gx, gy = 1000.0/w, 1000.0/h
+    return [Blob(int((sx[i]/cnt[i]+0.5)*gx), int((sy[i]/cnt[i]+0.5)*gy),
+                 max(1,int((x1[i]-x0[i]+1)*gx)), max(1,int((y1[i]-y0[i]+1)*gy)), int(cnt[i]),
+                 int(x0[i]*gx), int(y0[i]*gy), int((x1[i]+1)*gx)-1, int((y1[i]+1)*gy)-1,
+                 0, 0, 0, static=False) for i in order]
 
 
 def _be_normalize_box(box, sx, sy, width, height):
@@ -3156,6 +3212,8 @@ def be_ui_candidates(cur):
     def peaks(edges, start, lower):
         edges = edges[start:]
         counts = edges.sum(1)
+        if counts.max(initial=0) < lower:
+            return np.empty(0, dtype=np.intp)
         counts[:-1] *= (edges[:-1] != edges[1:]).any(1)
         top = (-counts).argsort(kind='stable')[:12]
         return np.sort(top[counts[top] >= lower]) + start + 1

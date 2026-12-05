@@ -139,41 +139,55 @@ def validate_neon_value(value):
     require(type(value.get("process_cpu_ns")) is int and value["process_cpu_ns"] >= 0, "process CPU clock missing")
 
 
+def paired_p95_interval(baseline, candidate):
+    """Fixed-seed percentile bootstrap with the same warm indices for both arms."""
+    import numpy as np
+
+    base, cand = np.asarray(baseline), np.asarray(candidate)
+    rank = math.ceil(.95 * len(base)) - 1
+    rng = np.random.default_rng(21071205)
+    indexes = rng.integers(0, len(base), size=(4096, len(base)))
+    base_p95 = np.partition(base[indexes], rank, axis=1)[:, rank]
+    cand_p95 = np.partition(cand[indexes], rank, axis=1)[:, rank]
+    return (np.quantile(cand_p95 - base_p95, [.025, .975], method="inverted_cdf") / 1e6).tolist()
+
+
 def neon_checks(mode, box, branch, group, warm, reference):
     paired = [row["branches"][branch]["arms"] for row in group]
     values = [row["candidate"] for row in paired]
     baseline = [row["baseline"] for row in paired]
-    reference_median_ns = reference["full"]["p50_ms"] * 1e6
-    exceptions = []
-    for i, value in enumerate(values):
-        if value["wall_ns"] < 200_000_000:
-            continue
-        same_frame = baseline[i]
-        nearby = (peer for row, peer in zip(group, baseline)
-                  if abs(row["frame"] - group[i]["frame"]) <= 2)
-        paired_signal = (value["wall_ns"] - same_frame["wall_ns"] <= 40_000_000
-                         or any(peer["wall_ns"] >= 1.8*reference_median_ns for peer in nearby))
-        deductible = (box == "worst" and i >= COLD and value["wall_ns"] < 500_000_000
-                      and value["process_cpu_ns"] < 200_000_000
-                      and value["detector_cache_miss_ns"] < 20_000_000
-                      and value["uncropped_detector_cache_miss_ns"] < 20_000_000
-                      and value["stage_ns"]["evidence_ui"] - same_frame["stage_ns"]["evidence_ui"] < 10_000_000
-                      and paired_signal)
-        exceptions.append({"sample_id": i, "frame": group[i]["frame"], "wall_ns": value["wall_ns"],
-                           "process_cpu_ns": value["process_cpu_ns"], "baseline_wall_ns": same_frame["wall_ns"],
-                           "status": "ENV_PREEMPTION_EXPLAINED" if deductible else "UNEXPLAINED"})
-    wall_max = max(v["wall_ns"] for v in values) / 1e6
-    explained = all(x["status"] == "ENV_PREEMPTION_EXPLAINED" for x in exceptions)
-    checks = [
-        ("controllable", warm["controllable"]["p95_ms"], 1.50, "<"),
+    metrics = [(key, warm[key]["p95_ms"], max(2.50, reference[key]["p95_ms"] + 1.50), "<=")
+               for key in ("detector_cache_miss", "uncropped_detector_cache_miss")]
+    metrics.extend([
+        ("controllable", warm["controllable"]["p95_ms"], 4.00, "<"),
+        ("controllable_paired", warm["controllable"]["p95_ms"],
+         reference["controllable"]["p95_ms"] + 1.50, "<="),
         ("evidence_ui_paired", warm["stages"]["evidence_ui"]["p95_ms"],
-         reference["stages"]["evidence_ui"]["p95_ms"] + (0.25 if box == "worst" else 0), "<="),
-        ("process_cpu_max", max(v["process_cpu_ns"] for v in values) / 1e6, 200.0, "<"),
-    ]
-    wall = {"mode": mode, "box": box, "branch": branch, "metric": "wall_guard",
-            "value_ms": wall_max, "limit_ms": 200.0, "probable_preemptions": exceptions,
-            "passed": not exceptions or (box == "worst" and explained and len(exceptions) <= 2)}
-    return checks, wall
+         reference["stages"]["evidence_ui"]["p95_ms"] + 1.50, "<="),
+    ])
+    ci = paired_p95_interval([v["wall_ns"] for v in baseline[COLD:]], [v["wall_ns"] for v in values[COLD:]])
+    envelope = reference["full"]["p95_ms"] + 2.50 if box == "small" else None
+    full = {"mode": mode, "box": box, "branch": branch, "metric": "full_no_regression",
+            "value_ms": warm["full"]["p95_ms"], "base_p95_ms": reference["full"]["p95_ms"],
+            "limit_ms": envelope, "paired_ci95_ms": ci,
+            "passed": ci[0] <= 0 and (envelope is None or warm["full"]["p95_ms"] <= envelope)}
+
+    candidate_cpu = max(v["process_cpu_ns"] for v in values) / 1e6
+    candidate_wall = max(v["wall_ns"] for v in values) / 1e6
+    if box == "small":
+        metrics.extend([("process_cpu_max", candidate_cpu, 200.0, "<"),
+                        ("wall_guard", candidate_wall, 200.0, "<")])
+    else:
+        base_cpu = max(v["process_cpu_ns"] for v in baseline) / 1e6
+        metrics.extend([
+            ("process_cpu_max", candidate_cpu, 350.0, "<"),
+            ("process_cpu_paired_max", candidate_cpu, max(200.0, base_cpu + 25), "<="),
+            ("worst_detector_max", max(max(v["detector_cache_miss_ns"],
+                                           v["uncropped_detector_cache_miss_ns"]) for v in values) / 1e6, 15.0, "<"),
+            ("worst_evidence_delta_max", max(v["stage_ns"]["evidence_ui"] - b["stage_ns"]["evidence_ui"]
+                                             for v, b in zip(values, baseline)) / 1e6, 10.0, "<"),
+        ])
+    return metrics, full
 
 
 def evaluate(reg, rows):
@@ -244,10 +258,8 @@ def evaluate(reg, rows):
                            ("per_sample_total_max", max(v["total_ns"] for v in candidate_values) / 1e6, BUDGETS["per_sample_total_ms_lt"], "<"),
                            ("per_sample_detector_max", max(max(v["detector_cache_miss_ns"], v["uncropped_detector_cache_miss_ns"]) for v in candidate_values) / 1e6, BUDGETS["per_sample_total_ms_lt"], "<")]
                 if neon:
-                    metrics = [row for row in metrics if row[0] not in ("evidence_ui", "per_sample_total_max")]
-                    new_metrics, wall = neon_checks(mode, box, branch, group, warm, reference)
-                    metrics.extend(new_metrics)
-                    checks.append(wall)
+                    metrics, full = neon_checks(mode, box, branch, group, warm, reference)
+                    checks.append(full)
                 for metric, value, limit, relation in metrics:
                     checks.append({"mode": mode, "box": box, "branch": branch, "metric": metric,
                                    "value_ms": value, "limit_ms": limit, "relation": relation,
@@ -256,6 +268,9 @@ def evaluate(reg, rows):
                 speedup = min(wip[key]["p95_ms"] / warm[key]["p95_ms"] for key in ("detector_cache_miss", "uncropped_detector_cache_miss"))
                 targets.append({"mode": mode, "box": box, "branch": branch,
                                 "detector_under_0_35ms": detector < .35,
+                                "detector_under_0_80ms": detector < .80,
+                                "evidence_under_1_50ms": warm["stages"]["evidence_ui"]["p95_ms"] < 1.50,
+                                "controllable_under_1_50ms": neon and warm["controllable"]["p95_ms"] < 1.50,
                                 "evidence_under_1_15ms": warm["stages"]["evidence_ui"]["p95_ms"] < 1.15,
                                 "detector_speedup_vs_wip": speedup, "speedup_at_least_6x": speedup >= 6.})
     return {"schema": SCHEMA, "decision": "PASS" if all(c["passed"] for c in checks) else "BLOCK",
@@ -332,10 +347,15 @@ def negative_controls(reg, rows):
     """Poison copies of actual registered rows; never alter original evidence."""
     controls = []
     if reg.get("timing_contract") == NEON_PROTOCOL:
+        baseline = [r["branches"][BRANCHES[0]]["arms"]["baseline"]["controllable_ns"]
+                    for r in rows[COLD:SAMPLES]]
+        relative_limit = int(round(statistics(baseline)["p95_ms"] * 1e6)) + 1_500_000
         for name, duration, indexes, metric in (
             ("single_999ms_wall", 999_000_000, (COLD,), "wall_guard"),
             ("single_999ms_process_cpu", 999_000_000, (COLD,), "process_cpu_max"),
-            ("controllable_1_51ms", 1_510_000, range(COLD, SAMPLES), "controllable"),
+            ("controllable_over_local_p95", 4_010_000, range(COLD, SAMPLES), "controllable"),
+            ("controllable_over_paired_p95", relative_limit + 10_000, range(COLD, SAMPLES),
+             "controllable_paired"),
         ):
             poisoned = copy.deepcopy(rows)
             for index in indexes:

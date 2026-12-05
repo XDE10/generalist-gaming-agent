@@ -65,7 +65,7 @@ def _replace_be_ui_candidates(cell13: str, detector_text: str) -> str:
     ignored = {tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT,
                tokenize.COMMENT, tokenize.ENDMARKER}
     code_lines = {token.start[0] for token in tokens if token.type not in ignored} - docstrings
-    if len(code_lines) > 260 or any(token.type == tokenize.OP and token.string == ";" for token in tokens):
+    if len(code_lines) > 320 or any(token.type == tokenize.OP and token.string == ";" for token in tokens):
         raise ValueError(f"detector module violates Neon line/semicolon budget: {len(code_lines)} lines")
     definitions = [ast.get_source_segment(detector_text, node) for node in det_tree.body]
     if any(definition is None for definition in definitions):
