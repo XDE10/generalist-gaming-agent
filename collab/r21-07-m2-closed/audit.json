@@ -1,0 +1,803 @@
+{
+  "schema": "gga.r21-07.final-audit.v1",
+  "is_template": true,
+  "template_date": "2026-12-05",
+  "date_timezone": "Asia/Singapore",
+  "decision": "BLOCK",
+  "decision_scope": "CPU implementation and delivery audit; template contains no final candidate PASS claims",
+  "tested_code_commit": null,
+  "tested_code_tree_sha": null,
+  "candidate_notebook_sha256": null,
+  "candidate_agent_sha256": null,
+  "delivery_branch": "codex/r21-07-m2-closed",
+  "delivery_commit": null,
+  "delivery_commit_resolution": {
+    "method": "external_post_commit_receipt",
+    "reason": "A commit cannot truthfully embed its own final SHA in one of its files without changing that SHA. Final conversation and remote commit/ref anchor D.",
+    "tested_code_and_delivery_identities_must_remain_distinct": true
+  },
+  "blockers": [
+    {
+      "id": "PENDING_CODE_FREEZE",
+      "status": "PENDING",
+      "detail": "Fill exact frozen C and complete measured-source blob manifest."
+    },
+    {
+      "id": "PENDING_BUILD_ATTESTATION",
+      "status": "PENDING",
+      "detail": "Run two clean builds and git-apply byte closure on C."
+    },
+    {
+      "id": "PENDING_FULL_REGRESSIONS",
+      "status": "PENDING",
+      "detail": "Original 26 suites/414 named checks plus added M2 and invariant suites on C."
+    },
+    {
+      "id": "PENDING_M2_REAL_CELLS",
+      "status": "PENDING",
+      "detail": "Run all 68 positively admitted images, four >=3-distinct-internal-cell oracles, and both Cruel zero-candidate cases on C."
+    },
+    {
+      "id": "PENDING_EXCLUSIVE_PERFORMANCE",
+      "status": "PENDING",
+      "detail": "Complete preregistered same-run baseline/WIP/candidate measurements and ordinary/-O negative controls."
+    },
+    {
+      "id": "PENDING_REMOTE_BLOB_READBACK",
+      "status": "PENDING_POST_COMMIT",
+      "detail": "Push delivery D and verify every authorized delivered blob after commit; report actual D externally."
+    }
+  ],
+  "source_lineage": {
+    "baseline_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+    "baseline_notebook_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+    "wip_commit": null,
+    "wip_commit_note": "Historical WIP is pinned by notebook/agent bytes; no distinct Git commit is invented.",
+    "wip_notebook_sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+    "wip_agent_sha256": "f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3",
+    "wip_notebook_path": "evidence/wip-23c9ea-entry.ipynb",
+    "wip_detector_sha256": "461a990b7ddc9017b60a2e218db3934e8e4bc5245511919a02cc50305bbddf63",
+    "required_immediate_build_predecessor": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+    "from_0aca_patch_sha256": null,
+    "cold_start_read_manifest_path": null,
+    "frozen_source_blob_manifest_path": null,
+    "frozen_source_blob_manifest_sha256": null
+  },
+  "admission": {
+    "status": "VERIFIED_HISTORICAL_INPUT_BINDING",
+    "source_archive_ingestion_sha256": "6e3105d9e46ce351fc50fe1e7b54b05fc3be5c760556f37e8baf31701054433a",
+    "hash_verified_members": 89,
+    "archive_members_including_manifest": 90,
+    "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
+    "unique_asset_ids": 68,
+    "games": 34,
+    "splits": {
+      "wild_stress": 10,
+      "replicated_dev": 58
+    },
+    "sealed_frame_reads": 0,
+    "frame_bytes_read_only_after_positive_metadata_binding": true,
+    "admitted_pack_hashes_verified_on_authorized_device": 68,
+    "viewport": {
+      "width": 960,
+      "height": 540
+    },
+    "inventory_csv_revalidated_in_this_attachment_audit": false,
+    "input_scope_note": "Bound to the supplied approved manifest; original inventory CSV is not in the attachment.",
+    "new_candidate_m2_run_status": "PENDING_FROZEN_SHA"
+  },
+  "specification_conflict": {
+    "id": "SPEC_CONFLICT_DELTA22",
+    "status": "USER_CLARIFIED",
+    "same_fixture_existing_requirement": "delta=22 produces zero proposals; delta=23 is accepted; strict >22 preserved",
+    "same_fixture_new_literal_requirement": "delta 22..33 has 100% recall",
+    "both_can_hold_simultaneously": false,
+    "implementation_choice_under_review": "User-confirmed current contract: preserve strict >22 boundary; delta22 negative, each delta23..33 positive.",
+    "authority_resolving_conflict": "Explicit user choice in the current conversation, relayed by root before final freeze.",
+    "resolution_reference": "Current-task user clarification: 保留原边界：22负例、23–33全召回",
+    "blocks_cpu_readiness": false,
+    "current_contract_final_test_status": "PENDING_FROZEN_SHA",
+    "superseded_literal_positive_delta22_clause": "Superseded by explicit current user clarification; retained above only for change history.",
+    "user_clarification_is_not_a_test_pass": true
+  },
+  "defects": [
+    {
+      "id": "D1",
+      "reproduction_status": "VERIFIED_OLD_SOURCE",
+      "old_work_shape": [
+        120,
+        160
+      ],
+      "old_work_pixels": 19200,
+      "required_stride": "(H+63)//64, (W+95)//96",
+      "required_work_max": [
+        64,
+        96
+      ],
+      "small_result": [
+        60,
+        80
+      ],
+      "frozen_fix_status": "PENDING_FROZEN_SHA",
+      "final_proof_path": null
+    },
+    {
+      "id": "D2",
+      "reproduction_status": "VERIFIED_OLD_SOURCE",
+      "observed_peaks": [
+        8,
+        16,
+        32
+      ],
+      "observed_sorted_calls": [
+        21,
+        105,
+        465
+      ],
+      "sorted_items_at_32_peaks": 5425,
+      "required_fix": "Linear periodic scan with bounded deterministic segment/tie rules; no repeated subrange sorting.",
+      "frozen_fix_status": "PENDING_FROZEN_SHA",
+      "final_proof_path": null
+    },
+    {
+      "id": "D3",
+      "reproduction_status": "VERIFIED_OLD_SOURCE",
+      "affected_axes": [
+        "rows",
+        "columns"
+      ],
+      "width16_cannot_meet_fixed_support20": true,
+      "required_fix": "Consistent difference-edge coordinate convention and dimension-scaled support.",
+      "frozen_fix_status": "PENDING_FROZEN_SHA",
+      "final_proof_path": null
+    },
+    {
+      "id": "D4",
+      "reproduction_status": "VERIFIED_OLD_SOURCE",
+      "old_effective_fill_fraction": 0.48,
+      "intended_fill_fraction": 0.12,
+      "old_bins": 4096,
+      "required_bins": 512,
+      "required_fix": "Use actual q.shape for area and 9-bit >>5 quantization; preserve odd sample dimensions.",
+      "frozen_fix_status": "PENDING_FROZEN_SHA",
+      "final_proof_path": null
+    },
+    {
+      "id": "D5",
+      "reproduction_status": "STATIC_AND_INTERMEDIATE_REVIEW_ONLY",
+      "required_fix": "One private immutable endpoint snapshot; exact resampling, mask values, mutation isolation and causal decisions unchanged.",
+      "frozen_fix_status": "PENDING_FROZEN_SHA",
+      "final_proof_path": null
+    }
+  ],
+  "build_gate": {
+    "id": "BUILD_AND_SOURCE_IDENTITY",
+    "status": "PENDING_FROZEN_SHA",
+    "requirements": {
+      "detector_hard_max_physical_lines": 110,
+      "detector_target_physical_lines": 95,
+      "clean_builds": 2,
+      "byte_identical_outputs": [
+        "entry.ipynb",
+        "agent.py",
+        "four o1_*.py exports",
+        "Cell20",
+        "git-apply patch"
+      ],
+      "patch_predecessor": "0aca786d82c85077809b7ad34b66ac287003dd1e"
+    },
+    "tested_code_commit": null,
+    "report_path": null,
+    "report_sha256": null,
+    "actual": null
+  },
+  "regression_gates": {
+    "original": {
+      "id": "ORIGINAL_26_SUITES",
+      "status": "PENDING_FROZEN_SHA",
+      "requirements": {
+        "suite_count": 26,
+        "named_checks_per_mode": 207,
+        "named_checks_total": 414,
+        "optimization_modes": [
+          0,
+          1
+        ],
+        "zero_threshold_flips": true,
+        "clock_corner_coverage": 333,
+        "switch_matrix_coverage": 64,
+        "ast_escape_coverage": 5040
+      },
+      "tested_code_commit": null,
+      "report_path": null,
+      "report_sha256": null,
+      "actual": null
+    },
+    "m2_properties": {
+      "id": "M2_SEEDED_PROPERTIES",
+      "status": "PENDING_FROZEN_SHA",
+      "requirements": {
+        "suite_count": 2,
+        "families_per_mode": 16,
+        "minimum_trials_per_family_per_mode": 200,
+        "required_success_fraction": 1.0
+      },
+      "tested_code_commit": null,
+      "report_path": null,
+      "report_sha256": null,
+      "actual": null
+    },
+    "consumer_properties": {
+      "id": "CONSUMER_SEEDED_PROPERTIES",
+      "status": "PENDING_FROZEN_SHA",
+      "requirements": {
+        "suite_count": 2,
+        "families_per_mode": 8,
+        "minimum_trials_per_family_per_mode": 200,
+        "required_success_fraction": 1.0
+      },
+      "tested_code_commit": null,
+      "report_path": null,
+      "report_sha256": null,
+      "actual": null
+    },
+    "expected_combined_suites": 30,
+    "expected_combined_named_checks": 462,
+    "expected_seeded_family_trials_across_modes": 9600,
+    "actual_combined_suites": null,
+    "actual_combined_named_checks": null,
+    "denominator_note": "Original26/414 is separately retained. Intermediate assertion review mentions28 before two invariant suites were added. Nested333/64/5040 coverage is not added to414."
+  },
+  "m2_gate": {
+    "id": "REAL_M2_68",
+    "status": "PENDING_FROZEN_SHA",
+    "requirements": {
+      "frames": 68,
+      "zero_candidates_max": 5,
+      "zero_candidates_target_max": 2,
+      "real_board_frames": 4,
+      "minimum_unique_strict_interior_cell_centers_per_board_frame": 3,
+      "cruel_mines_frames": 2,
+      "cruel_mines_candidates_each": 0
+    },
+    "tested_code_commit": null,
+    "report_path": null,
+    "report_sha256": null,
+    "actual": null,
+    "production_path": [
+      "new_agent",
+      "restore production CROP default",
+      "_update_crop",
+      "ctl_view",
+      "_be_observe"
+    ],
+    "coordinate_mapping": "actual Compiler.pix; int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+    "full_image_centers_units": "integer SDK pixels",
+    "annotation_sha256": "30e145c1394981b6aca3b962c4a4dd387ef9a2c9fba90ccbe3dccb1489586834",
+    "annotation_scope": "Independent visual inspection + pixel projections; no candidate outputs used; never passed to production detector.",
+    "oracle_cell_tolerance": "Central half of each strictly interior cell; each axis error <=0.25 cell extent; duplicate proposals count once.",
+    "oracle_interiors_per_image": {
+      "minesweeper": 49,
+      "gomoku": 144
+    },
+    "new_zero_candidates": null,
+    "new_board_unique_matches": null,
+    "new_cruel_candidate_counts": null
+  },
+  "performance_gate": {
+    "id": "PAIRED_DYNAMIC_CPU",
+    "status": "PENDING_FROZEN_SHA",
+    "requirements": {
+      "arms": [
+        "baseline",
+        "wip137",
+        "candidate"
+      ],
+      "modes": [
+        "opening_scene",
+        "gameplay_scene_skipped"
+      ],
+      "boxes": [
+        "small",
+        "worst"
+      ],
+      "branches": [
+        "without_cycle_calls",
+        "with_cycle_calls"
+      ],
+      "rows": 1080,
+      "full_boundary_measurements": 6480,
+      "detector_cache_miss_measurements": 12960,
+      "cold_per_case": 10,
+      "warm_per_case": 260,
+      "cache_hits": 0,
+      "hard_detector_p95_ms_lt": 0.8,
+      "hard_evidence_ui_p95_ms_lt": 1.5,
+      "candidate_full_p95_le_same_run_baseline": true,
+      "per_sample_total_ms_lt": 200.0,
+      "p95_definition": "sorted[ceil(0.95*n)-1]"
+    },
+    "tested_code_commit": null,
+    "report_path": null,
+    "report_sha256": null,
+    "actual": null,
+    "targets": {
+      "detector_p95_ms_lt": 0.35,
+      "evidence_ui_p95_ms_lt": 1.15,
+      "wip_detector_speedup_ge": 6.0,
+      "aspirational_speedup": 10.0
+    },
+    "raw_image_sizes": {
+      "small": [
+        320,
+        240
+      ],
+      "worst": [
+        1920,
+        1080
+      ]
+    },
+    "required_uncropped_ctl_view_shapes": {
+      "small": [
+        120,
+        160,
+        3
+      ],
+      "worst": [
+        135,
+        240,
+        3
+      ]
+    },
+    "stage_names": [
+      "scene",
+      "decode_motion_small",
+      "crop_view_tracker",
+      "evidence_ui",
+      "state_and_cycles"
+    ],
+    "detector_boundary": "Separate runtime actual production cache miss, including lookup and be_ui_candidates; both exact production view and uncropped view.",
+    "no_warm_trimming_or_replacement": true,
+    "input_generation_and_jpeg_encoding_outside_timing": true,
+    "same_jpeg_bytes_across_arms": true,
+    "arm_order": "rotate_by_sample_id",
+    "primary_timing_has_no_monkeypatch_wrappers": true,
+    "protocol_stub": true,
+    "excluded_boundaries": [
+      "complete Agent.step scheduling",
+      "SDK observation/action delivery",
+      "Actor/Coach inference",
+      "GPU",
+      "warm Cell20 serving",
+      "official Kaggle score"
+    ],
+    "registration_path": null,
+    "registration_sha256": null,
+    "raw_samples_path": null,
+    "raw_samples_sha256": null,
+    "profiles": [
+      {
+        "mode": "opening_scene",
+        "box": "small",
+        "branch": "without_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "opening_scene",
+        "box": "small",
+        "branch": "with_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "opening_scene",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "small",
+        "branch": "without_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "small",
+        "branch": "with_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "without_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      },
+      {
+        "mode": "gameplay_scene_skipped",
+        "box": "worst",
+        "branch": "with_cycle_calls",
+        "status": "PENDING_FROZEN_SHA",
+        "expected_cold": 10,
+        "expected_warm": 260,
+        "actual_cold": null,
+        "actual_warm": null,
+        "cache_hits": null,
+        "candidate_detector_production_p95_ms": null,
+        "candidate_detector_uncropped_p95_ms": null,
+        "candidate_evidence_ui_p95_ms": null,
+        "candidate_full_p95_ms": null,
+        "same_run_baseline_full_p95_ms": null,
+        "wip_detector_speedup": null,
+        "full_no_regression": null,
+        "layers_report_path": null
+      }
+    ],
+    "new_candidate_performance_numbers_present": false
+  },
+  "negative_controls": {
+    "status": "PENDING_FROZEN_SHA",
+    "required_cases": [
+      "single internally consistent999ms warm sample",
+      "1.51ms evidence_ui warm p95 contamination"
+    ],
+    "optimization_modes": [
+      0,
+      1
+    ],
+    "minimum_property_trials_per_case_per_mode": 200,
+    "p95_contamination_minimum_rows": 14,
+    "p95_warm_denominator": 260,
+    "actual_normal_report": null,
+    "actual_optimized_report": null,
+    "invented_unit_test_fixtures_are_not_measured_performance_evidence": true
+  },
+  "invariant_audit": {
+    "status": "STATIC_AND_INTERMEDIATE_REVIEW_ONLY_PENDING_FINAL_C",
+    "source": "evidence/invariants_audit.md",
+    "cooling_units": "normalized0..999 coordinates, not physical pixels",
+    "cooling_predicate": "bucket=(x//35,y//35); reject within Chebyshev bucket distance<=1; max per-axis displacement may be69 normalized units",
+    "unchanged_zero_threshold_checks_required": true,
+    "additional_repairs": [
+      "shape/dtype visual-cache identity",
+      "dense/sparse immediate visible-neighbour adjacency",
+      "owned immutable endpoint snapshots"
+    ],
+    "pair_liveness_assumptions": [
+      "proposals eventually sent",
+      "pending actions eventually settle"
+    ],
+    "bounded_per_call_work_is_distinct_from_unconditional_cross_call_liveness": true,
+    "final_line_by_line_changelog_path": "CHANGELOG.md",
+    "final_review_and_test_receipts": null
+  },
+  "historical_evidence": {
+    "m1": {
+      "status": "VERIFIED_HISTORICAL_ONLY",
+      "scope": "historical 240-frame CPU functional validation; 350 ms actor mock; no Coach; no score reader",
+      "notebook_sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+      "agent_sha256": "f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3",
+      "p50_ms": 26.917900002445094,
+      "p95_ms": 45.14069999277126,
+      "max_ms": 48.773100003018044,
+      "missed": 0,
+      "eligible": 59,
+      "accepted_non_skip": 24,
+      "nonterminal_non_skip": 23,
+      "passes_joint_gate": false,
+      "new_candidate_m1_status": "PENDING_NEXT_PHASE"
+    },
+    "m3": {
+      "status": "GAPS_RECOMPUTED_SCORES_HASH_BOUND_HISTORICAL_ONLY",
+      "scope": "historical B 600s Survivor Draft seed 42; R20 development comparison",
+      "baseline": {
+        "frames": 12000,
+        "eligible_grids": 2999,
+        "measured_rows": 2857,
+        "gap_sum": 142,
+        "inferred_gap_sum": 142,
+        "terminal_gap": 0,
+        "missed_grids": 142,
+        "raw_score_archived_summary": 2142,
+        "raw_score_source": "forge_best_score",
+        "controller_active_grids_archived_summary": 2733,
+        "agent_sha256": "1d9c5e715f71470e17e05ff71d702bdd69d05422b2b1ea80c256779e8974e4a6",
+        "tool_counts": {
+          "skip": 1049,
+          "sequence": 1785,
+          "click": 23
+        },
+        "coach_calls_summary": 91,
+        "coach_events_in_trace": 91
+      },
+      "rtc": {
+        "frames": 12000,
+        "eligible_grids": 2999,
+        "measured_rows": 2999,
+        "gap_sum": 0,
+        "inferred_gap_sum": 0,
+        "terminal_gap": 0,
+        "missed_grids": 0,
+        "raw_score_archived_summary": 2054,
+        "raw_score_source": "forge_best_score",
+        "controller_active_grids_archived_summary": 2807,
+        "agent_sha256": "6af17949ed2a989997870e077656947d6d5437078ee28ca2e8a80554e4d1af08",
+        "tool_counts": {
+          "skip": 2645,
+          "sequence": 325,
+          "click": 25,
+          "press_key": 4
+        },
+        "coach_calls_summary": 83,
+        "coach_events_in_trace": 82
+      },
+      "missed_grid_delta": -142,
+      "raw_score_delta_archived_summary": -88,
+      "coach_summary_event_mismatch": {
+        "rtc_summary_calls": 83,
+        "rtc_trace_events": 82,
+        "status": "UNRECONCILED_HISTORICAL_GAP"
+      },
+      "raw_score_or_controller_active_grids_independently_recomputed": false,
+      "new_candidate_g4_status": "PENDING_NEXT_PHASE"
+    },
+    "profile": {
+      "status": "DIAGNOSTIC_ONLY",
+      "warmup_per_condition": 5,
+      "samples_per_condition": 12,
+      "small_detector_p95_ms": 2.6096,
+      "small_evidence_ui_p95_ms": 3.6405,
+      "worst_detector_p95_ms": 5.0327,
+      "worst_evidence_ui_p95_ms": 14.9514,
+      "prompt_2_13_3_02_values_reproduced_by_this_profile": false,
+      "forced_tier_bypass_is_not_production_total": true
+    },
+    "m5": {
+      "status": "OFFLINE_PLAN_CONSISTENCY_ONLY",
+      "source": "handoff/m5/dependencies-plan.json",
+      "lane": "r21-07",
+      "remote_root": "/content/gga-b-r21-07",
+      "allowed_shared_symlinks": [
+        "prep.json",
+        "drive.conf",
+        "harness",
+        "official",
+        "browsers"
+      ],
+      "forbidden_routes": [
+        "upstream",
+        "upstream/o1",
+        "GGA_O1_DIR",
+        "argon-coordinate.py b"
+      ],
+      "routes_started_in_this_cpu_audit": 0,
+      "external_runner_bytes_present_in_attachment": false,
+      "warm_serving_receipt_present": false,
+      "deployment_executed": false
+    },
+    "wip_real_cell_diagnostic": {
+      "status": "VERIFIED_HISTORICAL_ONLY",
+      "notebook_sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+      "minesweeper_candidates_each": 7,
+      "minesweeper_real_internal_cells_each": 0,
+      "gomoku_candidates_each": 10,
+      "gomoku_real_internal_cells_each": 1,
+      "cruel_mines_candidates_each": 0,
+      "old_zero_candidate_count_is_not_cell_quality_proof": true
+    }
+  },
+  "production_flags_required": {
+    "GGA_RTC_PREFETCH": "1",
+    "GGA_RTC_OPEN_HOLD_FIX": "1",
+    "GGA_BORROWED_EYES_CTL": "1",
+    "GGA_EYES_R4": "1",
+    "GGA_DEFEAT_MODAL_HANDOFF": "0",
+    "GGA_CONTROLLER_AUDIT": "1"
+  },
+  "compliance_final_attestation": {
+    "status": "PENDING_FINAL_DIFF_AND_OPERATION_REVIEW",
+    "production_is_generic_geometry_only": null,
+    "main_unchanged": null,
+    "existing_user_work_preserved": null,
+    "sealed_content_used": false,
+    "gpu_operations_performed": false,
+    "colab_operations_performed": false,
+    "kaggle_operations_performed": false,
+    "scope_note": "Input audit and CPU harness operate without those prohibited sources/services; final root consolidates all agent operations."
+  },
+  "code_to_delivery_proof": {
+    "status": "PENDING_POST_TEST",
+    "tested_code_commit": null,
+    "delivery_commit_external_ref": null,
+    "permitted_changes": "Reports and measured output artifacts only; frozen source copies must match C. No measured code/test/gate/input/oracle changes.",
+    "measured_blob_manifest_path": null,
+    "changed_paths_manifest_path": null,
+    "unchanged_measured_blob_count": null,
+    "unexpected_measured_path_changes": null,
+    "verified": null
+  },
+  "remote_readback": {
+    "status": "PENDING_POST_COMMIT",
+    "target_branch": "codex/r21-07-m2-closed",
+    "delivery_commit_external_ref": null,
+    "scope": "All authorized delivered blobs, including code/exports/reports and admitted evidence; no sealed-content access.",
+    "expected_blob_count": null,
+    "readback_blob_count": null,
+    "mismatches": null,
+    "receipt_location": "Final post-commit conversation or a separately identified receipt for its verified ancestor; never a fabricated self-referential commit SHA."
+  },
+  "next_phase_pending": [
+    "Local M1 59-grid rerun on final tested code",
+    "G4 four-game rerun on final tested code",
+    "M5 warm Cell20/service and deployment evidence before broader release"
+  ],
+  "evidence_index": [
+    {
+      "path": "evidence/evidence_audit.json",
+      "sha256": "5199d4e7f2207b43f9a9d7214a929573ff179be15383f3d8ba5ae87094cd6008",
+      "bytes": 29724,
+      "scope": "independent historical recomputation"
+    },
+    {
+      "path": "evidence/evidence_audit.md",
+      "sha256": "73cbbb2208608cc8f549b851e0b871562cba2187af47272fdcab8199059aea1a",
+      "bytes": 6884,
+      "scope": "historical evidence interpretation"
+    },
+    {
+      "path": "evidence/defect_reproduction.json",
+      "sha256": "4f99ad6534d4c1c3da57c8bfec7af16fe833448c805f0b8866d898bca4f6b058",
+      "bytes": 2114,
+      "scope": "old-source D1-D5 reproduction"
+    },
+    {
+      "path": "evidence/invariants_audit.md",
+      "sha256": "f61559d0b1549e7c83e3d7fc8f52fd3fd5ef43cca351265f8f00bc8e136a43e0",
+      "bytes": 13080,
+      "scope": "consumer static and intermediate audit; final rerun pending"
+    },
+    {
+      "path": "evidence/test_assertion_changes.md",
+      "sha256": "1555af6c93f4f21d4cd4c92f83fbb951d6ad9c4c8537fb0ba920aadcb137ca83",
+      "bytes": 8526,
+      "scope": "assertion migration audit; 28-suite count predates invariant suite addition"
+    },
+    {
+      "path": "evidence/baseline_m2_counterexamples.json",
+      "sha256": "5294b8fd753cb5a3b466985e0d37f9742bc68945122c54df350e4e41f2a681a1",
+      "bytes": 1008215,
+      "scope": "frozen baseline failure witnesses, not new candidate results"
+    },
+    {
+      "path": "evidence/m2_visual_annotations.json",
+      "sha256": "30e145c1394981b6aca3b962c4a4dd387ef9a2c9fba90ccbe3dccb1489586834",
+      "bytes": 152365,
+      "scope": "frozen image-only real-cell oracle"
+    },
+    {
+      "path": "evidence/admitted_pack_viewports.json",
+      "sha256": "89103f18cdca8bbfeb899ef209c67dacca3586e8bb787a506b24913c33676f60",
+      "bytes": 16084,
+      "scope": "admitted pack-hash verified viewport metadata"
+    },
+    {
+      "path": "evidence/wip_real_cell_oracle_diagnostic.json",
+      "sha256": "7730e23c291cd974f3d03581338c227082e8c9e6ec541c3f6a22a5b0ff783517",
+      "bytes": 10790,
+      "scope": "WIP diagnostic using actual Compiler.pix"
+    },
+    {
+      "path": "evidence/wip-23c9ea-entry.ipynb",
+      "sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+      "bytes": 406080,
+      "scope": "byte-exact historical WIP source"
+    }
+  ],
+  "fill_instructions": [
+    "Keep every new measured field null/PENDING until an actual C-bound artifact exists.",
+    "Populate exact C and all source/input/validator hashes before final runs.",
+    "Preserve original26/414 denominator separately from added suites and nested coverage.",
+    "Use actual per-row raw timings and nearest-rank p95; never historical profile values for new C.",
+    "Keep USER_CLARIFIED threshold contract: delta22 negative and every delta23..33 positive; fill final measured test results separately.",
+    "Finalize CPU decision from all mandatory gates; leave M1/G4 next-phase status explicit.",
+    "Commit evidence as D without changing measured C blobs; report C and D separately.",
+    "Anchor D and post-push blob verification externally to avoid commit-hash self-reference."
+  ],
+  "evidence_index_scope": "Hashes observed during template preparation; refresh any changed documentation hash before final evidence commit. No new candidate pass is inferred."
+}

@@ -1,0 +1,614 @@
+{
+  "scope": "WIP reference diagnostic only; not new-SHA M2 acceptance",
+  "wip_notebook_sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+  "annotations_sha256": "30e145c1394981b6aca3b962c4a4dd387ef9a2c9fba90ccbe3dccb1489586834",
+  "coordinate_mapping": "actual production Compiler.pix; integer SDK pixels; origin + normalized * (crop_size - 1) / 999 followed by int(round(...))",
+  "rows": [
+    {
+      "asset_id": "gameworld_19_minesweeper@t15",
+      "frame_sha256": "a7bd3ddec341e754a755d8370f3b7be1f78ba1cf7d294eaad7e7fb2b866e35d2",
+      "candidate_count": 7,
+      "buttons": [
+        [
+          539,
+          214,
+          516,
+          177,
+          561,
+          251
+        ],
+        [
+          539,
+          273,
+          516,
+          251,
+          561,
+          296
+        ],
+        [
+          539,
+          321,
+          516,
+          296,
+          561,
+          347
+        ],
+        [
+          539,
+          366,
+          516,
+          347,
+          561,
+          384
+        ],
+        [
+          539,
+          436,
+          516,
+          384,
+          561,
+          488
+        ],
+        [
+          539,
+          510,
+          516,
+          488,
+          561,
+          532
+        ],
+        [
+          539,
+          584,
+          516,
+          532,
+          561,
+          636
+        ]
+      ],
+      "crop_box": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "full_image_centers": [
+        [
+          517,
+          115
+        ],
+        [
+          517,
+          147
+        ],
+        [
+          517,
+          173
+        ],
+        [
+          517,
+          197
+        ],
+        [
+          517,
+          235
+        ],
+        [
+          517,
+          275
+        ],
+        [
+          517,
+          315
+        ]
+      ],
+      "coordinate_mapping": "actual Compiler.pix: int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+      "full_image_centers_units": "integer SDK pixels",
+      "ctl_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "ui_cache_hit": false,
+      "cell_oracle": {
+        "unique_interior_cells": 0,
+        "matches": []
+      }
+    },
+    {
+      "asset_id": "gameworld_19_minesweeper@t20",
+      "frame_sha256": "a7bd3ddec341e754a755d8370f3b7be1f78ba1cf7d294eaad7e7fb2b866e35d2",
+      "candidate_count": 7,
+      "buttons": [
+        [
+          539,
+          214,
+          516,
+          177,
+          561,
+          251
+        ],
+        [
+          539,
+          273,
+          516,
+          251,
+          561,
+          296
+        ],
+        [
+          539,
+          321,
+          516,
+          296,
+          561,
+          347
+        ],
+        [
+          539,
+          366,
+          516,
+          347,
+          561,
+          384
+        ],
+        [
+          539,
+          436,
+          516,
+          384,
+          561,
+          488
+        ],
+        [
+          539,
+          510,
+          516,
+          488,
+          561,
+          532
+        ],
+        [
+          539,
+          584,
+          516,
+          532,
+          561,
+          636
+        ]
+      ],
+      "crop_box": [
+        0,
+        0,
+        960,
+        540
+      ],
+      "full_image_centers": [
+        [
+          517,
+          115
+        ],
+        [
+          517,
+          147
+        ],
+        [
+          517,
+          173
+        ],
+        [
+          517,
+          197
+        ],
+        [
+          517,
+          235
+        ],
+        [
+          517,
+          275
+        ],
+        [
+          517,
+          315
+        ]
+      ],
+      "coordinate_mapping": "actual Compiler.pix: int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+      "full_image_centers_units": "integer SDK pixels",
+      "ctl_view_shape": [
+        135,
+        240,
+        3
+      ],
+      "ui_cache_hit": false,
+      "cell_oracle": {
+        "unique_interior_cells": 0,
+        "matches": []
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_cruel_mines@t15",
+      "frame_sha256": "9e8285f00067401717c7932a408737c2d856c28ecb2d5647aed42c07f2f7065c",
+      "candidate_count": 0,
+      "buttons": [],
+      "crop_box": [
+        207,
+        4,
+        505,
+        528
+      ],
+      "full_image_centers": [],
+      "coordinate_mapping": "actual Compiler.pix: int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+      "full_image_centers_units": "integer SDK pixels",
+      "ctl_view_shape": [
+        174,
+        99,
+        3
+      ],
+      "ui_cache_hit": false
+    },
+    {
+      "asset_id": "replicated_fredygames_cruel_mines@t20",
+      "frame_sha256": "2cd813fd0184de0af67d57bac2bca7b72c3e4b610c9a7999eeb7f5557a581105",
+      "candidate_count": 0,
+      "buttons": [],
+      "crop_box": [
+        207,
+        4,
+        505,
+        528
+      ],
+      "full_image_centers": [],
+      "coordinate_mapping": "actual Compiler.pix: int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+      "full_image_centers_units": "integer SDK pixels",
+      "ctl_view_shape": [
+        174,
+        99,
+        3
+      ],
+      "ui_cache_hit": false
+    },
+    {
+      "asset_id": "replicated_fredygames_gomoku@t15",
+      "frame_sha256": "7eaaa8bccca29d2a23795b6e242566acc2c499c12e3d47a8d48e65d01f135533",
+      "candidate_count": 10,
+      "buttons": [
+        [
+          439,
+          266,
+          390,
+          152,
+          489,
+          380
+        ],
+        [
+          208,
+          406,
+          183,
+          380,
+          234,
+          431
+        ],
+        [
+          439,
+          406,
+          390,
+          380,
+          489,
+          431
+        ],
+        [
+          692,
+          406,
+          640,
+          380,
+          744,
+          431
+        ],
+        [
+          692,
+          749,
+          640,
+          634,
+          744,
+          863
+        ],
+        [
+          310,
+          888,
+          282,
+          863,
+          338,
+          914
+        ],
+        [
+          567,
+          888,
+          541,
+          863,
+          593,
+          914
+        ],
+        [
+          157,
+          939,
+          131,
+          914,
+          183,
+          965
+        ],
+        [
+          364,
+          939,
+          338,
+          914,
+          390,
+          965
+        ],
+        [
+          692,
+          939,
+          640,
+          914,
+          744,
+          965
+        ]
+      ],
+      "crop_box": [
+        223,
+        4,
+        725,
+        476
+      ],
+      "full_image_centers": [
+        [
+          443,
+          129
+        ],
+        [
+          327,
+          195
+        ],
+        [
+          443,
+          195
+        ],
+        [
+          570,
+          195
+        ],
+        [
+          570,
+          357
+        ],
+        [
+          378,
+          423
+        ],
+        [
+          507,
+          423
+        ],
+        [
+          302,
+          447
+        ],
+        [
+          406,
+          447
+        ],
+        [
+          570,
+          447
+        ]
+      ],
+      "coordinate_mapping": "actual Compiler.pix: int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+      "full_image_centers_units": "integer SDK pixels",
+      "ctl_view_shape": [
+        236,
+        251,
+        3
+      ],
+      "ui_cache_hit": false,
+      "cell_oracle": {
+        "unique_interior_cells": 1,
+        "matches": [
+          {
+            "proposal_index": 1,
+            "cell": [
+              4,
+              2
+            ],
+            "full_image_center": [
+              327,
+              195
+            ],
+            "oracle_center": [
+              328.25,
+              190.5
+            ],
+            "absolute_error_px": [
+              1.25,
+              4.5
+            ],
+            "tolerance_px": [
+              6.375,
+              6.25
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_gomoku@t20",
+      "frame_sha256": "7eaaa8bccca29d2a23795b6e242566acc2c499c12e3d47a8d48e65d01f135533",
+      "candidate_count": 10,
+      "buttons": [
+        [
+          439,
+          266,
+          390,
+          152,
+          489,
+          380
+        ],
+        [
+          208,
+          406,
+          183,
+          380,
+          234,
+          431
+        ],
+        [
+          439,
+          406,
+          390,
+          380,
+          489,
+          431
+        ],
+        [
+          692,
+          406,
+          640,
+          380,
+          744,
+          431
+        ],
+        [
+          692,
+          749,
+          640,
+          634,
+          744,
+          863
+        ],
+        [
+          310,
+          888,
+          282,
+          863,
+          338,
+          914
+        ],
+        [
+          567,
+          888,
+          541,
+          863,
+          593,
+          914
+        ],
+        [
+          157,
+          939,
+          131,
+          914,
+          183,
+          965
+        ],
+        [
+          364,
+          939,
+          338,
+          914,
+          390,
+          965
+        ],
+        [
+          692,
+          939,
+          640,
+          914,
+          744,
+          965
+        ]
+      ],
+      "crop_box": [
+        223,
+        4,
+        725,
+        476
+      ],
+      "full_image_centers": [
+        [
+          443,
+          129
+        ],
+        [
+          327,
+          195
+        ],
+        [
+          443,
+          195
+        ],
+        [
+          570,
+          195
+        ],
+        [
+          570,
+          357
+        ],
+        [
+          378,
+          423
+        ],
+        [
+          507,
+          423
+        ],
+        [
+          302,
+          447
+        ],
+        [
+          406,
+          447
+        ],
+        [
+          570,
+          447
+        ]
+      ],
+      "coordinate_mapping": "actual Compiler.pix: int(round(origin + normalized * (crop_size - 1) / 999)) on each axis",
+      "full_image_centers_units": "integer SDK pixels",
+      "ctl_view_shape": [
+        236,
+        251,
+        3
+      ],
+      "ui_cache_hit": false,
+      "cell_oracle": {
+        "unique_interior_cells": 1,
+        "matches": [
+          {
+            "proposal_index": 1,
+            "cell": [
+              4,
+              2
+            ],
+            "full_image_center": [
+              327,
+              195
+            ],
+            "oracle_center": [
+              328.25,
+              190.5
+            ],
+            "absolute_error_px": [
+              1.25,
+              4.5
+            ],
+            "tolerance_px": [
+              6.375,
+              6.25
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

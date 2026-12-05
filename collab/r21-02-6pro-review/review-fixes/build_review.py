@@ -6,6 +6,7 @@ starts model serving, opens development assets, or executes notebook cells.
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import difflib
 import hashlib
@@ -19,12 +20,13 @@ from source_audit import audit, python_source
 HERE = Path(__file__).resolve().parent
 BASELINE_SHA = "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493"
 ARCHIVE_SHA = "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996"
-PARENT_COMMIT = "5fcdf1af943510dba67e487fc83a0ca1410b5fa0"
-PREVIOUS_CANDIDATE_SHA = "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb"
-PREDECESSOR_PATH = "history/5fcdf1a/entry.ipynb"
-INCREMENTAL_PATCH = "from-5fcdf1a.patch"
+PARENT_COMMIT = "0aca786d82c85077809b7ad34b66ac287003dd1e"
+PREVIOUS_CANDIDATE_SHA = "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64"
+PREDECESSOR_PATH = "history/0aca786d/entry.ipynb"
+INCREMENTAL_PATCH = "from-0aca786d.patch"
 PATCH_SEQUENCE = ("rtc_patch", "causal_patch", "g1_patch", "g23_patch", "g4_patch",
-                  "r21_hotpath", "r21_causality", "r21_contracts", "r21_lifecycle", "r21_refactor")
+                  "r21_hotpath", "r21_causality", "r21_contracts", "r21_lifecycle", "r21_refactor", "r21_07_evidence")
+R21_07_UI_DETECTOR = HERE / "patches" / "r21_07_ui_detector.py"
 
 
 def digest(path: Path) -> str:
@@ -37,6 +39,39 @@ def source(nb, i):
 
 def set_source(nb, i, code):
     nb["cells"][i]["source"] = code.splitlines(keepends=True)
+
+
+def _replace_be_ui_candidates(cell13: str, detector_text: str) -> str:
+    compile(detector_text, str(R21_07_UI_DETECTOR), "exec")
+    det_tree = ast.parse(detector_text)
+    expected = ("_be_grid_candidates", "_be_foreground_components", "be_ui_candidates")
+    if (len(det_tree.body) != len(expected)
+            or any(not isinstance(n, ast.FunctionDef) for n in det_tree.body)
+            or tuple(n.name for n in det_tree.body) != expected):
+        raise ValueError(
+            "detector must contain only the reviewed geometry helpers and entry point; got "
+            + repr([getattr(n, 'name', type(n).__name__) for n in det_tree.body])
+        )
+    definitions = [ast.get_source_segment(detector_text, node) for node in det_tree.body]
+    if any(definition is None for definition in definitions):
+        raise ValueError("cannot recover reviewed detector source in " + str(R21_07_UI_DETECTOR))
+    entry = det_tree.body[-1]
+    if entry.end_lineno - entry.lineno + 1 > 110:
+        raise ValueError("be_ui_candidates exceeds the 110 physical-line hard limit")
+    replacement = "\n\n\n".join(definitions)
+    cell_tree = ast.parse(cell13)
+    if any(isinstance(n, ast.FunctionDef) and n.name in expected[:-1] for n in cell_tree.body):
+        raise ValueError("geometry helper already present before detector replacement")
+    matches = [n for n in cell_tree.body if isinstance(n, ast.FunctionDef) and n.name == "be_ui_candidates"]
+    if len(matches) != 1:
+        raise ValueError("definition mismatch: be_ui_candidates (" + str(len(matches)) + " matches)")
+    node = matches[0]
+    lines = cell13.splitlines(keepends=True)
+    body = replacement if replacement.endswith("\n") else replacement + "\n"
+    lines[node.lineno - 1 : node.end_lineno] = [body]
+    updated = "".join(lines)
+    compile(updated, "cell_13.py", "exec")
+    return updated
 
 
 def build(baseline: Path, output: Path) -> dict:
@@ -68,6 +103,17 @@ def build(baseline: Path, output: Path) -> dict:
                 "    os.environ.setdefault(_r21_key, _r21_value)")
     set_source(nb, 6, cell6.replace(old, frozen, 1))
 
+    # R21-07 M2: splice be_ui_candidates from in-repo detector after reviewed patches.
+    if not R21_07_UI_DETECTOR.is_file():
+        raise ValueError("R21_07 ui detector source missing: " + str(R21_07_UI_DETECTOR))
+    det_text = R21_07_UI_DETECTOR.read_text(encoding="utf-8")
+    set_source(nb, 13, _replace_be_ui_candidates(source(nb, 13), det_text))
+    patches.append({
+        "path": "patches/r21_07_ui_detector.py",
+        "sha256": digest(R21_07_UI_DETECTOR),
+        "role": "r21_07_be_ui_candidates",
+    })
+
     # A notebook proof cannot contain its own full-file SHA. The external build
     # manifest binds that SHA. This literal binds the prefix only, without claiming
     # that a runtime hash list alone detects monkeypatches or unpinned dependencies.
@@ -76,7 +122,7 @@ def build(baseline: Path, output: Path) -> dict:
     proof = dict(arm="r21-02-independent-6pro-review", candidate_origin="independent_R21_review_build",
                  baseline_sha256=BASELINE_SHA, source_archive_sha256=ARCHIVE_SHA,
                  authorized_parent_commit=PARENT_COMMIT, predecessor_candidate_sha256=PREVIOUS_CANDIDATE_SHA,
-                 review_revision="R21-ultimate",
+                 review_revision="R21-07-M2-closed",
                  retained_prefix_cells=20, retained_code_sha256=prefix, sample_dispatch=False,
                  acceptance_environment=REQUIRED_ENV, coach_think=2000, enabled_by_default=True,
                  cpu_release_status="BLOCK_PENDING_COMPLETE_EVIDENCE",
@@ -109,7 +155,6 @@ for _r21_module, _r21_sha in R21_EMITTED_MODULE_HASHES.items():
     tail = tail.replace("generic_proof.update(status='passed', agent_class=Agent.__name__,",
                         "generic_proof.update(status='runtime_identity_checks_passed', agent_class=Agent.__name__,")
     # The inherited model checks also need to remain active under python -O.
-    import ast
     tail_lines = tail.splitlines(keepends=True)
     for node in sorted((n for n in ast.walk(ast.parse(tail)) if isinstance(n, ast.Assert)), key=lambda n:n.lineno, reverse=True):
         message = ast.unparse(node.msg) if node.msg is not None else repr('R21 inherited runtime check: ' + ast.unparse(node.test))
@@ -196,13 +241,15 @@ def show_log_tail(*args, **kwargs):
     manifest = dict(candidate_origin="independent_R21_review_build", baseline_sha256=BASELINE_SHA,
                     source_archive_sha256=ARCHIVE_SHA, candidate_sha256=digest(entry),
                     authorized_parent_commit=PARENT_COMMIT, predecessor_candidate_sha256=PREVIOUS_CANDIDATE_SHA,
-                    review_revision="R21-ultimate", cumulative_patch_base="frozen original f0f8910f; prior reviewed patches followed by R21 transformations and final class flattening",
+                    review_revision="R21-07-M2-closed", cumulative_patch_base="frozen original f0f8910f; prior R21 transforms, flat classes, exact evidence snapshots and R21-07 visual geometry",
                     incremental_patch_sha256=digest(output / INCREMENTAL_PATCH),
                     incremental_patch=INCREMENTAL_PATCH, predecessor_path=PREDECESSOR_PATH,
                     agent_export_sha256=digest(output / "agent.py"), changed_cells=changed,
                     patches=patches, builder_sha256=digest(Path(__file__)),
                     acceptance_environment=REQUIRED_ENV, coach_think=2000,
                     code_cells=inspection["code_cells"], emitted_module_sha256=modules,
+                    detector_function_physical_lines={n.name: n.end_lineno-n.lineno+1 for n in ast.parse(det_text).body},
+                    detector_file_physical_lines=len(det_text.splitlines()),
                     note="CPU/B release is decided by independent evidence; this manifest makes no PASS claim")
     (output / "manifest.json").write_bytes((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     return manifest

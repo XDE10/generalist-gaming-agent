@@ -1,0 +1,93 @@
+{
+  "scope": "attached source and synthetic arithmetic counterexamples; not a new candidate timing result",
+  "attached_detector_sha256": "461a990b7ddc9017b60a2e218db3934e8e4bc5245511919a02cc50305bbddf63",
+  "D1": {
+    "input_shape": [
+      120,
+      160
+    ],
+    "old_stride": [
+      1,
+      1
+    ],
+    "old_work_pixels": 19200,
+    "ceiling_stride": [
+      2,
+      2
+    ],
+    "new_work_shape": [
+      60,
+      80
+    ],
+    "new_work_pixels": 4800
+  },
+  "D2": {
+    "counted_actual_attached_periodic": [
+      {
+        "peaks": 8,
+        "sorted_calls": 21,
+        "total_sorted_items": 77,
+        "max_sort_length": 7
+      },
+      {
+        "peaks": 16,
+        "sorted_calls": 105,
+        "total_sorted_items": 665,
+        "max_sort_length": 15
+      },
+      {
+        "peaks": 32,
+        "sorted_calls": 465,
+        "total_sorted_items": 5425,
+        "max_sort_length": 31
+      }
+    ],
+    "reason": "Every start/end interval repeatedly sorts its growing gap list; each gap list is also scanned for min/max."
+  },
+  "D3": {
+    "raw_difference_rows": [
+      11,
+      19
+    ],
+    "actual_boundary_rows": [
+      12,
+      20
+    ],
+    "raw_difference_columns": [
+      7,
+      17
+    ],
+    "actual_boundary_columns": [
+      8,
+      18
+    ],
+    "small_width_counterexample": {
+      "work_width": 16,
+      "maximum_row_support": 16,
+      "old_minimum": 20,
+      "old_acceptance_possible": false
+    }
+  },
+  "D4": {
+    "full_body_shape": [
+      44,
+      80
+    ],
+    "actual_q_shape": [
+      22,
+      40
+    ],
+    "historical_box_area": 264.0,
+    "actual_box_area": 66.0,
+    "threshold_inflation": 4.0,
+    "old_effective_fill_fraction": 0.48,
+    "correct_fill_fraction": 0.12,
+    "old_bins": 4096,
+    "new_bins": 512,
+    "odd_dimensions_note": "Production uses actual q.shape; odd sample counts are not approximated as exactly fourfold."
+  },
+  "D5": {
+    "proof_source": "review-fixes/tests/test_r21_07_invariants.py",
+    "policy": "One private immutable endpoint snapshot; exact evidence pixels and causal decisions are compared to 0aca786d."
+  }
+}

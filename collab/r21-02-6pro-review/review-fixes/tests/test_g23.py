@@ -114,21 +114,25 @@ def generic_examples(ns):
     return {'additional_examples':pair+shop,'guidance':text,'real_mount_rate_claimed':False}
 
 
-class CountingNumpy:
-    def __init__(self): self.edge_allocations = 0
-    def __getattr__(self, name): return getattr(np,name)
-    def zeros(self, *args, **kwargs):
-        self.edge_allocations += 1
-        return np.zeros(*args, **kwargs)
-
-
 def checked_scan(ns, pixels):
-    original = ns['_BENP']; counter = CountingNumpy(); ns['_BENP'] = counter
+    """Observe actual directional work, independent of allocation strategy."""
+    original = ns['_rgb_abs_max']; calls = []
+    def counted(a, b):
+        value = original(a, b)
+        calls.append(value)
+        return value
+    ns['_rgb_abs_max'] = counted
     try:
         boxes = ns['be_ui_candidates'](pixels)
     finally:
-        ns['_BENP'] = original
-    return boxes,counter.edge_allocations
+        ns['_rgb_abs_max'] = original
+    h, w = pixels.shape[:2]
+    sy, sx = (h + 63)//64, (w + 95)//96
+    sh, sw = (h + sy - 1)//sy, (w + sx - 1)//sx
+    require(len(calls) == 2, 'each invocation must compute exactly one vertical/horizontal magnitude pair')
+    require([v.shape for v in calls] == [(sh-1, sw), (sh, sw-1)], 'bounded work geometry or directional order differs')
+    require(not np.shares_memory(*calls), 'directional magnitudes must remain independent')
+    return boxes,len(calls)
 
 
 def low_contrast(ns):
@@ -137,14 +141,14 @@ def low_contrast(ns):
     for count in (1,2):
         boxes,passes=checked_scan(ns,panel(shapes[:count]))
         require(len(boxes)>=count,f'{count} low-contrast button(s) not recovered: {boxes}')
-        require(passes==2,'low-contrast deficit must use exactly strict then relaxed scans')
+        require(passes==2,'low-contrast deficit must share exactly one directional gradient pair')
         results.append({'buttons':count,'boxes':boxes,'passes':passes})
     # One/two strict proposals must still permit relaxed additions.
     three=[(4,8,16,14,80),(28,19,41,25,80),(7,30,20,36,50)]
     for strict_count in (1,2):
         fixture=[tuple(list(s[:4])+[80 if i<strict_count else 50]) for i,s in enumerate(three)]
         boxes,passes=checked_scan(ns,panel(fixture))
-        require(len(boxes)>=3 and passes==2,f'{strict_count} strict proposals wrongly suppressed fallback')
+        require(len(boxes)>=3 and passes==2,f'{strict_count} strict proposals wrongly suppressed fallback or recomputed gradients')
         results.append({'strict_boxes_before_fallback':strict_count,'boxes':boxes,'passes':passes})
     return results
 
@@ -164,26 +168,54 @@ def relaxed_hud_threshold(ns):
 
 def strict_fastpath_and_cache(ns):
     pixels=panel([(4,8,16,14,80),(28,19,41,25,80),(7,30,20,36,80)])
-    boxes,passes=checked_scan(ns,pixels)
-    require(len(boxes)>=3 and passes==1,'strict >=3 path performed an extra scan')
-    original=ns['_BENP'];counter=CountingNumpy();ns['_BENP']=counter
+    original_foreground = {name: ns[name] for name in ('ctl_blobs', '_be_foreground_components') if name in ns}
+    original_magnitude = ns['_rgb_abs_max']; thresholds = []
+    class CheckedMagnitude(np.ndarray):
+        def __gt__(self, threshold):
+            thresholds.append(float(threshold))
+            return np.asarray(self) > threshold
+    def checked_magnitude(a, b):
+        return original_magnitude(a, b).view(CheckedMagnitude)
+    def forbidden_blobs(*args, **kwargs):
+        raise AssertionError('strict >=3 path unnecessarily entered foreground component recovery')
+    ns['_rgb_abs_max'] = checked_magnitude
+    for name in original_foreground:
+        ns[name] = forbidden_blobs
+    try:
+        boxes,passes=checked_scan(ns,pixels)
+    finally:
+        ns['_rgb_abs_max'] = original_magnitude
+        ns.update(original_foreground)
+    require(thresholds == [34, 34], 'strict >=3 path must evaluate only its two >34 masks and skip >22 masks')
+    require(len(boxes)>=3 and passes==2,'strict >=3 path lost proposals or recomputed directional magnitudes')
+    for x0,y0,x1,y1,_ in [(4,8,16,14,80),(28,19,41,25,80),(7,30,20,36,80)]:
+        require(any(x0*999//56 <= b[0] <= x1*999//56 and y0*999//40 <= b[1] <= y1*999//40 for b in boxes),
+                'strict early return lost a true button center')
+    original=ns['_rgb_abs_max']; calls=[]
+    def counted(a,b):
+        value=original(a,b);calls.append(value);return value
+    ns['_rgb_abs_max']=counted
     ns['be_production_ui_cache_clear']()
     try:
         fn=ns['be_production_ui_candidates'];kwargs=dict(episode=(1,1,1),crop=(0,0,112,80),visual_id=('jpeg','synthetic-A'))
-        first=fn(pixels,**kwargs);after_miss=counter.edge_allocations
+        first=fn(pixels,**kwargs);after_miss=len(calls)
         require(not ns['_be_ui_cache_last_hit'],'cold production cache unexpectedly hit')
         second=fn(pixels.copy(),**kwargs)
-        require(first is second and ns['_be_ui_cache_last_hit'] and counter.edge_allocations==after_miss,
+        require(first is second and ns['_be_ui_cache_last_hit'] and len(calls)==after_miss,
                 'identical visual/episode/crop did not reuse production cached boxes')
+        require(first == boxes and after_miss == 2, 'production miss differs from uncached source or reused stale work')
         for change in ({'visual_id':('jpeg','synthetic-B')},{'crop':(1,0,112,80)},{'episode':(2,1,2)}):
-            before=counter.edge_allocations
-            fn(pixels,**{**kwargs,**change})
-            require(not ns['_be_ui_cache_last_hit'] and counter.edge_allocations==before+1,'cache drift did not rescan exactly once')
+            before=len(calls)
+            refreshed=fn(pixels,**{**kwargs,**change})
+            require(not ns['_be_ui_cache_last_hit'] and len(calls)==before+2,'cache drift did not recompute one gradient pair')
+            require(refreshed == boxes, 'cache invalidation changed candidate bytes')
     finally:
-        ns['_BENP']=original;ns['be_production_ui_cache_clear']()
-    return {'strict_boxes':boxes,'strict_passes':passes,'cache_hit_extra_edge_allocations':0,
+        ns['_rgb_abs_max']=original;ns['be_production_ui_cache_clear']()
+    return {'strict_boxes':boxes,'strict_directional_operations':passes,'strict_comparison_thresholds':thresholds,
+            'foreground_recovery_sentinels':list(original_foreground),
+            'cache_hit_extra_gradient_operations':0,
             'cache_invalidation_inputs':['visual_id','crop','episode'],
-            'measurement_kind':'branch/allocation count, not a latency benchmark'}
+            'measurement_kind':'directional work and foreground fallback sentinel; no allocation-count assumption or latency claim'}
 
 
 def internal_lines_and_bounds(ns):

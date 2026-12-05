@@ -1,0 +1,109 @@
+{
+  "game": "s21_survivor_draft",
+  "seed": 42,
+  "episode_frames": 12000,
+  "order": [
+    "rtc",
+    "baseline"
+  ],
+  "arms": {
+    "rtc": {
+      "arm": "rtc",
+      "game": "s21_survivor_draft",
+      "seed": 42,
+      "frames": 12000,
+      "raw_score": 2054,
+      "score_source": "forge_best_score",
+      "missed_grids": 0,
+      "eligible_grids": 2999,
+      "steps": 2999,
+      "hud": [],
+      "controller_active_grids": 2807,
+      "coach_think": 2000,
+      "deadline": {
+        "submitted": 44,
+        "prefetched": 36,
+        "applied": 22,
+        "stale": 22,
+        "cancelled": 30,
+        "protected": 2510,
+        "errors": 0,
+        "busy": 0,
+        "tracker_skipped": 0,
+        "tap_prefetched": 0
+      },
+      "coach": {
+        "calls": 83,
+        "fallbacks": 3,
+        "think_chars": 82040,
+        "seconds": 363.2250587940216,
+        "prompt_tokens": 2514740,
+        "cached_tokens": 2035136,
+        "trims": 11,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "feature_flags": {
+        "GGA_RTC_PREFETCH": "1",
+        "GGA_BORROWED_EYES_CTL": "0"
+      },
+      "agent_sha256": "6af17949ed2a989997870e077656947d6d5437078ee28ca2e8a80554e4d1af08",
+      "drive": [
+        {
+          "uri": "mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/b/s21_survivor_draft/rtc.json",
+          "sha256": "1f3fb17a9af1ee3b953aac7136b7b1f670927e83913cc5d9db99392132e7e6db"
+        },
+        {
+          "uri": "mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/b/s21_survivor_draft/rtc.trace.json",
+          "sha256": "65b281c410d2b08ac2532de5e66d9f91da4043c586247402264ba3188ff02761"
+        }
+      ]
+    },
+    "baseline": {
+      "arm": "baseline",
+      "game": "s21_survivor_draft",
+      "seed": 42,
+      "frames": 12000,
+      "raw_score": 2142,
+      "score_source": "forge_best_score",
+      "missed_grids": 142,
+      "eligible_grids": 2999,
+      "steps": 2857,
+      "hud": [],
+      "controller_active_grids": 2733,
+      "coach_think": 2000,
+      "deadline": {},
+      "coach": {
+        "calls": 91,
+        "fallbacks": 0,
+        "think_chars": 43629,
+        "seconds": 274.9883677959442,
+        "prompt_tokens": 2825858,
+        "cached_tokens": 2321536,
+        "trims": 11,
+        "errors": 0,
+        "think_in_content": 0
+      },
+      "feature_flags": {
+        "GGA_RTC_PREFETCH": "0",
+        "GGA_BORROWED_EYES_CTL": "0"
+      },
+      "agent_sha256": "1d9c5e715f71470e17e05ff71d702bdd69d05422b2b1ea80c256779e8974e4a6",
+      "drive": [
+        {
+          "uri": "mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/b/s21_survivor_draft/baseline.json",
+          "sha256": "24f954cd9925142e730c422af00a448a1c275e463ad8b859a565b1f7762ecee7"
+        },
+        {
+          "uri": "mydrive:gga_game_pool/g4_stage2/rush_argon_20261204/b/s21_survivor_draft/baseline.trace.json",
+          "sha256": "1a6de6da2e8442acfa67ce9f17daca5c29e0a7da441e51553c357af93ec44516"
+        }
+      ]
+    }
+  },
+  "raw_delta": -88,
+  "rtc_cpu_gate_override": "2b1d1458ee0f7286df3b80c4945e552d53f4de337fc991021a4a62aefe781bfd",
+  "missed_grid_delta": -142,
+  "active_grid_delta": 74,
+  "survivor_raw_floor_passed": true
+}

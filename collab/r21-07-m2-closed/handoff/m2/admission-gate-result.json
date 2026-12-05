@@ -1,0 +1,11 @@
+{
+  "schema": "gga.r21-02.admission_result.v1",
+  "order_id": "R21-02",
+  "ok": true,
+  "games": 34,
+  "frames": 68,
+  "blocked_count": 0,
+  "inventory_sha256": "b9f3b106c2cc1fdc959c5d8355d201aaca29fb9286bedbcaaab57768000fc006",
+  "prior_block_evidence_preserved": true,
+  "manifest": "D:\\Codex\\Artifacts\\gga-r21-02\\prepare\\admission-gate-manifest.json"
+}

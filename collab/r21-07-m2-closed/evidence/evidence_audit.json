@@ -1,0 +1,714 @@
+{
+  "schema": "gga.r21-07.independent_handoff_recomputation.v1",
+  "archive_sha256": null,
+  "original_ingest_archive_sha256": "6e3105d9e46ce351fc50fe1e7b54b05fc3be5c760556f37e8baf31701054433a",
+  "hash_verified_member_count": 89,
+  "sealed_frame_reads": 0,
+  "admission": {
+    "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
+    "games": 34,
+    "frames": 68,
+    "splits": {
+      "wild_stress": 10,
+      "replicated_dev": 58
+    },
+    "rows": [
+      {
+        "asset_id": "gameworld_01_2048@t15",
+        "archive_path": "snapshots/gameworld_01_2048@t15/F_curr.jpg",
+        "sha256": "5b45870316a1920c4506b96cc1914bf1783d139e62bf527f0f538e9638e6d39b",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_01_2048@t20",
+        "archive_path": "snapshots/gameworld_01_2048@t20/F_curr.jpg",
+        "sha256": "5b45870316a1920c4506b96cc1914bf1783d139e62bf527f0f538e9638e6d39b",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_05_breakout@t15",
+        "archive_path": "snapshots/gameworld_05_breakout@t15/F_curr.jpg",
+        "sha256": "4a3e87c92c647a82d6c7443962c543640cfdf7d9529e59e159288141050e11f7",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_05_breakout@t20",
+        "archive_path": "snapshots/gameworld_05_breakout@t20/F_curr.jpg",
+        "sha256": "520b39f41ab81cbdaf8f06ecb7dc9da39e710c95853194b936144dafeb7348e8",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_19_minesweeper@t15",
+        "archive_path": "snapshots/gameworld_19_minesweeper@t15/F_curr.jpg",
+        "sha256": "a7bd3ddec341e754a755d8370f3b7be1f78ba1cf7d294eaad7e7fb2b866e35d2",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_19_minesweeper@t20",
+        "archive_path": "snapshots/gameworld_19_minesweeper@t20/F_curr.jpg",
+        "sha256": "a7bd3ddec341e754a755d8370f3b7be1f78ba1cf7d294eaad7e7fb2b866e35d2",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_23_pacman@t15",
+        "archive_path": "snapshots/gameworld_23_pacman@t15/F_curr.jpg",
+        "sha256": "40acd8472dd994480b3e7b9a7fd6294ea2f0cc857dab57c0c46049a22477edf4",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_23_pacman@t20",
+        "archive_path": "snapshots/gameworld_23_pacman@t20/F_curr.jpg",
+        "sha256": "8b55b06108c2a3f79109ca717bea212fcc091a1eb3ed155c3fe7f5795f2b4c7b",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_29_tetris@t15",
+        "archive_path": "snapshots/gameworld_29_tetris@t15/F_curr.jpg",
+        "sha256": "487cb61db8d01a5a49852698a65e21b80fa596213fe826f97c7c1a6b40e8d1c9",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "gameworld_29_tetris@t20",
+        "archive_path": "snapshots/gameworld_29_tetris@t20/F_curr.jpg",
+        "sha256": "bad8485c1b4e81a2a41388c4ced3dd6f5dd990e628522994146631ddd3cc98f5",
+        "canonical_split": "wild_stress",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_apollo@t15",
+        "archive_path": "snapshots/replicated_autopilot_apollo@t15/F_curr.jpg",
+        "sha256": "2ff020d12ef5cf960a71deb68b70308663c73cec9f85053e74fef92d95251148",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_apollo@t20",
+        "archive_path": "snapshots/replicated_autopilot_apollo@t20/F_curr.jpg",
+        "sha256": "b15f64b1c56a7f5b25d663699f20497469386b18515fcce21fab129263ba48dd",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_dank_tomb@t15",
+        "archive_path": "snapshots/replicated_autopilot_dank_tomb@t15/F_curr.jpg",
+        "sha256": "5a6d113629566a1ff216a10d52691bbfddd04dddbb186c9e4e57845560afb1e7",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_dank_tomb@t20",
+        "archive_path": "snapshots/replicated_autopilot_dank_tomb@t20/F_curr.jpg",
+        "sha256": "5a6d113629566a1ff216a10d52691bbfddd04dddbb186c9e4e57845560afb1e7",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_debbies_diner_derby@t15",
+        "archive_path": "snapshots/replicated_autopilot_debbies_diner_derby@t15/F_curr.jpg",
+        "sha256": "f1908467297fcc484fa1a154780a6e273c01a98b8488b6ac6824407cffd41345",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_debbies_diner_derby@t20",
+        "archive_path": "snapshots/replicated_autopilot_debbies_diner_derby@t20/F_curr.jpg",
+        "sha256": "f8eb181fbd41d2277c5c4dd00ac6c0d2cab9a35347b7b5c87e95e38d898aa63b",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_dusk_child@t15",
+        "archive_path": "snapshots/replicated_autopilot_dusk_child@t15/F_curr.jpg",
+        "sha256": "360d2d7463826feac49d74f283c659b64b0c4e58dc89f8ad47d6c0da3ca42b4f",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_dusk_child@t20",
+        "archive_path": "snapshots/replicated_autopilot_dusk_child@t20/F_curr.jpg",
+        "sha256": "62481d9844d62af79a88e3a778b19acbda95d7784a1f9776b0c24c3d4760d8a6",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_give_up@t15",
+        "archive_path": "snapshots/replicated_autopilot_give_up@t15/F_curr.jpg",
+        "sha256": "14bc3cdb9dcf656d984ab86eac26a76600544012e4cd1aa8d026e6d0420e7c4d",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_give_up@t20",
+        "archive_path": "snapshots/replicated_autopilot_give_up@t20/F_curr.jpg",
+        "sha256": "14bc3cdb9dcf656d984ab86eac26a76600544012e4cd1aa8d026e6d0420e7c4d",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_golf_sunday@t15",
+        "archive_path": "snapshots/replicated_autopilot_golf_sunday@t15/F_curr.jpg",
+        "sha256": "fae6f8607ae0115520020da9923ca4a81aaca09b0694349ef8914790af16b7da",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_golf_sunday@t20",
+        "archive_path": "snapshots/replicated_autopilot_golf_sunday@t20/F_curr.jpg",
+        "sha256": "fae6f8607ae0115520020da9923ca4a81aaca09b0694349ef8914790af16b7da",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_looper@t15",
+        "archive_path": "snapshots/replicated_autopilot_looper@t15/F_curr.jpg",
+        "sha256": "985c15c6b4a6a9bbd76afd1b93112dd02edc6b69ad0ebd747c32e6a287fada02",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_looper@t20",
+        "archive_path": "snapshots/replicated_autopilot_looper@t20/F_curr.jpg",
+        "sha256": "985c15c6b4a6a9bbd76afd1b93112dd02edc6b69ad0ebd747c32e6a287fada02",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_shrubnaut@t15",
+        "archive_path": "snapshots/replicated_autopilot_shrubnaut@t15/F_curr.jpg",
+        "sha256": "32e32af1f337e95c405570b58c1ff06f6cdad725681a916ba2abe758cb044969",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_shrubnaut@t20",
+        "archive_path": "snapshots/replicated_autopilot_shrubnaut@t20/F_curr.jpg",
+        "sha256": "f6b999d210b03b5f34d93fecb65a9d03601e3144e25220cb81a606ea99cd7601",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_the_sun_and_moon@t15",
+        "archive_path": "snapshots/replicated_autopilot_the_sun_and_moon@t15/F_curr.jpg",
+        "sha256": "1d1f289e67b0a90e33268319ed40c4620c625f54456e0778115a56766c9446b9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_the_sun_and_moon@t20",
+        "archive_path": "snapshots/replicated_autopilot_the_sun_and_moon@t20/F_curr.jpg",
+        "sha256": "1d1f289e67b0a90e33268319ed40c4620c625f54456e0778115a56766c9446b9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_ufo_swamp_odyssey@t15",
+        "archive_path": "snapshots/replicated_autopilot_ufo_swamp_odyssey@t15/F_curr.jpg",
+        "sha256": "43ed18f00be5569a455e2809c4edef463f58950cdae6c1a481c4c2f65851eae9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_autopilot_ufo_swamp_odyssey@t20",
+        "archive_path": "snapshots/replicated_autopilot_ufo_swamp_odyssey@t20/F_curr.jpg",
+        "sha256": "497f7466cc98cf64bad044b3f6494e3ccf0b318bc280b6c91f9b95cb6560e5b6",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_block_coding_games@t15",
+        "archive_path": "snapshots/replicated_fredygames_block_coding_games@t15/F_curr.jpg",
+        "sha256": "38321f8843253db152a24e3153131d95fce7eb3800486abd503bfa11922fec1a",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_block_coding_games@t20",
+        "archive_path": "snapshots/replicated_fredygames_block_coding_games@t20/F_curr.jpg",
+        "sha256": "38321f8843253db152a24e3153131d95fce7eb3800486abd503bfa11922fec1a",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_cellular_automata@t15",
+        "archive_path": "snapshots/replicated_fredygames_cellular_automata@t15/F_curr.jpg",
+        "sha256": "02d3740fbbe228f304c024c419c25ac0de73b7667cfcca1bd6aa74cb94145ce9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_cellular_automata@t20",
+        "archive_path": "snapshots/replicated_fredygames_cellular_automata@t20/F_curr.jpg",
+        "sha256": "02d3740fbbe228f304c024c419c25ac0de73b7667cfcca1bd6aa74cb94145ce9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_cruel_mines@t15",
+        "archive_path": "snapshots/replicated_fredygames_cruel_mines@t15/F_curr.jpg",
+        "sha256": "9e8285f00067401717c7932a408737c2d856c28ecb2d5647aed42c07f2f7065c",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_cruel_mines@t20",
+        "archive_path": "snapshots/replicated_fredygames_cruel_mines@t20/F_curr.jpg",
+        "sha256": "2cd813fd0184de0af67d57bac2bca7b72c3e4b610c9a7999eeb7f5557a581105",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_gomoku@t15",
+        "archive_path": "snapshots/replicated_fredygames_gomoku@t15/F_curr.jpg",
+        "sha256": "7eaaa8bccca29d2a23795b6e242566acc2c499c12e3d47a8d48e65d01f135533",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_gomoku@t20",
+        "archive_path": "snapshots/replicated_fredygames_gomoku@t20/F_curr.jpg",
+        "sha256": "7eaaa8bccca29d2a23795b6e242566acc2c499c12e3d47a8d48e65d01f135533",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_grid_garden@t15",
+        "archive_path": "snapshots/replicated_fredygames_grid_garden@t15/F_curr.jpg",
+        "sha256": "abccb416f766b68390b81fa6fcc2e8e3a6a84bd8038df66e3ad955d059173bb3",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_grid_garden@t20",
+        "archive_path": "snapshots/replicated_fredygames_grid_garden@t20/F_curr.jpg",
+        "sha256": "abccb416f766b68390b81fa6fcc2e8e3a6a84bd8038df66e3ad955d059173bb3",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_hanafuda_koi_koi@t15",
+        "archive_path": "snapshots/replicated_fredygames_hanafuda_koi_koi@t15/F_curr.jpg",
+        "sha256": "2203f34b7613dbe0df3f8c56a4a439c72b7274efead068b5f05105654d3776e5",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_hanafuda_koi_koi@t20",
+        "archive_path": "snapshots/replicated_fredygames_hanafuda_koi_koi@t20/F_curr.jpg",
+        "sha256": "2203f34b7613dbe0df3f8c56a4a439c72b7274efead068b5f05105654d3776e5",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_hexa_battle@t15",
+        "archive_path": "snapshots/replicated_fredygames_hexa_battle@t15/F_curr.jpg",
+        "sha256": "ece32a3e2595735881e1dc23708250d590d1311bf61a04eff7461a0795a220e1",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_hexa_battle@t20",
+        "archive_path": "snapshots/replicated_fredygames_hexa_battle@t20/F_curr.jpg",
+        "sha256": "ece32a3e2595735881e1dc23708250d590d1311bf61a04eff7461a0795a220e1",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_signalworks@t15",
+        "archive_path": "snapshots/replicated_fredygames_signalworks@t15/F_curr.jpg",
+        "sha256": "2ed4e9ef7a193d5351dd8192682ed263043f21a20ca67245db5caaa3175de3d9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_signalworks@t20",
+        "archive_path": "snapshots/replicated_fredygames_signalworks@t20/F_curr.jpg",
+        "sha256": "2ed4e9ef7a193d5351dd8192682ed263043f21a20ca67245db5caaa3175de3d9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_tenka_world_conquest@t15",
+        "archive_path": "snapshots/replicated_fredygames_tenka_world_conquest@t15/F_curr.jpg",
+        "sha256": "926d50b076a05ad8b59a2b3149c201550bb784da2caf297c0faedbdff4993c3d",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_tenka_world_conquest@t20",
+        "archive_path": "snapshots/replicated_fredygames_tenka_world_conquest@t20/F_curr.jpg",
+        "sha256": "926d50b076a05ad8b59a2b3149c201550bb784da2caf297c0faedbdff4993c3d",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_vimmonsters_academy@t15",
+        "archive_path": "snapshots/replicated_fredygames_vimmonsters_academy@t15/F_curr.jpg",
+        "sha256": "160e89418326357b392a8d199bf1554b87056b72d567cbc4d739603dc8ef9d12",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_vimmonsters_academy@t20",
+        "archive_path": "snapshots/replicated_fredygames_vimmonsters_academy@t20/F_curr.jpg",
+        "sha256": "160e89418326357b392a8d199bf1554b87056b72d567cbc4d739603dc8ef9d12",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_word_pluck@t15",
+        "archive_path": "snapshots/replicated_fredygames_word_pluck@t15/F_curr.jpg",
+        "sha256": "77e25f8648aa7cb024379aff3c1f82aa2611c767768a01b79f39d2861e1e9645",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_fredygames_word_pluck@t20",
+        "archive_path": "snapshots/replicated_fredygames_word_pluck@t20/F_curr.jpg",
+        "sha256": "5d0f2d8aacb07256d196c0246c5df02219b789b58b84b7aab95c7fbe0dd631f3",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_13th_floor@t15",
+        "archive_path": "snapshots/replicated_neighbors_13th_floor@t15/F_curr.jpg",
+        "sha256": "5a64f1e309bad77ffe2bde91d7ba777eff2002245dda2e919adce9290d6d39a5",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_13th_floor@t20",
+        "archive_path": "snapshots/replicated_neighbors_13th_floor@t20/F_curr.jpg",
+        "sha256": "ecb9591583e0d9afe96cdec1bf0df1b4230a3b017f7f8d2a3b55085b5728f81e",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_a_dance_of_fire_and_ice@t15",
+        "archive_path": "snapshots/replicated_neighbors_a_dance_of_fire_and_ice@t15/F_curr.jpg",
+        "sha256": "5e7e46d3b8eb051f63c201281fc93bdae6508fa136c5d024ac5b51f91c9ab98d",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_a_dance_of_fire_and_ice@t20",
+        "archive_path": "snapshots/replicated_neighbors_a_dance_of_fire_and_ice@t20/F_curr.jpg",
+        "sha256": "ca08f3e3cd2731270736602efdbf88b5e1df2bc919855ebdb1e29b3458890b3e",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_assemblox@t15",
+        "archive_path": "snapshots/replicated_neighbors_assemblox@t15/F_curr.jpg",
+        "sha256": "575e3ff410f69571e5daf8b3fe954bceacf3cca5037865597000173349b7281f",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_assemblox@t20",
+        "archive_path": "snapshots/replicated_neighbors_assemblox@t20/F_curr.jpg",
+        "sha256": "b8e0f762e234a1e38c049097a452f30e70a578fa27e3bbf7f05b73f6d294cd11",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_five_floors_to_victory@t15",
+        "archive_path": "snapshots/replicated_neighbors_five_floors_to_victory@t15/F_curr.jpg",
+        "sha256": "f20ae6f9336830f960ad646d3359437309872bf13302edb7183c262060d3754c",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_five_floors_to_victory@t20",
+        "archive_path": "snapshots/replicated_neighbors_five_floors_to_victory@t20/F_curr.jpg",
+        "sha256": "f20ae6f9336830f960ad646d3359437309872bf13302edb7183c262060d3754c",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_typing_is_fishing@t15",
+        "archive_path": "snapshots/replicated_neighbors_typing_is_fishing@t15/F_curr.jpg",
+        "sha256": "d4e4c0bf7d8390cc66c2767caa94796d7f66a67bec3170c56c5ebb4dbaf71069",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "replicated_neighbors_typing_is_fishing@t20",
+        "archive_path": "snapshots/replicated_neighbors_typing_is_fishing@t20/F_curr.jpg",
+        "sha256": "d4e4c0bf7d8390cc66c2767caa94796d7f66a67bec3170c56c5ebb4dbaf71069",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "synthetic_batch2_S36_slingshot_arc@t15",
+        "archive_path": "snapshots/synthetic_batch2_S36_slingshot_arc@t15/F_curr.jpg",
+        "sha256": "6b30466c0a2328fa372f8a0282d571a570e79118c7444b41cb01bb66ab4e3399",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "synthetic_batch2_S36_slingshot_arc@t20",
+        "archive_path": "snapshots/synthetic_batch2_S36_slingshot_arc@t20/F_curr.jpg",
+        "sha256": "6b30466c0a2328fa372f8a0282d571a570e79118c7444b41cb01bb66ab4e3399",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "synthetic_batch2_S38_chrono_rhythm@t15",
+        "archive_path": "snapshots/synthetic_batch2_S38_chrono_rhythm@t15/F_curr.jpg",
+        "sha256": "79bb4231ff92b8a245bc6ca427edb771a6ce7ee61e86c79eec615cbcf57700f4",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "synthetic_batch2_S38_chrono_rhythm@t20",
+        "archive_path": "snapshots/synthetic_batch2_S38_chrono_rhythm@t20/F_curr.jpg",
+        "sha256": "dca92d4caddf071d77c795ff27cef91a9d8865d8171a24109495f87d7a474be9",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "synthetic_batch2_S39_relic_draft@t15",
+        "archive_path": "snapshots/synthetic_batch2_S39_relic_draft@t15/F_curr.jpg",
+        "sha256": "ac405392e946fc5737afb1afb261c47ed65999f4ea7848a6cac185393ec4fd9b",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      },
+      {
+        "asset_id": "synthetic_batch2_S39_relic_draft@t20",
+        "archive_path": "snapshots/synthetic_batch2_S39_relic_draft@t20/F_curr.jpg",
+        "sha256": "ac405392e946fc5737afb1afb261c47ed65999f4ea7848a6cac185393ec4fd9b",
+        "canonical_split": "replicated_dev",
+        "admission_verified": true
+      }
+    ]
+  },
+  "m1": {
+    "samples": 59,
+    "p50_ms": 26.917900002445094,
+    "p95_ms": 45.14069999277126,
+    "max_ms": 48.773100003018044,
+    "eligible": 59,
+    "missed": 0,
+    "accepted_non_skip": 24,
+    "nonterminal_non_skip": 23,
+    "scope": "historical 240-frame CPU functional validation; 350 ms actor mock; no Coach; no score reader",
+    "candidate_notebook_sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+    "agent_sha256": "f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3",
+    "commit_sha": null,
+    "requires_new_frozen_sha_m1_recheck": true
+  },
+  "m3": {
+    "scope": "historical B 600s Survivor Draft seed 42; R20 development comparison",
+    "rows": {
+      "baseline": {
+        "frames": 12000,
+        "eligible_grids": 2999,
+        "measured_rows": 2857,
+        "gap_sum": 142,
+        "inferred_gap_sum": 142,
+        "terminal_gap": 0,
+        "missed_grids": 142,
+        "raw_score_archived_summary": 2142,
+        "raw_score_source": "forge_best_score",
+        "controller_active_grids_archived_summary": 2733,
+        "agent_sha256": "1d9c5e715f71470e17e05ff71d702bdd69d05422b2b1ea80c256779e8974e4a6",
+        "tool_counts": {
+          "skip": 1049,
+          "sequence": 1785,
+          "click": 23
+        },
+        "coach_calls_summary": 91,
+        "coach_events_in_trace": 91
+      },
+      "rtc": {
+        "frames": 12000,
+        "eligible_grids": 2999,
+        "measured_rows": 2999,
+        "gap_sum": 0,
+        "inferred_gap_sum": 0,
+        "terminal_gap": 0,
+        "missed_grids": 0,
+        "raw_score_archived_summary": 2054,
+        "raw_score_source": "forge_best_score",
+        "controller_active_grids_archived_summary": 2807,
+        "agent_sha256": "6af17949ed2a989997870e077656947d6d5437078ee28ca2e8a80554e4d1af08",
+        "tool_counts": {
+          "skip": 2645,
+          "sequence": 325,
+          "click": 25,
+          "press_key": 4
+        },
+        "coach_calls_summary": 83,
+        "coach_events_in_trace": 82
+      }
+    },
+    "requires_new_frozen_sha_g4": true,
+    "raw_delta_archived_summary": -88,
+    "missed_grid_delta_recomputed": -142,
+    "limitations": [
+      "Raw scores and controller_active_grids lack per-frame derivation in supplied trace; summary consistency and hashes verified only.",
+      "RTC Coach summary counts 83 calls, while events.coach contains 82 events; no last-event record supplied to reconcile this.",
+      "Different historical agent hashes and feature flags; not new-SHA G4 evidence and not official Kaggle ranking evidence."
+    ]
+  },
+  "profile": {
+    "decision": "DIAGNOSTIC_ONLY",
+    "samples_per_condition": 12,
+    "warmup_per_condition": 5,
+    "raw_recomputed": {
+      "small": {
+        "cache_hits": 0,
+        "unique_jpegs": 12,
+        "stages": {
+          "evidence_ui": {
+            "samples": 12,
+            "p50_ms": 1.9607999999999999,
+            "p95_ms": 3.6405,
+            "max_ms": 3.6405
+          },
+          "ui_candidates": {
+            "samples": 12,
+            "p50_ms": 1.05315,
+            "p95_ms": 2.6096,
+            "max_ms": 2.6096
+          },
+          "resample": {
+            "samples": 12,
+            "p50_ms": 0.34775,
+            "p95_ms": 0.4309,
+            "max_ms": 0.4309
+          },
+          "hash": {
+            "samples": 12,
+            "p50_ms": 0.036750000000000005,
+            "p95_ms": 0.1114,
+            "max_ms": 0.1114
+          },
+          "ledger": {
+            "samples": 12,
+            "p50_ms": 0.37495,
+            "p95_ms": 0.5437,
+            "max_ms": 0.5437
+          }
+        }
+      },
+      "worst": {
+        "cache_hits": 0,
+        "unique_jpegs": 12,
+        "stages": {
+          "evidence_ui": {
+            "samples": 12,
+            "p50_ms": 7.265000000000001,
+            "p95_ms": 14.9514,
+            "max_ms": 14.9514
+          },
+          "ui_candidates": {
+            "samples": 12,
+            "p50_ms": 2.5999,
+            "p95_ms": 5.0327,
+            "max_ms": 5.0327
+          },
+          "resample": {
+            "samples": 12,
+            "p50_ms": 2.32835,
+            "p95_ms": 7.4364,
+            "max_ms": 7.4364
+          },
+          "hash": {
+            "samples": 12,
+            "p50_ms": 1.55445,
+            "p95_ms": 2.2839,
+            "max_ms": 2.2839
+          },
+          "ledger": {
+            "samples": 12,
+            "p50_ms": 0.5099,
+            "p95_ms": 0.722,
+            "max_ms": 0.722
+          }
+        }
+      }
+    },
+    "limitations": [
+      "fixed 12 timed samples per box after 5 warmup; not full benchmark_r21 270x2",
+      "supplemental profile only; does not replace M1/M2 sealed evidence or perf gate receipts"
+    ],
+    "does_not_match_prompt_2_13_and_3_02_ms": true
+  },
+  "m5": {
+    "status": "offline_plan_consistency_verified_only",
+    "base_repo": {
+      "path": "D:/Projects/generalist-gaming-agent",
+      "branch": "codex/r21-07-m2-closed",
+      "commit": "0aca786d82c85077809b7ad34b66ac287003dd1e"
+    },
+    "six_flags_required": {
+      "GGA_RTC_PREFETCH": "1",
+      "GGA_RTC_OPEN_HOLD_FIX": "1",
+      "GGA_BORROWED_EYES_CTL": "1",
+      "GGA_EYES_R4": "1",
+      "GGA_DEFEAT_MODAL_HANDOFF": "0",
+      "GGA_CONTROLLER_AUDIT": "1"
+    },
+    "deployment": {
+      "remote_root": "/content/gga-b-r21-07",
+      "shared_readonly": "/content/gga-public-pair",
+      "lane": "r21-07",
+      "runner_argv": [
+        "python3",
+        "-B",
+        "-u",
+        "/content/gga-b-r21-07/argon-coordinate.py",
+        "r21-07"
+      ],
+      "forbidden_argv": [
+        "python3",
+        "argon-coordinate.py",
+        "b"
+      ],
+      "forbidden_symlinks": [
+        "upstream"
+      ],
+      "forbidden_env_paths": [
+        "/content/gga-public-pair/upstream/o1",
+        "GGA_O1_DIR"
+      ],
+      "allowed_shared_symlinks": [
+        "prep.json",
+        "drive.conf",
+        "harness",
+        "official",
+        "browsers"
+      ]
+    },
+    "missing_release_evidence": [
+      "all five gates green on same candidate sha",
+      "production_cell20_frozen_receipt from warm prep (not synthetic)",
+      "durable four-game mirror sha on remote",
+      "controller explicit release authorization",
+      "no reuse of R21-06 stale zip"
+    ],
+    "external_trusted_runner_bytes_not_in_attachment": [
+      "g4_game_borrowed_eyes",
+      "argon_overlay_zip",
+      "clean_b_bootstrap_zip",
+      "build_r21_07_b_card"
+    ],
+    "routes_started": 0,
+    "gpu_colab_kaggle_operations": 0
+  },
+  "limitations": [
+    "Admission inventory CSV and per-frame pack.json are referenced by hashes but not present in the attachment; this audit binds to the supplied approved manifest.",
+    "M1 uses notebook/agent SHA256 identities; no exact Git commit SHA is supplied for those historical bytes.",
+    "All new-SHA M1/G4 performance and deployment receipts remain pending."
+  ]
+}

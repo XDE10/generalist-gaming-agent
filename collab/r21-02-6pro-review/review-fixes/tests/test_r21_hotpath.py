@@ -130,8 +130,12 @@ def run(old, new):
     case('phase_correlation_zero_semantic_drift',phase_correlation)
 
     def ui_edges():
+        # UI quality intentionally improves: use an independent geometric oracle,
+        # plus unchanged-work proofs, instead of freezing the obsolete detector.
         rng=np.random.default_rng(SEED+5)
+        truth_rng=np.random.default_rng(SEED+6)
         largest=0
+        gradient_calls=0
         for i in range(TRIALS):
             h,w=int(rng.integers(40,150)),int(rng.integers(56,200))
             view=rng.integers(0,256,(h,w,3),dtype=np.int16)
@@ -141,12 +145,41 @@ def run(old, new):
                     x0,x1=sorted(rng.integers(0,w,2).tolist())
                     y0,y1=sorted(rng.integers(0,h,2).tolist())
                     view[y0:y1,x0:x1]=rng.integers(80,256,3,dtype=np.int16)
-            want=old['be_ui_candidates'](view)
-            got=new['be_ui_candidates'](view)
-            require(want==got,f'UI edge proposals trial={i}')
-            largest=max(largest,len(got))
-        return dict(candidate_tuples_and_order_exact=True,largest_proposal_count=largest,
-                    strict_and_relaxed_edge_magnitudes_shared=True)
+            outputs=[]
+            for twin in (view,view.copy()):
+                original=new['_rgb_abs_max'];calls=[]
+                def counted(a,b):
+                    value=original(a,b);calls.append(value);return value
+                new['_rgb_abs_max']=counted
+                try:
+                    got=new['be_ui_candidates'](twin)
+                finally:
+                    new['_rgb_abs_max']=original
+                sy,sx=(h+63)//64,(w+95)//96
+                sh,sw=(h+sy-1)//sy,(w+sx-1)//sx
+                require(sh<=64 and sw<=96,f'work image bound trial={i}')
+                require(len(calls)==2,f'directional magnitude count trial={i}')
+                require([v.shape for v in calls]==[(sh-1,sw),(sh,sw-1)],f'directional work shape trial={i}')
+                require(not np.shares_memory(*calls),f'aliased gradient buffers trial={i}')
+                require(isinstance(got,tuple) and len(got)<=14,f'bounded immutable proposals trial={i}')
+                require(all(len(b)==6 and all(type(v) is int and 0<=v<=999 for v in b)
+                            and b[2]<=b[0]<=b[4] and b[3]<=b[1]<=b[5] for b in got),f'UI geometry trial={i}')
+                outputs.append(got);gradient_calls+=len(calls)
+            require(outputs[0]==outputs[1],f'UI exact twin determinism trial={i}')
+            largest=max(largest,len(outputs[0]))
+            # The ground truth is generated before detection, with one actual
+            # rectangle and no expected dependence on internal peak selection.
+            clean=np.full((40,56,3),20,dtype=np.int16)
+            x0,y0=int(truth_rng.integers(4,30)),int(truth_rng.integers(10,23))
+            x1,y1=x0+int(truth_rng.integers(10,18)),y0+int(truth_rng.integers(6,11))
+            clean[y0:y1,x0:x1]=20+int(truth_rng.integers(23,100))
+            truth=new['be_ui_candidates'](clean)
+            require(any(x0*999/56<b[0]<x1*999/56 and y0*999/40<b[1]<y1*999/40 for b in truth),
+                    f'ground-truth button not recovered trial={i}')
+        return dict(candidate_tuples_and_order_deterministic=True,largest_proposal_count=largest,
+                    strict_and_relaxed_edge_magnitudes_shared=True,gradient_operations=gradient_calls,
+                    independently_generated_button_recall=TRIALS,work_image_max=[64,96],
+                    baseline_tuple_comparison_replaced_by='stronger bounded-work and independent geometry properties; full grid/M2 families tested separately')
     case('UI_edge_reuse_exact_proposals',ui_edges)
 
     def sampling():

@@ -1,0 +1,42 @@
+{
+  "arm": "rtc",
+  "game": "s21_survivor_draft",
+  "seed": 42,
+  "frames": 12000,
+  "raw_score": 2054,
+  "score_source": "forge_best_score",
+  "missed_grids": 0,
+  "eligible_grids": 2999,
+  "steps": 2999,
+  "hud": [],
+  "controller_active_grids": 2807,
+  "coach_think": 2000,
+  "deadline": {
+    "submitted": 44,
+    "prefetched": 36,
+    "applied": 22,
+    "stale": 22,
+    "cancelled": 30,
+    "protected": 2510,
+    "errors": 0,
+    "busy": 0,
+    "tracker_skipped": 0,
+    "tap_prefetched": 0
+  },
+  "coach": {
+    "calls": 83,
+    "fallbacks": 3,
+    "think_chars": 82040,
+    "seconds": 363.2250587940216,
+    "prompt_tokens": 2514740,
+    "cached_tokens": 2035136,
+    "trims": 11,
+    "errors": 0,
+    "think_in_content": 0
+  },
+  "feature_flags": {
+    "GGA_RTC_PREFETCH": "1",
+    "GGA_BORROWED_EYES_CTL": "0"
+  },
+  "agent_sha256": "6af17949ed2a989997870e077656947d6d5437078ee28ca2e8a80554e4d1af08"
+}

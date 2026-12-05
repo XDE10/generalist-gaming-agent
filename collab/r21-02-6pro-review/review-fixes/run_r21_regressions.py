@@ -1,7 +1,7 @@
 """Run the pinned CPU regression suites, retaining assertions under python -O.
 
 No notebook startup/model cells, game fixtures, network or accelerator work is
-performed. Timing acceptance is a separate, exclusive run of benchmark_r21.py.
+performed. Timing acceptance is a separate, exclusive run of benchmark_r21_07.py.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def run(candidate, output, jobs=1, only=()):
+def run(candidate, output, jobs=1, only=(), candidate_sha=None):
     candidate = candidate.resolve()
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -45,6 +45,8 @@ def run(candidate, output, jobs=1, only=()):
         ('r21_causality', 'tests/test_r21_causality.py', ['--entry', candidate, '--baseline', before, '--output', '{out}']),
         ('r21_hotpath', 'tests/test_r21_hotpath.py', [candidate, '--baseline', before, '--out', '{out}']),
         ('r21_architecture', 'tests/test_r21_architecture.py', [candidate, before, '{out}']),
+        ('r21_m2_properties', 'tests/test_r21_m2_properties.py', [candidate, '{out}']),
+        ('r21_07_invariants', 'tests/test_r21_07_invariants.py', [candidate, '--baseline', HERE / 'history/0aca786d/entry.ipynb', '--out', '{out}']),
     ]
     names = {name for name, _, _ in plan}
     if set(only) - names:
@@ -52,13 +54,25 @@ def run(candidate, output, jobs=1, only=()):
     plan = [item for item in plan if not only or item[0] in only]
     pinned_paths = {candidate, candidate.parent / 'agent.py', manifest, original, before, old,
                     Path(__file__).resolve(), HERE / 'checked_test_runner.py', HERE / 'tests/runtime_loader.py',
-                    HERE / 'build_review.py', HERE / 'r21_performance_gate.py'}
+                    HERE / 'build_review.py', HERE / 'r21_performance_gate.py', HERE / 'history/0aca786d/entry.ipynb'}
     pinned_paths.update(HERE / script for _, script, _ in plan)
+    if any(name == 'r21_m2_properties' for name, _, _ in plan):
+        pinned_paths.add(HERE / 'r21_07_performance_gate.py')
     pinned_paths.update((HERE / 'patches').glob('*.py'))
     pinned = {str(path): sha(path) for path in sorted(pinned_paths)}
+    repo = Path(subprocess.check_output(['git', '-C', str(HERE), 'rev-parse', '--show-toplevel'], text=True).strip())
+    if candidate_sha is not None:
+        resolved = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', candidate_sha], text=True).strip()
+        if len(candidate_sha) != 40 or candidate_sha != resolved:
+            raise ValueError('pass the exact frozen 40-character candidate commit')
+        for path in pinned_paths:
+            relative = path.resolve().relative_to(repo).as_posix()
+            frozen = subprocess.check_output(['git', '-C', str(repo), 'show', candidate_sha + ':' + relative])
+            if hashlib.sha256(frozen).hexdigest() != pinned[str(path)]:
+                raise ValueError('regression input differs from frozen commit: ' + relative)
     tasks = [(mode, name, script, arguments) for mode in ('normal', 'optimized')
              for name, script, arguments in plan]
-    registration = dict(candidate_sha256=sha(candidate), agent_sha256=sha(candidate.parent/'agent.py'),
+    registration = dict(candidate_commit=candidate_sha, candidate_sha256=sha(candidate), agent_sha256=sha(candidate.parent/'agent.py'),
                         python=sys.executable, tests=[dict(mode=m, name=n, script=s) for m,n,s,_ in tasks],
                         source_sha256=pinned, parallel_jobs=jobs,
                         optimized_assertion_policy='test body and runtime fixture compile(optimize=0); candidate compile inherits interpreter python -O; both assertion and optimization sentinels checked',
@@ -105,12 +119,20 @@ def run(candidate, output, jobs=1, only=()):
         rows = list(pool.map(execute, tasks))
     changed = [path for path, digest in pinned.items() if sha(path) != digest]
     passed = sum(row['passed'] for row in rows)
-    report = dict(candidate_sha256=registration['candidate_sha256'], agent_sha256=registration['agent_sha256'],
+    report = dict(candidate_commit=candidate_sha, candidate_sha256=registration['candidate_sha256'], agent_sha256=registration['agent_sha256'],
                   decision='PASS_SCOPED' if passed == len(rows) and not changed else 'FAIL',
                   passed=passed, total=len(rows), changed_during_run=changed, suites=rows,
                   started_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(started)),
                   wall_seconds=time.time()-started, registration_sha256=sha(output/'registration.json'),
                   scope=registration['scope'])
+    original = [row for row in rows if row['name'] not in ('r21_m2_properties', 'r21_07_invariants')]
+    added = [row for row in rows if row['name'] == 'r21_m2_properties']
+    report['baseline_suites'] = dict(passed=sum(row['passed'] for row in original), total=len(original),
+                                    required_when_full=26)
+    report['added_m2_suites'] = dict(passed=sum(row['passed'] for row in added), total=len(added),
+                                   required_when_full=2)
+    invariant = [row for row in rows if row['name'] == 'r21_07_invariants']
+    report['added_invariant_suites'] = dict(passed=sum(row['passed'] for row in invariant), total=len(invariant), required_when_full=2)
     (output/'summary.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -121,8 +143,9 @@ if __name__ == '__main__':
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--jobs', type=int, choices=(1,2,3), default=1)
     parser.add_argument('--only', nargs='*', default=())
+    parser.add_argument('--candidate-sha', help='exact frozen Git commit; verify all test/build inputs against it')
     args = parser.parse_args()
-    summary = run(args.candidate, args.out, args.jobs, args.only)
+    summary = run(args.candidate, args.out, args.jobs, args.only, args.candidate_sha)
     print(json.dumps(dict(decision=summary['decision'], passed=summary['passed'], total=summary['total'],
                           changed_during_run=summary['changed_during_run'])), flush=True)
     raise SystemExit(summary['decision'] != 'PASS_SCOPED')

@@ -1,0 +1,550 @@
+{
+  "scope": "All 68 admitted pack SHA256 values were independently checked on authorized device before extracting only viewport metadata; no frame or sealed asset read on device.",
+  "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
+  "rows": [
+    {
+      "asset_id": "gameworld_01_2048@t15",
+      "pack_sha256": "9f93aab113d3ba575e9e51594b7add7ab9f3e152a9b266245d21a1180ba287a6",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_01_2048@t20",
+      "pack_sha256": "e3000fa94adfe023496a7e655fe08e3ae22699ee2338045dfcd093e97c4c53e3",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_05_breakout@t15",
+      "pack_sha256": "504dde4707db03c679d1adcda54e9186e538751b4926789ae6d924a4178ae063",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_05_breakout@t20",
+      "pack_sha256": "91ed1518cb5d782a1ffa549afa2c987a0495b85758e4667ef7db259f5be8cebc",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_19_minesweeper@t15",
+      "pack_sha256": "44c4e725c0ae5d2277e55b88e9095872567dbecd8bcd725f8930846a2f8fe563",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_19_minesweeper@t20",
+      "pack_sha256": "0b839115d0e67cd2c81849759847628e74779bad5a01622a30ac94d3694cda5a",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_23_pacman@t15",
+      "pack_sha256": "b19b8e8483c0e203159462ddb06056f54d2b22109c3c8ab65028d408c633c852",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_23_pacman@t20",
+      "pack_sha256": "72d953e1cfb2bef1e11e5990fa80f373fb83db89c44b7a4c5fc7336c6ffcf398",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_29_tetris@t15",
+      "pack_sha256": "51b15c0842a8686536bf3a0fe1efdf85202e7ee4cdbd298c056006a9e179e7e0",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "gameworld_29_tetris@t20",
+      "pack_sha256": "230d25df6fbe6eff04a07b8d07be3baf2f01b7d694f0cebada3c0c76c3194323",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_apollo@t15",
+      "pack_sha256": "a785cc6c3ce79282a4e85638d7315f7e5dcd75360e1584e4d0371a379779befd",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_apollo@t20",
+      "pack_sha256": "8fc26a5aadc60a634a56457e82ea47c779b15aa00aa4c32dcb025805131ddddd",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_dank_tomb@t15",
+      "pack_sha256": "f0d96406b5641adf3ef3a10d071762503aec7bee8695afcdfa7cbda945a4fd65",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_dank_tomb@t20",
+      "pack_sha256": "80f82a78b6eb79ee403e4500b86daa1fb48d38a3b059b56e800efa4694e157ef",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_debbies_diner_derby@t15",
+      "pack_sha256": "bd2923766e79da39d8f3a0055498ee5118d483488f7fb879b5474ad9e90abc36",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_debbies_diner_derby@t20",
+      "pack_sha256": "673d41fcb25051c2ed1657405a9bd2dd8c7c87642724689861d9276c49413c97",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_dusk_child@t15",
+      "pack_sha256": "c4a84a241bdf26795fd8900907a3b7451a0127ad9aeb88268d51668c8b089248",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_dusk_child@t20",
+      "pack_sha256": "8a360af38a0f385f4418b142b215bc8fc67a3645ad971d8fe31787cb7af22bc2",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_give_up@t15",
+      "pack_sha256": "c4dbe0204c93e6ae25bfbee8b4484a4bde6786243314ce76c27d78062ba68c89",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_give_up@t20",
+      "pack_sha256": "26d33153577515417bd792404789880f1243648c0dc61277876a0be0128cee80",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_golf_sunday@t15",
+      "pack_sha256": "9a14c84901ab4339a1aa70d1f40f48d03a9a435c2987c7596c803df390fda863",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_golf_sunday@t20",
+      "pack_sha256": "3deceb18a7f9877d23babb5d23e783619466dff0f664b2a9fcc94c89f9579b90",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_looper@t15",
+      "pack_sha256": "906ada090783f9d591edbb1861d70ea59b0710b719eaad85495da1862f6babcc",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_looper@t20",
+      "pack_sha256": "8da281883268b28b26620b11e8bb23da8e3c6b412c64e2b5024ec21b1b9c4f72",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_shrubnaut@t15",
+      "pack_sha256": "837923af6a55d5e693ff7f209c390e64d55806a4316456b46915f63b61969e58",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_shrubnaut@t20",
+      "pack_sha256": "0c7d2ed5c86788cafc782d7b5dff4f1ec43827dd91ac63e0f62598fd95d8ac43",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_the_sun_and_moon@t15",
+      "pack_sha256": "23f61abde41f4eb4ef7b06c152d17f7f95295352f733aa8cae33731dbf0dd705",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_the_sun_and_moon@t20",
+      "pack_sha256": "23678e8c2653d94cd2ca808562cb645891174a743c3009f234d6a0a559c34fda",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_ufo_swamp_odyssey@t15",
+      "pack_sha256": "1ef3585cb8fe58c750b3bee312baaaea4885513fd79f868a7873a8af1d11f118",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_autopilot_ufo_swamp_odyssey@t20",
+      "pack_sha256": "98a408492c989675e6bdeb791300d86f30122ff2e052c63e4148bdee972e222f",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_block_coding_games@t15",
+      "pack_sha256": "f09e1d75985a92a44d7252073c2e796a7bbd0ff5e3b717d00fb4b6f22f30ca92",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_block_coding_games@t20",
+      "pack_sha256": "29c036485949105cdebd2b433be12ad995b4cc970c24a26dfff0f9d134860859",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_cellular_automata@t15",
+      "pack_sha256": "e418ae99bc6118a13a2a9dd44831d91b774873dd5c92ecd9bc9c7262ee4a90c5",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_cellular_automata@t20",
+      "pack_sha256": "642c91698c11f684cc5eccfed67a08fa4f91fd10b781a93f722ee76616bd9ae5",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_cruel_mines@t15",
+      "pack_sha256": "23380b0ec99514689b8b5863d6ab61ad8d5e6fd618050b9f487f6876465aa2c1",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_cruel_mines@t20",
+      "pack_sha256": "176de4bedc5ef5edac7c16a2b770e32d633e6470ffc234aad3eed5dfe189811c",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_gomoku@t15",
+      "pack_sha256": "e0717686863bf81851c9ef116402cf36c4199e62f4a0cfc2ac095fada73eb612",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_gomoku@t20",
+      "pack_sha256": "bc3f48da3f54a1ea5f240bcacfcb97ffc6007574dc3c983b4827ab48163894f7",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_grid_garden@t15",
+      "pack_sha256": "e522435917154ece6155d21cc313b7b5fd23d01b09d3eb44449942937db53d10",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_grid_garden@t20",
+      "pack_sha256": "055614af7e4fb82fb754ee819a4e30957238d13d4a2a99b9f7d02fc59978cd78",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_hanafuda_koi_koi@t15",
+      "pack_sha256": "03c572b104076ad767dbc1c16c4ae8a0b724e8b3e0a74c05a8bda9c207087f12",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_hanafuda_koi_koi@t20",
+      "pack_sha256": "635b8988b57c761c93d538a6d7b3628fc4961e8a871bd7736b762be4313d48ef",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_hexa_battle@t15",
+      "pack_sha256": "0461b1ce97d0efeecc93313fe3b3c25daf286e67de4b9ca997f4555ba68ebccb",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_hexa_battle@t20",
+      "pack_sha256": "28c04b6c2bb3dc4442fafeaef191a68e88d84d83b53c6cf015a471a92997df17",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_signalworks@t15",
+      "pack_sha256": "a932880d3b6cadf118cfa87cce39af9cdef614851b387bd55bfa19daa349bbc0",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_signalworks@t20",
+      "pack_sha256": "a4a093c3fe76d70cc86d61ca5dde3879528aad7e6c828a6d43f6e9ad683b5074",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_tenka_world_conquest@t15",
+      "pack_sha256": "aeb1fa13715e219d83822ffa8ee116e50e4cf798eff421ef7a1e4f5e8c11f3ca",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_tenka_world_conquest@t20",
+      "pack_sha256": "1ebf41c88d5a51c430219a76dd862f6368639bd308f68e1003f5bf0749a10d09",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_vimmonsters_academy@t15",
+      "pack_sha256": "c9d2a908d42ec34a5a70e5d1181a1db0305135de5043ac92a30fccf979966a24",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_vimmonsters_academy@t20",
+      "pack_sha256": "463d63d411ba0e71150eb0b2fee3ec414edc8dcc67148643448f095661c1cb52",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_word_pluck@t15",
+      "pack_sha256": "7393a45c9f47709650950cbc4a879c8e79e26a185fbddbeabf9888e6c9d46eaf",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_fredygames_word_pluck@t20",
+      "pack_sha256": "93277690fb6ccda3cebfa079766fc49713353f117b91788d7728bda30381cf20",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_13th_floor@t15",
+      "pack_sha256": "2d68116e70bad3adcad1ac3051cd82c439cf3624ef31c638bfcb693481151835",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_13th_floor@t20",
+      "pack_sha256": "81eaccd8b6f6dd497ccb95818a4ecde1b80d596a3233f7d6f44f8c24f70f8c9e",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_a_dance_of_fire_and_ice@t15",
+      "pack_sha256": "b25788e99e5f1b3a9f52fee945c4848b76a4f8799c8fc5b9afa6ab3fd36693dd",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_a_dance_of_fire_and_ice@t20",
+      "pack_sha256": "0f7aa01dcdf9a48dde0f9c812abb6b1bad775d501918bd97b08563bb98e45ea9",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_assemblox@t15",
+      "pack_sha256": "8cb45047639e1b4f2d99ef35be0d2ea6897e8273ae44424a455c8c3a2155dd0b",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_assemblox@t20",
+      "pack_sha256": "cc0e569eb7683ffd1103b7bb55c443195364d296a3c0a10b99e53a5ef145d64c",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_five_floors_to_victory@t15",
+      "pack_sha256": "6681e226c269971eacf851a5fde574750f648665e4fa2770ed64f0a11b0c9272",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_five_floors_to_victory@t20",
+      "pack_sha256": "a7a8b9f6538d48864af8a76ead594efa4d4f0c13189877262f94b300222d3155",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_typing_is_fishing@t15",
+      "pack_sha256": "26cfdf09075ddc18899d12826d9bb4b9a2cf8920abf1f7a4f30306c53a693764",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "replicated_neighbors_typing_is_fishing@t20",
+      "pack_sha256": "32cd1ae27eeff351d72690b963a565113f487aeb51b8bdff6cd27ddf579b8ed0",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "synthetic_batch2_S36_slingshot_arc@t15",
+      "pack_sha256": "e679eeffa9baf1ed0693297ab02af8b8ef73bfe2c6e104c334821f0e920745d2",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "synthetic_batch2_S36_slingshot_arc@t20",
+      "pack_sha256": "a306ee5758570b83edc04bd7061dc80dab7de1a4c97a60e820bafdae7c799607",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "synthetic_batch2_S38_chrono_rhythm@t15",
+      "pack_sha256": "b17256dde9abc6c8b75275a8aa4ded57643adda1daaf47dc0aef0f17b2d939e6",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "synthetic_batch2_S38_chrono_rhythm@t20",
+      "pack_sha256": "5a46aacb2b5b94e885a02ce998a41c752dee798a79090f34009a7ec101ff70d0",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "synthetic_batch2_S39_relic_draft@t15",
+      "pack_sha256": "8d0da00a70d561f784806f105da3aefd5bfc1481a84d4334409e8fafeadc6ca1",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    },
+    {
+      "asset_id": "synthetic_batch2_S39_relic_draft@t20",
+      "pack_sha256": "c26e5ac5fe0fdb40f0b1f5c2cc1a103a14b8607cfeacffdb1b664a05e70704e1",
+      "viewport": {
+        "width": 960,
+        "height": 540
+      }
+    }
+  ]
+}

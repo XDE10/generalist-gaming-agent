@@ -1,0 +1,11 @@
+{
+  "candidate_notebook_sha256": "23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3",
+  "agent_sha256": "f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3",
+  "trace_sha256": "91d8d514a931f65ffd9da9d1f9b8b527768165230f4562b2db591ce0900580e6",
+  "p50_ms": 26.917900002445094,
+  "p95_ms": 45.14069999277126,
+  "max_ms": 48.773100003018044,
+  "missed": 0,
+  "eligible": 59,
+  "pass": true
+}

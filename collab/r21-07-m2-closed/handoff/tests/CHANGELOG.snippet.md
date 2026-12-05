@@ -1,0 +1,6 @@
+## R21-07 — UI detector tests (artifact)
+
+- **G2_low_contrast_single_double_and_strict_deficit**: drop `np.zeros` pass-count (`passes==2`); assert production **shared strided-sub gradients** via exactly two `_rgb_abs_max` calls while preserving recovery / strict-deficit semantics.
+- **G2_visible_fifteen_by_fifteen_grid_cell_centers** (new): 128×128 synthetic 15×15 pitch-6 lattice (`y0=22,x0=14`, in-bounds); **distinct** interior center anchoring; **header-only** fixture with multiple high-contrast HUD-contained boxes must return **zero** proposals (no optional Windows admitted-path lookup here).
+- **UI_edge_reuse_exact_proposals** (`test_r21_hotpath.py`): stop requiring baseline byte-identical `be_ui_candidates`; require candidate **determinism**, proposal contract, **two** `_rgb_abs_max` calls **per** invocation (twin runs tracked independently): vertical `dv` `(sh-1,sw)` then horizontal `dh` `(sh,sw-1)` from strided sub; distinct buffers; tier1b deficit shapes `((39,56),(40,55))`.
+- **Unchanged**: `G2_relaxed_top_HUD_and_contrast_boundary`, `G2_strict_early_return_and_production_cache`, `G2_one_internal_line_dedup_and_ten_cap` (still use `CountingNumpy` / `passes` as at `0aca786d`).

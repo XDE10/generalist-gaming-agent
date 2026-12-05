@@ -1,0 +1,35 @@
+{
+  "scope": "historical B 600s Survivor Draft seed 42; R20 development comparison",
+  "archive_pair_sha256": "aacddf67cbc2ed1913297e122c01e8b40e02669747d9be2c00e1bff5c9955e1a",
+  "verified": true,
+  "rows": {
+    "baseline": {
+      "frames": 12000,
+      "decision_grids": 2999,
+      "measured_rows": 2857,
+      "trace_gap_sum": 142,
+      "terminal_gap": 0,
+      "missed_grids": 142,
+      "raw_score": 2142,
+      "controller_active_grids": 2733,
+      "sha256": {
+        "baseline.json": "24f954cd9925142e730c422af00a448a1c275e463ad8b859a565b1f7762ecee7",
+        "baseline.trace.json": "1a6de6da2e8442acfa67ce9f17daca5c29e0a7da441e51553c357af93ec44516"
+      }
+    },
+    "rtc": {
+      "frames": 12000,
+      "decision_grids": 2999,
+      "measured_rows": 2999,
+      "trace_gap_sum": 0,
+      "terminal_gap": 0,
+      "missed_grids": 0,
+      "raw_score": 2054,
+      "controller_active_grids": 2807,
+      "sha256": {
+        "rtc.json": "1f3fb17a9af1ee3b953aac7136b7b1f670927e83913cc5d9db99392132e7e6db",
+        "rtc.trace.json": "65b281c410d2b08ac2532de5e66d9f91da4043c586247402264ba3188ff02761"
+      }
+    }
+  }
+}

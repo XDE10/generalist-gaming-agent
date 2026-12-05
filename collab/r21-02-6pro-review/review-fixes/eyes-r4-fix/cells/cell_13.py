@@ -1845,10 +1845,13 @@ class EvidenceLedger:
             if a is b or _BENP.array_equal(a, b):
                 return _BENP.zeros(a.shape[:2], dtype=bool)
         if a.dtype == _BENP.int16 and b.dtype == _BENP.int16:
-            delta = _BENP.abs(a - b)
+            delta = a - b
         else:
-            delta = _BENP.abs(a.astype(_BENP.int16, copy=False) - b.astype(_BENP.int16, copy=False))
-        return _BENP.maximum(_BENP.maximum(delta[:, :, 0], delta[:, :, 1]), delta[:, :, 2]) > 16
+            delta = a.astype(_BENP.int16, copy=False) - b.astype(_BENP.int16, copy=False)
+        _BENP.abs(delta, out=delta)
+        peak = _BENP.maximum(delta[:, :, 0], delta[:, :, 1])
+        _BENP.maximum(peak, delta[:, :, 2], out=peak)
+        return peak > 16
 
     @staticmethod
     def same(a, b):
@@ -1969,9 +1972,14 @@ class EvidenceLedger:
 
     def _window(self, first, last):
         hashes = [self._hashes.get(f) for f in range(first,last+1)]
-        return bool(hashes) and all(hashes), bool(hashes) and all(hashes) and len(set(hashes)) == 1
+        complete = bool(hashes) and all(hashes)
+        return complete, complete and hashes.count(hashes[0]) == len(hashes)
 
     def observe(self, obs, pixels, crop, player=None, shift=(0., 0., 0.), buttons=(), frame_hashes=None):
+        # One privately owned immutable snapshot per observed endpoint.
+        # All retained windows share it; caller mutation cannot alter history.
+        pixels = pixels.copy()
+        pixels.setflags(write=False)
         now = int(obs.frame); self.grid = int(obs.info.get("grid_frames", 4))
         self.frame = now; old = self.previous; receipt = obs.last_action or {}
         external_epoch = (obs.info.get('scene_epoch'), obs.info.get('reset_epoch'))
@@ -2000,7 +2008,7 @@ class EvidenceLedger:
                 self._hashes[f] = str(v)
         self._hashes = {f:v for f,v in self._hashes.items() if now-30*self.grid <= f <= now}
         self._hash_conflicts = {f for f in self._hash_conflicts if now-30*self.grid <= f <= now}
-        self._spatial_observe(obs, pixels, crop, frame_hashes)
+        self._spatial_observe(obs, pixels, crop, frame_hashes, _owned=True)
         p = self.pending
         if p:
             if not _be_receipt_identity_matches(p, receipt):
@@ -2014,7 +2022,7 @@ class EvidenceLedger:
                          and start == (received//self.grid+1)*self.grid
                          and receipt.get("tool") == p["tool"])
                 if exact:
-                    p.update(start=start, before=pixels.copy(), player=player)
+                    p.update(start=start, before=pixels, player=player)
                 else:
                     self.finish("INSUFFICIENT_EVIDENCE", "no unique effective-frame receipt", False)
             else:
@@ -2032,15 +2040,15 @@ class EvidenceLedger:
               and not obs.held.get("keys") and not obs.held.get("buttons") and obs.program_left_s == 0):
             for at, a in self.idle:
                 if now-at <= 12*self.grid:
-                    self.baselines.append((at, now, a, pixels.copy(), self.epoch, crop, self._window(at,now)[1]))
-            self.idle.append((now, pixels.copy()))
+                    self.baselines.append((at, now, a, pixels, self.epoch, crop, self._window(at,now)[1]))
+            self.idle.append((now, pixels))
         else:
             self.idle.clear()
-        self.previous = (now, pixels.copy())
+        self.previous = (now, pixels)
         self.baselines = _BEDeque((b for b in self.baselines if now-b[1] <= 30*self.grid), maxlen=48)
         if self.macro and now > self.macro["until"]:
             self.macro = None; self.handoff = "macro TTL expired"
-        self.buttons = tuple(b for b in buttons if not any(
+        self.buttons = tuple(buttons) if not self.cooling else tuple(b for b in buttons if not any(
             max(abs(b[0]//35-k[0]), abs(b[1]//35-k[1])) <= 1 for k in self.cooling))
         return self.result
 
@@ -2115,7 +2123,7 @@ class EvidenceLedger:
         return self.finish('INSUFFICIENT_EVIDENCE', 'visual change without attributable state witness', True, visual, net)
 
 
-    def _spatial_observe(self, obs, pixels, crop, frame_hashes):
+    def _spatial_observe(self, obs, pixels, crop, frame_hashes, *, _owned=False):
         """Retain bounded raw evidence; decode history only when a clock proof needs it.
 
         The current pixels come from the one shared current-frame decode. Raw
@@ -2130,7 +2138,7 @@ class EvidenceLedger:
             raw_now = bytes(raw_now)
             cached = self._spatial_cache.get(digest)
             if cached is None or cached[0] != raw_now:
-                owned = pixels.copy()
+                owned = pixels if _owned else pixels.copy()
                 owned.setflags(write=False)
                 self._spatial_cache[digest] = (raw_now, owned)
             self._spatial_cache.move_to_end(digest)
@@ -2153,10 +2161,11 @@ class EvidenceLedger:
         # This bound is in addition to the 121-frame horizon. Under pressure a
         # missing spatial witness yields UNKNOWN; it never weakens a proof.
         raw_bytes = sum(len(value[1]) for value in self._spatial_raw.values())
-        for frame in sorted(self._spatial_raw):
-            if raw_bytes <= 24 * 1024 * 1024:
-                break
-            raw_bytes -= len(self._spatial_raw.pop(frame)[1])
+        if raw_bytes > 24 * 1024 * 1024:
+            for frame in sorted(self._spatial_raw):
+                if raw_bytes <= 24 * 1024 * 1024:
+                    break
+                raw_bytes -= len(self._spatial_raw.pop(frame)[1])
         while len(self._spatial_cache) > 16:
             self._spatial_cache.popitem(last=False)
 
@@ -2311,54 +2320,275 @@ class EvidenceLedger:
                 "For repeated verified failure, revise the controller's assumption and next bounded action.")
 
 
+def _be_grid_candidates(cur):
+    """Validate lattice cells at contrast >22, then >2, sharing one-dimensional RGB strip differences. Only strong two-axis periodic grids qualify for the low-contrast tier."""
+    strips = {}
+    np = _BENP
+    H, W = cur.shape[:2]
+    probes = np.mod(np.arange(9) * 0.618033988749895 + 0.381966011250105, 1.0)
+    ys = (H * 0.12 + probes * (H - H * 0.12)).astype(int)
+    xs = (probes * W).astype(int)
+
+    def signature(d):
+        rg = np.where(abs(d[..., 0]) >= abs(d[..., 1]), d[..., 0], d[..., 1])
+        return np.where(abs(rg) >= abs(d[..., 2]), rg, d[..., 2])
+
+    def projection(indices, axis):
+        key = (axis, tuple(indices))
+        if key not in strips:
+            strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3]
+            if strip.dtype.kind == 'f':
+                strip = np.nan_to_num(np.rint(strip), nan=0, posinf=255, neginf=0)
+            strips[key] = signature(np.diff(strip.astype(np.int16, copy=False), axis=axis))
+        signed = strips[key]
+        counts = (signed > contrast).sum(1 - axis)
+        padded = np.empty(counts.size + 1, dtype=counts.dtype)
+        padded[0] = 0
+        padded[1:] = counts
+        return (padded, signed)
+
+    def periodic(p, start):
+        ix = ((p[1:-1] >= p[:-2]) & (p[1:-1] > p[2:])).nonzero()[0] + 1
+        ix = ix[(p[ix] > 3 * np.minimum(p[ix - 1], p[ix + 1])) & (ix >= start)]
+        if ix.size < 6:
+            return np.empty(0, dtype=int)
+        gap = ix[1:] - ix[:-1]
+        ordered = gap.copy()
+        left, right = ((gap.size - 1) // 2, gap.size // 2)
+        ordered.partition((left, right))
+        median = (float(ordered[left]) + float(ordered[right])) * 0.5
+        tolerance = max(1.0, 0.25 * median)
+        best_length, best_end, run = (1, 0, 1)
+        for end, distance in enumerate(gap.tolist(), 1):
+            run = run + 1 if distance >= 3 and abs(distance - median) <= tolerance else 1
+            if run > best_length:
+                best_length, best_end = (run, end)
+        return ix[best_end - best_length + 1:best_end + 1] if best_length >= 6 else np.empty(0, dtype=int)
+    for contrast in (22, 2):
+        pr, nr = projection(xs, 0)
+        pc, nc = projection(ys, 1)
+        gy = periodic(pr, H * 0.12)
+        gx = periodic(pc, 0)
+        if len(gy) < 6 and len(gx) >= 6:
+            left, right = gx[len(gx) // 2 - 1:len(gx) // 2 + 1]
+            xi = np.linspace(left + 1, right - 1, min(13, right - left - 1), dtype=int)
+            pr, nr = projection(xi, 0)
+            gy = periodic(pr, H * 0.12)
+        if len(gx) < 6 and len(gy) >= 6:
+            top, bottom = gy[len(gy) // 2 - 1:len(gy) // 2 + 1]
+            yi = np.linspace(top + 1, bottom - 1, min(13, bottom - top - 1), dtype=int)
+            pc, nc = projection(yi, 1)
+            gx = periodic(pc, 0)
+        if min(len(gy), len(gx)) < 6:
+            continue
+        nrow, ncol = (len(gy) - 1, len(gx) - 1)
+        center_r, center_c = ((nrow - 3) // 2, (ncol - 3) // 2)
+        core = [(r, c) for r in range(max(1, center_r), min(nrow - 1, center_r + 3)) for c in range(max(1, center_c), min(ncol - 1, center_c + 3))]
+        slots = np.linspace(0, (nrow - 2) * (ncol - 2) - 1, 14, dtype=int)
+        extra = [(1 + int(z) // (ncol - 2), 1 + int(z) % (ncol - 2)) for z in slots]
+        selected = list(dict.fromkeys(core + extra))[:14]
+        ry, cx = np.asarray(selected).T
+
+        def bounded(required, low, high):
+            if high - low < 16:
+                return np.arange(low, high + 1)
+            return np.unique(np.r_[required, np.linspace(low, high, 16 - len(required), dtype=int)])
+        rl = bounded(np.unique(np.r_[ry, ry + 1]), 1, len(gy) - 2)
+        cl = bounded(np.unique(np.r_[cx, cx + 1]), 1, len(gx) - 2)
+        rg = bounded(np.unique(ry), 0, nrow - 1)
+        cg = bounded(np.unique(cx), 0, ncol - 1)
+        vx = (gx[cg, None] + (gx[cg + 1] - gx[cg])[:, None] * np.array((0.25, 0.5, 0.75))).astype(int)
+        vy = (gy[rg, None] + (gy[rg + 1] - gy[rg])[:, None] * np.array((0.25, 0.5, 0.75))).astype(int)
+        rr = cur[gy[rl, None, None], vx[None, :, :], :3].astype(np.int16) - cur[gy[rl, None, None] - 1, vx[None, :, :], :3]
+        cc = cur[vy[:, None, :], gx[None, cl, None], :3].astype(np.int16) - cur[vy[:, None, :], gx[None, cl, None] - 1, :3]
+        horizontal = (signature(rr) > contrast).any(2)
+        vertical = (signature(cc) > contrast).any(2)
+        if np.median(horizontal.mean(1)) < 0.8 or np.median(vertical.mean(0)) < 0.8:
+            continue
+        top, bottom = (np.searchsorted(rl, ry), np.searchsorted(rl, ry + 1))
+        left, right = (np.searchsorted(cl, cx), np.searchsorted(cl, cx + 1))
+        rows, columns = (np.searchsorted(rg, ry), np.searchsorted(cg, cx))
+        if not (horizontal[top, columns] & horizontal[bottom, columns] & vertical[rows, left] & vertical[rows, right]).all():
+            continue
+        y, x = (gy[rl, None], gx[None, cl])
+        nw, ne = (cur[y - 1, x - 1, :3].astype(np.int16), cur[y - 1, x, :3].astype(np.int16))
+        sw, se = (cur[y, x - 1, :3].astype(np.int16), cur[y, x, :3].astype(np.int16))
+
+        def edge(a, b):
+            return np.median(np.max(abs(a - b), axis=2))
+
+        def line_centers(lines, negative, backwards):
+            positions = np.arange(len(negative))
+            if backwards:
+                other = np.maximum.accumulate(np.where(negative > 0, positions, 0))[lines]
+            else:
+                other = np.minimum.accumulate(np.where(negative > 0, positions, len(negative))[::-1])[::-1][lines]
+            return (lines + other) * 0.5
+        nr = np.r_[0, (nr < -contrast).sum(1)]
+        nc = np.r_[0, (nc < -contrast).sum(0)]
+        gy2 = line_centers(gy, nr, edge(nw, ne) < edge(sw, se))
+        gx2 = line_centers(gx, nc, edge(nw, sw) < edge(ne, se))
+        boxes = np.column_stack((gx2[cx], gy2[ry], gx2[cx + 1], gy2[ry + 1]))
+        centers = (boxes[:, :2] + boxes[:, 2:]) * 999 // (2 * np.array((W, H)))
+        packed = np.column_stack((centers, boxes * 999 // (W, H, W, H))).clip(0, 999)
+        result = tuple((tuple(map(int, b)) for b in packed))
+        return result
+    return ()
+
+
+def _be_foreground_components(mask):
+    """Exact CTL_CELL 8-connectivity for the bounded UI mask, with original tie order."""
+    np = _BENP
+    yb, xb = np.nonzero(mask)
+    if len(yb) < 3: return []
+    h, w = mask.shape; C = CTL_CELL
+    gh, gw = (h+C-1)//C, (w+C-1)//C
+    cy, cx = yb//C, xb//C
+    cells = np.zeros((gh, gw), dtype=bool); cells[cy, cx] = True
+    ys, xs = np.nonzero(cells)
+    remaining = int.from_bytes(np.packbits(cells.ravel(), bitorder='little').tobytes(), 'little')
+    first_column = ((1 << (gh*gw))-1) // ((1 << gw)-1)
+    last_column = first_column << (gw-1)
+    component = remaining & -remaining
+    while True:
+        spread = component | ((component & ~first_column) >> 1) | ((component & ~last_column) << 1)
+        spread = (spread | (spread << gw) | (spread >> gw)) & remaining
+        if spread == component: break
+        component = spread
+    if component == remaining:
+        count = len(xb); gx, gy = 1000.0/w, 1000.0/h
+        x0, y0, x1, y1 = xb.min(), yb.min(), xb.max(), yb.max()
+        return [Blob(int((xb.sum()/count+0.5)*gx), int((yb.sum()/count+0.5)*gy),
+                     max(1,int((x1-x0+1)*gx)), max(1,int((y1-y0+1)*gy)), count,
+                     int(x0*gx), int(y0*gy), int((x1+1)*gx)-1, int((y1+1)*gy)-1, 0, 0, 0, static=False)]
+    labels = np.zeros(gh*gw, dtype=np.int16); n = 0
+    # This is the same tuple-set traversal used to prioritize equal-sized
+    # components in _ctl_blob_pixels, independent of flood expansion order.
+    for y, x in set(zip(ys.tolist(), xs.tolist())):
+        component = 1 << (y*gw+x)
+        if not remaining & component: continue
+        while True:
+            spread = component | ((component & ~first_column) >> 1) | ((component & ~last_column) << 1)
+            spread = (spread | (spread << gw) | (spread >> gw)) & remaining
+            if spread == component: break
+            component = spread
+        remaining ^= component; n += 1
+        while component:
+            bit = component & -component
+            labels[bit.bit_length()-1] = n
+            component ^= bit
+    lb = labels[cy*gw+cx]
+    cnt = np.bincount(lb, minlength=n+1)
+    order = [int(i) for i in (-cnt[1:]).argsort(kind='stable')+1 if cnt[i] >= 3][:14]
+    if not order: return []
+    sx = np.bincount(lb, weights=xb, minlength=n+1)
+    sy = np.bincount(lb, weights=yb, minlength=n+1)
+    x0, y0 = np.full(n+1, w), np.full(n+1, h)
+    x1, y1 = np.zeros(n+1, int), np.zeros(n+1, int)
+    np.minimum.at(x0, lb, xb); np.minimum.at(y0, lb, yb)
+    np.maximum.at(x1, lb, xb); np.maximum.at(y1, lb, yb)
+    gx, gy = 1000.0/w, 1000.0/h
+    return [Blob(int((sx[i]/cnt[i]+0.5)*gx), int((sy[i]/cnt[i]+0.5)*gy),
+                 max(1,int((x1[i]-x0[i]+1)*gx)), max(1,int((y1[i]-y0[i]+1)*gy)), int(cnt[i]),
+                 int(x0[i]*gx), int(y0[i]*gy), int((x1[i]+1)*gx)-1, int((y1[i]+1)*gy)-1,
+                 0, 0, 0, static=False) for i in order]
+
+
 def be_ui_candidates(cur):
-    """Bounded edge-pair proposals; a relaxed scan runs only below three boxes."""
-    rgb = cur[::max(1, cur.shape[0]//40), ::max(1, cur.shape[1]//56)].astype(_BENP.int16)
-    h, w = rgb.shape[:2]
-    result, seen = [], set()
-    vertical = _rgb_abs_max(rgb[1:], rgb[:-1])
-    horizontal = _rgb_abs_max(rgb[:,1:], rgb[:,:-1])
-
-    def centers(indices):
-        if not len(indices): return []
-        groups = _BENP.split(indices, _BENP.flatnonzero(_BENP.diff(indices)>1)+1)
-        return [int((g[0]+g[-1])//2) for g in groups[:20]]
-
-    def scan(threshold, min_edge, relaxed):
-        edge = _BENP.zeros((h, w), dtype=bool)
-        edge[1:] |= vertical > threshold
-        edge[:,1:] |= horizontal > threshold
-        rows = centers(_BENP.flatnonzero(edge.sum(axis=1)>=max(4, w//14)))
-        for i, top in enumerate(rows):
-            if relaxed and top < int(.12*h):
-                continue
-            # Strict keeps adjacent edges; relaxed may cross one internal line.
-            for j in range(i+1, min(i+(3 if relaxed else 2), len(rows))):
-                bottom = rows[j]
-                if not 26 <= (bottom-top)*1000/h <= 480: continue
-                cols = centers(_BENP.flatnonzero(edge[top:bottom+1].sum(axis=0)>=max(3, (bottom-top)*.5)))
-                for k, left in enumerate(cols):
-                    for m in range(k+1, min(k+(3 if relaxed else 2), len(cols))):
-                        right = cols[m]
-                        if (not 38 <= (right-left)*1000/w <= 510 or
-                                not .35 <= ((right-left)/w)/((bottom-top)/h) <= 9): continue
-                        if min(edge[top,left:right+1].mean(), edge[bottom,left:right+1].mean()) < min_edge:
-                            continue
-                        box = ((left+right)*999//(2*w), (top+bottom)*999//(2*h),
-                               left*999//w, top*999//h, right*999//w, bottom*999//h)
-                        cell = (box[0]//35, box[1]//35)
-                        if cell in seen:
-                            continue
-                        seen.add(cell)
-                        result.append(box)
-                        if len(result) == 10:
-                            return
-
-    scan(38, .35, False)
-    if len(result) >= 3:
-        return tuple(result)
-    scan(22, .22, True)
-    return tuple(result)
+    """Shared bounded gradients, validated grid cells, vector rectangles and foreground."""
+    if cur is None or getattr(cur, 'ndim', 0) != 3 or cur.shape[2] < 3 or min(cur.shape[:2]) < 3:
+        return ()
+    H, W = cur.shape[:2]
+    sy, sx = (H + 63) // 64, (W + 95) // 96
+    sub = cur[::sy, ::sx, :3]
+    if sub.dtype.kind == 'f':
+        sub = _BENP.nan_to_num(_BENP.rint(sub), nan=0, posinf=255, neginf=0)
+    sub = sub.clip(0, 255).astype(_BENP.int16, copy=False)
+    sh, sw = sub.shape[:2]
+    hud = sh * 12 // 100
+    dv, dh = _rgb_abs_max(sub[1:], sub[:-1]), _rgb_abs_max(sub[:, 1:], sub[:, :-1])
+    grid = _be_grid_candidates(cur)
+    if grid: return grid
+    def pack(box):
+        a = _BENP.asarray(box, dtype=_BENP.int32).reshape(-1, 4) * (sx, sy, sx, sy)
+        c = (a[:, :2] + a[:, 2:]) * 999 // ((2*W, 2*H))
+        return _BENP.concatenate((c, a * 999 // (W, H, W, H)), axis=1).clip(0, 999)
+    def dedup(boxes, cap=10):
+        if not len(boxes): return []
+        boxes = _BENP.asarray(boxes)
+        out = []
+        blocked = _BENP.zeros(len(boxes), dtype=bool)
+        for _ in range(min(cap, len(boxes))):
+            i = int(blocked.argmin())
+            if blocked[i]: break
+            b = boxes[i]
+            out.append(tuple(map(int, b)))
+            if len(out) == cap:
+                break
+            blocked |= _BENP.maximum(abs(boxes[:,0]-b[0]), abs(boxes[:,1]-b[1])) <= 35
+        return out
+    def scan(threshold, percent, relaxed):
+        ev, eh = dv > threshold, dh > threshold
+        pr, pc = _BENP.concatenate(([0], ev.sum(1))), _BENP.concatenate(([0], eh.sum(0)))
+        rows = ((pr[1:] > 0) & _BENP.concatenate(((ev[:-1] != ev[1:]).any(axis=1), [True]))).nonzero()[0] + 1
+        cols = ((pc[1:] > 0) & _BENP.concatenate(((eh[:,:-1] != eh[:,1:]).any(axis=0), [True]))).nonzero()[0] + 1
+        rows = rows[rows >= hud]
+        rows = _BENP.sort(rows[(-pr[rows]).argsort(kind='stable')[:12]])
+        cols = _BENP.sort(cols[(-pc[cols]).argsort(kind='stable')[:12]])
+        if min(rows.size, cols.size) < 2:
+            return []
+        rh, cw = (rows-rows[:,None])*sy*999, (cols-cols[:,None])*sx*999
+        ri, rj = _BENP.nonzero((rh >= max(3*sy*999, 22*H)) & (rh <= 480*H))
+        ci, cj = _BENP.nonzero((cw >= max(3*sx*999, 32*W)) & (cw <= 520*W))
+        if not len(ri) or not len(ci): return []
+        t, b, l, r = rows[ri,None], rows[rj,None], cols[None,ci], cols[None,cj]
+        iv = _BENP.empty((len(rows), sw+1), dtype=_BENP.int16); iv[:,0] = 0
+        ev[rows-1].cumsum(axis=1, out=iv[:,1:])
+        ih = _BENP.empty((sh+1, len(cols)), dtype=_BENP.int16); ih[0] = 0
+        eh[:,cols-1].cumsum(axis=0, out=ih[1:])
+        width, height = r-l+1, b-t+1
+        hc = iv[:,r[0]+1]-iv[:,l[0]]
+        vc = ih[b[:,0]+1]-ih[t[:,0]]
+        hs, vs = 100*hc >= percent*width, 100*vc >= percent*height
+        i, j = (hs[ri] & hs[rj] & vs[:,ci] & vs[:,cj]).nonzero()
+        if not len(i): return []
+        hr, vr = hs.copy(), vs.copy()
+        hr[1:] &= ~hs[:-1] | ((rows[1:]-rows[:-1])>1)[:,None]
+        vr[:,1:] &= ~vs[:,:-1] | ((cols[1:]-cols[:-1])>1)
+        hp, vp = hr.cumsum(axis=0, dtype=_BENP.int16), vr.cumsum(axis=1, dtype=_BENP.int16)
+        nh, nw = (b[i,0]-t[i,0])*sy*999, (r[0,j]-l[0,j])*sx*999
+        ok = ((10*nw*H >= 3*nh*W) & (2*nw*H <= 19*nh*W)
+              & (hp[rj[i]-1,j]-hp[ri[i],j] <= int(relaxed))
+              & (vp[i,cj[j]-1]-vp[i,ci[j]] <= int(relaxed)))
+        i, j = i[ok], j[ok]
+        if not len(i): return []
+        strong = ((4*_BENP.minimum(hc[ri[i],j],hc[rj[i],j]) >= 3*_BENP.maximum(1,width[0,j]-1-relaxed))
+                  & (4*_BENP.minimum(vc[i,ci[j]],vc[i,cj[j]]) >= 3*_BENP.maximum(1,height[i,0]-1-relaxed)))
+        order = _BENP.lexsort((-((b-t)[i,0]*(r-l)[0,j]), -strong.astype(int)))
+        i, j = i[order], j[order]
+        return pack(_BENP.column_stack((cols[ci[j]], rows[ri[i]], cols[cj[j]], rows[rj[i]])))
+    strict = scan(34, 34, False)
+    first = dedup(strict)
+    if len(first) >= 3:
+        return tuple(first)
+    relaxed = scan(22, 22, True)
+    combined = _BENP.concatenate((relaxed, strict)) if len(relaxed) and len(strict) else (relaxed if len(relaxed) else strict)
+    second = dedup(combined)
+    if len(second) >= 3:
+        return tuple(second)
+    q = sub[hud::2, ::2]
+    code = ((q[...,0] >> 5) << 6) | ((q[...,1] >> 5) << 3) | (q[...,2] >> 5)
+    bg = q[code == int(_BENP.bincount(code.ravel(), minlength=512).argmax())].mean(0).astype(_BENP.int16)
+    distance = _BENP.maximum(_BENP.maximum(abs(q[...,0]-bg[0]), abs(q[...,1]-bg[1])), abs(q[...,2]-bg[2]))
+    blobs = []
+    for b in _be_foreground_components(distance > 22):
+        if not (20 <= b.w <= 520 and 16 <= b.h <= 480 and .25 <= b.w/float(b.h) <= 10): continue
+        area = b.w*q.shape[1]/1000. * b.h*q.shape[0]/1000.
+        if b.n < max(3, .12*area):
+            continue
+        ys0 = [(hud*1000+v*(sh-hud))*999//(sh*1000) for v in (b.y, b.y0, b.y1)]
+        blobs.append((min(999,b.x), ys0[0], min(999,b.x0), ys0[1], min(999,b.x1), ys0[2]))
+    return tuple(dedup(second + blobs))
 
 """[提案] Notebook integration; installed only by GGA_BORROWED_EYES_CTL=1."""
 BE_HELP = """
@@ -2394,8 +2624,8 @@ def be_production_ui_visual_id(obs, cur, frame_hashes):
     digest = (frame_hashes or {}).get(int(obs.frame))
     if digest:
         return ('jpeg', digest)
-    view = cur if getattr(cur, 'flags', None) is None or cur.flags.c_contiguous else cur.copy()
-    return ('pixels', view.tobytes())
+    # C-order bytes alone can alias a different shape or dtype.
+    return ('pixels', tuple(cur.shape), cur.dtype.str, cur.tobytes())
 
 
 def be_production_ui_candidates(cur, *, episode, crop, visual_id):
@@ -2404,7 +2634,7 @@ def be_production_ui_candidates(cur, *, episode, crop, visual_id):
     if cur is None:
         _be_ui_cache_last_hit = False
         return ()
-    key = (episode, crop, visual_id)
+    key = (episode, crop, visual_id, tuple(cur.shape), cur.dtype.str)
     if _be_ui_cache is not None and _be_ui_cache['key'] == key:
         _be_ui_cache_last_hit = True
         return _be_ui_cache['buttons']
@@ -2546,30 +2776,31 @@ def _r4_grid_points_adjacent(a, b, origin=(0,0)):
 
 
 def _r4_grid_adjacent_edges(buttons):
-    """Bounded ordered adjacent (src, tgt) edge tuples on the UI grid."""
+    """Nearest visible right/down neighbours; no assumed normalized cell pitch."""
     pts = _r4_norm_buttons(buttons)
     if len(pts) < 2:
         return []
-    by_cell = _r4_grid_by_cell(pts)
-    edges, seen = [], set()
-    for c in sorted(by_cell):
-        for dx, dy in ((1, 0), (0, 1)):
-            nb = (c[0] + dx, c[1] + dy)
-            if nb not in by_cell:
-                continue
-            pair = (by_cell[c], by_cell[nb])
-            if pair in seen:
-                continue
+    edges = []
+    for a in sorted(pts):
+        right = [b for b in pts if b[1] == a[1] and b[0] > a[0]]
+        down = [b for b in pts if b[0] == a[0] and b[1] > a[1]]
+        neighbours = right or down
+        if neighbours:
+            b = min(neighbours, key=lambda p: (p[0]-a[0])**2+(p[1]-a[1])**2)
+            edges.append((a, b))
+    if edges:
+        return edges[:_R4_MAX_UI]
+    # With no observed axis structure, propose nearest points without claiming
+    # an inferred lattice or inventing unobserved intermediate cell centres.
+    seen = set()
+    for a in pts:
+        b = min((p for p in pts if p != a),
+                key=lambda p: ((p[0]-a[0])**2+(p[1]-a[1])**2, p[1], p[0]))
+        pair = tuple(sorted((a, b), key=lambda p: (p[1], p[0])))
+        if pair not in seen:
             seen.add(pair)
             edges.append(pair)
-            if len(edges) >= _R4_MAX_UI:
-                return edges
-            break
-    if edges:
-        return edges
-    mid = max(1, len(pts) // 2)
-    right = pts[mid:] or pts[:1]
-    return list(zip(pts[:mid], right))[:_R4_MAX_UI]
+    return edges[:_R4_MAX_UI]
 
 
 def _r4_board_shaped_defaults(buttons):
@@ -2588,23 +2819,16 @@ def _r4_overlap_same_grid(srcs, tgts):
 
 
 def _r4_explicit_adjacent_edges(srcs, tgts):
-    if not srcs or not tgts:
-        return []
-    points=srcs+tgts
-    origin=(min(p[0] for p in points),min(p[1] for p in points))
-    edges, seen = [], set()
-    for s in srcs:
-        for t in tgts:
-            if s == t or not _r4_grid_points_adjacent(s, t, origin):
-                continue
-            pair = (s, t)
-            if pair in seen:
-                continue
-            seen.add(pair)
-            edges.append(pair)
-            if len(edges) >= _R4_MAX_UI:
-                return edges
-    return edges
+    """Role-filtered consecutive visible row/column points, at any cell pitch."""
+    rows, cols, adjacent = {}, {}, set()
+    for point in sorted(set(srcs + tgts)):
+        rows.setdefault(point[1], []).append(point)
+        cols.setdefault(point[0], []).append(point)
+    for line in list(rows.values()) + list(cols.values()):
+        for a, b in zip(line, line[1:]):
+            adjacent.add((a, b))
+            adjacent.add((b, a))
+    return [(s, t) for s in srcs for t in tgts if (s, t) in adjacent][:_R4_MAX_UI]
 
 
 def _r4_default_sources(buttons):
@@ -3051,9 +3275,19 @@ def _evidence_pixels(frame, fbox=None):
         return cache[key]
     if isinstance(frame, _np.ndarray):
         frame = Image.fromarray(frame)
-    cur = frame.crop(fbox) if fbox else frame
-    reduced = cur.reduce(max(1, min(cur.size) // 80))
-    pixels = _BENP.asarray(reduced.resize((112, 80), Image.Resampling.BILINEAR), dtype=_BENP.int16)
+    # Integer in-bounds box reduction equals crop then reduce, without the full crop copy.
+    box = tuple(map(int, key)) if (frame.mode == "RGB" and key and len(key) == 4
+        and all(isinstance(v, (int, _BENP.integer)) and not isinstance(v, bool) for v in key)) else None
+    valid = box is not None and 0 <= box[0] < box[2] <= frame.width and 0 <= box[1] < box[3] <= frame.height
+    factor = max(1, min(box[2]-box[0], box[3]-box[1]) // 80) if valid else 1
+    if factor > 1:
+        reduced = frame.reduce(factor, box=box)
+    else:
+        cur = frame if not fbox or tuple(fbox) == (0, 0, *frame.size) else frame.crop(fbox)
+        factor = max(1, min(cur.size) // 80)
+        reduced = cur if factor == 1 else cur.reduce(factor)
+    resized = reduced if reduced.size == (112, 80) else reduced.resize((112, 80), Image.Resampling.BILINEAR)
+    pixels = _BENP.asarray(resized, dtype=_BENP.int16)
     if owned:
         if len(cache) >= 4:
             cache = {}

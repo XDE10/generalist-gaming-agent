@@ -1,0 +1,44 @@
+{
+  "evidence_state": "CPU functional validation",
+  "actor_mock_latency_ms": 350,
+  "coach_enabled": false,
+  "accepted_non_skip": 24,
+  "nonterminal_non_skip": 23,
+  "passes_joint_gate": false,
+  "arm": "rtc",
+  "game": "cavebots",
+  "seed": 42,
+  "frames": 240,
+  "raw_score": null,
+  "score_source": "missing_sdk_reader",
+  "missed_grids": 0,
+  "eligible_grids": 59,
+  "steps": 59,
+  "hud": [
+    "rtc-hud-00004.jpg"
+  ],
+  "deadline": {
+    "submitted": 24,
+    "prefetched": 6,
+    "applied": 20,
+    "stale": 3,
+    "cancelled": 3,
+    "protected": 23,
+    "errors": 0,
+    "busy": 0,
+    "tracker_skipped": 54,
+    "tap_prefetched": 18
+  },
+  "coach": {
+    "calls": 0,
+    "fallbacks": 0,
+    "think_chars": 0,
+    "seconds": 0.0,
+    "prompt_tokens": 0,
+    "cached_tokens": 0,
+    "trims": 0,
+    "errors": 0,
+    "think_in_content": 0
+  },
+  "agent_sha256": "f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3"
+}
