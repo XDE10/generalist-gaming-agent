@@ -2,15 +2,15 @@
   "candidate_origin": "independent_R21_review_build",
   "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
   "source_archive_sha256": "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996",
-  "candidate_sha256": "dabe851ab18afe4ee98bbee7664be9d02b15814312b7718271189a350022174c",
+  "candidate_sha256": "bfb8898a9905ca911884dc16d78809a5d11f4d7c6fdcd684b7fcffa8d4710d55",
   "authorized_parent_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
   "predecessor_candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
   "review_revision": "R21-07-M2-closed",
   "cumulative_patch_base": "frozen original f0f8910f; prior R21 transforms, flat classes, exact evidence snapshots and R21-07 visual geometry",
-  "incremental_patch_sha256": "17b66d4cbfd8659638ccef0845dbfaf7563c9e68c73f709e5972f36a1e7dfa36",
+  "incremental_patch_sha256": "abea2119610d7b60cc37e0029e803462dbc006dd3984a3347fc39ad0fec53d48",
   "incremental_patch": "from-0aca786d.patch",
   "predecessor_path": "history/0aca786d/entry.ipynb",
-  "agent_export_sha256": "6d6161f9ee08312c304652c5919d07a3006a7a19b56b2a9da3704275a3862fdc",
+  "agent_export_sha256": "10814818ab7718d933f5be8f21eb78addebff6d08c05c012a865958e6629a532",
   "changed_cells": [
     6,
     10,
@@ -70,11 +70,11 @@
     },
     {
       "path": "patches/r21_07_ui_detector.py",
-      "sha256": "3e325ffda3dd023829250fc9e8d6de23a5008da07fa6a2c9ed578edd4571b7b9",
+      "sha256": "87f6725a019a17f36b06f4e96feb07436ad0e82173c4b4eb7d43e6aec0e8f49c",
       "role": "r21_07_be_ui_candidates"
     }
   ],
-  "builder_sha256": "f40993d5c9c84dcd45fdc574247762565e2ccb93865ac37af35fb1e78eaca78a",
+  "builder_sha256": "8bc9733c10ffb4a4eaa8c9a83f2d3ddb42899978e18b8e9be004ee8a928521d3",
   "acceptance_environment": {
     "GGA_RTC_PREFETCH": "1",
     "GGA_RTC_OPEN_HOLD_FIX": "1",
@@ -172,8 +172,8 @@
     },
     {
       "cell": 13,
-      "sha256": "73fec913044fe361a37836b8a38c8b910bbaff55d49dbf6f2c2afacb99bc1e38",
-      "lines": 4461,
+      "sha256": "300adbd91ac55258552991e619f1b6955598d4d4a7290b42ba7d465beb675203",
+      "lines": 4666,
       "compiled": true,
       "writefile_target": null,
       "import_roots": [
@@ -313,7 +313,7 @@
     },
     {
       "cell": 20,
-      "sha256": "0a1ff8004c43088508a4280e5b4362bc4d45db73bc7f9ab0b0c809052d2325b3",
+      "sha256": "73b481ca013fc822e8e461712272838cab6b65916d8108967a08eae9cc551ab3",
       "lines": 53,
       "compiled": true,
       "writefile_target": null,
@@ -340,12 +340,14 @@
     "o1_agent": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"
   },
   "detector_function_physical_lines": {
-    "_be_rgb_int16": 8,
-    "_be_grid_candidates": 134,
+    "_be_rgb_int16": 10,
+    "_be_grid_candidates": 213,
     "_be_foreground_components": 64,
     "_be_normalize_box": 6,
-    "be_ui_candidates": 102
+    "_be_sparse_rectangles": 56,
+    "_be_rectangle_scan": 93,
+    "be_ui_candidates": 73
   },
-  "detector_file_physical_lines": 322,
+  "detector_file_physical_lines": 527,
   "note": "CPU/B release is decided by independent evidence; this manifest makes no PASS claim"
 }

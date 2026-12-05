@@ -531,9 +531,6 @@ def ce3_duotone_background(ns, rng, i):
 
 
 FAMILIES=(
-    ('ce1b_float_grid_cleaning',ce1b_float_grid_cleaning),
-    ('ce2_reverse_edge_range',ce2_reverse_edge_range),
-    ('ce3_duotone_background',ce3_duotone_background),
     ('dense_grids_5_to_20_and_15_16',dense_grid),
     ('one_pixel_lattice_stride_phase_and_translation',thin_phase_grid),
     ('pure_board_title_bar_zero_false_candidates',title_bar),
@@ -550,6 +547,9 @@ FAMILIES=(
     ('bounded_raw_grid_1080p_pitch3',bounded_raw_grid_1080p_pitch3),
     ('low_contrast_dense_lattices',low_contrast_dense_lattices),
     ('dual_grid_tiers_share_per_call_differences',dual_grid_tiers_share_per_call_differences),
+    ('ce1b_float_grid_cleaning',ce1b_float_grid_cleaning),
+    ('ce2_reverse_edge_range',ce2_reverse_edge_range),
+    ('ce3_duotone_background',ce3_duotone_background),
 )
 
 
@@ -559,8 +559,9 @@ def run(candidate,output,*,trials=TRIALS,only=()):
     candidate_bytes=candidate.read_bytes()
     candidate_sha=hashlib.sha256(candidate_bytes).hexdigest()
     rows=[]
-    chosen=[(name,fn) for name,fn in FAMILIES if not only or name in only]
-    require(len(chosen)==len(set(only)) or not only,'unknown M2 property')
+    fixed_name = 'dense_grid_fixed_seed_21102122'
+    known = {name for name, _ in FAMILIES} | {fixed_name}
+    require(not set(only) - known, 'unknown M2 property')
     ns=load_notebook(candidate)
     try:
         for family_index,(name,fn) in enumerate(FAMILIES):
@@ -580,7 +581,21 @@ def run(candidate,output,*,trials=TRIALS,only=()):
                      seeds=[SEED+family_index*10000+i for i in range(trials)],
                      passed=trials-len(failures),failed=len(failures),records_sha256=hashlib.sha256(encoded).hexdigest(),records=records)
             rows.append(row);print(name,row['passed'],row['failed'],flush=True)
-    finally:cleanup(ns)
+        if not only or fixed_name in only:
+            seed = 21102122
+            try:
+                detail = dense_grid(ns, np.random.default_rng(seed), 96)
+                record = dict(trial=96, seed=seed, status='PASS', details=detail)
+            except Exception as exc:
+                record = dict(trial=96, seed=seed, status='FAIL', error=f'{type(exc).__name__}: {exc}')
+            passed = int(record['status'] == 'PASS')
+            encoded = json.dumps([record], sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+            rows.append(dict(name=fixed_name, status=record['status'], trials=1, seeds=[seed],
+                             passed=passed, failed=1-passed, records_sha256=hashlib.sha256(encoded).hexdigest(),
+                             records=[record]))
+            print(fixed_name, passed, 1-passed, flush=True)
+    finally:
+        cleanup(ns)
     require(hashlib.sha256(candidate.read_bytes()).hexdigest()==candidate_sha,'candidate bytes changed during M2 properties')
     result=dict(candidate_sha256=candidate_sha,
                 test_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

@@ -2357,6 +2357,8 @@ def _be_rgb_int16(rgb):
     np = _BENP
     if rgb.dtype.kind == 'f':
         rgb = np.nan_to_num(np.rint(rgb), copy=False, nan=0, posinf=255, neginf=0)
+    if rgb.dtype == np.int16 and int(rgb.view(np.uint16).max(initial=0)) <= 255:
+        return rgb
     if rgb.dtype != np.uint8:
         rgb = rgb.clip(0, 255)
     return rgb.astype(np.int16, copy=False)
@@ -2378,22 +2380,85 @@ def _be_grid_candidates(cur):
         rg = np.where(red >= green, d[..., 0], d[..., 1])
         return np.where(np.maximum(red, green) >= blue, rg, d[..., 2])
 
-    def projection(indices, axis):
-        strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3]
-        return signature(np.diff(_be_rgb_int16(strip), axis=axis))
+    aliased = set()
 
-    def offsets(signed, contrast, axis):
-        counts = np.empty(signed.shape[axis] + 1, dtype=np.intp)
-        counts[0] = 0
-        np.add.reduce(signed > contrast, axis=1-axis, out=counts[1:])
-        return counts
+    def projection(indices, axis, *, primary=False):
+        # Both orientations now have shape (position, probe, RGB).
+        if axis == 0:
+            strip = cur[:, indices, :3]
+            start = ystart
+        else:
+            strip = cur[indices, :, :3].swapaxes(0, 1)
+            start = 0
 
-    def periodic(p, start):
+        def signed_delta(samples):
+            rgb = _be_rgb_int16(samples)
+            if axis == 1:
+                return signature(np.diff(rgb.swapaxes(0, 1), axis=1)).T
+            return signature(np.diff(rgb, axis=0))
+
+        size = strip.shape[0]
         first = max(1, int(start) + (int(start) < start))
-        center, before, after = (p[first:-1], p[first - 1:-2], p[first + 1:])
-        if np.count_nonzero(center) < 6:
+        if size - 2 - first < 15:
+            return None
+
+        if strip.dtype.kind in 'buif':
+            packed = np.ascontiguousarray(strip)
+            row_bytes = packed.shape[1] * packed.shape[2] * packed.itemsize
+            records = packed.reshape(size, -1).view(
+                np.dtype((np.void, row_bytes))
+            ).reshape(size)
+            changes = np.flatnonzero(records[1:] != records[:-1]) + 1
+            # An aliased probe can see a single bounded uniform run instead
+            # of periodic grid stripes. Noise or a flat screen does not qualify.
+            if primary and changes.size == 2:
+                aliased.add(axis)
+
+            # Only [first, size - 2] can supply positive periodic peaks.
+            lo, hi = changes.searchsorted((first, size - 1))
+            if hi - lo < 6 or changes[hi - 1] - changes[lo] < 15:
+                return None
+
+            # A dispatch choice only. Both paths produce the same signed edges.
+            if 4 * changes.size <= size:
+                samples = np.empty(changes.size + 1, dtype=np.intp)
+                samples[0] = 0
+                samples[1:] = changes
+                return signed_delta(packed[samples]), changes, first, size
+
+            strip = packed
+
+        signed = signed_delta(strip)
+        return signed, None, first, size
+
+    def periodic(proj, contrast):
+        if proj is None:
             return ()
-        ix = ((center >= before) & (center > after) & (center > 3 * np.minimum(before, after))).nonzero()[0] + first
+
+        signed, changes, first, size = proj
+        if changes is None:
+            p = np.empty(size, dtype=np.intp)
+            p[0] = 0
+            np.add.reduce(signed > contrast, axis=1, out=p[1:])
+            center = p[first:-1]
+            before = p[first - 1:-2]
+            after = p[first + 1:]
+            if np.count_nonzero(center) < 6:
+                return ()
+            peak = (center >= before) & (center > after)
+            peak &= center > 3 * np.minimum(before, after)
+            ix = np.flatnonzero(peak) + first
+        else:
+            count = np.count_nonzero(signed > contrast, axis=1)
+            adjacent = changes[1:] - changes[:-1] == 1
+            before = np.zeros_like(count)
+            after = np.zeros_like(count)
+            np.multiply(count[:-1], adjacent, out=before[1:])
+            np.multiply(count[1:], adjacent, out=after[:-1])
+            peak = (changes >= first) & (changes < size - 1)
+            peak &= (count >= before) & (count > after)
+            peak &= count > 3 * np.minimum(before, after)
+            ix = changes[peak]
         if ix.size < 6:
             return ()
         gap = ix[1:] - ix[:-1]
@@ -2408,15 +2473,26 @@ def _be_grid_candidates(cur):
             if run > best_length:
                 best_length, best_end = (run, end)
         return ix[best_end - best_length + 1:best_end + 1] if best_length >= 6 else ()
-    base_rows = projection(xs, 0)
-    base_cols = projection(ys, 1)
+    base_rows = projection(xs, 0, primary=True)
+    base_cols = projection(ys, 1, primary=True)
     recovery = ({}, {})
-    for contrast in (22, 2):
+    primary_has_lines = False
+    columns_by_contrast = {}
+    for shifted, contrast in ((False, 22), (False, 2), (True, 22), (True, 2)):
+        if shifted and contrast == 22:
+            if primary_has_lines or not aliased:
+                return ()
+            # One-pixel phase retry when both original axes miss thick gridlines.
+            base_rows = projection([min(x + 1, W - 1) for x in xs], 0)
         nr, nc = base_rows, base_cols
-        gy = periodic(offsets(nr, contrast, 0), ystart)
-        gx = periodic(offsets(nc, contrast, 1), 0)
+        gy = periodic(nr, contrast)
+        if not shifted:
+            columns_by_contrast[contrast] = periodic(nc, contrast)
+        gx = columns_by_contrast[contrast]
         if not len(gy) and not len(gx):
             continue
+        if not shifted:
+            primary_has_lines = True
         if len(gy) < 6:
             left, right = gx[len(gx) // 2 - 1:len(gx) // 2 + 1]
             key = (left, right)
@@ -2424,7 +2500,7 @@ def _be_grid_candidates(cur):
                 xi = np.linspace(left + 1, right - 1, min(13, right - left - 1), dtype=int)
                 recovery[0][key] = projection(xi, 0)
             nr = recovery[0][key]
-            gy = periodic(offsets(nr, contrast, 0), ystart)
+            gy = periodic(nr, contrast)
         if len(gx) < 6:
             top, bottom = gy[len(gy) // 2 - 1:len(gy) // 2 + 1]
             key = (top, bottom)
@@ -2432,7 +2508,7 @@ def _be_grid_candidates(cur):
                 yi = np.linspace(top + 1, bottom - 1, min(13, bottom - top - 1), dtype=int)
                 recovery[1][key] = projection(yi, 1)
             nc = recovery[1][key]
-            gx = periodic(offsets(nc, contrast, 1), 0)
+            gx = periodic(nc, contrast)
         if min(len(gy), len(gx)) < 6:
             continue
         nrow, ncol = (len(gy) - 1, len(gx) - 1)
@@ -2476,8 +2552,13 @@ def _be_grid_candidates(cur):
         def edge(a, b):
             return np.median(np.max(abs(a - b), axis=2))
 
-        def line_centers(lines, signed, axis, backwards):
-            opposite = np.flatnonzero((signed < -contrast).any(axis=1-axis)) + 1
+        def line_centers(lines, proj, backwards):
+            signed, changes, _, _ = proj
+            has_opposite = (signed < -contrast).any(axis=1)
+            if changes is None:
+                opposite = np.flatnonzero(has_opposite) + 1
+            else:
+                opposite = changes[has_opposite]
             if not opposite.size:
                 return lines
             indices = opposite.searchsorted(lines)
@@ -2488,8 +2569,8 @@ def _be_grid_candidates(cur):
             max_width = max(3, 0.35 * np.median(np.diff(lines)))
             return lines + np.where(in_bounds & (abs(delta) <= max_width), delta * 0.5, 0)
 
-        gy2 = line_centers(gy, nr, 0, edge(nw, ne) < edge(sw, se))
-        gx2 = line_centers(gx, nc, 1, edge(nw, sw) < edge(ne, se))
+        gy2 = line_centers(gy, nr, edge(nw, ne) < edge(sw, se))
+        gx2 = line_centers(gx, nc, edge(nw, sw) < edge(ne, se))
         boxes = np.column_stack((gx2[cx], gy2[ry], gx2[cx + 1], gy2[ry + 1]))
         centers = (boxes[:, :2] + boxes[:, 2:]) * 999 // (2 * np.array((W, H)))
         packed = np.column_stack((centers, boxes * 999 // (W, H, W, H))).clip(0, 999)
@@ -2572,6 +2653,159 @@ def _be_normalize_box(box, sx, sy, width, height):
             x0 // width, y0 // height, x1 // width, y1 // height)
 
 
+def _be_sparse_rectangles(ev, eh, rows, cols, ri, rj, ci, cj,
+                          sx, sy, width, height, percent, relaxed):
+    """Evaluate a few border pairs with exact packed-edge popcounts."""
+    np = _BENP
+    def bits(edges):
+        return [int.from_bytes(row, "little")
+                for row in np.packbits(edges, axis=1, bitorder="little")]
+    row_bits = bits(ev[rows - 1])
+    col_bits = bits(eh.T[cols - 1])
+    row_lines, col_lines = rows.tolist(), cols.tolist()
+
+    def borders(edges, lines, low, high, start, end):
+        length = end - start + 1
+        edge_mask = ((1 << length) - 1) << start
+        threshold = (percent * length + 99) // 100
+        first = (edges[low] & edge_mask).bit_count()
+        last = (edges[high] & edge_mask).bit_count()
+        if min(first, last) < threshold:
+            return 0
+        runs = 0
+        previous = lines[low]
+        for index in range(low + 1, high):
+            current = lines[index]
+            if (edges[index] & edge_mask).bit_count() >= threshold:
+                runs += current > previous + 1
+                if runs > relaxed:
+                    return 0
+                previous = current
+            else:
+                previous = -2
+        return min(first, last)
+
+    cols_to_check = []
+    for i, j in zip(ci.tolist(), cj.tolist()):
+        left, right = col_lines[i], col_lines[j]
+        cols_to_check.append((i, j, left, right, right-left))
+    matches = []
+    for i, j in zip(ri.tolist(), rj.tolist()):
+        top, bottom = row_lines[i], row_lines[j]
+        dy = bottom-top
+        nh = dy * sy * width
+        for k, l, left, right, dx in cols_to_check:
+            nw = dx * sx * height
+            if not (10*nw >= 3*nh and 2*nw <= 19*nh):
+                continue
+            hc = borders(row_bits, row_lines, i, j, left, right)
+            if not hc:
+                continue
+            vc = borders(col_bits, col_lines, k, l, top, bottom)
+            if not vc:
+                continue
+            strong = (4*hc >= 3*max(1, dx-relaxed)
+                      and 4*vc >= 3*max(1, dy-relaxed))
+            matches.append((strong, dy*dx, (left, top, right, bottom)))
+    matches.sort(key=lambda match: match[:2], reverse=True)
+    return tuple(zip(*(match[2] for match in matches))) if matches else ()
+
+
+def _be_rectangle_scan(dv, dh, hud, min_width, min_height,
+                       sx, sy, W, H, percent, relaxed, peaks):
+    np = _BENP
+
+    def pairs(lines, step, extent, lower, upper):
+        delta = (lines - lines[:, None]) * (step * 999)
+        return np.nonzero(
+            (delta >= max(3 * step * 999, lower * extent))
+            & (delta <= upper * extent)
+        )
+
+    def counts_for_spans(edges, lines, left, right):
+        sampled = edges[lines - 1]
+        if left.size == 1:
+            segment = sampled[:, left[0]:right[0] + 1]
+            return segment.sum(axis=1, dtype=np.int16)[:, None]
+        prefix = sampled.cumsum(axis=1, dtype=np.int16)
+        return prefix[:, right] - prefix[:, left - 1]
+
+    def supported_pairs(counts, length, lines, lo, hi):
+        support = 100 * counts >= percent * length
+        packed = np.packbits(support, axis=0, bitorder="little")
+        mask = packed[0].astype(np.uint16)
+        if packed.shape[0] == 2:
+            mask |= packed[1].astype(np.uint16) << 8
+        left_bits, right_bits = (1 << lo).astype(np.uint16), (1 << hi).astype(np.uint16)
+        endpoints = (left_bits | right_bits)[:, None]
+        accepted = (mask & endpoints) == endpoints
+        if not accepted.any():
+            return accepted
+        gaps = np.flatnonzero(lines[1:] - lines[:-1] > 1) + 1
+        separated = int(np.bitwise_or.reduce(1 << gaps, initial=0))
+        starts = mask & (~(mask << 1) | separated)
+        inside = starts & ((right_bits - 2 * left_bits)[:, None])
+        if relaxed:
+            return accepted & ((inside & (inside - 1)) == 0)
+        return accepted & (inside == 0)
+
+    ev = dv > percent
+    rows = peaks(ev, max(0, hud - 1), (percent * min_width + 99) // 100)
+    if rows.size < 2:
+        return ()
+    ri, rj = pairs(rows, sy, H, 22, 480)
+    if not ri.size:
+        return ()
+
+    eh = dh > percent
+    cols = peaks(eh.T, 0, (percent * min_height + 99) // 100)
+    if cols.size < 2:
+        return ()
+    ci, cj = pairs(cols, sx, W, 32, 520)
+    if not ci.size:
+        return ()
+
+    if ri.size * ci.size <= 40:
+        return _be_sparse_rectangles(ev, eh, rows, cols, ri, rj, ci, cj,
+                                     sx, sy, W, H, percent, relaxed)
+    t, b = rows[ri], rows[rj]
+    l, r = cols[ci], cols[cj]
+    width, height = r - l + 1, b - t + 1
+    hc = counts_for_spans(ev, rows, l, r)
+    horizontal = supported_pairs(hc, width, rows, ri, rj)
+
+    nh = (height - 1) * (sy * W)
+    nw = (width - 1) * (sx * H)
+    horizontal &= 10 * nw >= 3 * nh[:, None]
+    horizontal &= 2 * nw <= 19 * nh[:, None]
+
+    live = horizontal.any(axis=1)
+    if not live.any():
+        return ()
+    if not live.all():
+        ri, rj = ri[live], rj[live]
+        t, b, height = t[live], b[live], height[live]
+        horizontal = horizontal[live]
+
+    # All column peaks still participate in interior-run accounting.
+    vc = counts_for_spans(eh.T, cols, t, b)
+    vertical = supported_pairs(vc, height, cols, ci, cj)
+    i, j = np.nonzero(horizontal & vertical.T)
+    if not i.size:
+        return ()
+
+    if i.size > 1:
+        dy, dx = height[i] - 1, width[j] - 1
+        hmin = np.minimum(hc[ri[i], j], hc[rj[i], j])
+        vmin = np.minimum(vc[ci[j], i], vc[cj[j], i])
+        strong = 4 * hmin >= 3 * np.maximum(1, dx - relaxed)
+        strong &= 4 * vmin >= 3 * np.maximum(1, dy - relaxed)
+        order = np.lexsort((-(dy * dx), -strong.astype(int)))
+        i, j = i[order], j[order]
+
+    return l[j].tolist(), t[i].tolist(), r[j].tolist(), b[i].tolist()
+
+
 def be_ui_candidates(cur):
     """Shared bounded gradients, validated grid cells, vector rectangles and foreground."""
     if cur is None or getattr(cur, 'ndim', 0) != 3 or cur.shape[2] < 3 or min(cur.shape[:2]) < 3:
@@ -2608,60 +2842,31 @@ def be_ui_candidates(cur):
         top = (-counts).argsort(kind='stable')[:12]
         return np.sort(top[counts[top] >= lower]) + start + 1
 
-    def covered(support, lines, lo, hi, relaxed):
-        # A supported endpoint and elapsed edge runs determine each border pair.
-        starts = support.copy()
-        starts[1:] &= ~support[:-1] | ((lines[1:]-lines[:-1]) > 1)[:, None]
-        prefix = starts.cumsum(axis=0, dtype=np.int16)
-        inner = prefix[hi] - prefix[lo] - starts[hi]
-        return support[lo] & support[hi] & (inner <= relaxed)
-
     def scan(percent, relaxed):
-        ev, eh = dv > percent, dh > percent
-        rows = peaks(ev, max(0, hud-1), (percent*min_width+99)//100)
-        if rows.size < 2:
-            return []
-        cols = peaks(eh.T, 0, (percent*min_height+99)//100)
-        if cols.size < 2:
-            return []
-        rh, cw = (rows-rows[:,None])*(sy*999), (cols-cols[:,None])*(sx*999)
-        ri, rj = _BENP.nonzero((rh >= max(3*sy*999, 22*H)) & (rh <= 480*H))
-        ci, cj = _BENP.nonzero((cw >= max(3*sx*999, 32*W)) & (cw <= 520*W))
-        if not ri.size or not ci.size:
-            return []
-        t, b, l, r = rows[ri], rows[rj], cols[ci], cols[cj]
-        iv = ev[rows-1].cumsum(axis=1, dtype=_BENP.int16)
-        ih = eh[:,cols-1].cumsum(axis=0, dtype=_BENP.int16)
-        width, height = r-l+1, b-t+1
-        hc = iv[:,r]-iv[:,l-1]
-        vc = ih[b]-ih[t-1]
-        horizontal = covered(100*hc >= percent*width, rows, ri, rj, relaxed)
-        if not horizontal.any():
-            return []
-        vertical = covered(100*vc.T >= percent*height, cols, ci, cj, relaxed)
-        nh, nw = (height-1)*(sy*W), (width-1)*(sx*H)
-        valid = horizontal & vertical.T
-        valid &= (10*nw >= 3*nh[:, None]) & (2*nw <= 19*nh[:, None])
-        i, j = valid.nonzero()
-        if not i.size:
-            return []
-        dy, dx = height[i]-1, width[j]-1
-        strong = ((4*_BENP.minimum(hc[ri[i],j],hc[rj[i],j]) >= 3*_BENP.maximum(1,dx-relaxed))
-                  & (4*_BENP.minimum(vc[i,ci[j]],vc[i,cj[j]]) >= 3*_BENP.maximum(1,dy-relaxed)))
-        order = _BENP.lexsort((-(dy*dx), -strong.astype(int)))
-        i, j = i[order], j[order]
-        return zip(l[j].tolist(), t[i].tolist(), r[j].tolist(), b[i].tolist())
-    strict = list(scan(34, False))
-    first = dedup(strict)
+        return _be_rectangle_scan(
+            dv, dh, hud, min_width, min_height,
+            sx, sy, W, H, percent, relaxed, peaks
+        )
+
+    strict = scan(34, False)
+    first = dedup(zip(*strict))
     if len(first) >= 3:
         return tuple(first)
-    relaxed = list(scan(22, True))
-    second = dedup(relaxed + strict) if relaxed else first
+    relaxed = scan(22, True)
+    if relaxed:
+        ranked = (box for batch in (relaxed, strict) for box in zip(*batch))
+        second = dedup(ranked)
+    else:
+        second = first
     if len(second) >= 3:
         return tuple(second)
     q = sub[hud::2, ::2]
     code = ((q[..., 0] >> 4) << 8) | ((q[..., 1] >> 4) << 4) | (q[..., 2] >> 4)
-    modal = np.bincount(code.ravel(), minlength=4096).argmax()
+    histogram = np.bincount(code.ravel(), minlength=4096)
+    modal = histogram.argmax()
+    # Only a pixel outside the modal 16-level bin can exceed distance 22.
+    if code.size - int(histogram[modal]) < 3:
+        return tuple(second)
     bg = q[code == modal].mean(0).astype(np.int16)
     distance = _BENP.maximum(_BENP.maximum(abs(q[...,0]-bg[0]), abs(q[...,1]-bg[1])), abs(q[...,2]-bg[2]))
     blobs = []
