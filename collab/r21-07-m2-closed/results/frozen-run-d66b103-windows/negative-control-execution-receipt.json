@@ -1,0 +1,45 @@
+{
+  "candidate_commit": "d66b10315a1610f16fdebcd3db332192d1669385",
+  "scope": "Windows normal/-O negative controls on copies of actual same-commit raw measurements; no positive performance claim",
+  "commands": [
+    {
+      "command": [
+        "D:\\DevTools\\Anaconda3\\python.exe",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-02-6pro-review\\review-fixes\\r21_07_performance_gate.py",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-d66b103-windows",
+        "--negative-controls",
+        "--output",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-d66b103-windows\\negative-controls-normal.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 0,
+      "started_unix_ns": 1796442875915668200,
+      "completed_unix_ns": 1796442877369466800,
+      "result_path": "negative-controls-normal.json",
+      "result_sha256": "1f85f4c6cbbc357bdc59ce9cba143b0e38c67878c9c6db59a01d802cd05df187",
+      "stdout_sha256": "df5bb195ffc71b560dae3b53df7be0f8ab29e5bb6b68bbcd198658f92230b901",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\DevTools\\Anaconda3\\python.exe",
+        "-O",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-02-6pro-review\\review-fixes\\r21_07_performance_gate.py",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-d66b103-windows",
+        "--negative-controls",
+        "--output",
+        "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\results\\frozen-run-d66b103-windows\\negative-controls-optimized.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 1,
+      "started_unix_ns": 1796442877376473700,
+      "completed_unix_ns": 1796442878881372300,
+      "result_path": "negative-controls-optimized.json",
+      "result_sha256": "1f85f4c6cbbc357bdc59ce9cba143b0e38c67878c9c6db59a01d802cd05df187",
+      "stdout_sha256": "df5bb195ffc71b560dae3b53df7be0f8ab29e5bb6b68bbcd198658f92230b901",
+      "stderr": ""
+    }
+  ],
+  "gate_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+  "raw_sha256": "af0e2f6288b39563a0fb34e232d272496b4d1d76219b8e07d6997323ff7c39a3"
+}

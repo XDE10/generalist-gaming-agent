@@ -1,0 +1,6 @@
+{
+  "process_id": 9900,
+  "process_exit_code": 1,
+  "observed_runtime_seconds": 645.24,
+  "source": "Desktop Commander read_process_output reported completed before this archival script was started"
+}
