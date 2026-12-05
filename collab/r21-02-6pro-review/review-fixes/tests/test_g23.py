@@ -358,15 +358,65 @@ JOIN_CONTROLLER = '''def control(s):
 
 def safe_methods_real_agent(ns):
     require(ns['_CTL_CONTAINER_CALLS']==OLD_METHODS|ADDED_METHODS,'method allowlist did not add exactly the nine requested methods')
+    require(all(name in ns for name in ('CoachTurn', '_controller_context', '_coach_external_epoch')),
+            'readiness G23 requires the C1/C2 freshness contract; legacy B0 is not this test target')
+
+    # A Coach mount before any source observation must not inherit the first
+    # frame's SDK epoch. Exercise the real parser/step/release path on its own
+    # agent, retaining the mounted object to witness that it was never called.
+    early,early_info=new_agent(ns,command='')
+    early_q=early.gemma
+    require(ns['_coach_external_epoch'](early_q)==(None,None),
+            'premature-mount fixture already has an observation epoch')
+    early_q._ctl_advice('CODE:\n'+JOIN_CONTROLLER)
+    premature=early_q.ctl
+    require(premature is not None and premature.src==JOIN_CONTROLLER.strip() and premature.on,
+            'premature join controller did not initially mount through real advice parser')
+    bound=premature._gga_context
+    require(bound==ns['_controller_context'](early_q) and bound[-1]==(None,None),
+            'premature mount must bind its actual pre-observation context')
+    require(premature.n==0,'premature controller unexpectedly executed during mount')
+    invalidations=ns['COACH_STATS'].get('controller_context_invalidations',0)
+    rejected=early.step(observation(400,early_info),TOOLS)
+    require(ns['_coach_external_epoch'](early_q)==(0,0),
+            'first observation did not establish the fixture SDK epoch')
+    require(ns['_controller_context'](early_q)!=bound and premature._gga_context==bound,
+            'first observation silently rebound the premature controller lease')
+    require(getattr(premature,'_gga_context_blocked',False) is True,
+            'epoch change failed to invalidate the premature controller lease')
+    require(ns['COACH_STATS'].get('controller_context_invalidations',0)==invalidations+1,
+            'premature lease invalidation must be recorded exactly once')
+    require(early_q.ctl is None and not premature.on and premature.n==0,
+            'premature controller must be released without any Controller.call')
+    require(rejected.tool=='wait' and rejected.arguments=={'duration_ms':0,'release_inputs':True},
+            'premature join hold reached delivery instead of the real all-input release')
+
+    # A valid Coach mount follows its source observation. Keep the original
+    # Compiler/send assertions on the next real grid, without injecting state.
     agent,info=new_agent(ns,command='')
+    agent.step(observation(400,info),TOOLS)
+    require(ns['_coach_external_epoch'](agent.gemma)==(0,0),
+            'positive fixture did not establish its source observation epoch')
     agent.gemma._ctl_advice('CODE:\n'+JOIN_CONTROLLER)
     require(agent.gemma.ctl is not None and agent.gemma.ctl.src==JOIN_CONTROLLER.strip(),'join controller did not mount through real advice parser')
-    action=agent.step(observation(400,info),TOOLS)
+    mounted=agent.gemma.ctl
+    require(mounted._gga_context==ns['_controller_context'](agent.gemma),
+            'valid join controller did not bind the current observation context')
+    action=agent.step(observation(404,info),TOOLS)
     require(action.tool=='sequence','join-generated hold did not reach real Compiler/send')
     first=action.arguments['steps'][0]
     require(first['keys']==['ArrowRight','ArrowUp'] and first['duration_ms']>0,'join output action semantics wrong')
+    require(agent.gemma.ctl is mounted and not getattr(mounted,'_gga_context_blocked',False),
+            'same-context next frame invalidated the legitimate join controller')
+    require(ns['COACH_STATS'].get('controller_context_invalidations',0)==invalidations+1,
+            'valid post-observation mount unexpectedly added an invalidation')
     return {'nine_methods':sorted(ADDED_METHODS),'controller_source':JOIN_CONTROLLER,
             'tool':action.tool,'arguments':action.arguments,
+            'premature_mount':{'epoch_before':bound[-1],'epoch_after':ns['_coach_external_epoch'](early_q),
+                               'invalidations':1,'controller_calls':premature.n,
+                               'controller_released':early_q.ctl is None,
+                               'tool':rejected.tool,'arguments':rejected.arguments},
+            'source_observation_frame':400,'positive_control_frame':404,
             'entry_path':'_ctl_advice -> Controller.call -> Agent.step -> Compiler/_send',
             'real_model_called':False}
 

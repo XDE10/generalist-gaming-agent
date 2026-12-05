@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+from collections import deque
+import copy
 import hashlib
 import io
 import json
@@ -27,6 +29,25 @@ from test_g23 import coach_ui_contract, coach_ui_negative_mutations
 SEED = 210707
 INFO = dict(fps=20, grid_frames=4, scene_epoch=0, reset_epoch=0, width=112, height=80)
 CROP = (0, 0, 112, 80)
+C2_DELIVERY_FIELDS = frozenset({
+    '_r21_evidence_history', '_r21_coach_acked', '_r21_coach_convo',
+    '_r21_evidence_evicted', '_r21_evidence_evicted_before_ack',
+})
+# Production bytes are frozen for this test-only migration.  Select the
+# extension contract by that independent identity, never by whatever extra
+# attributes a candidate happens to expose.
+LEDGER_CONTRACT_BY_NOTEBOOK_SHA256 = {
+    '5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64': False,  # A
+    '06b37a8602f81280dc34e19ed476578d5827edf16321ddd3ed5c72e224de047d': False,  # B0
+    'a1637e78589c4f8b07b5f520c717a5bf9cef0303099cefcb671740bb75136c71': False,  # C1
+    'ced37260d8700b8fb95ea171a3a81c81d1b3a2b4bd4fff9060ca7b45cd260bdd': True,  # C2
+}
+DELIVERY_ROW_FIELDS = frozenset({
+    'scene_epoch', 'seq', 'crop_box', 'sent_frame', 'effective_frame', 'end_frame',
+    'input_accepted', 'visual_response', 'attributable_action_effect',
+    'score_or_progress_delta', 'completed', 'command', 'reason',
+    'frame_coverage', 'calibration',
+})
 
 
 def check(ok, message):
@@ -76,6 +97,191 @@ def canonical(value):
     if isinstance(value, (tuple, list)) or type(value).__name__ == 'deque':
         return tuple(canonical(v) for v in value)
     return value
+
+
+def decision_context_contract(ns):
+    digest = hashlib.sha256(Path(ns['_fixture_source']).read_bytes()).hexdigest()
+    check(digest in LEDGER_CONTRACT_BY_NOTEBOOK_SHA256,
+          ('unregistered notebook identity for ledger migration', digest))
+    enabled = LEDGER_CONTRACT_BY_NOTEBOOK_SHA256[digest]
+    helpers = {'_r21_remember_evidence', '_r21_coach_evidence_context',
+               '_r21_coach_evidence_ticket', '_r21_ack_coach_evidence'}
+    check(helpers.intersection(ns) == (helpers if enabled else set()),
+          ('delivery helpers disagree with frozen notebook identity', digest))
+    if enabled:
+        check(all(callable(ns[name]) for name in helpers)
+              and ns['_R21_CONTEXT_HISTORY_LIMIT'] == 12
+              and ns['_R21_CONTEXT_BATCH_LIMIT'] == 4,
+              'C2 delivery interface or fixed bounds changed')
+    return enabled
+
+
+def ledger_fields_equal(old, new, *, decision_context, where):
+    before, after = vars(old), vars(new)
+    old_keys, new_keys = set(before), set(after)
+    check(not old_keys.intersection(C2_DELIVERY_FIELDS),
+          ('baseline unexpectedly contains delivery fields', where))
+    check(old_keys <= new_keys, ('original ledger field missing', where, old_keys-new_keys))
+    extra = new_keys-old_keys
+    check(extra == (C2_DELIVERY_FIELDS if decision_context else set()),
+          ('undeclared ledger extension fields', where, sorted(extra)))
+    for key in before:
+        check(canonical(before[key]) == canonical(after[key]),
+              ('original ledger field value drift', where, key))
+    if not decision_context:
+        check(canonical(before) == canonical(after), ('full ledger value drift', where))
+    else:
+        history = new._r21_evidence_history
+        check(isinstance(history, deque) and history.maxlen == 12 and len(history) <= 12,
+              ('delivery history bound', where))
+        check(type(new._r21_coach_acked) is set and not new._r21_coach_acked
+              and new._r21_coach_convo is None,
+              ('pure ledger fixture acquired a Coach owner or acknowledgement', where))
+        check(type(new._r21_evidence_evicted) is int
+              and type(new._r21_evidence_evicted_before_ack) is int
+              and new._r21_evidence_evicted == new._r21_evidence_evicted_before_ack == 0,
+              ('short pure-ledger fixture unexpectedly evicted delivery history', where))
+
+
+def finish_delivery_fixture(host, state='EFFECT', *, accepted=True, completed=True):
+    """Exercise actual finish(); this fabricated settlement is not a game score."""
+    host.seq += 1
+    host.frame += 8
+    start = host.frame-4 if accepted else None
+    host.pending = dict(seq=host.seq, epoch=host.epoch, crop=host.crop,
+        sent=host.frame-8, start=start, command='tap Space',
+        ops=[dict(op='tap', key='Space', n=1)], neutral=False,
+        calibration=False, representation_complete=True, action_identity=None)
+    host._hashes = ({f: 'synthetic-delivery-only' for f in range(start, host.frame+1)}
+                    if start is not None else {})
+    return host.finish(state, 'synthetic delivery ownership fixture', completed, visual=9, net=3)
+
+
+def delivery_ownership(ns, trials):
+    """Independent, bounded extensions; the original snapshot sequence is untouched."""
+    copies = duplicates = rejected_owners = counter_checks = 0
+    for trial in range(trials):
+        probe, isolated = ns['EvidenceLedger'](trial), ns['EvidenceLedger'](trial)
+        probe.crop, probe.frame = list(CROP), 400
+        check(probe._r21_evidence_history is not isolated._r21_evidence_history
+              and probe._r21_coach_acked is not isolated._r21_coach_acked,
+              ('delivery containers shared between ledgers', trial))
+        result = finish_delivery_fixture(probe)
+        row = probe._r21_evidence_history[0]
+        check(set(row) == DELIVERY_ROW_FIELDS, ('delivery row field contract', trial))
+        expected = {key: copy.deepcopy(result[key]) for key in DELIVERY_ROW_FIELDS}
+        check(canonical(row) == canonical(expected), ('finish projection value drift', trial))
+        check(row is not result and row['frame_coverage'] is not result['frame_coverage']
+              and row['crop_box'] is not result['crop_box'], ('delivery row aliases result', trial))
+        result['command'] = 'caller changed command'
+        result['frame_coverage']['full'] = False
+        result['frame_coverage']['nested'] = {'values': [trial]}
+        result['crop_box'][0] += 7
+        check(canonical(row) == canonical(expected), ('result mutation entered history', trial))
+        retained_result = copy.deepcopy(result)
+        row['command'] = 'history changed command'
+        row['frame_coverage']['present'] = -1
+        row['crop_box'][1] += 9
+        check(canonical(result) == canonical(retained_result)
+              and not isolated._r21_evidence_history and not isolated._r21_coach_acked,
+              ('history mutation entered result or another ledger', trial))
+        before = canonical(list(probe._r21_evidence_history))
+        ns['_r21_remember_evidence'](probe)
+        check(canonical(list(probe._r21_evidence_history)) == before
+              and probe._r21_evidence_evicted == probe._r21_evidence_evicted_before_ack == 0,
+              ('duplicate result changed history or counters', trial))
+        copies += 1; duplicates += 1
+
+        # A fresh host keeps the deliberately mutated copy-isolation probe out
+        # of acknowledgement, capacity and eviction assertions.
+        host = ns['EvidenceLedger'](trial)
+        host.crop, host.frame = CROP, 400
+        agent = S(_be_host=host, convo=object())
+        for seq in range(1, 13):
+            raw = ('EFFECT', 'NO_EFFECT', 'INSUFFICIENT_EVIDENCE', 'UNKNOWN')[(seq-1) % 4]
+            outcome = finish_delivery_fixture(host, raw)
+            check(host._r21_evidence_history[-1]['attributable_action_effect'] == raw
+                  and outcome['attributable_action_effect'] == raw
+                  and host._r21_evidence_history[-1]['score_or_progress_delta'] is None,
+                  ('raw effect or unknown score changed', trial, seq))
+        check(host._r21_evidence_history.maxlen == 12
+              and [r['seq'] for r in host._r21_evidence_history] == list(range(1, 13))
+              and host._r21_evidence_evicted == host._r21_evidence_evicted_before_ack == 0,
+              ('history exact-capacity boundary', trial))
+        ns['_r21_remember_evidence'](host)
+        check([r['seq'] for r in host._r21_evidence_history] == list(range(1, 13))
+              and host._r21_evidence_evicted == host._r21_evidence_evicted_before_ack == 0,
+              ('duplicate at full capacity caused an eviction', trial))
+        duplicates += 1
+        ns['_r21_coach_evidence_context'](agent)
+        ticket = ns['_r21_coach_evidence_ticket'](agent)
+        check(ticket[0] is host and ticket[2] is agent.convo
+              and ticket[1] == tuple((trial, n) for n in range(1, 5))
+              and host._r21_coach_convo is agent.convo and not host._r21_coach_acked,
+              ('rendering consumed or misbound Coach evidence', trial))
+        finish_delivery_fixture(host)  # Evict unacknowledged event 1.
+        check(ns['_r21_ack_coach_evidence'](agent, ticket) is True
+              and host._r21_coach_acked == {(trial, n) for n in (2, 3, 4)},
+              ('ack included an evicted or not-rendered event', trial))
+        check(host._r21_evidence_evicted == host._r21_evidence_evicted_before_ack == 1,
+              ('first unacknowledged eviction counters', trial))
+        for seq, expected_acked, expected_unacked in (
+                (14, {3, 4}, 1), (15, {4}, 1), (16, set(), 1), (17, set(), 2)):
+            finish_delivery_fixture(host)
+            check([r['seq'] for r in host._r21_evidence_history] == list(range(seq-11, seq+1))
+                  and host._r21_evidence_history.maxlen == 12
+                  and host._r21_coach_acked == {(trial, n) for n in expected_acked}
+                  and host._r21_evidence_evicted == seq-12
+                  and host._r21_evidence_evicted_before_ack == expected_unacked,
+                  ('eviction ordering, ack pruning or precise counters', trial, seq))
+            counter_checks += 1
+        ns['_r21_ack_coach_evidence'](agent, ticket)
+        check(not host._r21_coach_acked, ('replayed ticket revived expired IDs', trial))
+        ns['_r21_coach_evidence_context'](agent)
+        current = ns['_r21_coach_evidence_ticket'](agent)
+        check(current[1] == tuple((trial, n) for n in range(6, 10)),
+              ('new request did not expose oldest unacknowledged retained events', trial))
+        check(ns['_r21_ack_coach_evidence'](agent, current) is True
+              and host._r21_coach_acked == {(trial, n) for n in range(6, 10)},
+              ('current request acknowledgement identity', trial))
+        replacement = ns['EvidenceLedger'](trial)
+        replacement.crop, replacement.frame = CROP, 400
+        for _ in range(12):
+            finish_delivery_fixture(replacement)
+        agent._be_host = replacement  # Same epoch/sequence values, different owner.
+        check(ns['_r21_coach_evidence_ticket'](agent) is None
+              and ns['_r21_ack_coach_evidence'](agent, current) is False
+              and not replacement._r21_coach_acked
+              and host._r21_coach_acked == {(trial, n) for n in range(6, 10)},
+              ('old host acknowledged replacement ledger', trial))
+        agent._be_host = host
+        agent.convo = object()
+        check(ns['_r21_coach_evidence_ticket'](agent) is None
+              and ns['_r21_ack_coach_evidence'](agent, current) is False
+              and host._r21_coach_acked == {(trial, n) for n in range(6, 10)},
+              ('old conversation acknowledged current owner', trial))
+        ns['_r21_coach_evidence_context'](agent)
+        renewed = ns['_r21_coach_evidence_ticket'](agent)
+        check(host._r21_coach_convo is agent.convo and not host._r21_coach_acked
+              and renewed[1] == current[1] and renewed[2] is agent.convo,
+              ('conversation reset failed to replay retained evidence', trial))
+        check(ns['_r21_ack_coach_evidence'](agent, renewed) is True
+              and host._r21_coach_acked == {(trial, n) for n in range(6, 10)}
+              and ns['_r21_ack_coach_evidence'](agent, current) is False,
+              ('new owner acknowledgement or old owner rejection', trial))
+        rejected_owners += 3
+        unknown = finish_delivery_fixture(isolated, 'NO_EFFECT', accepted=False, completed=False)
+        check(unknown['attributable_action_effect'] == 'INSUFFICIENT_EVIDENCE'
+              and isolated._r21_evidence_history[-1]['attributable_action_effect']
+                  == 'INSUFFICIENT_EVIDENCE'
+              and isolated._r21_evidence_history[-1]['input_accepted'] is False
+              and isolated._r21_evidence_history[-1]['completed'] is False,
+              ('unsupported negative was promoted during delivery', trial))
+    return dict(trials=trials, result_history_deepcopy_cases=copies,
+                exact_duplicate_checks=duplicates, rejected_owner_checks=rejected_owners,
+                exact_eviction_counter_checks=counter_checks, history_maxlen=12,
+                declaration=list(sorted(C2_DELIVERY_FIELDS)),
+                scope='synthetic delivery ownership only; original evidence classification unchanged')
 
 
 def evidence_exact(old, new, trials):
@@ -180,6 +386,7 @@ def evidence_exact(old, new, trials):
 
 
 def snapshots_exact(old, new, trials):
+    decision_context = decision_context_contract(new)
     rng = np.random.default_rng(SEED+1)
     observations = 0
     shared = 0
@@ -202,7 +409,8 @@ def snapshots_exact(old, new, trials):
             buttons = ((500, 500, 450, 450, 550, 550),)
             a.observe(obs, pixels, CROP, buttons=buttons, frame_hashes=hashes)
             b.observe(obs, pixels, CROP, buttons=buttons, frame_hashes=hashes)
-            check(canonical(vars(a)) == canonical(vars(b)), ('ledger value drift', i, step))
+            ledger_fields_equal(a, b, decision_context=decision_context,
+                                where=('observation', i, step))
             snapshot = b.previous[1]
             expected = snapshot.tobytes()
             pixels[:] = 233
@@ -230,7 +438,8 @@ def snapshots_exact(old, new, trials):
             hashes = {f: digest for f in range(frame-3, frame+1)}
             a.observe(obs, pixels, CROP, frame_hashes=hashes)
             b.observe(obs, pixels, CROP, frame_hashes=hashes)
-            check(canonical(vars(a)) == canonical(vars(b)), ('pending ledger value drift', i, frame))
+            ledger_fields_equal(a, b, decision_context=decision_context,
+                                where=('pending observation', i, frame))
             if frame == 464:
                 check(b.pending['before'] is b.previous[1] and not b.pending['before'].flags.writeable,
                       'accepted action did not own immutable endpoint')
@@ -269,16 +478,20 @@ def snapshots_exact(old, new, trials):
                 host._hash_conflicts.add(conflict)
                 host._spatial_raw = {f: (retention_digest, retention_buffer) for f in (279, 401, conflict)}
                 host._spatial_observe(obs, pixels, CROP, hashes)
-            check(canonical(vars(left)) == canonical(vars(right))
-                  and list(left._spatial_raw) == list(right._spatial_raw),
+            ledger_fields_equal(left, right, decision_context=decision_context,
+                                where=('spatial retention', i, count))
+            check(list(left._spatial_raw) == list(right._spatial_raw),
                   ('spatial retention/oldest-eviction exactness', i, count))
             expected = right._spatial_cache[retention_digest][1].tobytes()
             pixels[:] = 237
             check(right._spatial_cache[retention_digest][1].tobytes() == expected,
                   ('direct spatial caller aliased retained snapshot', i, count))
             spatial_pressure_checks += 1
+    delivery = delivery_ownership(new, trials) if decision_context else dict(enabled=False)
     return dict(trials=trials, observations=observations, shared_baseline_endpoints=shared,
-                settled_actions=settled, input_mutation_isolated=True, full_ledger_values_equal=True,
+                settled_actions=settled, input_mutation_isolated=True, all_original_ledger_fields_equal=True,
+                exact_extra_fields=list(sorted(C2_DELIVERY_FIELDS)) if decision_context else [],
+                original_snapshot_ownership_complete=True, delivery_ownership=delivery,
                 exact_window_comparisons=window_checks,
                 spatial_retention_pressure_cases=spatial_pressure_checks,
                 spatial_pressure_bytes=24*1024*1024)

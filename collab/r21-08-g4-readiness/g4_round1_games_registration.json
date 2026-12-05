@@ -1,240 +1,199 @@
 {
-  "schema": "gga.r21-08.round1-mechanical-registration.v1",
+  "schema": "gga.r21-08.round1-mechanical-registration.v2",
   "mechanical_registration": "PASS",
-  "scoring_readiness": "NOT_CLOSED",
+  "scoring_readiness": "READY_FOR_G4_30S_SMOKE",
   "gpu_execution_authorized_by_this_receipt": false,
-  "cpu_release_status": "NOT_EVALUATED",
+  "cpu_release_status": "AWAITING_FINAL_FROZEN_CPU_RECEIPT_AND_NEON",
   "allowed_game_ids": [
-    "s22_sigil_deck",
+    "grid_garden",
     "asteroid_capitalist",
-    "s21_survivor_draft",
-    "blarglike"
+    "a_dance_of_fire_and_ice",
+    "typing_is_fishing"
   ],
-  "metadata_sources": [
-    {
-      "path": "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\handoff\\m2\\admission-gate-manifest.json",
-      "bytes": 129245,
-      "sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
-      "selected_line_ranges": [
-        [
-          1,
-          29
-        ]
-      ],
-      "kind": "four_game_permission_prefix"
-    },
-    {
-      "path": "D:\\Codex\\Artifacts\\gga-external-references\\ARGON_GGA_GAME_INVENTORY-verified.csv",
-      "bytes": 69224,
-      "sha256": "b9f3b106c2cc1fdc959c5d8355d201aaca29fb9286bedbcaaab57768000fc006",
-      "selected_line_ranges": [
-        [
-          224,
-          224
-        ],
-        [
-          225,
-          225
-        ]
-      ],
-      "kind": "two_exact_forge_inventory_records"
-    },
-    {
-      "path": "D:\\Codex\\Artifacts\\gga-r19-gates\\rush-0400\\deadline\\cpu-shape-130\\official\\games.json",
-      "bytes": 5153,
-      "sha256": "827e7180e5d774f64913bd7ff774780e4dbacdc776366da9b70768326aa5ec42",
-      "selected_line_ranges": [
-        [
-          9,
-          24
-        ],
-        [
-          25,
-          41
-        ]
-      ],
-      "kind": "two_exact_public_sdk_game_records"
-    },
-    {
-      "path": "D:\\Codex\\Artifacts\\gga-r19-gates\\rush-0400\\deadline\\cpu-shape-130\\official\\gga\\readers\\__init__.py",
-      "bytes": 740,
-      "sha256": "c9dcbfe5845214d50aaa73a81aa4ab862ac693b33c2bb1c574ec4859d5c18570",
-      "selected_line_ranges": [
-        [
-          1,
-          26
-        ]
-      ],
-      "kind": "audited_sdk_reader_availability_source"
-    },
-    {
-      "path": "D:\\Projects\\generalist-gaming-agent\\src\\game_forge\\lockstep_adapter.py",
-      "bytes": 31072,
-      "sha256": "95c386127a3ee1280d6fbc3805f4a62cbe998dcead3f1edd7208e45e7d6843c6",
-      "selected_line_ranges": [
-        [
-          223,
-          238
-        ]
-      ],
-      "kind": "generic_forge_evaluator_protocol_source"
-    },
-    {
-      "path": "D:\\Projects\\generalist-gaming-agent\\scripts\\run_wave16_g4_ab_suite.py",
-      "bytes": 34290,
-      "sha256": "63f1252a1d683fa1033ba9a27ed60a554f157f21a32ac2e19f9849fcffc3c29b",
-      "selected_line_ranges": [
-        [
-          127,
-          152
-        ],
-        [
-          272,
-          280
-        ]
-      ],
-      "kind": "generic_terminal_score_protocol_source_only_never_executed"
-    }
+  "provenance_resolution": {
+    "decision": "B_EXCLUDE_S21_S22",
+    "excluded_game_ids": [
+      "s21_survivor_draft",
+      "s22_sigil_deck"
+    ],
+    "manifest_path": "D:\\Projects\\generalist-gaming-agent\\collab\\r21-07-m2-closed\\handoff\\m2\\admission-gate-manifest.json",
+    "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
+    "manifest_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+    "manifest_commit_time": "2026-12-04T18:51:12-08:00",
+    "manifest_commit_time_utc": "2026-12-05T02:51:12Z",
+    "inventory_path": "D:\\Codex\\Artifacts\\gga-external-references\\ARGON_GGA_GAME_INVENTORY-verified.csv",
+    "inventory_sha256": "b9f3b106c2cc1fdc959c5d8355d201aaca29fb9286bedbcaaab57768000fc006",
+    "inventory_mtime_utc": "2026-12-04T10:09:53.115968+00:00",
+    "inventory_rows": [
+      224,
+      225
+    ],
+    "manifest_later_than_inventory": true,
+    "explicit_reclassification_approval_source": null,
+    "reason": "Manifest is later, but only holdout:false flags and positive_inventory_bind policy exist. It lacks explicit reclassification approval/provenance and a continued S24-S30 sealing approval. Missing approval source triggers case B.",
+    "excluded_runtime_trees_read_in_this_round": false
+  },
+  "concurrent_exclusions": [
+    "cruel_mines",
+    "gomoku",
+    "the_sun_and_moon",
+    "space_trader_classic",
+    "hanafuda_koi_koi",
+    "S39_relic_draft",
+    "final_bastion",
+    "celeste_classic"
   ],
   "games": [
     {
-      "game_id": "s22_sigil_deck",
-      "permission": {
-        "game_id": "s22_sigil_deck",
-        "lane": "b_g4",
-        "order": 1,
-        "holdout": false
-      },
-      "admission_authority": {
-        "current_user_directive": "user-current-directive:P1.4-four-runtime-trees-mechanical-only",
-        "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
-        "scope": "exact named runtime tree mechanical hashing only"
-      },
-      "historical_inventory_conflict": true,
-      "metadata_binding": {
-        "kind": "selected_inventory_row",
-        "path": "D:\\Codex\\Artifacts\\gga-external-references\\ARGON_GGA_GAME_INVENTORY-verified.csv",
-        "sha256": "b9f3b106c2cc1fdc959c5d8355d201aaca29fb9286bedbcaaab57768000fc006",
-        "lines": [
-          225,
-          225
-        ],
-        "original_record": {
-          "scope": "repo_forge",
-          "group": "forge_holdout_blindspot",
-          "game": "s22_sigil_deck",
-          "split": "forge_holdout_blindspot",
-          "mechanism": "Strategy",
-          "audit_status": "",
-          "entry": "games/S22_sigil_deck/index.html",
-          "file_present": "True",
-          "recorded_sha256": "",
-          "public_source": "https://github.com/XDE10/generalist-gaming-agent/blob/2e3ba7e1471a3f67be952d0b4d8b1bdb4ea1d57d/games/S22_sigil_deck/index.html"
-        }
-      },
-      "mechanical_registration": "PASS",
-      "runtime_dir": "D:\\Projects\\generalist-gaming-agent\\games\\S22_sigil_deck",
+      "game_id": "grid_garden",
+      "runtime_dir": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\replicated\\fredygames\\grid_garden",
       "entry_relative_path": "index.html",
-      "entry_sha256": "76ff14c7b4398abb9b6552b96dadb89959e4e20d35810d85d5395db9ffecdaac",
+      "entry_sha256": "a35b69fbd9af8e6dcf98ac9a2016b731314b6f1af2f7d0a447be77b404368f65",
       "file_count": 1,
-      "total_bytes": 14372,
-      "path_scan": {
-        "directory_count": 1,
-        "file_count": 1,
-        "checked_relative_paths": 1,
-        "denied_hit_count": 0,
-        "denied_hits": [],
-        "symlink_or_reparse_hit_count": 0
-      },
-      "aggregate_sha256": "3afa64a2de3cebebcd4603747672780afab8da03fc718150bf252a0038d495c7",
-      "aggregate_encoding": "sha256(utf8(json(rows,ensure_ascii=False,separators=(comma,colon)))) without trailing newline",
-      "file_columns": [
-        "relative_posix_path",
-        "size",
-        "sha256"
-      ],
+      "total_bytes": 6572,
       "files": [
         [
           "index.html",
-          14372,
-          "76ff14c7b4398abb9b6552b96dadb89959e4e20d35810d85d5395db9ffecdaac"
+          6572,
+          "a35b69fbd9af8e6dcf98ac9a2016b731314b6f1af2f7d0a447be77b404368f65"
         ]
       ],
-      "scope": "all regular files in the exact authorized runtime subtree; external network dependencies are not claimed",
-      "score_reader_mode": "forge_terminal_truth_best_score",
-      "score_readiness": "pending_runtime_probe",
-      "score": null,
-      "normalization_reference": null,
-      "actual_reader_receipt": null,
-      "observation_only_to_evaluator": true,
+      "checked_paths": 1,
+      "aggregate_sha256": "be13e438423f7f61e6c1f1128de4ecfd64f11ea7697f116a9017dcc51bf90d7c",
       "arm_order": [
         "A",
         "B"
       ],
       "seed": 42,
       "episode_game_s": 600,
-      "episode_wall_cap_s": 660
+      "episode_wall_cap_s": 660,
+      "evaluator_only": true,
+      "agent_receives_truth": false,
+      "mechanical_registration": "PASS",
+      "canonical_id": "replicated_fredygames:grid_garden",
+      "mechanism_family": "grid_puzzle_tactics",
+      "metadata_binding": {
+        "path": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\POOL_CLEAN_EVAL_LIST.json",
+        "sha256": "51c85f29404e6d9406b04ade772086c9a4ae6ebdaa391865757d48be4f779248",
+        "lines": [
+          9908,
+          9967
+        ],
+        "split": "replicated_dev",
+        "status": "ready",
+        "entry_sha256": "a35b69fbd9af8e6dcf98ac9a2016b731314b6f1af2f7d0a447be77b404368f65",
+        "manifest_sha256": "a35b69fbd9af8e6dcf98ac9a2016b731314b6f1af2f7d0a447be77b404368f65",
+        "requires_score_rebaseline": false
+      },
+      "evaluation_role": "scored",
+      "score_reader_mode": "external_gga_bench_getState",
+      "reader_expression": "() => (window.__GGA_BENCH__ && typeof window.__GGA_BENCH__.getState === 'function') ? window.__GGA_BENCH__.getState() : null",
+      "reader_numeric_verified": true,
+      "reader_verification_mode": "historical_chromium_receipt_same_entry_sha256",
+      "actual_reader_receipt": {
+        "path": "D:\\Codex\\Artifacts\\r21-08-g4-readiness-closeout\\final-score-reader-provenance.json",
+        "sha256": "a64ae8426388f6e92323de8a0d2e45bf829218a21287f5786b37b9d460965d82",
+        "evidence": {
+          "game_id": "grid_garden",
+          "entry_sha256": "a35b69fbd9af8e6dcf98ac9a2016b731314b6f1af2f7d0a447be77b404368f65",
+          "verification_mode": "historical_chromium_receipt_same_entry_sha256",
+          "audit_path": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\AUDIT_REPLICATED_109.json",
+          "audit_sha256": "fba15c73cd7ffc3b7e222a844aceb538364c112e61f56ecbf78a7aa84e670021",
+          "entry_sha256_line": 10090,
+          "runtime_s0_lines": [
+            10100,
+            10136
+          ],
+          "runtime_s1_lines": [
+            10245,
+            10276
+          ],
+          "raw_runtime_prefix": {
+            "worker": 1,
+            "url": "http://127.0.0.1:50279/replicated/fredygames/grid_garden/?seed=42",
+            "events": [],
+            "navigation_status": 200,
+            "S0": {
+              "exists": true,
+              "keys": [
+                "getState",
+                "reset"
+              ],
+              "calls": {
+                "getState": "ok"
+              },
+              "missing": [
+                "getScore",
+                "getBestScore",
+                "getPhase",
+                "isDead",
+                "getHealth",
+                "getHeroPos",
+                "getMetadata",
+                "getStep",
+                "getReset"
+              ],
+              "values": {
+                "state": {
+                  "phase": "menu",
+                  "score": 0,
+                  "best_score": 0,
+                  "frame": 0,
+                  "seed_id": 42,
+                  "human_reference": 450
+                }
+              },
+              "errors": {}
+            }
+          },
+          "raw_S1": {
+            "exists": true,
+            "keys": [
+              "getState",
+              "reset"
+            ],
+            "calls": {
+              "getState": "ok"
+            },
+            "missing": [
+              "getScore",
+              "getBestScore",
+              "getPhase",
+              "isDead",
+              "getHealth",
+              "getHeroPos",
+              "getMetadata",
+              "getStep",
+              "getReset"
+            ],
+            "values": {
+              "state": {
+                "phase": "playing",
+                "score": 0,
+                "best_score": 0,
+                "frame": 1496,
+                "seed_id": 42,
+                "human_reference": 450
+              }
+            },
+            "errors": {}
+          },
+          "reader_numeric_verified": true,
+          "evaluator_only": true,
+          "scope": "Historical raw getState menu and playing receipts; current exact entry SHA verified. No new browser/game execution."
+        }
+      },
+      "score_readiness": "READY_FOR_G4_30S_SMOKE",
+      "comparison_mode": "paired_per_game_raw_score",
+      "human_reference_status": "historical_metadata_only_not_official_normalization"
     },
     {
       "game_id": "asteroid_capitalist",
-      "permission": {
-        "game_id": "asteroid_capitalist",
-        "lane": "b_g4",
-        "order": 2,
-        "holdout": false
-      },
-      "admission_authority": {
-        "current_user_directive": "user-current-directive:P1.4-four-runtime-trees-mechanical-only",
-        "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
-        "scope": "exact named runtime tree mechanical hashing only"
-      },
-      "historical_inventory_conflict": false,
-      "metadata_binding": {
-        "kind": "selected_public_sdk_row",
-        "path": "D:\\Codex\\Artifacts\\gga-r19-gates\\rush-0400\\deadline\\cpu-shape-130\\official\\games.json",
-        "sha256": "827e7180e5d774f64913bd7ff774780e4dbacdc776366da9b70768326aa5ec42",
-        "lines": [
-          9,
-          24
-        ],
-        "original_record": {
-          "title": "Asteroid Capitalist",
-          "genre": "Action",
-          "description": "Fly home through a lawless solar system, destroying rival ships while staying alive. Score is the dollars earned from kills; maximize it.",
-          "controls": "Click Play to start. Use WASD or arrow keys to fly, move the mouse to aim, and hold the left mouse button to fire continuously (a click fires one shot). When the last life is lost the menu returns; click Play again.",
-          "split": "public",
-          "published": true,
-          "entry": "Action/asteroid-capitalist/web_build/dist/index.html",
-          "scoring": {
-            "metric": "dollars",
-            "direction": "maximize",
-            "reference": 5760
-          },
-          "host_split": "public",
-          "leaderboard": "public"
-        }
-      },
-      "mechanical_registration": "PASS",
       "runtime_dir": "D:\\Codex\\Artifacts\\gga-r19-gates\\rush-0400\\deadline\\cpu-shape-130\\official\\assets\\Action\\asteroid-capitalist\\web_build",
       "entry_relative_path": "dist/index.html",
       "entry_sha256": "8821308ac6deb5e1ba8dd566a0012fe2cb602673e8f9a5b68a29e9fb3e78aefd",
       "file_count": 28,
       "total_bytes": 4674811,
-      "path_scan": {
-        "directory_count": 11,
-        "file_count": 28,
-        "checked_relative_paths": 38,
-        "denied_hit_count": 0,
-        "denied_hits": [],
-        "symlink_or_reparse_hit_count": 0
-      },
-      "aggregate_sha256": "95e63cca5d9a6a51c30e37c09f5eff8ea1f68087005b9fd2afc797b8e7d188a9",
-      "aggregate_encoding": "sha256(utf8(json(rows,ensure_ascii=False,separators=(comma,colon)))) without trailing newline",
-      "file_columns": [
-        "relative_posix_path",
-        "size",
-        "sha256"
-      ],
       "files": [
         [
           "dist/354337d09524f59508fa49a53bb4a2fd.ttf",
@@ -377,339 +336,353 @@
           "e6d716d28a9f5ea85b3b63cdfb5ecab7b5c81332577882ab10e7622a4ea78a3c"
         ]
       ],
-      "scope": "all regular files in the exact authorized runtime subtree; external network dependencies are not claimed",
-      "score_reader_mode": "official_reader_unavailable",
-      "score_readiness": "requires_registered_production_reader",
-      "score": null,
-      "catalog_scoring_definition": {
-        "metric": "dollars",
-        "direction": "maximize",
-        "reference": 5760
-      },
-      "actual_reader_receipt": null,
-      "observation_only_to_evaluator": true,
+      "checked_paths": 38,
+      "aggregate_sha256": "95e63cca5d9a6a51c30e37c09f5eff8ea1f68087005b9fd2afc797b8e7d188a9",
       "arm_order": [
         "B",
         "A"
       ],
       "seed": 42,
       "episode_game_s": 600,
-      "episode_wall_cap_s": 660
+      "episode_wall_cap_s": 660,
+      "evaluator_only": true,
+      "agent_receives_truth": false,
+      "mechanical_registration": "PASS",
+      "evaluation_role": "mechanism_telemetry_only",
+      "score_reader_mode": "mechanism_telemetry_only",
+      "score": null,
+      "score_readiness": "TELEMETRY_ONLY_NO_SCORE",
+      "reader_numeric_verified": false,
+      "reason": "Official participant-side reader withheld; only controller/latency telemetry, no score comparison"
     },
     {
-      "game_id": "s21_survivor_draft",
-      "permission": {
-        "game_id": "s21_survivor_draft",
-        "lane": "b_g4",
-        "order": 3,
-        "holdout": false
-      },
-      "admission_authority": {
-        "current_user_directive": "user-current-directive:P1.4-four-runtime-trees-mechanical-only",
-        "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
-        "scope": "exact named runtime tree mechanical hashing only"
-      },
-      "historical_inventory_conflict": true,
-      "metadata_binding": {
-        "kind": "selected_inventory_row",
-        "path": "D:\\Codex\\Artifacts\\gga-external-references\\ARGON_GGA_GAME_INVENTORY-verified.csv",
-        "sha256": "b9f3b106c2cc1fdc959c5d8355d201aaca29fb9286bedbcaaab57768000fc006",
-        "lines": [
-          224,
-          224
-        ],
-        "original_record": {
-          "scope": "repo_forge",
-          "group": "forge_holdout_blindspot",
-          "game": "s21_survivor_draft",
-          "split": "forge_holdout_blindspot",
-          "mechanism": "Action",
-          "audit_status": "",
-          "entry": "games/S21_survivor_draft/index.html",
-          "file_present": "True",
-          "recorded_sha256": "",
-          "public_source": "https://github.com/XDE10/generalist-gaming-agent/blob/2e3ba7e1471a3f67be952d0b4d8b1bdb4ea1d57d/games/S21_survivor_draft/index.html"
-        }
-      },
-      "mechanical_registration": "PASS",
-      "runtime_dir": "D:\\Projects\\generalist-gaming-agent\\games\\S21_survivor_draft",
+      "game_id": "a_dance_of_fire_and_ice",
+      "runtime_dir": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\replicated\\neighbors\\a_dance_of_fire_and_ice",
       "entry_relative_path": "index.html",
-      "entry_sha256": "03758b4ae02a364f8e95131bce3c2ded221ee9c5cfa14c297b693b13a3ddeaa2",
+      "entry_sha256": "a8f78faed75cec24556c029af00f292c9a88da5eefb32e3f5190f1cfe7624f82",
       "file_count": 1,
-      "total_bytes": 15062,
-      "path_scan": {
-        "directory_count": 1,
-        "file_count": 1,
-        "checked_relative_paths": 1,
-        "denied_hit_count": 0,
-        "denied_hits": [],
-        "symlink_or_reparse_hit_count": 0
-      },
-      "aggregate_sha256": "41c152f8cc61a39d6c2fc812af7e0cea18a7c7d43238476d30a1261ffd2a725c",
-      "aggregate_encoding": "sha256(utf8(json(rows,ensure_ascii=False,separators=(comma,colon)))) without trailing newline",
-      "file_columns": [
-        "relative_posix_path",
-        "size",
-        "sha256"
-      ],
+      "total_bytes": 5549,
       "files": [
         [
           "index.html",
-          15062,
-          "03758b4ae02a364f8e95131bce3c2ded221ee9c5cfa14c297b693b13a3ddeaa2"
+          5549,
+          "a8f78faed75cec24556c029af00f292c9a88da5eefb32e3f5190f1cfe7624f82"
         ]
       ],
-      "scope": "all regular files in the exact authorized runtime subtree; external network dependencies are not claimed",
-      "score_reader_mode": "forge_terminal_truth_best_score",
-      "score_readiness": "pending_runtime_probe",
-      "score": null,
-      "normalization_reference": null,
-      "actual_reader_receipt": null,
-      "observation_only_to_evaluator": true,
+      "checked_paths": 1,
+      "aggregate_sha256": "40196d9b40ef337afcdcc899633b286a129c70f42770de318e5ed0682ce625dd",
       "arm_order": [
         "B",
         "A"
       ],
       "seed": 42,
       "episode_game_s": 600,
-      "episode_wall_cap_s": 660
-    },
-    {
-      "game_id": "blarglike",
-      "permission": {
-        "game_id": "blarglike",
-        "lane": "b_g4",
-        "order": 4,
-        "holdout": false
-      },
-      "admission_authority": {
-        "current_user_directive": "user-current-directive:P1.4-four-runtime-trees-mechanical-only",
-        "manifest_sha256": "923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989",
-        "scope": "exact named runtime tree mechanical hashing only"
-      },
-      "historical_inventory_conflict": false,
+      "episode_wall_cap_s": 660,
+      "evaluator_only": true,
+      "agent_receives_truth": false,
+      "mechanical_registration": "PASS",
+      "canonical_id": "replicated_neighbors:a_dance_of_fire_and_ice",
+      "mechanism_family": "platform_jump_rhythm",
       "metadata_binding": {
-        "kind": "selected_public_sdk_row",
-        "path": "D:\\Codex\\Artifacts\\gga-r19-gates\\rush-0400\\deadline\\cpu-shape-130\\official\\games.json",
-        "sha256": "827e7180e5d774f64913bd7ff774780e4dbacdc776366da9b70768326aa5ec42",
+        "path": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\POOL_CLEAN_EVAL_LIST.json",
+        "sha256": "51c85f29404e6d9406b04ade772086c9a4ae6ebdaa391865757d48be4f779248",
         "lines": [
-          25,
-          41
+          11735,
+          11793
         ],
-        "original_record": {
-          "title": "Blarglike: Ascend. Detonate. Bloom.",
-          "genre": "Adventure",
-          "description": "Traverse a turn-based dungeon, gathering nutrients from flowers and batteries for power, and take the stairs down before the battery runs out. Score is the current floor number times the nutrients gathered.",
-          "controls": "Press any key to begin; use the arrow keys for one grid step per press (presses made while a step is still animating are ignored). Every move, including bumping a wall, costs battery. When the battery reaches 0 the run ends: a small line of text, '== MISSION SUCCESS == Press 'R' to restart! ==', appears at the left edge; press R to play again.",
-          "split": "public",
-          "published": true,
-          "entry": "Adventure/blarglike/web_build/index.html",
-          "scoring": {
-            "metric": "score",
-            "direction": "maximize",
-            "reference": 902,
-            "floor": 1
+        "split": "replicated_dev",
+        "status": "ready",
+        "entry_sha256": "a8f78faed75cec24556c029af00f292c9a88da5eefb32e3f5190f1cfe7624f82",
+        "manifest_sha256": "a8f78faed75cec24556c029af00f292c9a88da5eefb32e3f5190f1cfe7624f82",
+        "requires_score_rebaseline": false
+      },
+      "evaluation_role": "scored",
+      "score_reader_mode": "external_gga_bench_getState",
+      "reader_expression": "() => (window.__GGA_BENCH__ && typeof window.__GGA_BENCH__.getState === 'function') ? window.__GGA_BENCH__.getState() : null",
+      "reader_numeric_verified": true,
+      "reader_verification_mode": "historical_chromium_receipt_same_entry_sha256",
+      "actual_reader_receipt": {
+        "path": "D:\\Codex\\Artifacts\\r21-08-g4-readiness-closeout\\final-score-reader-provenance.json",
+        "sha256": "a64ae8426388f6e92323de8a0d2e45bf829218a21287f5786b37b9d460965d82",
+        "evidence": {
+          "game_id": "a_dance_of_fire_and_ice",
+          "entry_sha256": "a8f78faed75cec24556c029af00f292c9a88da5eefb32e3f5190f1cfe7624f82",
+          "verification_mode": "historical_chromium_receipt_same_entry_sha256",
+          "audit_path": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\AUDIT_REPLICATED_109.json",
+          "audit_sha256": "fba15c73cd7ffc3b7e222a844aceb538364c112e61f56ecbf78a7aa84e670021",
+          "entry_sha256_line": 110600,
+          "runtime_s0_lines": [
+            110610,
+            110646
+          ],
+          "runtime_s1_lines": [
+            110755,
+            110786
+          ],
+          "raw_runtime_prefix": {
+            "worker": 2,
+            "url": "http://127.0.0.1:50279/replicated/neighbors/a_dance_of_fire_and_ice/?seed=42",
+            "events": [],
+            "navigation_status": 200,
+            "S0": {
+              "exists": true,
+              "keys": [
+                "getState",
+                "reset"
+              ],
+              "calls": {
+                "getState": "ok"
+              },
+              "missing": [
+                "getScore",
+                "getBestScore",
+                "getPhase",
+                "isDead",
+                "getHealth",
+                "getHeroPos",
+                "getMetadata",
+                "getStep",
+                "getReset"
+              ],
+              "values": {
+                "state": {
+                  "phase": "menu",
+                  "score": 0,
+                  "best_score": 0,
+                  "frame": 0,
+                  "seed_id": 42,
+                  "human_reference": 1200
+                }
+              },
+              "errors": {}
+            }
           },
-          "host_split": "public",
-          "leaderboard": "public"
+          "raw_S1": {
+            "exists": true,
+            "keys": [
+              "getState",
+              "reset"
+            ],
+            "calls": {
+              "getState": "ok"
+            },
+            "missing": [
+              "getScore",
+              "getBestScore",
+              "getPhase",
+              "isDead",
+              "getHealth",
+              "getHeroPos",
+              "getMetadata",
+              "getStep",
+              "getReset"
+            ],
+            "values": {
+              "state": {
+                "phase": "playing",
+                "score": 44,
+                "best_score": 44,
+                "frame": 1030,
+                "seed_id": 42,
+                "human_reference": 1200
+              }
+            },
+            "errors": {}
+          },
+          "reader_numeric_verified": true,
+          "evaluator_only": true,
+          "scope": "Historical raw getState menu and playing receipts; current exact entry SHA verified. No new browser/game execution."
         }
       },
-      "mechanical_registration": "PASS",
-      "runtime_dir": "D:\\Codex\\Artifacts\\gga-r19-gates\\rush-0400\\deadline\\cpu-shape-130\\official\\assets\\Adventure\\blarglike\\web_build",
+      "score_readiness": "READY_FOR_G4_30S_SMOKE",
+      "comparison_mode": "paired_per_game_raw_score",
+      "human_reference_status": "historical_metadata_only_not_official_normalization"
+    },
+    {
+      "game_id": "typing_is_fishing",
+      "runtime_dir": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\replicated\\neighbors\\typing_is_fishing",
       "entry_relative_path": "index.html",
-      "entry_sha256": "69763513139a095af217549c1e0d809c911c179592601777181a6f0df884212e",
-      "file_count": 26,
-      "total_bytes": 3131200,
-      "path_scan": {
-        "directory_count": 5,
-        "file_count": 26,
-        "checked_relative_paths": 30,
-        "denied_hit_count": 0,
-        "denied_hits": [],
-        "symlink_or_reparse_hit_count": 0
-      },
-      "aggregate_sha256": "1564d397a17321d05737d19e0f3b22f6cc703bca101a2bb64b00fd02c2887ab8",
-      "aggregate_encoding": "sha256(utf8(json(rows,ensure_ascii=False,separators=(comma,colon)))) without trailing newline",
-      "file_columns": [
-        "relative_posix_path",
-        "size",
-        "sha256"
-      ],
+      "entry_sha256": "cbcbf0e3c585ae4b7798f552ee51f101074003a3357d2f8adbd045c0c121b87d",
+      "file_count": 1,
+      "total_bytes": 4840,
       "files": [
         [
-          "html5game/Blarglike.js",
-          2227194,
-          "99b7a2a6ed3fca7d63fd2b5b0fc235f1ffc8fa9362e118f80bc230706bd15a17"
-        ],
-        [
-          "html5game/Blarglike_texture_0.png",
-          3692,
-          "c212ac15f1126f61f213de391cfb139372003a9fde6c1f0cb7145363be33cc38"
-        ],
-        [
-          "html5game/Blarglike_texture_1.png",
-          162614,
-          "24c67f73a9153f4b26305e50d0f9b61e090a2a17262d601fbb51298908264fc1"
-        ],
-        [
-          "html5game/particles/IDR_GIF10.png",
-          2761,
-          "e7fd6462f01fa6621a2cf567a4c9c22422e3b16a19958f39bd90f56b10ce9529"
-        ],
-        [
-          "html5game/particles/IDR_GIF11.png",
-          3475,
-          "6e3df19b82e07ff18236138ff77c3b211cb0a8d8dc1e0071f641c1ff2bae03d4"
-        ],
-        [
-          "html5game/particles/IDR_GIF12.png",
-          3526,
-          "a4821edb2d01bb18aa3f5ab4bbd40c229ecb252e160b8c42f123a6bf4f000538"
-        ],
-        [
-          "html5game/particles/IDR_GIF13.png",
-          2470,
-          "d45beaceadae53b074ca410e20b838a4f38640f1bebe70e0024b1c8ffb5d67fe"
-        ],
-        [
-          "html5game/particles/IDR_GIF14.png",
-          3662,
-          "d2a42ac85c8dec85005ee2c0557d183430805852070f4f9c2d5c6cc680064852"
-        ],
-        [
-          "html5game/particles/IDR_GIF15.png",
-          3491,
-          "a3562aece7bad69e3e657b315a0e4ed9fb4a76981b4ec4a96e7273b84ce0a1ef"
-        ],
-        [
-          "html5game/particles/IDR_GIF2.png",
-          266,
-          "c92ae7f4a00fe225c63f16e038ad90d4429365df4a1faa1fce45f2a7d00d0772"
-        ],
-        [
-          "html5game/particles/IDR_GIF3.png",
-          930,
-          "1be677c71ff767673a7d2f0f90a4ced9d1cd04b4c93dbab2c5ab7a18ae733a79"
-        ],
-        [
-          "html5game/particles/IDR_GIF4.png",
-          301,
-          "ed2e5aa62ee8ce13637d7ce7d064bf6fe6869b0e197ca989bfec85f879895d11"
-        ],
-        [
-          "html5game/particles/IDR_GIF5.png",
-          301,
-          "bda261b5c3cc50d7395da90f2f54838bc1d2ecae959124621940ab4252a6d9ec"
-        ],
-        [
-          "html5game/particles/IDR_GIF6.png",
-          1090,
-          "69b923bb2c222744fdad06e28ca97a4d0206d70036d9594d7298a6dd060da237"
-        ],
-        [
-          "html5game/particles/IDR_GIF7.png",
-          1288,
-          "064cda06c0af0c896325bfe0cff56f686c6a1a56da5e3c0f27b7a5eb9e27c95d"
-        ],
-        [
-          "html5game/particles/IDR_GIF8.png",
-          2155,
-          "252e030f1c49224018dfcf9f70626dfa4e5c7bc39c6e3fd77b590278a4dd9729"
-        ],
-        [
-          "html5game/particles/IDR_GIF9.png",
-          1630,
-          "edb29fe3842f978a6b380c295fbff4c384c2e35f9505f0bcd22ee606868a2764"
-        ],
-        [
-          "html5game/snd_battery.ogg",
-          4631,
-          "d2d097137685fd47892b4acfc12337692e5a528dd2177e9b02ac2a3e4790239b"
-        ],
-        [
-          "html5game/snd_died.ogg",
-          5988,
-          "96f3022d2691813fa60e04c5f3060fdb2ac2bade74d422de7a16546d6acb384f"
-        ],
-        [
-          "html5game/snd_exit.ogg",
-          7695,
-          "e1bef57162cde93d2ffc2ac27fddd818c9cd03b829fcea1ecbdb87490dc288ef"
-        ],
-        [
-          "html5game/snd_music.ogg",
-          646288,
-          "4a371b97e6663e48f7acf97eb5509f0a2408be1ac77d0ceeb7660119ae8da28a"
-        ],
-        [
-          "html5game/snd_nutrient.ogg",
-          8438,
-          "9cf5faa6562bdac91a0c87d863d6fcb8310a21402e62c72efd11a52d646c2177"
-        ],
-        [
-          "html5game/snd_plant.ogg",
-          3971,
-          "a5f3a848a7935fe3a3d8df95410cd130bd380aaa0abbe24cfad2d5a2f5535282"
-        ],
-        [
-          "html5game/snd_walk.ogg",
-          3422,
-          "2939a211d71dfcd74b892d54cdb65db322e6023761e7b4ca7cc7a7fbbf0aecda"
-        ],
-        [
-          "html5game/sound/worklets/audio-worklet.js",
-          26334,
-          "506efc84ebdc15454a99a2360dace13d58aaf6c5b748eef011176a2a84de2ab1"
-        ],
-        [
           "index.html",
-          3587,
-          "69763513139a095af217549c1e0d809c911c179592601777181a6f0df884212e"
+          4840,
+          "cbcbf0e3c585ae4b7798f552ee51f101074003a3357d2f8adbd045c0c121b87d"
         ]
       ],
-      "scope": "all regular files in the exact authorized runtime subtree; external network dependencies are not claimed",
-      "score_reader_mode": "official_reader_unavailable",
-      "score_readiness": "requires_registered_production_reader",
-      "score": null,
-      "catalog_scoring_definition": {
-        "metric": "score",
-        "direction": "maximize",
-        "reference": 902,
-        "floor": 1
-      },
-      "actual_reader_receipt": null,
-      "observation_only_to_evaluator": true,
+      "checked_paths": 1,
+      "aggregate_sha256": "56f0605b5cd8ab7b914ee0551a29a8f877f2a505a2233d01c6362c8deca4358e",
       "arm_order": [
         "A",
         "B"
       ],
       "seed": 42,
       "episode_game_s": 600,
-      "episode_wall_cap_s": 660
+      "episode_wall_cap_s": 660,
+      "evaluator_only": true,
+      "agent_receives_truth": false,
+      "mechanical_registration": "PASS",
+      "canonical_id": "replicated_neighbors:typing_is_fishing",
+      "mechanism_family": "incremental_economy",
+      "metadata_binding": {
+        "path": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\POOL_CLEAN_EVAL_LIST.json",
+        "sha256": "51c85f29404e6d9406b04ade772086c9a4ae6ebdaa391865757d48be4f779248",
+        "lines": [
+          12669,
+          12728
+        ],
+        "split": "replicated_dev",
+        "status": "ready",
+        "entry_sha256": "cbcbf0e3c585ae4b7798f552ee51f101074003a3357d2f8adbd045c0c121b87d",
+        "manifest_sha256": "cbcbf0e3c585ae4b7798f552ee51f101074003a3357d2f8adbd045c0c121b87d",
+        "requires_score_rebaseline": false
+      },
+      "evaluation_role": "scored",
+      "score_reader_mode": "external_gga_bench_getState",
+      "reader_expression": "() => (window.__GGA_BENCH__ && typeof window.__GGA_BENCH__.getState === 'function') ? window.__GGA_BENCH__.getState() : null",
+      "reader_numeric_verified": true,
+      "reader_verification_mode": "historical_chromium_receipt_same_entry_sha256",
+      "actual_reader_receipt": {
+        "path": "D:\\Codex\\Artifacts\\r21-08-g4-readiness-closeout\\final-score-reader-provenance.json",
+        "sha256": "a64ae8426388f6e92323de8a0d2e45bf829218a21287f5786b37b9d460965d82",
+        "evidence": {
+          "game_id": "typing_is_fishing",
+          "entry_sha256": "cbcbf0e3c585ae4b7798f552ee51f101074003a3357d2f8adbd045c0c121b87d",
+          "verification_mode": "historical_chromium_receipt_same_entry_sha256",
+          "audit_path": "D:\\Projects\\generalist-gaming-agent\\local_game_pool\\AUDIT_REPLICATED_109.json",
+          "audit_sha256": "fba15c73cd7ffc3b7e222a844aceb538364c112e61f56ecbf78a7aa84e670021",
+          "entry_sha256_line": 118819,
+          "runtime_s0_lines": [
+            118829,
+            118865
+          ],
+          "runtime_s1_lines": [
+            118974,
+            119005
+          ],
+          "raw_runtime_prefix": {
+            "worker": 2,
+            "url": "http://127.0.0.1:50279/replicated/neighbors/typing_is_fishing/?seed=42",
+            "events": [],
+            "navigation_status": 200,
+            "S0": {
+              "exists": true,
+              "keys": [
+                "getState",
+                "reset"
+              ],
+              "calls": {
+                "getState": "ok"
+              },
+              "missing": [
+                "getScore",
+                "getBestScore",
+                "getPhase",
+                "isDead",
+                "getHealth",
+                "getHeroPos",
+                "getMetadata",
+                "getStep",
+                "getReset"
+              ],
+              "values": {
+                "state": {
+                  "phase": "menu",
+                  "score": 0,
+                  "best_score": 0,
+                  "frame": 0,
+                  "seed_id": 42,
+                  "human_reference": 2800
+                }
+              },
+              "errors": {}
+            }
+          },
+          "raw_S1": {
+            "exists": true,
+            "keys": [
+              "getState",
+              "reset"
+            ],
+            "calls": {
+              "getState": "ok"
+            },
+            "missing": [
+              "getScore",
+              "getBestScore",
+              "getPhase",
+              "isDead",
+              "getHealth",
+              "getHeroPos",
+              "getMetadata",
+              "getStep",
+              "getReset"
+            ],
+            "values": {
+              "state": {
+                "phase": "playing",
+                "score": 0,
+                "best_score": 0,
+                "frame": 138,
+                "seed_id": 42,
+                "human_reference": 2800
+              }
+            },
+            "errors": {}
+          },
+          "reader_numeric_verified": true,
+          "evaluator_only": true,
+          "scope": "Historical raw getState menu and playing receipts; current exact entry SHA verified. No new browser/game execution."
+        }
+      },
+      "score_readiness": "READY_FOR_G4_30S_SMOKE",
+      "comparison_mode": "paired_per_game_raw_score",
+      "human_reference_status": "historical_metadata_only_not_official_normalization"
     }
   ],
-  "aggregate_sha256": "a8587456e88fef7fe402ced6909f57b8851182b3601e0a0231dc958514ad8da3",
-  "sealed_runtime_paths_read": 0,
-  "data_paths_read": 0,
-  "game_source_text_parsed": 0,
+  "aggregate_sha256": "d9c1a0679606f40d11a87edafc767012f802f6afa382646d3451da2c4ba6cbcb",
+  "scored_games": 3,
+  "mechanism_telemetry_only_games": 1,
+  "score_reader_contract": {
+    "evaluator_only": true,
+    "agent_receives_truth": false,
+    "existing_evaluator_source": "D:\\Projects\\generalist-gaming-agent\\src\\game_forge\\wild_js13k_runner.py",
+    "source_sha256": "7a787b758042c04532b88e0751b0d206aec1b10a58f0cf477923c1978dd8062a",
+    "lines": [
+      420,
+      455,
+      532,
+      559
+    ],
+    "verification_receipt_sha256": "a64ae8426388f6e92323de8a0d2e45bf829218a21287f5786b37b9d460965d82",
+    "historical_execution_generator_sha256": null
+  },
+  "mandatory_g4_30s_smoke": {
+    "required": true,
+    "before_any_full_episode": true,
+    "seconds_per_game": 30,
+    "all_four_games": true,
+    "scored_null_nonfinite_or_missing": "BLOCK_ALL_FULL_EPISODES",
+    "closure_drift": "BLOCK_ALL_FULL_EPISODES",
+    "seed": 42,
+    "required_scored_count": 3,
+    "telemetry_score_must_be_null": true,
+    "reader_source": "runtime.S0/S1.values.state via getState; do not use legacy input_timeline.score"
+  },
   "runtime_path_policy": {
-    "sealed_regex": "wild_holdout_primary|replicated_holdout|forge_holdout_blindspot|(?:^|[/_:@\\\\-])s(?:2[4-9]|30)(?=$|[/_:@\\\\.\\-])|family[:_/\\\\-]pulse|(?:^|[/\\\\])pulse(?:$|[/\\\\])",
+    "sealed_regex": "holdout|blindspot|sealed|pulse|(?:^|[/_:@\\\\-])s(?:2[4-9]|30)(?=$|[/_:@\\\\.\\-])",
     "case_insensitive": true,
-    "unicode_normalization": "NFKC",
     "denied_path_components": [
       "data"
     ],
-    "policy_scope": "actual absolute/relative runtime paths, entries and every path component; metadata explanatory fields are not paths",
-    "symlinks_and_windows_reparse_points": "BLOCK before content read",
     "denied_hit_count": 0,
     "denied_hits": [],
-    "checked_relative_paths": 70
+    "symlink_reparse": "BLOCK_BEFORE_BINARY_READ"
   },
-  "historical_inventory_conflicts": [
-    "s22_sigil_deck",
-    "s21_survivor_draft"
-  ],
-  "boundary_note": "Historical inventory labels are retained. Current explicit four-ID authorization supersedes those labels only for these exact mechanical runtime reads. No other split entry is enumerated.",
-  "input_scope": "selected permission/SDK/inventory records and their mechanical file hashes; no mixed clean-pool parse or holdout catalog load",
-  "scorer_note": "Neon final runtime registration must bind the actual reader. Mechanical PASS supplies no game score."
+  "sealed_runtime_paths_read": 0,
+  "data_paths_read": 0,
+  "game_source_text_parsed": 0,
+  "registration_scope": "Exact authorized runtime binary closures and selected historical evaluator metadata only; S21/S22 removed. No game HTML/JS parser or new game execution."
 }
