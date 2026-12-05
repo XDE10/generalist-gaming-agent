@@ -1,0 +1,48 @@
+{
+  "scope": "Normal and python -O controls on poisoned copies of actual C3 raw measurements; original BLOCK is retained and no positive performance claim follows.",
+  "candidate_commit": "d66b10315a1610f16fdebcd3db332192d1669385",
+  "gate_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+  "raw_sha256": "cf100dc1acb9de37298e64d4fe46b84004edb963d3674c7d9356e9787fa337a7",
+  "registration_sha256": "ca3f631c80480d4f1eaa2432a9d2c949e4f8865e1557e22be53e0476065b82ac",
+  "raw_unchanged_after_execution": true,
+  "runner_sha256": "9df263b2ac3325e0edf72fa24703cecb25267d96d79c9247edba61d454600761",
+  "commands": [
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-d66b103",
+        "--negative-controls",
+        "--output",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-d66b103/negative-controls-normal.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 0,
+      "started_unix_ns": 1796442871830124134,
+      "completed_unix_ns": 1796442872645890557,
+      "result_path": "negative-controls-normal.json",
+      "result_sha256": "7a84b6b934065c25f5c4be529c04483c612b2dc8d746fff8a4023536d4a835d6",
+      "stdout_sha256": "df5bb195ffc71b560dae3b53df7be0f8ab29e5bb6b68bbcd198658f92230b901",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-d66b103",
+        "--negative-controls",
+        "--output",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-d66b103/negative-controls-optimized.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 1,
+      "started_unix_ns": 1796442872646056421,
+      "completed_unix_ns": 1796442873589008545,
+      "result_path": "negative-controls-optimized.json",
+      "result_sha256": "7a84b6b934065c25f5c4be529c04483c612b2dc8d746fff8a4023536d4a835d6",
+      "stdout_sha256": "df5bb195ffc71b560dae3b53df7be0f8ab29e5bb6b68bbcd198658f92230b901",
+      "stderr": ""
+    }
+  ]
+}

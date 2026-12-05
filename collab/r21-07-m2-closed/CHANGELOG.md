@@ -273,3 +273,37 @@ C2 `bc624bae8d2b89e9d848940b32cba49dddd24851` 的完整 30 套结果是 **28 PAS
 
 
 独立预检为普通和 `python -O` 各 8/8；四种真实源码 mutation（CtlState 截十、倒序，Coach 扩十四、中心偏一）在两个模式都触发指定语义失败。这是新增断言有实质约束的证据，不替代正式全套。完整身份、逐行论证及收据见 `evidence/g23-c3-migration.md` 与 `diagnostics/c3/`。
+
+## 13. C3 冻结终审结果：双机性能均 BLOCK
+
+本节替代前两节“正式门待跑”的当前状态，保留那些文字作为变更发生时的历史记录。实际执行提交为 **`d66b10315a1610f16fdebcd3db332192d1669385`**，tree为`7056fb051201dd34937c24c6ce4179b7e1c7f2a5`。C3生产notebook、agent、四导出、Cell20、builder、detector、性能harness与oracle均与C2相同；C3只增加第12节的更强G23语义测试和说明。
+
+### 13.1 同 SHA 实跑的功能、构建与候选质量
+
+- `results/regression-d66b103/`：**30/30 PASS_SCOPED、462/462命名检查**。原26套与414项完整保留；新增M2为16族×200组×双模式，invariants为8族×200组×双模式，共9,600次族执行。同一确定性输入在两模式重复执行，不能称为9,600个互异种子，也不能与462个命名项相加。新增219固定域子检查在两模式均通过，原220×8 tracker更新不变。
+- 41个冻结输入在注册、执行前后及C3 Git blob之间完全相同，`changed_during_run=[]`。独立计数与覆盖审计409项全部通过。双模式build attestation均通过；C2两次独立干净构建的16产物与两份真实`git apply`闭合收据仍适用相同生产bytes。
+- `results/frozen-run-d66b103/m2_report.json`与`results/frozen-run-d66b103-windows/m2_report.json`：**两平台均PASS、2/68空候选**。四个Minesweeper/Gomoku准入帧均命中14个不同内部格，Cruel Mines两帧为零候选；补充低对比两帧各14格，但只有一个唯一视觉样本。66帧非空不等于66帧全部语义正确，质量主张限于已检查的独立oracle。
+- `be_ui_candidates`保持95行；额外grid helper为117行，foreground helper为56行。所有helper仍计入detector与完整感知边界，不把95行写成全部实现总行数。主二维工作图不超过64×96；保密集格召回的原分辨率一维条带另行公开，未把其成本排除。
+
+### 13.2 动态实测的硬失败，保留所有样本
+
+每个平台分别执行同一预登记协议：2种mode×2种图尺寸×2种cycle分支×3个arm；每case10冷样本+260暖样本，共1,080输入行、6,480次完整感知边界、12,960次detector测量。540个不同动态JPEG按同一顺序复用于两个mode；这些是生成的压力帧，真实计时不等于真实游戏轨迹。生产UI cache命中为0；未删极值、重试取优、累加或相减不同层的p95。
+
+| C3平台 | 生产detector cache-miss暖p95范围/ms | evidence_ui暖p95范围/ms | 完整感知p95相对同轮0aca回退 | 硬检查失败 |
+|---|---:|---:|---:|---:|
+| Cloud Linux / NumPy2.3.5 | 1.007322–1.114151 | 1.540551–4.181917 | 5/8 case | **25/48** |
+| XDE10 Windows / NumPy1.26.4 | 1.696600–2.208700 | 2.904300–6.983300 | 2/8 case | **26/48** |
+
+Cloud失败分解为生产detector8、uncropped detector4、evidence8、完整边界5；Windows为8、8、8、2。两平台本轮的单样本完整边界均小于200ms，但这不抵消其它失败。完整逐case、逐arm、逐层p50/p95/max由各平台`performance_report.json`及`layer_table.csv`给出。
+
+同轮WIP137与C3的保守detector加速比（实际ctl_view与uncropped两者取小）为Cloud **1.04848×–1.49140×**、Windows **0.99379×–2.03214×**，**没有达到6×，也没有达到<0.35ms或evidence<1.15ms目标**。历史2.13ms不能与本轮不同输入/平台的数字混用。
+
+普通与`python -O`对实际raw副本执行的999ms/1.51ms负例均按指定metric拒绝，执行命令、optimize flag、返回码及输入/输出hash见各目录`negative-control-execution-receipt.json`。原始测量本来已BLOCK，尤其1.51ms是对指定边界检查的独立验证，不能把BLOCK→BLOCK虚称为首次触发失败；另有从全PASS单位fixture出发的200组随机负例证明两个模式均拒绝。
+
+### 13.3 归档、发布边界与最终裁决
+
+Windows19个C3结果文件作为单独证据提交 **`624e40051bfd4cf6ea1b406d17b8fea3ec445647`** 推送，父提交为C3，生产与测试源码零改动。最后交付只补充结果、审计和变更文档，不把交付commit冒充实际执行commit；最终远端回读必须验证全部变更blob与冻结依赖的并集。
+
+该证据提交已经独立网络回读：333条变更路径与136条C3冻结输入的并集为370路径/293独立blob，全字节、mode、OID及SHA256一致，37条未修改依赖一并覆盖，封存blob读取0。收据见`results/remote-readback-624e400-complete.json`。之后的最终交付D由提交后生成的独立回读收据锚定，避免在D内部伪造自引用SHA或将较早提交的回读扩大成最终报告已核验。
+
+最终CPU裁决保持 **BLOCK**，不签发`CPU_READY_FOR_M1_RECHECK_AND_G4`。历史M1、M3、M5仍只拥有第9节所述范围；新SHA本地M1 59格、真实G4四局和Cell20 SDK/model链均未在本轮补跑。六开关、准入清单、封存集禁读与独立分支范围保持不变。

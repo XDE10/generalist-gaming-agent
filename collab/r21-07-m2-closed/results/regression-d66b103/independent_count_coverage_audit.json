@@ -1,0 +1,4406 @@
+{
+  "schema": "r21-07-C3-independent-count-and-coverage-v1",
+  "decision": "PASS_INDEPENDENT_COUNT_AND_COVERAGE",
+  "tested_commit": "d66b10315a1610f16fdebcd3db332192d1669385",
+  "baseline_test_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+  "candidate_notebook_sha256": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+  "candidate_agent_sha256": "422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3",
+  "audit_source_sha256": "51074507f22a4ce17c0f5a0df0ca848cd949db394cc011f32885ef0175548262",
+  "registration_sha256": "7877abe27c32c58f4539118731e2d0163ed3a83a96f6ef4cd80284435517251e",
+  "summary_sha256": "25263c1eacd5a45fdc7395f32ca73f6ca5dabbc40af564b8b03b35915e80a67b",
+  "baseline_name_vocabulary_artifact_sha256": "6bcf6958800f3c1fed17b712df42680ac32fd126ce27627aa3bddbc8e729cce8",
+  "canonical_counts": {
+    "suites": 30,
+    "baseline_suites": 26,
+    "named_each_mode": {
+      "normal": 231,
+      "optimized": 231
+    },
+    "named_total": 462,
+    "baseline_named_each_mode": 207,
+    "baseline_named_total": 414,
+    "M2_families": 16,
+    "invariant_families": 8,
+    "trials_per_added_family_each_mode": 200,
+    "added_family_executions": 9600,
+    "fixed_domain_each_mode": 219,
+    "fixed_domain_executions": 438
+  },
+  "registered_sources": [
+    {
+      "path": "collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+      "registered": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+      "disk": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+      "frozen": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/build_review.py",
+      "registered": "5f14795a94df4ad096fe21d651e90fc11db3fe27571581fc166931b3edd4ff72",
+      "disk": "5f14795a94df4ad096fe21d651e90fc11db3fe27571581fc166931b3edd4ff72",
+      "frozen": "5f14795a94df4ad096fe21d651e90fc11db3fe27571581fc166931b3edd4ff72"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+      "registered": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c",
+      "disk": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c",
+      "frozen": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/agent.py",
+      "registered": "422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3",
+      "disk": "422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3",
+      "frozen": "422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "registered": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+      "disk": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+      "frozen": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json",
+      "registered": "d5f326aefcdfbe0dd6586766624c576bda71eb92d2381478b707857d1a291e6c",
+      "disk": "d5f326aefcdfbe0dd6586766624c576bda71eb92d2381478b707857d1a291e6c",
+      "frozen": "d5f326aefcdfbe0dd6586766624c576bda71eb92d2381478b707857d1a291e6c"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/history/0aca786d/entry.ipynb",
+      "registered": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+      "disk": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+      "frozen": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb",
+      "registered": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+      "disk": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+      "frozen": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/history/a4dcf7f5/entry.ipynb",
+      "registered": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+      "disk": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+      "frozen": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/causal_patch.py",
+      "registered": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+      "disk": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+      "frozen": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/g1_patch.py",
+      "registered": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+      "disk": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+      "frozen": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/g23_patch.py",
+      "registered": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+      "disk": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+      "frozen": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/g4_patch.py",
+      "registered": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+      "disk": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+      "frozen": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_07_evidence.py",
+      "registered": "dd124a61937ea5b536bfd06a67c1aae744f46785159391375f5485b5e3900198",
+      "disk": "dd124a61937ea5b536bfd06a67c1aae744f46785159391375f5485b5e3900198",
+      "frozen": "dd124a61937ea5b536bfd06a67c1aae744f46785159391375f5485b5e3900198"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_07_perception.py",
+      "registered": "161674bcb7ddc60ea7353b39062c0cc450e2656fc3440f3a6c081a23a27c490b",
+      "disk": "161674bcb7ddc60ea7353b39062c0cc450e2656fc3440f3a6c081a23a27c490b",
+      "frozen": "161674bcb7ddc60ea7353b39062c0cc450e2656fc3440f3a6c081a23a27c490b"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_07_ui_detector.py",
+      "registered": "2da322e87cb514247df534b55435606bda96474261183426ff366cb52e3721d7",
+      "disk": "2da322e87cb514247df534b55435606bda96474261183426ff366cb52e3721d7",
+      "frozen": "2da322e87cb514247df534b55435606bda96474261183426ff366cb52e3721d7"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_causality.py",
+      "registered": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d",
+      "disk": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d",
+      "frozen": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_contracts.py",
+      "registered": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9",
+      "disk": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9",
+      "frozen": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_hotpath.py",
+      "registered": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57",
+      "disk": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57",
+      "frozen": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_lifecycle.py",
+      "registered": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc",
+      "disk": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc",
+      "frozen": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_refactor.py",
+      "registered": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88",
+      "disk": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88",
+      "frozen": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/rtc_patch.py",
+      "registered": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+      "disk": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+      "frozen": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+      "registered": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+      "disk": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+      "frozen": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py",
+      "registered": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594",
+      "disk": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594",
+      "frozen": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/run_r21_regressions.py",
+      "registered": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc",
+      "disk": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc",
+      "frozen": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py",
+      "registered": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+      "disk": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+      "frozen": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/test_preflight.py",
+      "registered": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+      "disk": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+      "frozen": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+      "registered": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+      "disk": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+      "frozen": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/runtime_loader.py",
+      "registered": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1",
+      "disk": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1",
+      "frozen": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+      "registered": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+      "disk": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+      "frozen": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_causal.py",
+      "registered": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+      "disk": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+      "frozen": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+      "registered": "3015d5ffafd989866feeab81d66b6b61f09ebc2208ec9cc0fc5a230af753a0a1",
+      "disk": "3015d5ffafd989866feeab81d66b6b61f09ebc2208ec9cc0fc5a230af753a0a1",
+      "frozen": "3015d5ffafd989866feeab81d66b6b61f09ebc2208ec9cc0fc5a230af753a0a1"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_g4.py",
+      "registered": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+      "disk": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+      "frozen": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+      "registered": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+      "disk": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+      "frozen": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_07_invariants.py",
+      "registered": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+      "disk": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+      "frozen": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+      "registered": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+      "disk": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+      "frozen": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py",
+      "registered": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+      "disk": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+      "frozen": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py",
+      "registered": "35f099af9a03532423f76d5bb427c0cfe49fb4af13612202c5c04bcc9df01c8c",
+      "disk": "35f099af9a03532423f76d5bb427c0cfe49fb4af13612202c5c04bcc9df01c8c",
+      "frozen": "35f099af9a03532423f76d5bb427c0cfe49fb4af13612202c5c04bcc9df01c8c"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+      "registered": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+      "disk": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+      "frozen": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py",
+      "registered": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+      "disk": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+      "frozen": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+      "registered": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+      "disk": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+      "frozen": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9"
+    }
+  ],
+  "baseline_name_lineage": [
+    {
+      "suite": "rtc",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+      "count": 19,
+      "names": [
+        "compiler_state_reset",
+        "compiler_actual_emitted_tail",
+        "open_hold_next_200ms_and_two_turns",
+        "unknown_owner_keeps_commit",
+        "finite_program_and_handoff_protected",
+        "repeat_discrete_delivered",
+        "shortened_merged_conflicting_open_tail",
+        "same_open_hold_throttled",
+        "handoff_cancels_owned_coach_only",
+        "handoff_does_not_schedule_new_coach",
+        "handoff_keeps_same_grid_coach",
+        "actor_ready_reply_waits_for_timed_prefix",
+        "new_game_clears_state",
+        "clicks_20_21_and_invalid",
+        "ast_format_private_read_rejected",
+        "ast_normal_controller_mounts",
+        "two_code_none_actual_coach_request",
+        "trusted_progress_and_new_game_clear",
+        "audit_four_states_no_sensitive_values"
+      ],
+      "baseline_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+      "C3_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+      "unchanged": true
+    },
+    {
+      "suite": "causal",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_causal.py",
+      "count": 25,
+      "names": [
+        "05_trichotomy_and_action_specific_witness",
+        "06_gap_drops_pending_preserves_scene",
+        "07_broken_receipts_reconcile",
+        "08_pair_unknown_and_frozen_binding",
+        "09_end_only_after_target_effect_once",
+        "10_work_counts_actual_sends_clicks_bound",
+        "11_shop_unknown_and_exact_cooldown",
+        "12_six_negative_only_unknown_neutral_effect_reset",
+        "04_one_pixel_clock_two_independent_calibration_windows",
+        "07_receipt_conflict_and_boolean_frame",
+        "05_partial_timed_program_cannot_be_negative",
+        "11_second_shop_failure_preserves_neighbour_button",
+        "04_incomplete_calibration_does_not_reuse_or_penalize",
+        "05_threshold_edges_and_neutral_window_independence",
+        "08_empty_candidates_recover_without_penalty",
+        "08_tagged_band_selector_unambiguous_and_bounded",
+        "08_default_pair_geometry_translation_invariant",
+        "12_explicit_pair_sweep_separate_from_six_and_reset",
+        "G1_pointer_roi_geometry_union_and_clipping",
+        "G1_real_pointer_producers_local_global_thresholds",
+        "G1_pointer_effect_requires_all_existing_gates",
+        "G1_real_pair_target_drag_effect_end_once",
+        "G1_real_one_pixel_clock_never_enables_pair_end",
+        "G1_real_shop_unknown_rejected_unresolved_resume_work",
+        "G1_real_calibration_intercepted_shop_stays_unsent"
+      ],
+      "baseline_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+      "C3_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+      "unchanged": true
+    },
+    {
+      "suite": "source_identity",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+      "count": 6,
+      "names": [
+        "notebook_magic_equivalent_compile",
+        "byte_and_cell_identity",
+        "real_entry_fixed_controller_identity_invariance",
+        "real_Agent_step_identity_router_mutation",
+        "cell_reordering_rejected",
+        "identity_dictionary_lookup_negative_control"
+      ],
+      "baseline_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+      "C3_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+      "unchanged": true
+    },
+    {
+      "suite": "build_attestation",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+      "count": 9,
+      "names": [
+        "two_clean_builds_byte_identical",
+        "source_and_actual_exports_consistent",
+        "actual_export_tampering_rejected",
+        "nonempty_output_rejected",
+        "unified_patch_applies_to_isolated_baseline_copy",
+        "only_expected_source_cells_changed",
+        "cell20_prefix_hashes_current",
+        "six_environment_drift_negatives_rejected",
+        "frozen_baseline_unchanged"
+      ],
+      "baseline_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+      "C3_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+      "unchanged": true
+    },
+    {
+      "suite": "g23",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+      "count": 8,
+      "names": [
+        "G2_current_UI_and_dirs_in_actual_Coach_request",
+        "G2_explicit_generic_examples_and_navigation_guidance",
+        "G2_low_contrast_single_double_and_strict_deficit",
+        "G2_relaxed_top_HUD_and_contrast_boundary",
+        "G2_strict_early_return_and_production_cache",
+        "G2_one_internal_line_dedup_and_ten_cap",
+        "G3_nine_safe_methods_join_real_Agent_delivery",
+        "G3_old_rejections_and_TryStar"
+      ],
+      "baseline_sha256": "76530f5b253137d48e55d34fc8a7ad706d5b686208309abbdc44432391b82a4c",
+      "C3_sha256": "3015d5ffafd989866feeab81d66b6b61f09ebc2208ec9cc0fc5a230af753a0a1",
+      "unchanged": false
+    },
+    {
+      "suite": "g4",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_g4.py",
+      "count": 13,
+      "names": [
+        "rgb_abs_max_exact_dtypes_noncontiguous",
+        "full_decode_rgb_pixels_errors_and_actual_caller",
+        "ctl_view_mode_copy_and_content_box_exact",
+        "ctl_blobs_sparse_exact_outputs_order_ties",
+        "tracker_match_prefilter_exact_greedy_ties",
+        "tracker_update_scene_shift_exact_sequence",
+        "tracker_unchanged_pixels_still_updates_static_clock",
+        "frame_hash_cache_conflict_capacity_mutable_reset",
+        "be_observe_view_sampling_and_exact_pil_fallback",
+        "small_motion_cache_order_and_endpoint_reuse",
+        "scene_guard_opening_menu_active_ctl_startstep",
+        "resampling_exactness_and_threshold_repairs",
+        "simple_action_trace_regression"
+      ],
+      "baseline_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+      "C3_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+      "unchanged": true
+    },
+    {
+      "suite": "admission",
+      "script": "collab/r21-02-6pro-review/review-fixes/test_preflight.py",
+      "count": 39,
+      "names": [
+        "identity_router_negative_control",
+        "explicit_approved_synthetic_metadata",
+        "unlisted_identity",
+        "sealed_synthetic_batch2:S24_gem_cascade",
+        "sealed_S30",
+        "sealed_forge_holdout_blindspot",
+        "sealed_wild_holdout_primary",
+        "sealed_replicated_holdout",
+        "sealed_pulse",
+        "cache_symlink_escape",
+        "renamed_sealed_symlink",
+        "nested_zip",
+        "archive_sealed_name",
+        "archive_traversal",
+        "archive_unlisted_file",
+        "nested_sealed_origin",
+        "encoded_or_case_sealed_origin_https://example.invalid/%53%32%34_gem_cascade",
+        "encoded_or_case_sealed_origin_synthetic_batch2:Ｓ２４_gem_cascade",
+        "encoded_or_case_sealed_origin_PuLsE",
+        "match3_spelling_cannot_change_source_rule",
+        "mechanism_bound_to_approval",
+        "glob_path",
+        "noncanonical_path_../outside.png",
+        "noncanonical_path_C:\\sample.png",
+        "noncanonical_path_\\\\server\\share\\sample.png",
+        "noncanonical_path_./sample.png",
+        "noncanonical_path_sample.png.",
+        "hardlink_alias",
+        "archive_alias_src/./a.py",
+        "archive_alias_src//a.py",
+        "archive_alias_src/a.py.",
+        "archive_alias_src\\a.py",
+        "archive_alias_NUL.txt",
+        "archive_alias_.",
+        "archive_case_collision",
+        "archive_fifo",
+        "archive_symlink",
+        "archive_missing_member",
+        "valid_archive_directory_and_nonsealed_boundary"
+      ],
+      "baseline_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+      "C3_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+      "unchanged": true
+    },
+    {
+      "suite": "evidence_gate",
+      "script": "collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py",
+      "count": 45,
+      "names": [
+        "synthetic_positive_cannot_release",
+        "candidate_identity_mismatch",
+        "registration_candidate_mismatch",
+        "nonhex_commit",
+        "runner_self_consistency_does_not_replace_registration",
+        "missing_behavior_id",
+        "false_real_entry",
+        "unknown_behavior_outcome",
+        "behavior_boolean_assertion_count",
+        "paired_one_sample_self_registration",
+        "paired_deleted_sample",
+        "slow_sample_cannot_be_reclassified_cold",
+        "paired_duplicate_sample",
+        "paired_nan",
+        "paired_infinity",
+        "paired_negative",
+        "paired_boolean",
+        "paired_exact_2ms_rejected",
+        "paired_just_below_2ms",
+        "paired_original_order_statistic_preserved",
+        "paired_partial_scope_rejected",
+        "paired_unequal_workload",
+        "rtc_missing_grid",
+        "rtc_arbitrary_59_frames_rejected",
+        "rtc_injection_changed",
+        "rtc_unknown_state",
+        "rtc_nan",
+        "rtc_p50_exact45",
+        "rtc_p95_exact85",
+        "rtc_p95_just_below85",
+        "rtc_three_missed_separate_from_coverage",
+        "rtc_four_missed_still_fail_when_covered",
+        "rtc_missed_zero_time_forbidden",
+        "snapshots67_rejected",
+        "snapshots_duplicate_rejected",
+        "snapshots_five_zero",
+        "snapshots_six_zero",
+        "snapshot_source_binding",
+        "snapshot_match3_unicode_source_constraint",
+        "snapshot_nested_sealed_origin",
+        "closure_review_digest_binding",
+        "missing_independent_registration",
+        "duplicate_json_key",
+        "json_nan",
+        "actual_candidate_bytes_changed"
+      ],
+      "baseline_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+      "C3_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+      "unchanged": true
+    },
+    {
+      "suite": "legacy_performance_gate",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+      "count": 15,
+      "names": [
+        "valid_complete_1080_pairs_scoped_only",
+        "999ms_consistent_raw_evidence_fails_actual_gate",
+        "missing_duplicate_reordered_rows_rejected",
+        "cold_warm_reclassification_rejected",
+        "boolean_sample_id_rejected",
+        "missing_paired_branch_rejected",
+        "missing_stage_rejected",
+        "boolean_nan_negative_duration_rejected",
+        "arithmetic_forgery_rejected",
+        "Scene_mode_rejected",
+        "budget_quantile_and_scope_drift_rejected",
+        "strict_equality_0_9ms_fails",
+        "strict_equality_2ms_fails",
+        "original_order_statistic_p95_retained",
+        "p95_of_sample_sum_not_sum_of_p95s"
+      ],
+      "baseline_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+      "C3_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+      "unchanged": true
+    },
+    {
+      "suite": "r21_properties",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py",
+      "count": 5,
+      "names": [
+        "finite_prefix_and_open_tail",
+        "SDK_receipt_mutations",
+        "discrete_delivery",
+        "AST_sandbox",
+        "timing_validators"
+      ],
+      "baseline_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+      "C3_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+      "unchanged": true
+    },
+    {
+      "suite": "r21_causality",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py",
+      "count": 10,
+      "names": [
+        "clock_dense_spatial_certificate_properties",
+        "pair_randomized_effects_unsent_and_two_pixel_jitter",
+        "shop_randomized_unknown_unsent_calibration_and_work_liveness",
+        "four_layer_mixed_event_streams_and_strict_consecutive_streak",
+        "startstep_external_input_ownership_properties",
+        "mounted_observer_and_real_startstep_entry_properties",
+        "spatial_raw_digest_integrity_properties",
+        "startstep_all_rtc_eyes_flag_combinations",
+        "active_controller_menu_handoff_preserves_prefix_then_starts",
+        "clock_600_seconds_reproducible_counterexample"
+      ],
+      "baseline_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+      "C3_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+      "unchanged": true
+    },
+    {
+      "suite": "r21_hotpath",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py",
+      "count": 6,
+      "names": [
+        "max_contrast_view_and_crop_exact",
+        "colour_buckets_components_matches_and_static_clocks",
+        "phase_correlation_zero_semantic_drift",
+        "UI_edge_reuse_exact_proposals",
+        "exact_sampling_static_jitter_lines_large_changes",
+        "one_RGB_decode_and_exact_representation_reuse"
+      ],
+      "baseline_sha256": "993be9016ec95471ef737b1ff90f9cf18b13c38b7d4c5733fcd6f8fd3dd1f4ab",
+      "C3_sha256": "35f099af9a03532423f76d5bb427c0cfe49fb4af13612202c5c04bcc9df01c8c",
+      "unchanged": false
+    },
+    {
+      "suite": "r21_architecture",
+      "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+      "count": 7,
+      "names": [
+        "flattening",
+        "menu_return",
+        "convo_races_and_44k_trim",
+        "nonblocking_transport_ownership",
+        "detached_snapshot_format_fallback",
+        "response_registration_cancellation_races",
+        "six_switches"
+      ],
+      "baseline_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+      "C3_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+      "unchanged": true
+    }
+  ],
+  "suites": [
+    {
+      "mode": "normal",
+      "suite": "rtc",
+      "count": 19,
+      "names": [
+        "compiler_state_reset",
+        "compiler_actual_emitted_tail",
+        "open_hold_next_200ms_and_two_turns",
+        "unknown_owner_keeps_commit",
+        "finite_program_and_handoff_protected",
+        "repeat_discrete_delivered",
+        "shortened_merged_conflicting_open_tail",
+        "same_open_hold_throttled",
+        "handoff_cancels_owned_coach_only",
+        "handoff_does_not_schedule_new_coach",
+        "handoff_keeps_same_grid_coach",
+        "actor_ready_reply_waits_for_timed_prefix",
+        "new_game_clears_state",
+        "clicks_20_21_and_invalid",
+        "ast_format_private_read_rejected",
+        "ast_normal_controller_mounts",
+        "two_code_none_actual_coach_request",
+        "trusted_progress_and_new_game_clear",
+        "audit_four_states_no_sensitive_values"
+      ],
+      "report_sha256": "d222e22585838289f11451ba2f65c61424ddfd9fc41dfee4698839bcc4175552",
+      "log_sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705"
+    },
+    {
+      "mode": "normal",
+      "suite": "causal",
+      "count": 25,
+      "names": [
+        "05_trichotomy_and_action_specific_witness",
+        "06_gap_drops_pending_preserves_scene",
+        "07_broken_receipts_reconcile",
+        "08_pair_unknown_and_frozen_binding",
+        "09_end_only_after_target_effect_once",
+        "10_work_counts_actual_sends_clicks_bound",
+        "11_shop_unknown_and_exact_cooldown",
+        "12_six_negative_only_unknown_neutral_effect_reset",
+        "04_one_pixel_clock_two_independent_calibration_windows",
+        "07_receipt_conflict_and_boolean_frame",
+        "05_partial_timed_program_cannot_be_negative",
+        "11_second_shop_failure_preserves_neighbour_button",
+        "04_incomplete_calibration_does_not_reuse_or_penalize",
+        "05_threshold_edges_and_neutral_window_independence",
+        "08_empty_candidates_recover_without_penalty",
+        "08_tagged_band_selector_unambiguous_and_bounded",
+        "08_default_pair_geometry_translation_invariant",
+        "12_explicit_pair_sweep_separate_from_six_and_reset",
+        "G1_pointer_roi_geometry_union_and_clipping",
+        "G1_real_pointer_producers_local_global_thresholds",
+        "G1_pointer_effect_requires_all_existing_gates",
+        "G1_real_pair_target_drag_effect_end_once",
+        "G1_real_one_pixel_clock_never_enables_pair_end",
+        "G1_real_shop_unknown_rejected_unresolved_resume_work",
+        "G1_real_calibration_intercepted_shop_stays_unsent"
+      ],
+      "report_sha256": "0286e2f12b89ff9b841c160f9280055d856f836e4f5109b1cc263dfe49bf83c7",
+      "log_sha256": "137bb39a3aa9f1e87d1f9f71607c70f65c1e5db39c703e25064dfadfc8390eac"
+    },
+    {
+      "mode": "normal",
+      "suite": "source_identity",
+      "count": 6,
+      "names": [
+        "notebook_magic_equivalent_compile",
+        "byte_and_cell_identity",
+        "real_entry_fixed_controller_identity_invariance",
+        "real_Agent_step_identity_router_mutation",
+        "cell_reordering_rejected",
+        "identity_dictionary_lookup_negative_control"
+      ],
+      "report_sha256": "ead9a5d7812936d52700e69e316210d63fc1eec49042ff40a07feef2ffdd2d44",
+      "log_sha256": "5cbc42d7c65d7922daaba6d4884f8537b2ba6248d56ebbd9f006c55ccf7e9864"
+    },
+    {
+      "mode": "normal",
+      "suite": "build_attestation",
+      "count": 9,
+      "names": [
+        "two_clean_builds_byte_identical",
+        "source_and_actual_exports_consistent",
+        "actual_export_tampering_rejected",
+        "nonempty_output_rejected",
+        "unified_patch_applies_to_isolated_baseline_copy",
+        "only_expected_source_cells_changed",
+        "cell20_prefix_hashes_current",
+        "six_environment_drift_negatives_rejected",
+        "frozen_baseline_unchanged"
+      ],
+      "report_sha256": "2d73cfbc5edb7c5b979ff11b92750cdb5103013ef7331bdb23db8da2737f141f",
+      "log_sha256": "2d73cfbc5edb7c5b979ff11b92750cdb5103013ef7331bdb23db8da2737f141f"
+    },
+    {
+      "mode": "normal",
+      "suite": "g23",
+      "count": 8,
+      "names": [
+        "G2_current_UI_and_dirs_in_actual_Coach_request",
+        "G2_explicit_generic_examples_and_navigation_guidance",
+        "G2_low_contrast_single_double_and_strict_deficit",
+        "G2_relaxed_top_HUD_and_contrast_boundary",
+        "G2_strict_early_return_and_production_cache",
+        "G2_one_internal_line_dedup_and_ten_cap",
+        "G3_nine_safe_methods_join_real_Agent_delivery",
+        "G3_old_rejections_and_TryStar"
+      ],
+      "report_sha256": "289b4aadfdcc831067fe682033c59687c0e07c536a40fd25ca441c11fa7ad1d3",
+      "log_sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e"
+    },
+    {
+      "mode": "normal",
+      "suite": "g4",
+      "count": 13,
+      "names": [
+        "rgb_abs_max_exact_dtypes_noncontiguous",
+        "full_decode_rgb_pixels_errors_and_actual_caller",
+        "ctl_view_mode_copy_and_content_box_exact",
+        "ctl_blobs_sparse_exact_outputs_order_ties",
+        "tracker_match_prefilter_exact_greedy_ties",
+        "tracker_update_scene_shift_exact_sequence",
+        "tracker_unchanged_pixels_still_updates_static_clock",
+        "frame_hash_cache_conflict_capacity_mutable_reset",
+        "be_observe_view_sampling_and_exact_pil_fallback",
+        "small_motion_cache_order_and_endpoint_reuse",
+        "scene_guard_opening_menu_active_ctl_startstep",
+        "resampling_exactness_and_threshold_repairs",
+        "simple_action_trace_regression"
+      ],
+      "report_sha256": "69b008961fdd434de519ec448398d127987ef431f29b63fa39bd2ec34db59c02",
+      "log_sha256": "3f6460665eeecf862164dca8d9c1f50ddf13b948f6be74506aac9be2993db873"
+    },
+    {
+      "mode": "normal",
+      "suite": "admission",
+      "count": 39,
+      "names": [
+        "identity_router_negative_control",
+        "explicit_approved_synthetic_metadata",
+        "unlisted_identity",
+        "sealed_synthetic_batch2:S24_gem_cascade",
+        "sealed_S30",
+        "sealed_forge_holdout_blindspot",
+        "sealed_wild_holdout_primary",
+        "sealed_replicated_holdout",
+        "sealed_pulse",
+        "cache_symlink_escape",
+        "renamed_sealed_symlink",
+        "nested_zip",
+        "archive_sealed_name",
+        "archive_traversal",
+        "archive_unlisted_file",
+        "nested_sealed_origin",
+        "encoded_or_case_sealed_origin_https://example.invalid/%53%32%34_gem_cascade",
+        "encoded_or_case_sealed_origin_synthetic_batch2:Ｓ２４_gem_cascade",
+        "encoded_or_case_sealed_origin_PuLsE",
+        "match3_spelling_cannot_change_source_rule",
+        "mechanism_bound_to_approval",
+        "glob_path",
+        "noncanonical_path_../outside.png",
+        "noncanonical_path_C:\\sample.png",
+        "noncanonical_path_\\\\server\\share\\sample.png",
+        "noncanonical_path_./sample.png",
+        "noncanonical_path_sample.png.",
+        "hardlink_alias",
+        "archive_alias_src/./a.py",
+        "archive_alias_src//a.py",
+        "archive_alias_src/a.py.",
+        "archive_alias_src\\a.py",
+        "archive_alias_NUL.txt",
+        "archive_alias_.",
+        "archive_case_collision",
+        "archive_fifo",
+        "archive_symlink",
+        "archive_missing_member",
+        "valid_archive_directory_and_nonsealed_boundary"
+      ],
+      "report_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "log_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79"
+    },
+    {
+      "mode": "normal",
+      "suite": "evidence_gate",
+      "count": 45,
+      "names": [
+        "synthetic_positive_cannot_release",
+        "candidate_identity_mismatch",
+        "registration_candidate_mismatch",
+        "nonhex_commit",
+        "runner_self_consistency_does_not_replace_registration",
+        "missing_behavior_id",
+        "false_real_entry",
+        "unknown_behavior_outcome",
+        "behavior_boolean_assertion_count",
+        "paired_one_sample_self_registration",
+        "paired_deleted_sample",
+        "slow_sample_cannot_be_reclassified_cold",
+        "paired_duplicate_sample",
+        "paired_nan",
+        "paired_infinity",
+        "paired_negative",
+        "paired_boolean",
+        "paired_exact_2ms_rejected",
+        "paired_just_below_2ms",
+        "paired_original_order_statistic_preserved",
+        "paired_partial_scope_rejected",
+        "paired_unequal_workload",
+        "rtc_missing_grid",
+        "rtc_arbitrary_59_frames_rejected",
+        "rtc_injection_changed",
+        "rtc_unknown_state",
+        "rtc_nan",
+        "rtc_p50_exact45",
+        "rtc_p95_exact85",
+        "rtc_p95_just_below85",
+        "rtc_three_missed_separate_from_coverage",
+        "rtc_four_missed_still_fail_when_covered",
+        "rtc_missed_zero_time_forbidden",
+        "snapshots67_rejected",
+        "snapshots_duplicate_rejected",
+        "snapshots_five_zero",
+        "snapshots_six_zero",
+        "snapshot_source_binding",
+        "snapshot_match3_unicode_source_constraint",
+        "snapshot_nested_sealed_origin",
+        "closure_review_digest_binding",
+        "missing_independent_registration",
+        "duplicate_json_key",
+        "json_nan",
+        "actual_candidate_bytes_changed"
+      ],
+      "report_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "log_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a"
+    },
+    {
+      "mode": "normal",
+      "suite": "legacy_performance_gate",
+      "count": 15,
+      "names": [
+        "valid_complete_1080_pairs_scoped_only",
+        "999ms_consistent_raw_evidence_fails_actual_gate",
+        "missing_duplicate_reordered_rows_rejected",
+        "cold_warm_reclassification_rejected",
+        "boolean_sample_id_rejected",
+        "missing_paired_branch_rejected",
+        "missing_stage_rejected",
+        "boolean_nan_negative_duration_rejected",
+        "arithmetic_forgery_rejected",
+        "Scene_mode_rejected",
+        "budget_quantile_and_scope_drift_rejected",
+        "strict_equality_0_9ms_fails",
+        "strict_equality_2ms_fails",
+        "original_order_statistic_p95_retained",
+        "p95_of_sample_sum_not_sum_of_p95s"
+      ],
+      "report_sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b",
+      "log_sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b"
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_properties",
+      "count": 5,
+      "names": [
+        "finite_prefix_and_open_tail",
+        "SDK_receipt_mutations",
+        "discrete_delivery",
+        "AST_sandbox",
+        "timing_validators"
+      ],
+      "report_sha256": "fb11c24056123bc149624d802d7972910016e682bf98532694904faa1b895e4d",
+      "log_sha256": "cc49c59bfc946a83654935f612ac27a790479412f2c5215eec0d4dadd02b112a"
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_causality",
+      "count": 10,
+      "names": [
+        "clock_dense_spatial_certificate_properties",
+        "pair_randomized_effects_unsent_and_two_pixel_jitter",
+        "shop_randomized_unknown_unsent_calibration_and_work_liveness",
+        "four_layer_mixed_event_streams_and_strict_consecutive_streak",
+        "startstep_external_input_ownership_properties",
+        "mounted_observer_and_real_startstep_entry_properties",
+        "spatial_raw_digest_integrity_properties",
+        "startstep_all_rtc_eyes_flag_combinations",
+        "active_controller_menu_handoff_preserves_prefix_then_starts",
+        "clock_600_seconds_reproducible_counterexample"
+      ],
+      "report_sha256": "a661a596c51cbc3ed20adccbd3d660bf92bb6c8753082223f2458812de754cc8",
+      "log_sha256": "087a493a445c0fc590dd0df8eaa3306cf455683d39fd8d934cf3925fefc1ee14"
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_hotpath",
+      "count": 6,
+      "names": [
+        "max_contrast_view_and_crop_exact",
+        "colour_buckets_components_matches_and_static_clocks",
+        "phase_correlation_zero_semantic_drift",
+        "UI_edge_reuse_exact_proposals",
+        "exact_sampling_static_jitter_lines_large_changes",
+        "one_RGB_decode_and_exact_representation_reuse"
+      ],
+      "report_sha256": "48f3778a3b3c1a5b19fac64329fb2fa4710057dd84b4ff79fa86cb6841115cac",
+      "log_sha256": "ec14d519b7e42ab1a9893897e84258d9d0724984353482d3b921f97b27fd8fc8"
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_architecture",
+      "count": 7,
+      "names": [
+        "flattening",
+        "menu_return",
+        "convo_races_and_44k_trim",
+        "nonblocking_transport_ownership",
+        "detached_snapshot_format_fallback",
+        "response_registration_cancellation_races",
+        "six_switches"
+      ],
+      "report_sha256": "a9b2237ce405695345d293adad71f4ccf394876be1c31fd0d891bd9902082b5a",
+      "log_sha256": "a9b2237ce405695345d293adad71f4ccf394876be1c31fd0d891bd9902082b5a"
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_m2_properties",
+      "count": 16,
+      "names": [
+        "dense_grids_5_to_20_and_15_16",
+        "one_pixel_lattice_stride_phase_and_translation",
+        "pure_board_title_bar_zero_false_candidates",
+        "low_contrast_single_23_to_33_delta22_negative",
+        "low_contrast_double_23_to_33_delta22_negative",
+        "low_contrast_one_internal_line_full_recall",
+        "blank_1080_noise_tiny_extreme_and_dtype",
+        "nonfinite_explicit_rejection_or_bounded_result",
+        "coordinates_and_1_to_50px_translation_structure",
+        "production_cache_hit_miss_direct_byte_equivalence",
+        "validator_single_999ms_rejected",
+        "validator_p95_1_51ms_rejected",
+        "chromatic_grid_polarity_header_independence",
+        "bounded_raw_grid_1080p_pitch3",
+        "low_contrast_dense_lattices",
+        "dual_grid_tiers_share_per_call_differences"
+      ],
+      "report_sha256": "0d164f92065b2ac8f645e055e827946dd3d42b44d08be642b8f287d95838b959",
+      "log_sha256": "3bae83c6e50ac4e08c495f7050a7e8506bcee288fbf1b6276f753f73dc6d3241"
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_07_invariants",
+      "count": 8,
+      "names": [
+        "exact_evidence_pixels_and_thresholds",
+        "ledger_values_immutable_snapshot_ownership",
+        "cache_shape_dtype_and_byte_equivalence",
+        "cooling_controller_coach_and_compiler_coordinates",
+        "sparse_grid_adjacency_and_translation",
+        "pair_and_shop_bounded_liveness",
+        "local_rectangles_full_extent_and_projection_interference",
+        "foreground_components_all_fields_ties_and_no_row_wrap"
+      ],
+      "report_sha256": "05e6ce68c85254c76a34dbfb70c0e8f838919fe25d3f53fea2d201d40c7ab9b0",
+      "log_sha256": "8b60e875eb079e2b37068479b52a45000829f23d173e5e82bf358b0f02a85582"
+    },
+    {
+      "mode": "optimized",
+      "suite": "rtc",
+      "count": 19,
+      "names": [
+        "compiler_state_reset",
+        "compiler_actual_emitted_tail",
+        "open_hold_next_200ms_and_two_turns",
+        "unknown_owner_keeps_commit",
+        "finite_program_and_handoff_protected",
+        "repeat_discrete_delivered",
+        "shortened_merged_conflicting_open_tail",
+        "same_open_hold_throttled",
+        "handoff_cancels_owned_coach_only",
+        "handoff_does_not_schedule_new_coach",
+        "handoff_keeps_same_grid_coach",
+        "actor_ready_reply_waits_for_timed_prefix",
+        "new_game_clears_state",
+        "clicks_20_21_and_invalid",
+        "ast_format_private_read_rejected",
+        "ast_normal_controller_mounts",
+        "two_code_none_actual_coach_request",
+        "trusted_progress_and_new_game_clear",
+        "audit_four_states_no_sensitive_values"
+      ],
+      "report_sha256": "1b7ac81b99f255ef92b481d15f33313ebd5f0f0e7802b45c21996ed4d8ca79f9",
+      "log_sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705"
+    },
+    {
+      "mode": "optimized",
+      "suite": "causal",
+      "count": 25,
+      "names": [
+        "05_trichotomy_and_action_specific_witness",
+        "06_gap_drops_pending_preserves_scene",
+        "07_broken_receipts_reconcile",
+        "08_pair_unknown_and_frozen_binding",
+        "09_end_only_after_target_effect_once",
+        "10_work_counts_actual_sends_clicks_bound",
+        "11_shop_unknown_and_exact_cooldown",
+        "12_six_negative_only_unknown_neutral_effect_reset",
+        "04_one_pixel_clock_two_independent_calibration_windows",
+        "07_receipt_conflict_and_boolean_frame",
+        "05_partial_timed_program_cannot_be_negative",
+        "11_second_shop_failure_preserves_neighbour_button",
+        "04_incomplete_calibration_does_not_reuse_or_penalize",
+        "05_threshold_edges_and_neutral_window_independence",
+        "08_empty_candidates_recover_without_penalty",
+        "08_tagged_band_selector_unambiguous_and_bounded",
+        "08_default_pair_geometry_translation_invariant",
+        "12_explicit_pair_sweep_separate_from_six_and_reset",
+        "G1_pointer_roi_geometry_union_and_clipping",
+        "G1_real_pointer_producers_local_global_thresholds",
+        "G1_pointer_effect_requires_all_existing_gates",
+        "G1_real_pair_target_drag_effect_end_once",
+        "G1_real_one_pixel_clock_never_enables_pair_end",
+        "G1_real_shop_unknown_rejected_unresolved_resume_work",
+        "G1_real_calibration_intercepted_shop_stays_unsent"
+      ],
+      "report_sha256": "0286e2f12b89ff9b841c160f9280055d856f836e4f5109b1cc263dfe49bf83c7",
+      "log_sha256": "137bb39a3aa9f1e87d1f9f71607c70f65c1e5db39c703e25064dfadfc8390eac"
+    },
+    {
+      "mode": "optimized",
+      "suite": "source_identity",
+      "count": 6,
+      "names": [
+        "notebook_magic_equivalent_compile",
+        "byte_and_cell_identity",
+        "real_entry_fixed_controller_identity_invariance",
+        "real_Agent_step_identity_router_mutation",
+        "cell_reordering_rejected",
+        "identity_dictionary_lookup_negative_control"
+      ],
+      "report_sha256": "ead9a5d7812936d52700e69e316210d63fc1eec49042ff40a07feef2ffdd2d44",
+      "log_sha256": "5cbc42d7c65d7922daaba6d4884f8537b2ba6248d56ebbd9f006c55ccf7e9864"
+    },
+    {
+      "mode": "optimized",
+      "suite": "build_attestation",
+      "count": 9,
+      "names": [
+        "two_clean_builds_byte_identical",
+        "source_and_actual_exports_consistent",
+        "actual_export_tampering_rejected",
+        "nonempty_output_rejected",
+        "unified_patch_applies_to_isolated_baseline_copy",
+        "only_expected_source_cells_changed",
+        "cell20_prefix_hashes_current",
+        "six_environment_drift_negatives_rejected",
+        "frozen_baseline_unchanged"
+      ],
+      "report_sha256": "6f8ebec16c3ce1a3d5710812c74394608ba8ae441b31bb535ff6273533f90327",
+      "log_sha256": "6f8ebec16c3ce1a3d5710812c74394608ba8ae441b31bb535ff6273533f90327"
+    },
+    {
+      "mode": "optimized",
+      "suite": "g23",
+      "count": 8,
+      "names": [
+        "G2_current_UI_and_dirs_in_actual_Coach_request",
+        "G2_explicit_generic_examples_and_navigation_guidance",
+        "G2_low_contrast_single_double_and_strict_deficit",
+        "G2_relaxed_top_HUD_and_contrast_boundary",
+        "G2_strict_early_return_and_production_cache",
+        "G2_one_internal_line_dedup_and_ten_cap",
+        "G3_nine_safe_methods_join_real_Agent_delivery",
+        "G3_old_rejections_and_TryStar"
+      ],
+      "report_sha256": "18600e0799aad10a696fca439b3a98ea2b7faa2d9ec55f4247cd89e7662fc572",
+      "log_sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e"
+    },
+    {
+      "mode": "optimized",
+      "suite": "g4",
+      "count": 13,
+      "names": [
+        "rgb_abs_max_exact_dtypes_noncontiguous",
+        "full_decode_rgb_pixels_errors_and_actual_caller",
+        "ctl_view_mode_copy_and_content_box_exact",
+        "ctl_blobs_sparse_exact_outputs_order_ties",
+        "tracker_match_prefilter_exact_greedy_ties",
+        "tracker_update_scene_shift_exact_sequence",
+        "tracker_unchanged_pixels_still_updates_static_clock",
+        "frame_hash_cache_conflict_capacity_mutable_reset",
+        "be_observe_view_sampling_and_exact_pil_fallback",
+        "small_motion_cache_order_and_endpoint_reuse",
+        "scene_guard_opening_menu_active_ctl_startstep",
+        "resampling_exactness_and_threshold_repairs",
+        "simple_action_trace_regression"
+      ],
+      "report_sha256": "69b008961fdd434de519ec448398d127987ef431f29b63fa39bd2ec34db59c02",
+      "log_sha256": "3f6460665eeecf862164dca8d9c1f50ddf13b948f6be74506aac9be2993db873"
+    },
+    {
+      "mode": "optimized",
+      "suite": "admission",
+      "count": 39,
+      "names": [
+        "identity_router_negative_control",
+        "explicit_approved_synthetic_metadata",
+        "unlisted_identity",
+        "sealed_synthetic_batch2:S24_gem_cascade",
+        "sealed_S30",
+        "sealed_forge_holdout_blindspot",
+        "sealed_wild_holdout_primary",
+        "sealed_replicated_holdout",
+        "sealed_pulse",
+        "cache_symlink_escape",
+        "renamed_sealed_symlink",
+        "nested_zip",
+        "archive_sealed_name",
+        "archive_traversal",
+        "archive_unlisted_file",
+        "nested_sealed_origin",
+        "encoded_or_case_sealed_origin_https://example.invalid/%53%32%34_gem_cascade",
+        "encoded_or_case_sealed_origin_synthetic_batch2:Ｓ２４_gem_cascade",
+        "encoded_or_case_sealed_origin_PuLsE",
+        "match3_spelling_cannot_change_source_rule",
+        "mechanism_bound_to_approval",
+        "glob_path",
+        "noncanonical_path_../outside.png",
+        "noncanonical_path_C:\\sample.png",
+        "noncanonical_path_\\\\server\\share\\sample.png",
+        "noncanonical_path_./sample.png",
+        "noncanonical_path_sample.png.",
+        "hardlink_alias",
+        "archive_alias_src/./a.py",
+        "archive_alias_src//a.py",
+        "archive_alias_src/a.py.",
+        "archive_alias_src\\a.py",
+        "archive_alias_NUL.txt",
+        "archive_alias_.",
+        "archive_case_collision",
+        "archive_fifo",
+        "archive_symlink",
+        "archive_missing_member",
+        "valid_archive_directory_and_nonsealed_boundary"
+      ],
+      "report_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "log_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79"
+    },
+    {
+      "mode": "optimized",
+      "suite": "evidence_gate",
+      "count": 45,
+      "names": [
+        "synthetic_positive_cannot_release",
+        "candidate_identity_mismatch",
+        "registration_candidate_mismatch",
+        "nonhex_commit",
+        "runner_self_consistency_does_not_replace_registration",
+        "missing_behavior_id",
+        "false_real_entry",
+        "unknown_behavior_outcome",
+        "behavior_boolean_assertion_count",
+        "paired_one_sample_self_registration",
+        "paired_deleted_sample",
+        "slow_sample_cannot_be_reclassified_cold",
+        "paired_duplicate_sample",
+        "paired_nan",
+        "paired_infinity",
+        "paired_negative",
+        "paired_boolean",
+        "paired_exact_2ms_rejected",
+        "paired_just_below_2ms",
+        "paired_original_order_statistic_preserved",
+        "paired_partial_scope_rejected",
+        "paired_unequal_workload",
+        "rtc_missing_grid",
+        "rtc_arbitrary_59_frames_rejected",
+        "rtc_injection_changed",
+        "rtc_unknown_state",
+        "rtc_nan",
+        "rtc_p50_exact45",
+        "rtc_p95_exact85",
+        "rtc_p95_just_below85",
+        "rtc_three_missed_separate_from_coverage",
+        "rtc_four_missed_still_fail_when_covered",
+        "rtc_missed_zero_time_forbidden",
+        "snapshots67_rejected",
+        "snapshots_duplicate_rejected",
+        "snapshots_five_zero",
+        "snapshots_six_zero",
+        "snapshot_source_binding",
+        "snapshot_match3_unicode_source_constraint",
+        "snapshot_nested_sealed_origin",
+        "closure_review_digest_binding",
+        "missing_independent_registration",
+        "duplicate_json_key",
+        "json_nan",
+        "actual_candidate_bytes_changed"
+      ],
+      "report_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "log_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a"
+    },
+    {
+      "mode": "optimized",
+      "suite": "legacy_performance_gate",
+      "count": 15,
+      "names": [
+        "valid_complete_1080_pairs_scoped_only",
+        "999ms_consistent_raw_evidence_fails_actual_gate",
+        "missing_duplicate_reordered_rows_rejected",
+        "cold_warm_reclassification_rejected",
+        "boolean_sample_id_rejected",
+        "missing_paired_branch_rejected",
+        "missing_stage_rejected",
+        "boolean_nan_negative_duration_rejected",
+        "arithmetic_forgery_rejected",
+        "Scene_mode_rejected",
+        "budget_quantile_and_scope_drift_rejected",
+        "strict_equality_0_9ms_fails",
+        "strict_equality_2ms_fails",
+        "original_order_statistic_p95_retained",
+        "p95_of_sample_sum_not_sum_of_p95s"
+      ],
+      "report_sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73",
+      "log_sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73"
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_properties",
+      "count": 5,
+      "names": [
+        "finite_prefix_and_open_tail",
+        "SDK_receipt_mutations",
+        "discrete_delivery",
+        "AST_sandbox",
+        "timing_validators"
+      ],
+      "report_sha256": "3bb615355846daa15b90cf0b0bce019a191fdde97e4c32e2378fb7f77e615e7c",
+      "log_sha256": "cc49c59bfc946a83654935f612ac27a790479412f2c5215eec0d4dadd02b112a"
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_causality",
+      "count": 10,
+      "names": [
+        "clock_dense_spatial_certificate_properties",
+        "pair_randomized_effects_unsent_and_two_pixel_jitter",
+        "shop_randomized_unknown_unsent_calibration_and_work_liveness",
+        "four_layer_mixed_event_streams_and_strict_consecutive_streak",
+        "startstep_external_input_ownership_properties",
+        "mounted_observer_and_real_startstep_entry_properties",
+        "spatial_raw_digest_integrity_properties",
+        "startstep_all_rtc_eyes_flag_combinations",
+        "active_controller_menu_handoff_preserves_prefix_then_starts",
+        "clock_600_seconds_reproducible_counterexample"
+      ],
+      "report_sha256": "dbe430d456326a1b86c2211c99e6aefc7f9a86ccd8d1ec5395ef3c3238bbf9a2",
+      "log_sha256": "087a493a445c0fc590dd0df8eaa3306cf455683d39fd8d934cf3925fefc1ee14"
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_hotpath",
+      "count": 6,
+      "names": [
+        "max_contrast_view_and_crop_exact",
+        "colour_buckets_components_matches_and_static_clocks",
+        "phase_correlation_zero_semantic_drift",
+        "UI_edge_reuse_exact_proposals",
+        "exact_sampling_static_jitter_lines_large_changes",
+        "one_RGB_decode_and_exact_representation_reuse"
+      ],
+      "report_sha256": "48f3778a3b3c1a5b19fac64329fb2fa4710057dd84b4ff79fa86cb6841115cac",
+      "log_sha256": "ec14d519b7e42ab1a9893897e84258d9d0724984353482d3b921f97b27fd8fc8"
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_architecture",
+      "count": 7,
+      "names": [
+        "flattening",
+        "menu_return",
+        "convo_races_and_44k_trim",
+        "nonblocking_transport_ownership",
+        "detached_snapshot_format_fallback",
+        "response_registration_cancellation_races",
+        "six_switches"
+      ],
+      "report_sha256": "a9b2237ce405695345d293adad71f4ccf394876be1c31fd0d891bd9902082b5a",
+      "log_sha256": "a9b2237ce405695345d293adad71f4ccf394876be1c31fd0d891bd9902082b5a"
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_m2_properties",
+      "count": 16,
+      "names": [
+        "dense_grids_5_to_20_and_15_16",
+        "one_pixel_lattice_stride_phase_and_translation",
+        "pure_board_title_bar_zero_false_candidates",
+        "low_contrast_single_23_to_33_delta22_negative",
+        "low_contrast_double_23_to_33_delta22_negative",
+        "low_contrast_one_internal_line_full_recall",
+        "blank_1080_noise_tiny_extreme_and_dtype",
+        "nonfinite_explicit_rejection_or_bounded_result",
+        "coordinates_and_1_to_50px_translation_structure",
+        "production_cache_hit_miss_direct_byte_equivalence",
+        "validator_single_999ms_rejected",
+        "validator_p95_1_51ms_rejected",
+        "chromatic_grid_polarity_header_independence",
+        "bounded_raw_grid_1080p_pitch3",
+        "low_contrast_dense_lattices",
+        "dual_grid_tiers_share_per_call_differences"
+      ],
+      "report_sha256": "8ca9f4ef48617063cc631c047c618016cebc4242976d6e5ee7dae7f2c831451e",
+      "log_sha256": "3bae83c6e50ac4e08c495f7050a7e8506bcee288fbf1b6276f753f73dc6d3241"
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_07_invariants",
+      "count": 8,
+      "names": [
+        "exact_evidence_pixels_and_thresholds",
+        "ledger_values_immutable_snapshot_ownership",
+        "cache_shape_dtype_and_byte_equivalence",
+        "cooling_controller_coach_and_compiler_coordinates",
+        "sparse_grid_adjacency_and_translation",
+        "pair_and_shop_bounded_liveness",
+        "local_rectangles_full_extent_and_projection_interference",
+        "foreground_components_all_fields_ties_and_no_row_wrap"
+      ],
+      "report_sha256": "571bc92822b399f6f11c187262988781e5282656b6a24a1e9a3893c1702f5fe0",
+      "log_sha256": "8b60e875eb079e2b37068479b52a45000829f23d173e5e82bf358b0f02a85582"
+    }
+  ],
+  "M2_record_audit": [
+    {
+      "mode": "normal",
+      "family": "dense_grids_5_to_20_and_15_16",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21072026,
+      "seed_last": 21072225,
+      "canonical_records_sha256": "0c2603137a7184e6a3d4ee16d59d88e4b38e3fc7514d582b9f59274129512ade",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "one_pixel_lattice_stride_phase_and_translation",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21082026,
+      "seed_last": 21082225,
+      "canonical_records_sha256": "e82ea95737bdb5cfade2abde0d030f6a54b372238b1bd585a9ee063a7f0afddb",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "pure_board_title_bar_zero_false_candidates",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21092026,
+      "seed_last": 21092225,
+      "canonical_records_sha256": "000943163662b859cf2e60a2454b64cd304308c868504e135143ccf820eafd03",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_single_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21102026,
+      "seed_last": 21102225,
+      "canonical_records_sha256": "5dcfb6e35705b7c77127769cfd8cc7d604b439a57488fb4a534af68b0a28b5a6",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_double_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21112026,
+      "seed_last": 21112225,
+      "canonical_records_sha256": "b1d4762d74c621044543f3bf9d4398a97dd4f1468ed7b9d4615bcd06ace76192",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_one_internal_line_full_recall",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21122026,
+      "seed_last": 21122225,
+      "canonical_records_sha256": "2ec6a27dba4824acd1469f9feb2aecd6de418d864e70c9b8cc4a3a694f902d73",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "blank_1080_noise_tiny_extreme_and_dtype",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21132026,
+      "seed_last": 21132225,
+      "canonical_records_sha256": "a54b87bbe87bed26ccdf51040c85070d8b2440271248452ad6a7918efbec950f",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "nonfinite_explicit_rejection_or_bounded_result",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21142026,
+      "seed_last": 21142225,
+      "canonical_records_sha256": "1e966ee9c0906a9b7def9296db58e718340b69871b886ec82044939832f671c5",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "coordinates_and_1_to_50px_translation_structure",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21152026,
+      "seed_last": 21152225,
+      "canonical_records_sha256": "84029d31712b37607dd1b90298fd740fa79ff59202d48f6d5496f1f5c2e020ef",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "production_cache_hit_miss_direct_byte_equivalence",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21162026,
+      "seed_last": 21162225,
+      "canonical_records_sha256": "1bb9196dbe1aa186faec149ae34a66d3cfee2726524893ddce7a16b0d060d635",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "validator_single_999ms_rejected",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21172026,
+      "seed_last": 21172225,
+      "canonical_records_sha256": "b511f6510b67687c3f42ee47e4e01a2ef95795649a226fe4cad950b23aca9215",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "validator_p95_1_51ms_rejected",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21182026,
+      "seed_last": 21182225,
+      "canonical_records_sha256": "d2b18643449eb9099e50ff69efdc5f4614b552c7f482e1ec7bfc72d64d5abac4",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "chromatic_grid_polarity_header_independence",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21192026,
+      "seed_last": 21192225,
+      "canonical_records_sha256": "014290eb1a85153aaa432555df960e7b30309b25dc743d0871bc79a6aa18c0b4",
+      "null_details": 200
+    },
+    {
+      "mode": "normal",
+      "family": "bounded_raw_grid_1080p_pitch3",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21202026,
+      "seed_last": 21202225,
+      "canonical_records_sha256": "4e1309db60249abdf31405f164db7cecbfdbbb1f8a3ebb796c52860aeb6cab2c",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_dense_lattices",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21212026,
+      "seed_last": 21212225,
+      "canonical_records_sha256": "66c7fac3e62f2026dea9dea4120fb393d9efc51826dae63c61b12d2523306bda",
+      "null_details": 0
+    },
+    {
+      "mode": "normal",
+      "family": "dual_grid_tiers_share_per_call_differences",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21222026,
+      "seed_last": 21222225,
+      "canonical_records_sha256": "e5a11100a602873c185cf56b965425b4c021fc5471ddb07bace1078c2084e00d",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "dense_grids_5_to_20_and_15_16",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21072026,
+      "seed_last": 21072225,
+      "canonical_records_sha256": "0c2603137a7184e6a3d4ee16d59d88e4b38e3fc7514d582b9f59274129512ade",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "one_pixel_lattice_stride_phase_and_translation",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21082026,
+      "seed_last": 21082225,
+      "canonical_records_sha256": "e82ea95737bdb5cfade2abde0d030f6a54b372238b1bd585a9ee063a7f0afddb",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "pure_board_title_bar_zero_false_candidates",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21092026,
+      "seed_last": 21092225,
+      "canonical_records_sha256": "000943163662b859cf2e60a2454b64cd304308c868504e135143ccf820eafd03",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_single_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21102026,
+      "seed_last": 21102225,
+      "canonical_records_sha256": "5dcfb6e35705b7c77127769cfd8cc7d604b439a57488fb4a534af68b0a28b5a6",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_double_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21112026,
+      "seed_last": 21112225,
+      "canonical_records_sha256": "b1d4762d74c621044543f3bf9d4398a97dd4f1468ed7b9d4615bcd06ace76192",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_one_internal_line_full_recall",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21122026,
+      "seed_last": 21122225,
+      "canonical_records_sha256": "2ec6a27dba4824acd1469f9feb2aecd6de418d864e70c9b8cc4a3a694f902d73",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "blank_1080_noise_tiny_extreme_and_dtype",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21132026,
+      "seed_last": 21132225,
+      "canonical_records_sha256": "a54b87bbe87bed26ccdf51040c85070d8b2440271248452ad6a7918efbec950f",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "nonfinite_explicit_rejection_or_bounded_result",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21142026,
+      "seed_last": 21142225,
+      "canonical_records_sha256": "1e966ee9c0906a9b7def9296db58e718340b69871b886ec82044939832f671c5",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "coordinates_and_1_to_50px_translation_structure",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21152026,
+      "seed_last": 21152225,
+      "canonical_records_sha256": "84029d31712b37607dd1b90298fd740fa79ff59202d48f6d5496f1f5c2e020ef",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "production_cache_hit_miss_direct_byte_equivalence",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21162026,
+      "seed_last": 21162225,
+      "canonical_records_sha256": "1bb9196dbe1aa186faec149ae34a66d3cfee2726524893ddce7a16b0d060d635",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "validator_single_999ms_rejected",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21172026,
+      "seed_last": 21172225,
+      "canonical_records_sha256": "b511f6510b67687c3f42ee47e4e01a2ef95795649a226fe4cad950b23aca9215",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "validator_p95_1_51ms_rejected",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21182026,
+      "seed_last": 21182225,
+      "canonical_records_sha256": "d2b18643449eb9099e50ff69efdc5f4614b552c7f482e1ec7bfc72d64d5abac4",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "chromatic_grid_polarity_header_independence",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21192026,
+      "seed_last": 21192225,
+      "canonical_records_sha256": "014290eb1a85153aaa432555df960e7b30309b25dc743d0871bc79a6aa18c0b4",
+      "null_details": 200
+    },
+    {
+      "mode": "optimized",
+      "family": "bounded_raw_grid_1080p_pitch3",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21202026,
+      "seed_last": 21202225,
+      "canonical_records_sha256": "4e1309db60249abdf31405f164db7cecbfdbbb1f8a3ebb796c52860aeb6cab2c",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_dense_lattices",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21212026,
+      "seed_last": 21212225,
+      "canonical_records_sha256": "66c7fac3e62f2026dea9dea4120fb393d9efc51826dae63c61b12d2523306bda",
+      "null_details": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "dual_grid_tiers_share_per_call_differences",
+      "trials": 200,
+      "unique_seeds": 200,
+      "seed_first": 21222026,
+      "seed_last": 21222225,
+      "canonical_records_sha256": "e5a11100a602873c185cf56b965425b4c021fc5471ddb07bace1078c2084e00d",
+      "null_details": 0
+    }
+  ],
+  "invariant_aggregate_audit": [
+    {
+      "mode": "normal",
+      "family": "exact_evidence_pixels_and_thresholds",
+      "trials": 200,
+      "retained_aggregate_sha256": "d78822441c23685affa7577933b2209c8d0c65fbdc8d0451eb8b385bdda2e741",
+      "details": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "ledger_values_immutable_snapshot_ownership",
+      "trials": 200,
+      "retained_aggregate_sha256": "dfa462aad4ec7571b93063ea05c34ce2391102f3dc836b81c05982b38f1aca34",
+      "details": {
+        "trials": 200,
+        "observations": 3600,
+        "shared_baseline_endpoints": 22800,
+        "settled_actions": 200,
+        "input_mutation_isolated": true,
+        "full_ledger_values_equal": true,
+        "exact_window_comparisons": 5600,
+        "spatial_retention_pressure_cases": 600,
+        "spatial_pressure_bytes": 25165824
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "cache_shape_dtype_and_byte_equivalence",
+      "trials": 200,
+      "retained_aggregate_sha256": "b02a5c4c94bec96088e625e5f16bb2a28ef33c7fae57e721daf5610477284107",
+      "details": {
+        "trials": 200,
+        "exact_hits": 600,
+        "exact_misses": 600,
+        "key_includes_shape_dtype": true,
+        "cached_geometry_does_not_include_cooling": true
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "cooling_controller_coach_and_compiler_coordinates",
+      "trials": 200,
+      "retained_aggregate_sha256": "d08b5fe6f0a66b9c06e52cda66345405f2ec938bc93393b37c315f0c29d5059c",
+      "details": {
+        "trials": 200,
+        "kept": 2972,
+        "cooled": 828,
+        "coach_cap": 10,
+        "controller_centers_exact": true,
+        "cooling_units": "0..999 normalized 35-unit buckets, Chebyshev bucket radius 1; not physical pixels",
+        "compiler_mapping": "round(crop_origin + normalized*(crop_size-1)/999)"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "sparse_grid_adjacency_and_translation",
+      "trials": 200,
+      "retained_aggregate_sha256": "dbb9546ec134b7a40a012ab94def73284c33bdc72ce921fe223100ff33afcd7d",
+      "details": {
+        "trials": 200,
+        "checked_edges": 1301,
+        "pitch_range": [
+          15,
+          250
+        ],
+        "translations_normalized_units": [
+          1,
+          50
+        ],
+        "sparse_14point_edges": 4930,
+        "sparse_14point_board_dimensions": [
+          5,
+          20
+        ],
+        "contiguous_core_cells": 9,
+        "claim": "visible axis neighbours; contiguous supplied core retains true board adjacency"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "pair_and_shop_bounded_liveness",
+      "trials": 200,
+      "retained_aggregate_sha256": "c97ea96f097750cc7fe8a420bfe78d39709488eb90dcefa1bcb7c1412a6f0cdc",
+      "details": {
+        "trials": 200,
+        "pair_emissions": 2266,
+        "shop_emissions": 6711,
+        "pair_sweep_bound": 196,
+        "point_anchor_bound": 28,
+        "exact_shop_cooldowns": 200,
+        "fairness_condition": "proposals are eventually emitted and accepted actions settle",
+        "synthetic_consumer_settlements": true
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "local_rectangles_full_extent_and_projection_interference",
+      "trials": 200,
+      "retained_aggregate_sha256": "762d1409ede6f3cb02d272d633a00c670bcd9626da0f63f2411b9fdb1c9dcd1f",
+      "details": {
+        "trials": 200,
+        "subfamilies": {
+          "low_contrast_1_plain": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_plain": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "strong_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "two_strict_one_relaxed_interleaved": {
+            "trials": 200,
+            "exact_full_rectangles": 600
+          },
+          "two_internal_row_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "two_internal_column_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "noise_header_solid_body": {
+            "trials": 200,
+            "false_candidates": 0
+          }
+        },
+        "exact_bbox_oracle": true,
+        "contrast_interval": [
+          23,
+          33
+        ],
+        "strict_relaxed_boundary": "delta >22 retained",
+        "source": "independently generated plain rectangles; no asset or game-specific layout"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "foreground_components_all_fields_ties_and_no_row_wrap",
+      "trials": 200,
+      "retained_aggregate_sha256": "69da8e80531f6d8bca6fa7f7e547493ebf96d228b1a5ffc1aacc90554b1d1f20",
+      "details": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "exact_evidence_pixels_and_thresholds",
+      "trials": 200,
+      "retained_aggregate_sha256": "d78822441c23685affa7577933b2209c8d0c65fbdc8d0451eb8b385bdda2e741",
+      "details": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "ledger_values_immutable_snapshot_ownership",
+      "trials": 200,
+      "retained_aggregate_sha256": "dfa462aad4ec7571b93063ea05c34ce2391102f3dc836b81c05982b38f1aca34",
+      "details": {
+        "trials": 200,
+        "observations": 3600,
+        "shared_baseline_endpoints": 22800,
+        "settled_actions": 200,
+        "input_mutation_isolated": true,
+        "full_ledger_values_equal": true,
+        "exact_window_comparisons": 5600,
+        "spatial_retention_pressure_cases": 600,
+        "spatial_pressure_bytes": 25165824
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "cache_shape_dtype_and_byte_equivalence",
+      "trials": 200,
+      "retained_aggregate_sha256": "b02a5c4c94bec96088e625e5f16bb2a28ef33c7fae57e721daf5610477284107",
+      "details": {
+        "trials": 200,
+        "exact_hits": 600,
+        "exact_misses": 600,
+        "key_includes_shape_dtype": true,
+        "cached_geometry_does_not_include_cooling": true
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "cooling_controller_coach_and_compiler_coordinates",
+      "trials": 200,
+      "retained_aggregate_sha256": "d08b5fe6f0a66b9c06e52cda66345405f2ec938bc93393b37c315f0c29d5059c",
+      "details": {
+        "trials": 200,
+        "kept": 2972,
+        "cooled": 828,
+        "coach_cap": 10,
+        "controller_centers_exact": true,
+        "cooling_units": "0..999 normalized 35-unit buckets, Chebyshev bucket radius 1; not physical pixels",
+        "compiler_mapping": "round(crop_origin + normalized*(crop_size-1)/999)"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "sparse_grid_adjacency_and_translation",
+      "trials": 200,
+      "retained_aggregate_sha256": "dbb9546ec134b7a40a012ab94def73284c33bdc72ce921fe223100ff33afcd7d",
+      "details": {
+        "trials": 200,
+        "checked_edges": 1301,
+        "pitch_range": [
+          15,
+          250
+        ],
+        "translations_normalized_units": [
+          1,
+          50
+        ],
+        "sparse_14point_edges": 4930,
+        "sparse_14point_board_dimensions": [
+          5,
+          20
+        ],
+        "contiguous_core_cells": 9,
+        "claim": "visible axis neighbours; contiguous supplied core retains true board adjacency"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "pair_and_shop_bounded_liveness",
+      "trials": 200,
+      "retained_aggregate_sha256": "c97ea96f097750cc7fe8a420bfe78d39709488eb90dcefa1bcb7c1412a6f0cdc",
+      "details": {
+        "trials": 200,
+        "pair_emissions": 2266,
+        "shop_emissions": 6711,
+        "pair_sweep_bound": 196,
+        "point_anchor_bound": 28,
+        "exact_shop_cooldowns": 200,
+        "fairness_condition": "proposals are eventually emitted and accepted actions settle",
+        "synthetic_consumer_settlements": true
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "local_rectangles_full_extent_and_projection_interference",
+      "trials": 200,
+      "retained_aggregate_sha256": "762d1409ede6f3cb02d272d633a00c670bcd9626da0f63f2411b9fdb1c9dcd1f",
+      "details": {
+        "trials": 200,
+        "subfamilies": {
+          "low_contrast_1_plain": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_plain": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "strong_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "two_strict_one_relaxed_interleaved": {
+            "trials": 200,
+            "exact_full_rectangles": 600
+          },
+          "two_internal_row_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "two_internal_column_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "noise_header_solid_body": {
+            "trials": 200,
+            "false_candidates": 0
+          }
+        },
+        "exact_bbox_oracle": true,
+        "contrast_interval": [
+          23,
+          33
+        ],
+        "strict_relaxed_boundary": "delta >22 retained",
+        "source": "independently generated plain rectangles; no asset or game-specific layout"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "foreground_components_all_fields_ties_and_no_row_wrap",
+      "trials": 200,
+      "retained_aggregate_sha256": "69da8e80531f6d8bca6fa7f7e547493ebf96d228b1a5ffc1aacc90554b1d1f20",
+      "details": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      }
+    }
+  ],
+  "invariant_seed_schedule": {
+    "exact_evidence_pixels_and_thresholds": "one NumPy stream seeded 210707, 200 generated trials",
+    "ledger_values_immutable_snapshot_ownership": "one NumPy stream seeded 210708, 200 generated trials",
+    "cache_shape_dtype_and_byte_equivalence": "one NumPy stream seeded 210709, 200 generated trials",
+    "cooling_controller_coach_and_compiler_coordinates": "one Python Random stream seeded 210710, 200 generated trials",
+    "sparse_grid_adjacency_and_translation": "one Python Random stream seeded 210711, 200 generated trials",
+    "pair_and_shop_bounded_liveness": "one Python Random stream seeded 210712, 200 generated trials",
+    "local_rectangles_full_extent_and_projection_interference": "14 subfamilies x 200; schedules 6210700+i,7210700+i,9210700+i,8210700+i reused between related layouts",
+    "foreground_components_all_fields_ties_and_no_row_wrap": "200 per-trial NumPy seeds 217707+i; 20 masks per seed"
+  },
+  "fixed_domain_audit": [
+    {
+      "mode": "normal",
+      "count": 219,
+      "groups": {
+        "large_integer_Blob_fields": 4,
+        "empty_axis": 3,
+        "empty_ix": 2,
+        "unsupported_float": 8,
+        "crop_domain": 196,
+        "empty_crop_original_warnings": 6
+      },
+      "records_sha256": "2ade23c65fad82a045562f9f148a84e12a3653c5cf37a174db23df24d0656206"
+    },
+    {
+      "mode": "optimized",
+      "count": 219,
+      "groups": {
+        "large_integer_Blob_fields": 4,
+        "empty_axis": 3,
+        "empty_ix": 2,
+        "unsupported_float": 8,
+        "crop_domain": 196,
+        "empty_crop_original_warnings": 6
+      },
+      "records_sha256": "2ade23c65fad82a045562f9f148a84e12a3653c5cf37a174db23df24d0656206"
+    }
+  ],
+  "G23_actual_chain_audit": [
+    {
+      "mode": "normal",
+      "declared_controller_cap": 14,
+      "real_grid_candidates": [
+        [
+          396,
+          480,
+          379,
+          455,
+          414,
+          505
+        ],
+        [
+          432,
+          480,
+          414,
+          455,
+          450,
+          505
+        ],
+        [
+          468,
+          480,
+          450,
+          455,
+          486,
+          505
+        ],
+        [
+          396,
+          530,
+          379,
+          505,
+          414,
+          555
+        ],
+        [
+          432,
+          530,
+          414,
+          505,
+          450,
+          555
+        ],
+        [
+          468,
+          530,
+          450,
+          505,
+          486,
+          555
+        ],
+        [
+          396,
+          580,
+          379,
+          555,
+          414,
+          605
+        ],
+        [
+          432,
+          580,
+          414,
+          555,
+          450,
+          605
+        ],
+        [
+          468,
+          580,
+          450,
+          555,
+          486,
+          605
+        ],
+        [
+          218,
+          231,
+          200,
+          206,
+          236,
+          255
+        ],
+        [
+          646,
+          231,
+          628,
+          206,
+          664,
+          255
+        ],
+        [
+          646,
+          280,
+          628,
+          255,
+          664,
+          305
+        ],
+        [
+          646,
+          330,
+          628,
+          305,
+          664,
+          355
+        ],
+        [
+          646,
+          380,
+          628,
+          355,
+          664,
+          405
+        ]
+      ],
+      "distinct_interior_cells": 14,
+      "actual_controller_centers": [
+        [
+          396,
+          480
+        ],
+        [
+          432,
+          480
+        ],
+        [
+          468,
+          480
+        ],
+        [
+          396,
+          530
+        ],
+        [
+          432,
+          530
+        ],
+        [
+          468,
+          530
+        ],
+        [
+          396,
+          580
+        ],
+        [
+          432,
+          580
+        ],
+        [
+          468,
+          580
+        ],
+        [
+          218,
+          231
+        ],
+        [
+          646,
+          231
+        ],
+        [
+          646,
+          280
+        ],
+        [
+          646,
+          330
+        ],
+        [
+          646,
+          380
+        ]
+      ],
+      "actual_coach_first_ten": [
+        [
+          396,
+          480,
+          35,
+          50
+        ],
+        [
+          432,
+          480,
+          36,
+          50
+        ],
+        [
+          468,
+          480,
+          36,
+          50
+        ],
+        [
+          396,
+          530,
+          35,
+          50
+        ],
+        [
+          432,
+          530,
+          36,
+          50
+        ],
+        [
+          468,
+          530,
+          36,
+          50
+        ],
+        [
+          396,
+          580,
+          35,
+          50
+        ],
+        [
+          432,
+          580,
+          36,
+          50
+        ],
+        [
+          468,
+          580,
+          36,
+          50
+        ],
+        [
+          218,
+          231,
+          36,
+          49
+        ]
+      ],
+      "coach_cap": 10,
+      "entry_path": "synthetic grid -> Agent.step -> ledger -> Controller.call/CtlState -> mounted _plan_request",
+      "candidate_or_state_injection": false,
+      "real_model_called": false,
+      "independently_rematched_cells": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          13
+        ],
+        [
+          2,
+          13
+        ],
+        [
+          3,
+          13
+        ],
+        [
+          4,
+          13
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          6
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          7,
+          8
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "canonical_details_sha256": "dbbc7e2805cddfd241049397299fe98db6665ee87b5cccff12fa8d0f45525690"
+    },
+    {
+      "mode": "optimized",
+      "declared_controller_cap": 14,
+      "real_grid_candidates": [
+        [
+          396,
+          480,
+          379,
+          455,
+          414,
+          505
+        ],
+        [
+          432,
+          480,
+          414,
+          455,
+          450,
+          505
+        ],
+        [
+          468,
+          480,
+          450,
+          455,
+          486,
+          505
+        ],
+        [
+          396,
+          530,
+          379,
+          505,
+          414,
+          555
+        ],
+        [
+          432,
+          530,
+          414,
+          505,
+          450,
+          555
+        ],
+        [
+          468,
+          530,
+          450,
+          505,
+          486,
+          555
+        ],
+        [
+          396,
+          580,
+          379,
+          555,
+          414,
+          605
+        ],
+        [
+          432,
+          580,
+          414,
+          555,
+          450,
+          605
+        ],
+        [
+          468,
+          580,
+          450,
+          555,
+          486,
+          605
+        ],
+        [
+          218,
+          231,
+          200,
+          206,
+          236,
+          255
+        ],
+        [
+          646,
+          231,
+          628,
+          206,
+          664,
+          255
+        ],
+        [
+          646,
+          280,
+          628,
+          255,
+          664,
+          305
+        ],
+        [
+          646,
+          330,
+          628,
+          305,
+          664,
+          355
+        ],
+        [
+          646,
+          380,
+          628,
+          355,
+          664,
+          405
+        ]
+      ],
+      "distinct_interior_cells": 14,
+      "actual_controller_centers": [
+        [
+          396,
+          480
+        ],
+        [
+          432,
+          480
+        ],
+        [
+          468,
+          480
+        ],
+        [
+          396,
+          530
+        ],
+        [
+          432,
+          530
+        ],
+        [
+          468,
+          530
+        ],
+        [
+          396,
+          580
+        ],
+        [
+          432,
+          580
+        ],
+        [
+          468,
+          580
+        ],
+        [
+          218,
+          231
+        ],
+        [
+          646,
+          231
+        ],
+        [
+          646,
+          280
+        ],
+        [
+          646,
+          330
+        ],
+        [
+          646,
+          380
+        ]
+      ],
+      "actual_coach_first_ten": [
+        [
+          396,
+          480,
+          35,
+          50
+        ],
+        [
+          432,
+          480,
+          36,
+          50
+        ],
+        [
+          468,
+          480,
+          36,
+          50
+        ],
+        [
+          396,
+          530,
+          35,
+          50
+        ],
+        [
+          432,
+          530,
+          36,
+          50
+        ],
+        [
+          468,
+          530,
+          36,
+          50
+        ],
+        [
+          396,
+          580,
+          35,
+          50
+        ],
+        [
+          432,
+          580,
+          36,
+          50
+        ],
+        [
+          468,
+          580,
+          36,
+          50
+        ],
+        [
+          218,
+          231,
+          36,
+          49
+        ]
+      ],
+      "coach_cap": 10,
+      "entry_path": "synthetic grid -> Agent.step -> ledger -> Controller.call/CtlState -> mounted _plan_request",
+      "candidate_or_state_injection": false,
+      "real_model_called": false,
+      "independently_rematched_cells": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          13
+        ],
+        [
+          2,
+          13
+        ],
+        [
+          3,
+          13
+        ],
+        [
+          4,
+          13
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          6
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          7,
+          8
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "canonical_details_sha256": "dbbc7e2805cddfd241049397299fe98db6665ee87b5cccff12fa8d0f45525690"
+    }
+  ],
+  "limitations": [
+    "This is an independent audit of retained evidence; no tests, benchmark or game execution were repeated.",
+    "462 named checks, 9600 added-family executions, and 438 fixed-domain executions are different accounting levels and are not added together.",
+    "Both interpreter modes repeat the same deterministic inputs. M2 has 3200 distinct seed values across both modes, not 6400 distinct seeds.",
+    "The invariants report retains eight aggregate case payloads, not 1600 individual trial records; their two-mode aggregate hashes agree. The first six families use seeded streams.",
+    "The chromatic M2 family retains PASS/seed records with null details. Nine subcases are enforced by pinned source, not nine separate retained payloads per seed.",
+    "Translation checks cover the generated paired shifts and configured tolerance; they do not prove exact bounding-box/order equivariance for every translation.",
+    "Noise properties require bounded output and no crash, not absence of false proposals on arbitrary white noise.",
+    "New G23 coverage is a synthetic real-code Agent/Controller/Coach path with a protocol stub and captured transport; no model or official SDK was executed.",
+    "The old 35-unit cooling cells are on normalized 0..999 coordinates, not physical-pixel units.",
+    "Normal and -O tests retain test-side assertions through checked_test_runner; the candidate runtime inherits the actual interpreter optimization flag.",
+    "Formal dynamic performance, admitted real M2, local M1 59-grid and real G4 four-game acceptance remain separate gates."
+  ],
+  "findings": [],
+  "verification_checks": [
+    {
+      "check": "frozen C3 commit recorded",
+      "passed": true
+    },
+    {
+      "check": "production notebook hash",
+      "passed": true
+    },
+    {
+      "check": "registration receipt hash",
+      "passed": true
+    },
+    {
+      "check": "thirty suites completed successfully",
+      "passed": true
+    },
+    {
+      "check": "runner saw no source changes",
+      "passed": true
+    },
+    {
+      "check": "26 baseline plus 2 M2 plus 2 invariant runs",
+      "passed": true
+    },
+    {
+      "check": "registration and completion order",
+      "passed": true
+    },
+    {
+      "check": "same production bytes as C2",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/build_review.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/agent.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/history/0aca786d/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/history/a4dcf7f5/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/causal_patch.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/g1_patch.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/g23_patch.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/g4_patch.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_07_evidence.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_07_perception.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_07_ui_detector.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_causality.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_contracts.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_hotpath.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_lifecycle.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/r21_refactor.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/patches/rtc_patch.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/run_r21_regressions.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/test_preflight.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/runtime_loader.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_causal.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_g4.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_r21_07_invariants.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py",
+      "passed": true
+    },
+    {
+      "check": "source pin collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+      "passed": true
+    },
+    {
+      "check": "exactly forty-one registered sources",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "top count passes ('normal', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin source_candidate_sha256 ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin entry_sha256 ('normal', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('normal', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('normal', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('normal', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('normal', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('normal', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "boolean report success ('normal', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('normal', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('normal', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'rtc')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "top count passes ('optimized', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'causal')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'source_identity')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'build_attestation')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'g23')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'g4')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'admission')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'evidence_gate')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'legacy_performance_gate')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin source_candidate_sha256 ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'r21_properties')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin entry_sha256 ('optimized', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'r21_causality')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'r21_hotpath')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "top count total ('optimized', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'r21_architecture')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "top count passed ('optimized', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "zero failed ('optimized', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'r21_m2_properties')",
+      "passed": true
+    },
+    {
+      "check": "report and log receipts ('optimized', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "all named cases pass ('optimized', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "boolean report success ('optimized', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "candidate pin candidate_sha256 ('optimized', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "actual interpreter mode ('optimized', 'r21_07_invariants')",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned rtc",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order rtc",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned causal",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order causal",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/causal",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned source_identity",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order source_identity",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned build_attestation",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order build_attestation",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned g23",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order g23",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/g23",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned g4",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order g4",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/g4",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned admission",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order admission",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/admission",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order r21_properties",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order r21_causality",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "original vocabulary pinned r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "reconstructed baseline AST name order r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "original names/order retained optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "all 414 original named cases retained",
+      "passed": true
+    },
+    {
+      "check": "462 named checks",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order r21_properties",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order g23",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order build_attestation",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order g4",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order r21_causality",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order rtc",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order causal",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order source_identity",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order admission",
+      "passed": true
+    },
+    {
+      "check": "dual-mode named order r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "M2 mode and trial contract normal",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records normal/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest normal/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "M2 mode and trial contract optimized",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 exact seeds/records optimized/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "M2 record digest optimized/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 two-mode records identical dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "invariant mode and base contract normal",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/exact_evidence_pixels_and_thresholds",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/ledger_values_immutable_snapshot_ownership",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/cache_shape_dtype_and_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/cooling_controller_coach_and_compiler_coordinates",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/sparse_grid_adjacency_and_translation",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/pair_and_shop_bounded_liveness",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/local_rectangles_full_extent_and_projection_interference",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials normal/foreground_components_all_fields_ties_and_no_row_wrap",
+      "passed": true
+    },
+    {
+      "check": "invariant mode and base contract optimized",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/exact_evidence_pixels_and_thresholds",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/ledger_values_immutable_snapshot_ownership",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/cache_shape_dtype_and_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/cooling_controller_coach_and_compiler_coordinates",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/sparse_grid_adjacency_and_translation",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/pair_and_shop_bounded_liveness",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/local_rectangles_full_extent_and_projection_interference",
+      "passed": true
+    },
+    {
+      "check": "invariant 200 trials optimized/foreground_components_all_fields_ties_and_no_row_wrap",
+      "passed": true
+    },
+    {
+      "check": "invariant two-mode retained aggregate equality",
+      "passed": true
+    },
+    {
+      "check": "219 domain records and original 220x8 updates normal",
+      "passed": true
+    },
+    {
+      "check": "unbounded Python RGB integer regression normal",
+      "passed": true
+    },
+    {
+      "check": "nonfinite tracker original TypeError retained normal",
+      "passed": true
+    },
+    {
+      "check": "six empty PIL warnings retained normal",
+      "passed": true
+    },
+    {
+      "check": "219 domain records and original 220x8 updates optimized",
+      "passed": true
+    },
+    {
+      "check": "unbounded Python RGB integer regression optimized",
+      "passed": true
+    },
+    {
+      "check": "nonfinite tracker original TypeError retained optimized",
+      "passed": true
+    },
+    {
+      "check": "six empty PIL warnings retained optimized",
+      "passed": true
+    },
+    {
+      "check": "438 domain executions; same 219 records in both modes",
+      "passed": true
+    },
+    {
+      "check": "new domain oracle pinned 0aca independently of old tests",
+      "passed": true
+    },
+    {
+      "check": "G23 actual 14/10 transport normal",
+      "passed": true
+    },
+    {
+      "check": "G23 independently rematched 14 distinct interior cells normal",
+      "passed": true
+    },
+    {
+      "check": "G23 actual 14/10 transport optimized",
+      "passed": true
+    },
+    {
+      "check": "G23 independently rematched 14 distinct interior cells optimized",
+      "passed": true
+    },
+    {
+      "check": "G23 new actual-chain details identical in both modes",
+      "passed": true
+    }
+  ]
+}

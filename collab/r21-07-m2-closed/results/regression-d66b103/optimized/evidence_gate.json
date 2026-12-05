@@ -1,0 +1,310 @@
+{
+  "scope": "synthetic parser/schema unit tests only; zero real release evidence",
+  "checks": [
+    {
+      "name": "synthetic_positive_cannot_release",
+      "passed": true,
+      "expected_schema": "PASS",
+      "observed_schema": "PASS",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "candidate_identity_mismatch",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "registration_candidate_mismatch",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "nonhex_commit",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "runner_self_consistency_does_not_replace_registration",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "missing_behavior_id",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "false_real_entry",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "unknown_behavior_outcome",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "behavior_boolean_assertion_count",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_one_sample_self_registration",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_deleted_sample",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "slow_sample_cannot_be_reclassified_cold",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_duplicate_sample",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_nan",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_infinity",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_negative",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_boolean",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_exact_2ms_rejected",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_just_below_2ms",
+      "passed": true,
+      "expected_schema": "PASS",
+      "observed_schema": "PASS",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_original_order_statistic_preserved",
+      "passed": true,
+      "expected_schema": "PASS",
+      "observed_schema": "PASS",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_partial_scope_rejected",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "paired_unequal_workload",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_missing_grid",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_arbitrary_59_frames_rejected",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_injection_changed",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_unknown_state",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_nan",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_p50_exact45",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_p95_exact85",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_p95_just_below85",
+      "passed": true,
+      "expected_schema": "PASS",
+      "observed_schema": "PASS",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_three_missed_separate_from_coverage",
+      "passed": true,
+      "expected_schema": "PASS",
+      "observed_schema": "PASS",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_four_missed_still_fail_when_covered",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "rtc_missed_zero_time_forbidden",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshots67_rejected",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshots_duplicate_rejected",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshots_five_zero",
+      "passed": true,
+      "expected_schema": "PASS",
+      "observed_schema": "PASS",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshots_six_zero",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshot_source_binding",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshot_match3_unicode_source_constraint",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "snapshot_nested_sealed_origin",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "closure_review_digest_binding",
+      "passed": true,
+      "expected_schema": "BLOCK",
+      "observed_schema": "BLOCK",
+      "release_decision": "BLOCK"
+    },
+    {
+      "name": "missing_independent_registration",
+      "passed": true
+    },
+    {
+      "name": "duplicate_json_key",
+      "passed": true
+    },
+    {
+      "name": "json_nan",
+      "passed": true
+    },
+    {
+      "name": "actual_candidate_bytes_changed",
+      "passed": true
+    }
+  ],
+  "passed": 45,
+  "total": 45
+}

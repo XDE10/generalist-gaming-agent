@@ -1,0 +1,70 @@
+{
+  "test_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+  "gate_sha256": "caca9f2f71edafcda459ce81fac8f7cca762134dbe713645e8416ecd21d5fe6c",
+  "scope": "synthetic validator unit evidence, not measured performance",
+  "checks": [
+    {
+      "name": "valid_complete_1080_pairs_scoped_only",
+      "passed": true
+    },
+    {
+      "name": "999ms_consistent_raw_evidence_fails_actual_gate",
+      "passed": true
+    },
+    {
+      "name": "missing_duplicate_reordered_rows_rejected",
+      "passed": true
+    },
+    {
+      "name": "cold_warm_reclassification_rejected",
+      "passed": true
+    },
+    {
+      "name": "boolean_sample_id_rejected",
+      "passed": true
+    },
+    {
+      "name": "missing_paired_branch_rejected",
+      "passed": true
+    },
+    {
+      "name": "missing_stage_rejected",
+      "passed": true
+    },
+    {
+      "name": "boolean_nan_negative_duration_rejected",
+      "passed": true
+    },
+    {
+      "name": "arithmetic_forgery_rejected",
+      "passed": true
+    },
+    {
+      "name": "Scene_mode_rejected",
+      "passed": true
+    },
+    {
+      "name": "budget_quantile_and_scope_drift_rejected",
+      "passed": true
+    },
+    {
+      "name": "strict_equality_0_9ms_fails",
+      "passed": true
+    },
+    {
+      "name": "strict_equality_2ms_fails",
+      "passed": true
+    },
+    {
+      "name": "original_order_statistic_p95_retained",
+      "passed": true
+    },
+    {
+      "name": "p95_of_sample_sum_not_sum_of_p95s",
+      "passed": true
+    }
+  ],
+  "passed": 15,
+  "total": 15,
+  "optimization": 1
+}

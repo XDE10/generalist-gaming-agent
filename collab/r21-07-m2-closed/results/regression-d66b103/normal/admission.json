@@ -1,0 +1,206 @@
+{
+  "scope": "synthetic metadata and synthetic executable router only",
+  "checks": [
+    {
+      "name": "identity_router_negative_control",
+      "passed": true,
+      "findings": [
+        {
+          "line": 3,
+          "expression": "identity == 'invented_game'",
+          "kind": "identity_control_flow"
+        }
+      ]
+    },
+    {
+      "name": "explicit_approved_synthetic_metadata",
+      "passed": true
+    },
+    {
+      "name": "unlisted_identity",
+      "passed": true,
+      "reason": "identity absent from explicit approval list"
+    },
+    {
+      "name": "sealed_synthetic_batch2:S24_gem_cascade",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "sealed_S30",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "sealed_forge_holdout_blindspot",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "sealed_wild_holdout_primary",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "sealed_replicated_holdout",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "sealed_pulse",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "cache_symlink_escape",
+      "passed": true,
+      "reason": "resolved path escapes approved root"
+    },
+    {
+      "name": "renamed_sealed_symlink",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "nested_zip",
+      "passed": true,
+      "reason": "nested archive requires its own admission review"
+    },
+    {
+      "name": "archive_sealed_name",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "archive_traversal",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "archive_unlisted_file",
+      "passed": true,
+      "reason": "archive member absent from explicit manifest"
+    },
+    {
+      "name": "nested_sealed_origin",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "encoded_or_case_sealed_origin_https://example.invalid/%53%32%34_gem_cascade",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "encoded_or_case_sealed_origin_synthetic_batch2:\uff33\uff12\uff14_gem_cascade",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "encoded_or_case_sealed_origin_PuLsE",
+      "passed": true,
+      "reason": "sealed identity/path"
+    },
+    {
+      "name": "match3_spelling_cannot_change_source_rule",
+      "passed": true,
+      "reason": "match3 source is not the explicitly admitted S37 source"
+    },
+    {
+      "name": "mechanism_bound_to_approval",
+      "passed": true,
+      "reason": "approval record does not bind this exact asset"
+    },
+    {
+      "name": "glob_path",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "noncanonical_path_../outside.png",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "noncanonical_path_C:\\sample.png",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "noncanonical_path_\\\\server\\share\\sample.png",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "noncanonical_path_./sample.png",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "noncanonical_path_sample.png.",
+      "passed": true,
+      "reason": "path has a platform-dependent alias"
+    },
+    {
+      "name": "hardlink_alias",
+      "passed": true,
+      "reason": "asset must be a regular unaliased file"
+    },
+    {
+      "name": "archive_alias_src/./a.py",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "archive_alias_src//a.py",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "archive_alias_src/a.py.",
+      "passed": true,
+      "reason": "path has a platform-dependent alias"
+    },
+    {
+      "name": "archive_alias_src\\a.py",
+      "passed": true,
+      "reason": "archive manifest names must use canonical POSIX paths"
+    },
+    {
+      "name": "archive_alias_NUL.txt",
+      "passed": true,
+      "reason": "path has a platform-dependent alias"
+    },
+    {
+      "name": "archive_alias_.",
+      "passed": true,
+      "reason": "path must be normalized, relative, and free of globs/control characters"
+    },
+    {
+      "name": "archive_case_collision",
+      "passed": true,
+      "reason": "duplicate archive member"
+    },
+    {
+      "name": "archive_fifo",
+      "passed": true,
+      "reason": "archive symlink or special file"
+    },
+    {
+      "name": "archive_symlink",
+      "passed": true,
+      "reason": "archive symlink or special file"
+    },
+    {
+      "name": "archive_missing_member",
+      "passed": true,
+      "reason": "manifest member missing"
+    },
+    {
+      "name": "valid_archive_directory_and_nonsealed_boundary",
+      "passed": true
+    }
+  ],
+  "passed": 39,
+  "total": 39
+}

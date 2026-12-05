@@ -1,0 +1,33 @@
+{
+  "schema": "gga.r21-07.root-operation-scope.v1",
+  "observed_utc": "2026-12-05T04:02:35.367678+00:00",
+  "tested_code_commit": "d66b10315a1610f16fdebcd3db332192d1669385",
+  "observed_pre_delivery_HEAD": "624e40051bfd4cf6ea1b406d17b8fea3ec445647",
+  "authorized_branch": "codex/r21-07-m2-closed",
+  "all_commit_and_push_destinations_in_this_task_were_authorized_branch": true,
+  "main_unchanged_by_this_session": true,
+  "main_claim_scope": "This task did not write or move main; no claim about independent external actors.",
+  "frozen_input_paths_checked": 136,
+  "frozen_input_worktree_sha256_mismatches": [],
+  "measured_source_changes_from_C3": [],
+  "canonical_frozen_pin_list_sha256": "2ff37ab14b2207fc9b8f747a1f706731c8f56d0e5a1d8acda216d9e7ef52835d",
+  "preexisting_user_work_preserved_by_task_operations": true,
+  "windows_metadata_observation": {
+    "branch": "codex/r21-07-m2-closed",
+    "HEAD": "624e40051bfd4cf6ea1b406d17b8fea3ec445647",
+    "known_user_untracked_paths_checked": 11,
+    "known_paths_missing": [],
+    "contents_of_user_files_read": false,
+    "staged_names": [],
+    "source": "Observed Desktop Commander process 15948 output from check_pre_delivery_user_metadata.py",
+    "scope": "Metadata existence and action-scope attestation; not a byte audit of unrelated user files."
+  },
+  "prohibited_operations": {
+    "sealed_blob_reads": 0,
+    "gpu": false,
+    "colab": false,
+    "kaggle": false
+  },
+  "six_production_switches_unchanged": true,
+  "final_delivery_scope": "Only audit/report/diagnostic results and independent evidence scripts; 136 frozen code/test/build/input/oracle paths must remain identical. Final commit bytes and remote closure are independently attested after commit."
+}

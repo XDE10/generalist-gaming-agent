@@ -1,35 +1,43 @@
-# R21-07 CPU 终审记录：C1 失败，后继 C2 待复验
+# R21-07 CPU终审：冻结C3两平台正式性能BLOCK
 
-> **当前裁决：BLOCK。** 冻结候选C1已完成构建闭合、30/30套件与462/462命名检查，以及真实68帧M2；正式性能实测仍失败：两种detector view和evidence_ui均8/8未过硬门，完整感知边界7/8回退。
+> **当前裁决：BLOCK。** 冻结代码 `d66b10315a1610f16fdebcd3db332192d1669385` 的构建闭合、30/30套件、462/462命名检查及已准入真实68帧M2均通过；同一C3的正式动态性能在cloud有**25/48项失败**，Windows有**26/48项失败**。
 >
-> C1的注册、原始样本和失败报告完整保留。后继C2尚无冻结SHA或正式结果，不继承C1的通过项。C1已推送，130条变更路径／110个blob回读一致；完整冻结artifact并集和最终后继交付仍待验证。机器可读状态见[audit.json](audit.json)。
+> 两个平台的生产detector与evidence_ui均未过硬门；完整感知边界分别5/8、2/8高于各自同次0aca基线。<0.35ms / <1.15ms / 至少6×目标均未实现。C1 cloud、C1 Windows及C2回归失败全部保留。机器可读状态见[audit.json](audit.json)。
 
-## 1. 裁决、身份与剩余阻断
+## 1. 当前身份、硬门与交付状态
 
-| 字段 | 已核实身份 / 当前状态 |
+| 字段 | 精确身份 / 当前状态 |
 |---|---|
-| 当前候选状态 | `FAILED_FROZEN_CANDIDATE_C1` |
-| 被测代码提交C1 | `a4e6984d8e0c2589c960d0a452ca667bf5a38ae1` |
-| C1 Git tree | `79b4d6109a61c6d0ea5b0b2a5ebc1d979e92f113` |
-| 候选entry.ipynb SHA256 | `58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239` |
-| 候选agent.py SHA256 | `225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5` |
-| Detector物理行数 | **95**；硬上限110与目标95均满足 |
-| 本轮交付分支 | `codex/r21-07-m2-closed` |
-| 后继C2 | **PENDING：优化后重新冻结，全部硬门重新执行** |
-| 交付提交D | 由最终外部收据给出；本文件不伪造自身提交SHA |
-| 远端状态 | **C1推送已确认；130条存续变更路径／110个独立blob全部字节一致**。收据覆盖冻结artifact清单97/134项；37项未修改依赖／导出与最终后继交付另待回读 |
+| 当前候选状态 | `FAILED_FROZEN_CANDIDATE_C3` |
+| 被测代码C3 | `d66b10315a1610f16fdebcd3db332192d1669385` |
+| C3 Git tree | `7056fb051201dd34937c24c6ce4179b7e1c7f2a5` |
+| entry.ipynb SHA256 | `942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c` |
+| agent.py SHA256 | `422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3` |
+| 主detector物理行数 | **95**；硬上限110和目标95均满足 |
+| 交付分支 | `codex/r21-07-m2-closed` |
+| 已推送的C3 Windows证据提交 | `624e40051bfd4cf6ea1b406d17b8fea3ec445647`；父提交C3，仅19个结果文件 |
+| 最终交付提交D | 本文件内`delivery_commit=null`；提交后由外部GitHub/ref收据和最终对话锚定 |
+| C3输入与已推送证据的远端回读 | **PASS**：在`624e400`核验333变更路径∪136冻结输入，共370路径/293独立blob，全字节一致 |
+| 最终D的外部证明 | 推送后生成独立`R21-07-final-remote-readback.json`，以其中精确SHA、全部变更并集及当前报告字节核验为准；该后置收据不自封入D |
 
-当前阻断项：
+| 硬门 | C3 cloud | 同C3 Windows |
+|---|---|---|
+| 两次构建、16生成物、导出/Cell20/git apply闭合 | **PASS**：normal/-O各9项 | 使用同C3源码；未声称Windows重跑全部构建套件 |
+| 原26套件/414项与新增属性 | **PASS**：30/30、462/462 | 此全套收据为cloud实跑；不虚构第二套Windows回归 |
+| 新M2 16族+不变量8族，各模式各200组 | **PASS**：9600顶层执行；另219×2固定域 | 同上 |
+| 准入68帧与真实格心 | **PASS**：2/68；四主棋盘各14真格心，Cruel0/0 | **PASS**：三臂204行报告解析值与cloud完全相同 |
+| detector生产view p95严格<0.80ms | **BLOCK：0/8通过**；1.007322–1.114151ms | **BLOCK：0/8通过**；1.696600–2.208700ms |
+| detector uncropped p95严格<0.80ms | **BLOCK：4/8通过**，small四项失败 | **BLOCK：0/8通过** |
+| evidence_ui暖态p95严格<1.50ms | **BLOCK：0/8通过**；1.540551–4.181917ms | **BLOCK：0/8通过**；2.904300–6.983300ms |
+| 完整边界p95≤各自同次0aca | **BLOCK：3/8通过，5/8回退** | **BLOCK：6/8通过，2/8回退** |
+| 两类单样本严格<200ms | 各8/8通过 | 各8/8通过 |
+| 全动态分母、0%cache hit | **PASS**：1080行/6480边界/12960detector，0hit | 同分母，0hit |
+| 999ms/1.51ms性质负例，normal/-O | 每负例每模式200组全拒绝 | 未虚构Windows重跑这套性质测试 |
+| 实际raw副本999ms/1.51ms，normal/-O | 两模式完整执行收据，均指定指标拒绝 | 两模式完整执行收据，均指定指标拒绝 |
 
-1. **C1 detector硬门失败。** 生产view p95为1.158314–1.285762ms，uncropped为0.836100–1.199975ms；两类各8/8均未满足严格小于0.80ms。
-2. **C1 evidence_ui硬门失败。** 暖态p95为1.610630–4.385141ms，8/8均未满足严格小于1.50ms。
-3. **C1全边界不退化门失败。** 8个mode/box/branch组合中7个回退；包括仅0.028822ms的回退也按原严格门判失败，没有容差豁免。
-4. **后继C2身份及全部验收待完成。** 代码改变必须产生新冻结提交，不能沿用C1的PASS收据。
-5. **最终后继交付与完整冻结artifact并集回读待完成。** C1全部130条变更路径已经核验，不能将其扩大成尚未包含的37项冻结依赖、当前报告或后补results也已回读。
+性能失败已足以维持BLOCK。`SPEC_CONFLICT_DELTA22`由用户澄清为**22负例、23–33逐值全召回**，不是当前BLOCK项。新SHA本地M1 59格及真实G4四局仍待下一阶段，旧WIP成绩不能挂到C3。
 
-`SPEC_CONFLICT_DELTA22`已由用户明确澄清，不列BLOCK。新SHA的本地M1 59格与G4四局仍是后续阶段；旧成绩不能挂到C1、C2或交付提交。
-
-## 2. 源码谱系、构建与字节闭合
+## 2. 源码谱系、构建与136条冻结输入
 
 | 身份 | 精确值 / 证据 |
 |---|---|
@@ -38,27 +46,38 @@
 | 历史WIP notebook SHA256 | `23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3` |
 | 历史WIP agent SHA256 | `f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3` |
 | 附件137行detector原字节SHA256 | `461a990b7ddc9017b60a2e218db3934e8e4bc5245511919a02cc50305bbddf63` |
-| C1构建器SHA256 | `1d9e05f3f6aee77fd73812ceaeeba5adaaa1537bc227360e94962f33f56d0290` |
-| C1受测源码登记 | [回归registration](results/regression-a4e6984/registration.json)、[性能registration](results/frozen-run-a4e6984/registration.json) |
-| C1文件身份索引 | audit.json内134条`frozen_artifact_blobs`；Git blob来自C1树，SHA256来自冻结及准入收据 |
+| C3构建器SHA256 | `5f14795a94df4ad096fe21d651e90fc11db3fe27571581fc166931b3edd4ff72` |
+| C3回归注册 | [registration](results/regression-d66b103/registration.json)：41份源 |
+| C3性能注册 | [registration](results/frozen-run-d66b103/registration.json)：10直接源码/标注绑定及三臂源身份 |
+| C3冻结输入清单 | audit.json的`frozen_artifact_blobs`：**136路径/116独立blob** |
+| 清单canonical SHA256 | `2ff37ab14b2207fc9b8f747a1f706731c8f56d0e5a1d8acda216d9e7ef52835d` |
 
-历史WIP按实际notebook/agent字节绑定，没有虚构独立Git提交。冷启动读码过程保留在本轮对话；本报告不伪造事后生成的过去时点阅读记录。
+历史WIP按实际notebook/agent字节绑定，没有虚构独立Git提交。冷启动阅读过程留于对话，未事后伪造过去时点阅读记录。
 
-两次干净构建共 **16个生成物逐字节一致**，预冻结收据见[build_reproducibility.json](evidence/build_reproducibility.json)。随后在C1普通和-O正式回归中，[normal构建9项](results/regression-a4e6984/normal/build_attestation.json)、[optimized构建9项](results/regression-a4e6984/optimized/build_attestation.json)均再次通过，包括真实导出一致性、五个导出篡改负例、六开关漂移负例、Cell20 prefix哈希及错误补丁/错误基线拒绝。
+[build_reproducibility-c2.json](evidence/build_reproducibility-c2.json)证明两次独立干净构建的**16生成物逐字节一致**。该预冻结收据产生于C2；C3生产notebook/agent与C2字节一致，又在冻结C3 [normal](results/regression-d66b103/normal/build_attestation.json)和[optimized](results/regression-d66b103/optimized/build_attestation.json)各9项重新执行构建闭合，不能仅凭“沿用C2”宣布通过。检查包含真实五个导出篡改、六开关漂移、Cell20 prefix、错误补丁及错误基线拒绝。
 
-`entry.ipynb.patch`从原f0f8910f…notebook应用，`from-0aca786d.patch`从0aca notebook应用，两者结果都与C1 notebook字节一致。独立预冻结收据与C1重复构建检查相互绑定；CPU构建通过不表示Cell20模型或服务启动完成。
+`entry.ipynb.patch`从原f0f8910f…notebook应用，`from-0aca786d.patch`从0aca notebook应用，两者均重建C3相同notebook。源cell范围仍为6、10、13、15、19、20。Cell20源码哈希闭合不表示模型或暖服务已运行。
 
-| 生成物 | C1 SHA256 |
-|---|---|
+| 生成物 | C3 SHA256 |
+| --- | --- |
+| `agent.py` | `422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3` |
 | `agent_modules/o1_actions.py` | `39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407` |
 | `agent_modules/o1_agent.py` | `fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10` |
 | `agent_modules/o1_perception.py` | `b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8` |
 | `agent_modules/o1_pickers.py` | `8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c` |
-| `cells/cell_20.py` | `a0aba0ee9104b32d407c37b84a46454fba7bcfac91060c688a9c0c366fd454b0` |
-| `entry.ipynb.patch` | `6af0a850a793a3fb6fd91a4da918811578b8128d341adc99359ffc35bc1b18f4` |
-| `from-0aca786d.patch` | `7de9493affaa3c6a241fd6e0161954aee2a4ad4190c675cd22901403fd6c1c4b` |
+| `cells/cell_06.py` | `38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206` |
+| `cells/cell_10.py` | `17b4f95e6221e7b295f26235eedf7b6ea18ce34e5e9c6515f34ab3590447dcc9` |
+| `cells/cell_13.py` | `fb9c251220c5631011b47ec181dc10f922a231002075e3859af84b963a603a8b` |
+| `cells/cell_15.py` | `e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330` |
+| `cells/cell_19.py` | `454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c` |
+| `cells/cell_20.py` | `a9e74e942ea38e0e5c6fcd85c15b61672b14e44e3a9da525018d2c08f1d816f9` |
+| `entry.ipynb` | `942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c` |
+| `entry.ipynb.patch` | `435dc4f625016622b4ee38f9262a65870c1c665777625101cbe406c7d05b367f` |
+| `from-0aca786d.patch` | `095eea8a44d185e74e9fb98209a2c74219da919a4bf86d2edf23a5247f636a69` |
+| `manifest.json` | `d5f326aefcdfbe0dd6586766624c576bda71eb92d2381478b707857d1a291e6c` |
+| `source.patch` | `9e63f591a81a28eeee1a8a54af67e00ca151eaf7b4572453ae74871cfbca8b3b` |
 
-原基线文件保持旧身份，变更涉及的notebook源cell仍为6、10、13、15、19、20。四个o1导出及agent均由真实builder产生，不是手工替代版本。
+清单从**不可变C3 Git对象**读取mode/type/OID/完整字节SHA256，逐项交叉核对41注册源、10性能绑定和16构建物；原134输入路径全部更新至C3，再加入`r21_07_perception.py`与C2构建收据。68准入快照、四个o1导出、未修改Cells/旧依赖都在清单内。可变`AUDIT.md/audit.json/CHANGELOG.md/results`及叙述审查文档不在输入冻结范围；这避免自引用，也明确报告编辑不等于改变受测生产代码。没有全仓库walk或封存内容读取。
 
 ## 3. 准入、封存隔离与真实 M2 判据
 
@@ -69,7 +88,7 @@
 - 原 90 个 ZIP 成员中，89 个受原 SHA256 manifest 约束的成员逐一一致；另一个成员是 manifest 自身。
 - 准入 manifest SHA256：`923f0c19f06cabbee94008ca159bd55a1e92442e55e5479210c14ed01924c989`。
 - `manifest.candidates`、`snapshots68.rows`、`approved_asset_ids` 与 `source-mapping.frames` 为相同的 68 个唯一 ID；路径、split、准入标志与帧 SHA256 全部绑定。
-- 34 场景、每场景两帧；`wild_stress` 10 帧，`replicated_dev` 58 帧。先完成全部正向准入元数据校验，再打开帧字节。
+- 34 场景、每场景两帧，68个ID对应48个不同图像SHA256；`wild_stress` 10 帧，`replicated_dev` 58 帧。先完成全部正向准入元数据校验，再打开帧字节。
 - 本审计读取的封存帧数为 **0**。`wild_holdout_primary / replicated_holdout / S24–S30 / pulse` 未用作开发、调参或评测输入。
 - 68 个已准入 pack 的完整字节在授权设备上分别匹配原 manifest 的 pack SHA256；仅提取 viewport 元数据，全部为 960×540。记录在 [`evidence/admitted_pack_viewports.json`](evidence/admitted_pack_viewports.json)。原 inventory CSV 未包含于附件，本报告保持绑定给定准入 manifest 的范围。
 
@@ -102,12 +121,13 @@ M2 必须调用原真实路径：
 所以旧 `2/68` 零候选计数不能证明格心质量。反例保存在
 [`evidence/wip_real_cell_oracle_diagnostic.json`](evidence/wip_real_cell_oracle_diagnostic.json)，本轮新 M2 必须独立满足更强的真实格心判据。
 
-### C1正式真实68帧结果：PASS
 
-正式收据：[m2_report.json](results/frozen-run-a4e6984/m2_report.json)，SHA256
-`34e50962f8266f607fcfcc805c015a947372df8794c31eac5fa02e3df9b732cf`。
+### C3正式真实68帧结果：PASS
 
-| 项目 | 冻结C1结果 |
+正式收据：[m2_report.json](results/frozen-run-d66b103/m2_report.json)，SHA256
+`0d8ca73781a479afd1d0cb4d6026d6b6f8646017a6a09f71a55b35fdba6fd067`。
+
+| 项目 | 冻结C3结果 |
 |---|---|
 | 正向准入与逐帧绑定 | 68/68；68个唯一asset ID |
 | 主M2检查 | 10/10 PASS |
@@ -118,110 +138,240 @@ M2 必须调用原真实路径：
 | Cellular t15 / t20补充独立oracle | 每帧**14个不同严格内部格心** |
 | 本次M2候选cache hit | 0/68 |
 | 封存帧读取 | 0 |
-| 同次三臂零候选计数 | 0aca：26/68；WIP137：2/68；C1：2/68 |
+| 同次三臂零候选计数 | 0aca：26/68；WIP137：2/68；C3：2/68 |
 
-原WIP逐帧计数已在真实crop路径完整复现，历史差异列表为空。C1的其余66帧均产出候选；四张主棋盘帧不再以“仅有候选”替代格心质量。
+原WIP逐帧计数已在真实crop路径完整复现，历史差异列表为空。C3的其余66帧均产出候选；四张主棋盘帧不再以“仅有候选”替代格心质量。
 
 Cellular补充oracle独立文件为[m2_low_contrast_grid_annotations.json](evidence/m2_low_contrast_grid_annotations.json)，SHA256
 `8a2555d1faac1af9d15393105f78d1f9161ba3b4f952d8b3828c60166300219b`。
 原四帧oracle的哈希未变。该补充标注仅用于评估，47条内部竖线×39条内部横线围成1748个严格内部格心；两帧图像字节相同，明确只代表**一个独立视觉样本**。没有将游戏ID、标题或oracle坐标带入生产逻辑，也没有发出实际游戏动作。
 
-## 4. D1–D5功能修复、复杂度与C1证明
 
-旧缺陷复现见[defect_reproduction.json](evidence/defect_reproduction.json)。下表的PASS只表示C1功能与语义证据通过；**C1性能仍BLOCK**。
+C3 [Windows M2](results/frozen-run-d66b103-windows/m2_report.json)与上述cloud报告的全部解析值相同，包括三臂204行、正常crop路径、Compiler整数像素坐标、真实格心与Cruel零候选。Windows与cloud文件换行字节可以不同，解析值相同不等于文件SHA相同；两份各自SHA已进入audit.json。
 
-| 缺陷 | 旧问题 | C1已实现与证明 |
+## 4. D1–D5修复、后续准确优化与证明范围
+
+旧缺陷复现见[defect_reproduction.json](evidence/defect_reproduction.json)。以下功能结论绑定C3冻结回归与真实M2；**不表示CPU性能已经达标**。
+
+| 缺陷 | 已复现旧问题 | C3实现与证据 |
 |---|---|---|
-| D1 | 120×160旧步长1×1，19200工作像素 | 天花板步长使主二维工作图≤64×96，small为60×80；共享一对dv/dh。另用原输入的一维RGB条带恢复单像素/密集格线，200-trial相位、1080p及真实格心门通过 |
-| D2 | periodic反复sorted；32峰465次排序，累计5425元素 | 每份gaps只作一次median partial selection和一次线性最长段扫描；不再按所有子区间反复排序；候选≤14，交叉验证张量各轴≤16 |
-| D3 | 差分边界错位、固定20支持点 | prefix-zero/+1统一边界坐标，ev[rows−1]/eh[:,cols−1]对应同一边界；边界支持按实际矩形宽高缩放；真实Compiler像素映射及消费链200-trial通过 |
-| D4 | q面积缩4倍却用主图面积，12%实效48%；4096桶 | 9-bit >>5 / 512桶；填充面积以实际q尺寸换算；foreground连通组件字段、排序、同面积tie与行边界用4000次/模式对照证明 |
-| D5 | 多次中间复制、原证据开销 | 私有只读endpoint复用；完整signed mask保持原值；合法RGB整数非空in-bounds且factor>1用reduce(box)消除大crop副本；等价full-crop/reduce(1)/同尺寸resize去除no-op；阈值翻转0 |
+| D1 | 120×160步长1×1，19200工作像素 | 天花板`(H+63)//64,(W+95)//96`锁住主二维图≤64×96，small为60×80；单对dv/dh共享。原图固定数量一维RGB条带保留单像素/密集网格；相位、平移、1080p及真格心有独立判据 |
+| D2 | 32峰反复排序465次、累计5425元素 | 每份gaps一次partial partition取median、一次线性最长段扫描；线宽为双向累积扫描。无子区间反复排序；候选≤14，交叉张量各轴≤16 |
+| D3 | 差分边界错位一格，固定支持20 | prefix-zero/+1与`ev[rows−1]/eh[:,cols−1]`一致；矩形支持按本框宽高缩放；局部闭合几何处理无关投影/一条内部线；Compiler映射与消费链逐轴相同 |
+| D4 | q缩4倍却用主图面积，12%实效48%；4096桶 | `>>5`/512桶；用实际q尺寸换算面积；foreground字段、同面积tie、顺序和行边界4000mask/模式对照 |
+| D5 | 证据阶段中间复制与重复分配 | 私有只读endpoint复用；完整signed mask不变；合法RGB四整数非空in-bounds且factor>1融合`reduce(box)`，去除已证明同值的fullcrop/reduce(1)/同尺寸resize；域外保持原舍入/补边 |
 
-D5的浮点/越界box保留原crop舍入与补边语义，不能无条件强制转整。C1每模式有400次基础resize、800次全crop/同尺寸resize、2400次融合/域外fallback精确对照，以及1800次阈值边界检查。缓存键与只读ownership保持原合同。
+D5每模式有400基础resize、800全crop/同尺寸resize、2400融合/域外fallback对照与1800阈值检查，翻转0；缓存key、ownership及因果结算语义保持。没有替换SHA、降低证据采样、将工作移出计时边界，或把并行scratch原型写进生产。
 
-实现行数如实披露：`be_ui_candidates=95`、`_be_grid_candidates=114`、`_be_foreground_components=56`。主函数满足95目标；helper没有从报告中隐去。一维条带在原输入上按固定数量采样，强弱网格层共享每个条带的差分；主二维dv/dh仍只计算一次。局部矩形评估以向量化积分和有界峰组合处理。
+C2引入、C3实际复验的准确优化还包括局部矩形积分/必要支持剪枝、grid线性峰/线宽计算、`content_box`对合法uint8 RGB/整数容差的闭整数区间，以及tracker最终Blob字段向量化。域外回到原算术；宽整数回到Python int；非RGB/空尺寸/float/NaN/Inf/特殊容差保留原结果、TypeError或警告。uint64反例仍为正`9223372036854775808`，没有intp负溢出，由219固定域/模式覆盖。
 
-这些结构消除了已复现缺陷，但没有保证当前CPU成本达标；正式实测已证明C1尚未达到绝对时延和全边界不退化硬门，须由C2继续优化。
+物理行数如实披露：`be_ui_candidates=95`、`_be_grid_candidates=117`、`_be_foreground_components=56`。主函数满足95目标，helper没有隐去。强/弱周期层共享一次调用内的原图条带差分，主二维dv/dh仍仅一次。O(K)针对周期峰/间隔扫描，不把整条原图一维读取成本说成常数。
 
-## 5. 形式化不变量与测试迁移
+## 5. 完整回归、固定seed、分母与-O
 
-详见 [`evidence/invariants_audit.md`](evidence/invariants_audit.md) 和
-[`evidence/test_assertion_changes.md`](evidence/test_assertion_changes.md)，最终逐行变更还必须进入 `CHANGELOG.md`。
+[summary](results/regression-d66b103/summary.json)为30/30；[独立count/coverage审计](results/regression-d66b103/independent_count_coverage_audit.md)及[JSON](results/regression-d66b103/independent_count_coverage_audit.json)完成**409项证据核算、0发现**，检查全部报告/日志哈希、41份源的注册/磁盘/C3 Git三方一致；`changed_during_run=[]`。
 
-### 坐标、冷却与有界性
+| 套件 | normal | optimized |
+| --- | --- | --- |
+| rtc | 19 | 19 |
+| causal | 25 | 25 |
+| source_identity | 6 | 6 |
+| build_attestation | 9 | 9 |
+| g23 | 8 | 8 |
+| g4 | 13 | 13 |
+| admission | 39 | 39 |
+| evidence_gate | 45 | 45 |
+| legacy_performance_gate | 15 | 15 |
+| r21_properties | 5 | 5 |
+| r21_causality | 10 | 10 |
+| r21_hotpath | 6 | 6 |
+| r21_architecture | 7 | 7 |
+| r21_m2_properties | 16 | 16 |
+| r21_07_invariants | 8 | 8 |
+| 总计 | 231 | 231 |
 
-- 候选六元组为 `(cx,cy,x0,y0,x1,y1)`，均为 0..999 的 view-relative 整数，中心包含在候选矩形内。
-- ledger 保留完整元组；`CtlState` 和 Coach `UI_BUTTONS` 保留中心；pair/shop 发出的点仍是同一 normalized 坐标，实际像素转换仅由 `Compiler.pix` 完成。
-- **现有 cooling 的 35 是 normalized units，不是固定物理像素。** 它按 `(x//35,y//35)` 记录桶，并排除 Chebyshev 桶距离 ≤1 的 3×3 邻桶；某些边界位置最大可排除相距69 normalized units 的候选。审计按这一实际谓词检查，未把它改称精确35px半径。
-- pair 的建议生成不消费已发送次数；实际 begin/send 才取得所有权；待结算期间不重复发起；冻结目标、epoch/crop/序号保持；有限 sweep 在“建议最终被发送且 pending 最终结算”的公平性条件下到达 handoff。
-- shop 的搜索与候选上限一致；未发送建议不推进 cursor；未知结果无惩罚地继续工作；确认 NO_EFFECT 的 cooldown 使用原精确过期边界；全店冷却时继续工作，不在单次调用内自旋。
+**462=414+16×2+8×2**。原207命名项由Git 0aca源码AST重建，两模式的名称、数量、顺序均完整保留；11份原套件源码字节不变，G23/hotpath升级实现绑定断言并保留注册名称。
 
-上述有界性不等于要求在环境永不发送或永不结算时无条件完成。每个函数调用的有限工作量与跨调用协议的公平性条件应分别报告。
+每M2族每模式200条记录，trial连续、seed固定、全部PASS；两模式逐族canonical记录hash一致：
 
-### C1原分母完整保留，追加属性全部实跑
+| M2族 | 固定seed范围（两模式复用） | normal | optimized |
+| --- | --- | --- | --- |
+| `dense_grids_5_to_20_and_15_16` | 21072026–21072225 | 200 | 200 |
+| `one_pixel_lattice_stride_phase_and_translation` | 21082026–21082225 | 200 | 200 |
+| `pure_board_title_bar_zero_false_candidates` | 21092026–21092225 | 200 | 200 |
+| `low_contrast_single_23_to_33_delta22_negative` | 21102026–21102225 | 200 | 200 |
+| `low_contrast_double_23_to_33_delta22_negative` | 21112026–21112225 | 200 | 200 |
+| `low_contrast_one_internal_line_full_recall` | 21122026–21122225 | 200 | 200 |
+| `blank_1080_noise_tiny_extreme_and_dtype` | 21132026–21132225 | 200 | 200 |
+| `nonfinite_explicit_rejection_or_bounded_result` | 21142026–21142225 | 200 | 200 |
+| `coordinates_and_1_to_50px_translation_structure` | 21152026–21152225 | 200 | 200 |
+| `production_cache_hit_miss_direct_byte_equivalence` | 21162026–21162225 | 200 | 200 |
+| `validator_single_999ms_rejected` | 21172026–21172225 | 200 | 200 |
+| `validator_p95_1_51ms_rejected` | 21182026–21182225 | 200 | 200 |
+| `chromatic_grid_polarity_header_independence` | 21192026–21192225 | 200 | 200 |
+| `bounded_raw_grid_1080p_pitch3` | 21202026–21202225 | 200 | 200 |
+| `low_contrast_dense_lattices` | 21212026–21212225 | 200 | 200 |
+| `dual_grid_tiers_share_per_call_differences` | 21222026–21222225 | 200 | 200 |
 
-正式汇总：[summary.json](results/regression-a4e6984/summary.json)。独立复算：[independent_count_audit.md](results/regression-a4e6984/independent_count_audit.md)及[JSON](results/regression-a4e6984/independent_count_audit.json)。
+M2合计6400次执行，复用同一组3200个不同seed。八个invariants族每模式各200次顶层试验，共3200次执行；前六族各用固定RNG流生成200组。报告保留八族aggregate payload，不能声称有1600条独立原始trial记录；两模式aggregate哈希一致。矩形14子族各200、foreground200seed各20mask在各自细节中另列。
 
-| 范围 | normal | optimized | 合计 |
-|---|---:|---:|---:|
-| 原13套件命名检查 | 207 | 207 | **414** |
-| 新M2属性族 | 16 | 16 | **32** |
-| 新invariants属性族 | 8 | 8 | **16** |
-| 命名检查总数 | 231 | 231 | **462** |
-| 套件总数 | 15 | 15 | **30** |
+所以新增两套合计**9600次顶层trial执行，不是9600个不同seed**。原hotpath保留220×8=1760次tracker更新后，另加219固定域/模式：大整数4、空轴3、空ix2、float/NaN/Inf原TypeError8、7种PIL模式×owned/unowned×14容差196、空PIL原警告6。438次固定域执行不加进462或9600。
 
-原207个用例名由Git 0aca源码AST静态提取，与两模式报告的名称、数量、顺序完全一致，删除0。11份原套件源码字节不变；仅g23/hotpath更新实现绑定断言，保留真几何召回、严格阈值、工作上界和缓存哨兵。仅重复调用确定性不能代替召回oracle。
+每模式嵌套硬覆盖：600s角落时钟**333=222 EFFECT+111 NO_EFFECT+0 insufficient**；六开关**64/64**；AST **21×240=5040**恶意程序拒绝、2880合法程序执行；G4固定15组像素和88阈值样本精确保持；FROZEN_EPS、BIG_CHANGE及G1阈值翻转0。这些属于既有命名检查的子覆盖，不重复计数。
 
-每个新增族每模式200组，故 **9600是顶层trial执行数，不是9600个不同seed**。M2每模式16×200个不同seed，两个模式复用；invariants前6族使用固定RNG流各生成200组，其余族按固定逐trial计划。M2全部records哈希可复算，两个模式逐族一致。
+15个optimized子进程真实含`-O`；checked runner保留测试侧assert，候选编译继承解释器优化级别。validator用显式raise，两种解释器下各200组999ms及1.51ms负例都被拒绝。
 
-每模式的嵌套硬覆盖：600s角落时钟 **333=222 EFFECT+111 NO_EFFECT+0 insufficient**；开关完整 **64/64**；AST **21×240=5040**个恶意程序拒绝、2880合法程序执行；G4固定15组像素和88个阈值样本精确相同；FROZEN_EPS、BIG_CHANGE及G1像素翻转均0。这些数字不重复加进462。
+边界诚实保留：白噪声性质是无崩溃/输出有界，不是任意噪声零候选；平移覆盖固定生成分布与容差，不是任意输入bbox/排序完全等变证明；chromatic族200条记录保留seed/PASS而details为空，子断言由固定源码执行。有限试验没有被写成无条件数学全称定理。
 
-15个optimized命令都含真实-O。checked runner保留测试和fixture的assert，同时候选编译继承解释器优化级别；两类sentinel均生效。独立审计核对568项来源/计数/状态，40份注册源码以及额外4份当前依赖字节一致。额外依赖明确标注为当前回读，没有伪造pre/post收据。
+## 6. 坐标、消费链与更强测试迁移
 
-静态论证仍按上述公平性条件限定；synthetic G4套件不是后续四局真实G4，也不是正式性能验收。逐行测试迁移说明见[test_assertion_changes.md](evidence/test_assertion_changes.md)和[CHANGELOG.md](CHANGELOG.md)，最终文档哈希由root收束。
+详见[invariants_audit](evidence/invariants_audit.md)、[test_assertion_changes](evidence/test_assertion_changes.md)与[CHANGELOG](CHANGELOG.md)。最终叙述文件hash由root收束，实际证明绑定C3冻结源码和回归报告。
 
-## 6. 用户已澄清且C1已验证的delta边界
+候选六元组`(cx,cy,x0,y0,x1,y1)`均在0..999，中心在bbox内；ledger保留完整元组，CtlState/Coach保留对应中心，pair/shop使用同一归一化坐标，实际像素仅由Compiler.pix换算。**cooling的35是归一化桶宽，不是物理35px半径**：`(x//35,y//35)`加Chebyshev桶距离≤1的邻域，某些边界位置可排除相距69归一化单位的候选。
 
-用户已明确选择：**保留原严格>22边界，delta22为负例，delta23–33逐值100%召回。** 原文字对delta22的相反要求仅保留为问题发现历史；`SPEC_CONFLICT_DELTA22`状态为`USER_CLARIFIED`，不是当前BLOCK项。
+C3 G23从独立15×15合成网格得到14个不同真实内部格心，真实执行`Agent.step → ledger → Controller.call/CtlState → mounted _plan_request`。已挂载controller把14中心写入自己mem后逐项核对，实际Coach仅携带前10中心与宽高，再确认ledger/controller未被截断或修改。该新增链没有candidate/state注入或模型调用；旧另一个显式host字段运输子例不能冒充此真实候选链。
 
-C1 normal/-O的新M2单按钮、双按钮、跨一条内部线三个族，各200组，都同时检查22拒绝及23–33逐值召回。图像几何、dtype、平移及缓存合同的各自族也已执行。用户澄清与测试结果是两项独立证据；两者现均有明确范围。
-
-后继C2若修改代码，仍必须重新执行这些边界测试，不得继承C1的结果。
-
-## 7. C1硬门状态与更高目标
-
-| 硬门 | C1正式结果 |
+| 旧实现绑定 | C3保留并加强的语义 |
 |---|---|
-| 主detector≤110，目标≤95 | **PASS：95行** |
-| 两次构建、导出、Cell20、补丁闭合 | **PASS：16生成物；两模式各9项** |
-| 原26套/414项 | **PASS：名称和顺序完整保留** |
-| 新16 M2族+8不变量族，双模式各200组 | **PASS：总30套/462项，9600顶层trial执行** |
-| 68准入真实快照、格心、Cruel | **PASS：2/68；四主棋盘各14真格心；Cruel0/0** |
-| detector生产view <0.80ms | **BLOCK：0/8通过** |
-| detector uncropped <0.80ms | **BLOCK：0/8通过** |
-| evidence_ui <1.50ms | **BLOCK：0/8通过** |
-| 每组合完整感知p95≤同次0aca | **BLOCK：1/8通过，7/8回退** |
-| 动态计量分母与0%cache hit | **PASS：1080行、6480边界、12960 detector计量、0 hit** |
-| 999ms/1.51ms校验器属性，普通/-O | **PASS：每负例每模式200组均拒绝** |
-| 实测样本副本毒化 | **PASS：normal/-O均拒绝**；已有完整command、returncode0及同参数解释器optimize0/1执行收据 |
-| C1推送及全部变更路径回读 | **PASS：130路径／110blob，0差异，0封存读取**；完整冻结artifact并集及最终后继交付另待验证 |
-| 后继C2 | **PENDING：重新冻结并重跑所有门** |
+| 固定40×56、固定双扫描 | ≤64×96工作域、共享方向差分、严格34/relaxed>22边界、真实几何召回、内部线完整框、foreground/cache哨兵 |
+| help字符串“至多10候选” | grid14→ledger14→真实controller14；实际Coach仅前10且不修改源列表 |
+| hotpath常见输入 | 原命名/原输入完整保留，另加219域检查：宽整数、空轴、非RGB/空PIL、特殊容差和原警告 |
 
-硬门与目标不混用：detector目标<0.35ms、evidence_ui目标<1.15ms、相对同次WIP detector目标至少6×。C1这些性能目标全部未达；本次WIP倍数范围仅 **0.887667–1.306822×**。不能用历史2.13/3.02ms或本次较有利单项抵消硬门失败。
+pair建议生成不提前消费发送计数，实际begin/send取得所有权；pending不重复发起，目标/epoch/crop/序号冻结。有限sweep跨调用终止需要“建议最终发送、pending最终结算”的公平性条件。每次调用有限工作量不能等同于环境永不结算仍无条件完成。shop仅在实际发送后推进cursor，未知无惩罚，NO_EFFECT cooldown边界不变，全店冷却继续work而非单次调用自旋。
 
-## 8. C1正式毫秒表与失败证据
+用户选择**22负例、23–33正例**后，C3三个低对比族在normal/-O各200组检查逐值边界、单/双按钮和一条内部线。原文字对22的相反要求只作历史记录；该澄清没有改变通用按钮阈值。低对比网格还须满足独立强双轴周期/闭合格证据，不能靠按钮宽松阈值增加零候选计数。
 
-正式性能报告：[performance_report.json](results/frozen-run-a4e6984/performance_report.json)，SHA256：
-`66c9d6332915fd22777cd066170d9771cfc6a3bedd78916fc0e86c26041d782a`。
+## 7. 正式性能方法、重算与更高目标
 
-原始样本：[raw_samples.json](results/frozen-run-a4e6984/raw_samples.json)，SHA256：
-`59e9ea0bad1a115363a260d1b21672823852fb6e432734393814dd59120e7152`。原始失败数据不覆盖、不修剪、不挑选重跑；C2必须写新的冻结目录。
+C3 cloud运行起点为**2026-12-05 11:45:24 Asia/Singapore**（原`2026-12-05T03:45:24Z`），内部wall291.331447s，退出1。Windows起点为**同日11:42:31 Asia/Singapore**（原`2026-12-05T03:42:31Z`），benchmark内部wall624.222779s、外部process645.24s，退出1；两种wall的边界不同，不混为一数。
 
-### 暖态p95，单位ms
+| 平台 | performance_report SHA256 | raw_samples SHA256 |
+|---|---|---|
+| cloud | `7d81cc6d8850dab6525877999688ddff9a1d92fa112ab8e0666187d481bbd4e9` | `cf100dc1acb9de37298e64d4fe46b84004edb963d3674c7d9356e9787fa337a7` |
+| Windows | `b19055626751e2b40f596b0e80f7b918f68dac407a32ed91d8ab0e1080788f05` | `af0e2f6288b39563a0fb34e232d272496b4d1d76219b8e07d6997323ff7c39a3` |
 
-| mode | 图像家族 | cycle | detector生产view | detector uncropped | evidence_ui | 完整边界C1 | 同次0aca边界 | 完整边界门 |
-|---|---|---|---:|---:|---:|---:|---:|---|
+两平台分别三臂同次配对：0aca、WIP137、C3；opening/gameplay、small/worst、cycle开/关共8case。每case每臂10cold+260warm全部保留；540唯一JPEG按预登记计划在mode/branch/arm复用，产生1080行、6480生产边界、12960两种view detector计量，实际0hit。small原JPEG320×240、uncropped view120×160；正式small的warm production view也全部为120×160，只有首个cold可能保留较小crop。worst原图1920×1080动态白噪声。production view保留正常crop，不能以早期97×156短诊断代替本次warm尺寸，也不能用较有利的uncropped结果顶替。
+
+输入是动态生成图像，是真CPU计时；`synthetic_fixture=false`表示并非伪造延迟行，不表示输入是真实游戏截图。真实68帧由M2单独验收。JPEG生成/编码位于边界外；主计时没有夹带detector instrumentation wrapper，单独detector计量与生产输出hash核对。
+
+本审计对cloud留存raw做整数纳秒求和和排序，**432统计记录/1728数值字段**与报告全部相同；6480总耗时同时等于五段求和与首末时间戳差，cache标志0、直接/生产输出hash差0。未重跑或挑选样本。独立性能审计也已完成：[cloud](results/frozen-run-d66b103/independent_performance_audit.md)核算517项、[Windows](results/frozen-run-d66b103-windows/independent_performance_audit.md)核算516项，差异均0，均明确确认BLOCK。两平台全部1080行身份、6480个measurement的19个非计时字段及204个M2 arm-frame完全相同；没有混合平台样本或分位数。
+
+p95为nearest-rank `sorted[ceil(0.95*n)-1]`，warm分母260。**整条边界p95来自逐样本总耗时，不能相加各层p95。** Cloud的两类单样本200ms门各8/8通过；Windows同样各8/8通过；这些通过不能抵消p95失败。
+
+Cloud环境Python3.12.16/NumPy2.3.5/Pillow13.0.0/Linux；Windows Python3.12.4/NumPy1.26.4/Pillow13.0.0/Windows11。没有把SDK动作交付、完整Agent.step调度、Actor/Coach推理、GPU或Cell20暖服务计入这条CPU组件边界。
+
+硬门<0.80ms、<1.50ms严格不放宽。更高目标为<0.35ms、<1.15ms及同次WIP至少6×；**全部未实现**。保守WIP倍数是同case生产view与uncropped的WIP/C3两比值取较小值：cloud **1.048481–1.491401×**，Windows **0.993791–2.032136×**。不使用历史2.13/3.02ms或跨设备数据计算新加速比。
+
+## 8. C3两平台全部8case分层毫秒表
+
+### 8.1 cloud暖态p95，单位ms
+
+| mode | 图像家族 | cycle | C3 detector生产view | C3 detector uncropped | C3 evidence_ui | C3完整边界 | 同次0aca完整边界 | 完整边界门 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 1.057847 | 0.959021 | 1.614415 | 9.669078 | 9.013354 | BLOCK |
+| opening | small | with | 1.007322 | 0.914687 | 1.601348 | 9.338643 | 8.719993 | BLOCK |
+| opening | 1080p noise | without | 1.070315 | 0.707191 | 4.111019 | 52.503157 | 52.237572 | BLOCK |
+| opening | 1080p noise | with | 1.104145 | 0.685709 | 3.961814 | 54.085180 | 55.209925 | PASS |
+| gameplay | small | without | 1.040437 | 0.924923 | 1.540551 | 5.696627 | 5.629529 | BLOCK |
+| gameplay | small | with | 1.058320 | 0.969793 | 1.597104 | 5.802734 | 5.681628 | BLOCK |
+| gameplay | 1080p noise | without | 1.114151 | 0.708033 | 4.181917 | 45.891087 | 46.932768 | PASS |
+| gameplay | 1080p noise | with | 1.111156 | 0.693551 | 4.069692 | 46.371861 | 46.444157 | PASS |
+
+### 8.2 cloud逐层暖态p95，单位ms
+
+| mode | 图像家族 | cycle | scene/共享解码 | decode_motion_small | crop_view_tracker | evidence_ui | state_and_cycles |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 3.941771 | 0.377425 | 3.538177 | 1.614415 | 0.018447 |
+| opening | small | with | 3.869364 | 0.359349 | 3.577695 | 1.601348 | 0.119747 |
+| opening | 1080p noise | without | 25.076431 | 3.963809 | 20.514639 | 4.111019 | 0.048803 |
+| opening | 1080p noise | with | 24.939800 | 4.090970 | 21.392554 | 3.961814 | 0.155219 |
+| gameplay | small | without | 0.468969 | 0.353311 | 3.575231 | 1.540551 | 0.018958 |
+| gameplay | small | with | 0.480168 | 0.351345 | 3.509461 | 1.597104 | 0.119446 |
+| gameplay | 1080p noise | without | 17.594866 | 4.207234 | 20.798822 | 4.181917 | 0.035793 |
+| gameplay | 1080p noise | with | 17.682632 | 4.052677 | 21.156790 | 4.069692 | 0.158964 |
+
+### 8.3 cloud同次0aca/WIP，单位ms
+
+| mode | 图像家族 | cycle | 0aca detector生产 | WIP detector生产 | 0aca evidence_ui | WIP evidence_ui | WIP完整边界 | 保守WIP倍数 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 0.356484 | 1.109132 | 0.913755 | 1.653794 | 9.315868 | 1.048481× |
+| opening | small | with | 0.349705 | 1.092087 | 0.945522 | 1.728995 | 9.363279 | 1.084149× |
+| opening | 1080p noise | without | 0.298109 | 1.596269 | 3.607779 | 4.556855 | 55.063849 | 1.491401× |
+| opening | 1080p noise | with | 0.298289 | 1.514970 | 3.537515 | 4.529094 | 54.083751 | 1.372075× |
+| gameplay | small | without | 0.377835 | 1.095234 | 0.947891 | 1.747576 | 6.212857 | 1.052667× |
+| gameplay | small | with | 0.359560 | 1.213652 | 0.941812 | 1.693687 | 6.071280 | 1.135225× |
+| gameplay | 1080p noise | without | 0.355544 | 1.546337 | 3.473495 | 4.533545 | 48.274106 | 1.387906× |
+| gameplay | 1080p noise | with | 0.323026 | 1.538405 | 3.602053 | 4.711766 | 49.101943 | 1.384509× |
+
+Cloud失败分类为生产detector8、uncropped4、evidence_ui8、full-no-regression5，合计25/48。完整边界只有opening/worst/with和gameplay/worst两个branch通过。
+
+### 8.4 Windows暖态p95，单位ms
+
+| mode | 图像家族 | cycle | C3 detector生产view | C3 detector uncropped | C3 evidence_ui | C3完整边界 | 同次0aca完整边界 | 完整边界门 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 2.208700 | 2.170900 | 3.228900 | 20.241800 | 21.506100 | PASS |
+| opening | small | with | 2.190300 | 2.163700 | 3.300800 | 21.583500 | 20.422500 | BLOCK |
+| opening | 1080p noise | without | 1.696600 | 1.566300 | 6.642500 | 134.177600 | 130.157600 | BLOCK |
+| opening | 1080p noise | with | 1.776600 | 1.445700 | 6.618500 | 131.830500 | 132.295300 | PASS |
+| gameplay | small | without | 2.123400 | 2.011800 | 2.904300 | 12.321700 | 12.969200 | PASS |
+| gameplay | small | with | 2.119800 | 1.992500 | 2.935200 | 13.144400 | 13.401800 | PASS |
+| gameplay | 1080p noise | without | 1.851500 | 1.625600 | 6.915300 | 145.340300 | 146.794600 | PASS |
+| gameplay | 1080p noise | with | 1.902100 | 1.634800 | 6.983300 | 133.352100 | 137.032600 | PASS |
+
+### 8.5 Windows逐层暖态p95，单位ms
+
+| mode | 图像家族 | cycle | scene/共享解码 | decode_motion_small | crop_view_tracker | evidence_ui | state_and_cycles |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 7.135900 | 0.760800 | 10.034900 | 3.228900 | 0.048800 |
+| opening | small | with | 7.621400 | 0.724600 | 9.995400 | 3.300800 | 0.189100 |
+| opening | 1080p noise | without | 42.488000 | 6.029700 | 81.678100 | 6.642500 | 0.073500 |
+| opening | 1080p noise | with | 40.112100 | 6.566000 | 80.615400 | 6.618500 | 0.237900 |
+| gameplay | small | without | 0.684700 | 0.546700 | 9.402200 | 2.904300 | 0.037000 |
+| gameplay | small | with | 0.735000 | 0.595900 | 9.330100 | 2.935200 | 0.171300 |
+| gameplay | 1080p noise | without | 35.132900 | 7.106300 | 96.522200 | 6.915300 | 0.076600 |
+| gameplay | 1080p noise | with | 33.201100 | 6.212200 | 90.553400 | 6.983300 | 0.259200 |
+
+### 8.6 Windows同次0aca/WIP，单位ms
+
+| mode | 图像家族 | cycle | 0aca detector生产 | WIP detector生产 | 0aca evidence_ui | WIP evidence_ui | WIP完整边界 | 保守WIP倍数 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 0.666500 | 2.260300 | 1.781400 | 3.053100 | 20.969800 | 1.023362× |
+| opening | small | with | 0.671600 | 2.176700 | 1.798200 | 3.098600 | 21.199700 | 0.993791× |
+| opening | 1080p noise | without | 0.495300 | 3.429700 | 5.271300 | 8.136600 | 139.858300 | 2.021514× |
+| opening | 1080p noise | with | 0.504900 | 3.576100 | 5.495700 | 8.190700 | 129.894300 | 2.012890× |
+| gameplay | small | without | 0.640500 | 2.209100 | 1.564100 | 2.941000 | 13.605000 | 1.023312× |
+| gameplay | small | with | 0.639800 | 2.110000 | 1.632600 | 3.047700 | 15.213700 | 0.995377× |
+| gameplay | 1080p noise | without | 0.498800 | 3.762500 | 5.709900 | 8.266100 | 146.846600 | 2.032136× |
+| gameplay | 1080p noise | with | 0.524700 | 3.505900 | 5.963500 | 8.505900 | 146.769400 | 1.843173× |
+
+Windows失败分类为生产detector8、uncropped8、evidence_ui8、full-no-regression2，合计26/48，单样本两种max门均无失败。全部cold/warm三臂p50/p95/max、每阶段分布与每条硬检查保留在各自正式report和audit.json。另提供[cloud CSV](results/frozen-run-d66b103/layer_table.csv)/[完整层表](results/frozen-run-d66b103/layer_table.md)与[Windows CSV](results/frozen-run-d66b103-windows/layer_table.csv)/[完整层表](results/frozen-run-d66b103-windows/layer_table.md)，每平台528行，含样本数、p50、p95、max、mean。scene子层和Eyes层存在包含关系；detector sidecar是另一调用，其p95不能从evidence_ui p95相减来声称其余成本。没有因为Windows某些完整边界通过就豁免绝对detector/evidence失败。
+
+0aca检测器低成本与其M2零候选26/68同时披露，不以基线较低召回作为新代码降质的理由。C1/C3不同运行的耗时只作为各自历史，不由跨轮差值代替同次对照。
+
+## 9. 两平台normal/-O实测毒化副本
+
+Cloud [执行收据](results/frozen-run-d66b103/negative-control-execution-receipt.json) SHA256
+`f88fcbdd43fbe8e72d5673ac40335128425293091174a501c33deaeaac01765d`；
+Windows [执行收据](results/frozen-run-d66b103-windows/negative-control-execution-receipt.json) SHA256
+`1d82e739e99934533fcdd8944ac0dfdf61c53772eb8325aab03e3234ca04c41e`。
+
+每平台都记录完整普通/-O command、同参数解释器optimize0/1、returncode0、gate/raw/result/stdout SHA。四个结果分别为[cloud normal](results/frozen-run-d66b103/negative-controls-normal.json)、[cloud optimized](results/frozen-run-d66b103/negative-controls-optimized.json)、[Windows normal](results/frozen-run-d66b103-windows/negative-controls-normal.json)、[Windows optimized](results/frozen-run-d66b103-windows/negative-controls-optimized.json)。
+
+单999ms负例只改1行并触发`per_sample_total_max`；1.51ms负例改260个warm行并触发`evidence_ui`，两者BLOCK且内部算术一致。它们是声明的实际raw毒化副本，**不是新性能计时**。原C3已BLOCK，故1.51ms不一定使aggregate从PASS新翻成BLOCK；校验要求是精确污染值与指定失败指标成立。原始raw保持不改，合成属性每类每模式200组与实际副本控制分母分别记录。
+
+## 10. C1与C2全部失败历史保留
+
+| 候选/环境 | 冻结代码 | 原实际结果 | 留存目录 |
+|---|---|---|---|
+| C1 cloud | `a4e6984d8e0c2589c960d0a452ca667bf5a38ae1` | 构建/30套/462/M2通过；性能31/48失败 | `results/frozen-run-a4e6984` |
+| C1 Windows | 同C1 | 性能34/48失败，4case出现≥200ms；M2同cloud | `results/frozen-run-a4e6984-windows` |
+| C2回归 | `bc624bae8d2b89e9d848940b32cba49dddd24851` | 28/30，普通和-O的G23各失败 | `results/regression-bc624ba` |
+| C3 cloud/Windows | `d66b10315a1610f16fdebcd3db332192d1669385` | cloud回归30/30、两平台M2通过；性能25/48及26/48失败 | `results/regression-d66b103`及两平台`frozen-run-d66b103`目录 |
+
+### C1 cloud原正式暖态p95，单位ms
+
+| mode | 图像家族 | cycle | C1 detector生产 | C1 uncropped | C1 evidence_ui | C1完整边界 | 同次0aca | 边界门 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | opening | small | without | 1.263809 | 1.154409 | 1.815131 | 10.173089 | 9.128331 | BLOCK |
 | opening | small | with | 1.285762 | 1.199975 | 1.863752 | 9.890533 | 8.958610 | BLOCK |
 | opening | 1080p noise | without | 1.243690 | 0.889630 | 4.385141 | 55.187611 | 55.158789 | BLOCK |
@@ -231,36 +381,32 @@ C1 normal/-O的新M2单按钮、双按钮、跨一条内部线三个族，各200
 | gameplay | 1080p noise | without | 1.169651 | 0.836100 | 4.003572 | 44.449234 | 45.511455 | PASS |
 | gameplay | 1080p noise | with | 1.158314 | 0.844392 | 4.067134 | 45.299644 | 45.080071 | BLOCK |
 
-### C1逐层暖态p95，单位ms
+C1生产/uncropped detector各8失败、evidence8失败、完整边界7失败。原注册/raw/negative保留；[C1normal/-O执行收据](results/frozen-run-a4e6984/negative-control-execution-receipt.json)完整存在，不再写成未完成，也不拿它顶替C3收据。
 
-| mode | 图像家族 | cycle | scene/共享解码 | decode_motion_small | crop_view_tracker | evidence_ui | state_and_cycles |
-|---|---|---|---:|---:|---:|---:|---:|
-| opening | small | without | 4.238206 | 0.418386 | 4.117168 | 1.815131 | 0.019819 |
-| opening | small | with | 3.681837 | 0.404195 | 4.147062 | 1.863752 | 0.125194 |
-| opening | 1080p noise | without | 25.734122 | 4.208692 | 22.286282 | 4.385141 | 0.029965 |
-| opening | 1080p noise | with | 24.675954 | 4.286557 | 23.037776 | 4.356802 | 0.172755 |
-| gameplay | small | without | 0.451514 | 0.305570 | 3.726744 | 1.633824 | 0.017696 |
-| gameplay | small | with | 0.462170 | 0.319961 | 3.725753 | 1.610630 | 0.119977 |
-| gameplay | 1080p noise | without | 17.114514 | 3.890835 | 20.205701 | 4.003572 | 0.030435 |
-| gameplay | 1080p noise | with | 17.417930 | 3.953818 | 20.684874 | 4.067134 | 0.164802 |
+### C1 Windows原正式结果，单位ms
 
-每层的p50/p95/max及cold/warm统计均保留在正式报告；audit.json也列出C1每个warm阶段的完整统计。**完整边界p95来自逐样本总耗时，不能相加各层p95。**
+| mode | 图像家族 | cycle | C1 detector p95 | C1 evidence_ui p95 | C1完整p95 | 同次0aca完整p95 | 全部270次max | ≥200ms样本数 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| opening | small | without | 3.505000 | 4.833200 | 32.481600 | 28.053700 | 90.350300 | 0 |
+| opening | small | with | 3.407000 | 4.997100 | 32.158000 | 28.756900 | 58.834900 | 0 |
+| opening | 1080p noise | without | 3.542600 | 10.132900 | 228.161600 | 242.982400 | 1189.417500 | 19 |
+| opening | 1080p noise | with | 3.418700 | 10.577400 | 271.283000 | 228.561000 | 382.436400 | 21 |
+| gameplay | small | without | 2.981400 | 3.917400 | 18.433500 | 16.174900 | 41.244000 | 0 |
+| gameplay | small | with | 3.010100 | 4.003200 | 18.481700 | 16.245800 | 29.798900 | 0 |
+| gameplay | 1080p noise | without | 5.368000 | 12.371200 | 250.934600 | 265.125400 | 580.080200 | 30 |
+| gameplay | 1080p noise | with | 3.777600 | 13.873900 | 275.407500 | 262.451700 | 623.718700 | 34 |
 
-三臂为0aca、WIP137、C1；每mode/box/branch有10 cold和260 warm，全保留。原small JPEG为320×240，uncropped view为120×160；worst为1920×1080动态白噪声。540个唯一JPEG按预登记计划在模式/分支/三臂之间复用以形成配对，共1080输入行；这不是cache命中，报告实际0 hit。JPEG生成/编码在计时区间外；主计时不使用detector instrumentation wrapper。
+C1 Windows从`2026-12-05T03:13:09Z`开始，内部benchmark约849.765s、外部process约860.64s，边界不同。证据归档`8ab0ab4e47cd66783ff7221b7c7d9dbcc843cd3c`仅追加19份C1结果，不是新生产候选。
 
-p95使用nearest-rank `sorted[ceil(0.95*n)-1]`。48个硬检查中31个失败：生产/uncropped detector各8项、evidence_ui8项和full-no-regression7项；单样本200ms保护的两类检查各8项仍通过，不能抵消p95失败。
+[独立Windows复算](results/frozen-run-a4e6984-windows/independent_windows_audit.md)与[JSON](results/frozen-run-a4e6984-windows/independent_windows_audit.json)完成99509内部一致性检查、0发现；432统计/48检查/8目标从raw重算同值。34失败分类是生产detector8、uncropped8、evidence8、完整边界6、full-max4。四个worst case max **1189.4175、382.4364、580.0802、623.7187ms**，累计**104个**candidate样本≥200ms全部保留；4是case数，不是超限样本数。
 
-实测样本副本负例现已有[normal结果](results/frozen-run-a4e6984/negative-controls-normal.json)与[optimized结果](results/frozen-run-a4e6984/negative-controls-optimized.json)。两者均绑定C1，均声明输入不是synthetic fixture；单999ms修改1行并触发`per_sample_total_max`，1.51ms修改260个warm行并触发`evidence_ui`，两种负例均BLOCK且算术一致。root已明确确认分别以普通和`python -O`执行，**不再把optimized执行写成未完成**。
+C1云/Windows6480配对测量的非计时语义字段相等，M2三臂204行/Compiler/oracle相等，表明该注册输入在NumPy1.26与2.3下语义一致，非所有输入普遍证明。normal/-O毒化收据均完成。99509是内部审计次数，不加进414/462测试分母。
 
-两份结果JSON逐字节相同，SHA256均为`2468cf04010a284682f9dcee0f84c27b095c2c43bf0f5b5af3748c3fcf5d98c9`；不能仅凭这两个文件名推断运行模式。现已有独立[negative-control-execution-receipt.json](results/frozen-run-a4e6984/negative-control-execution-receipt.json)，SHA256为`1da146bdbfaf0bb9cc3cb7a21f6ee0afb84d14f1d39d6af99db9770a9b5e3a11`：分别记录完整普通与`-O`命令、returncode均0、同参数解释器优化级别0/1，以及gate/raw/result/stdout哈希。
+### C2的28/30与C3的更强重验
 
-静态回查gate SHA256=`5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e`、原raw SHA256=`59e9ea0bad1a115363a260d1b21672823852fb6e432734393814dd59120e7152`均匹配冻结C1；[normal重验结果](results/frozen-run-a4e6984/negative-controls-normal-reverified.json)和[optimized重验结果](results/frozen-run-a4e6984/negative-controls-optimized-reverified.json)的哈希与执行收据一致。旧结果和[最早普通模式收据](results/frozen-run-a4e6984/negative_controls.json)均保留，没有覆盖或伪加模式字段。**C1两个模式的实测raw副本负例及其模式执行收据均已完成。**
+[C2 summary](results/regression-bc624ba/summary.json)明确28/30，普通/-O G23各退出1，未改成PASS。旧help10字符串与真实grid14/controller14/Coach10的关系不符；C3替换为更强真实链断言，在新冻结SHA重新执行全部30套。C2和C3生产notebook/agent字节相同、冻结测试身份不同，C3没有直接继承C2通过项。
 
-原C1本就BLOCK，这些收据证明指定毒化触发了指定失败指标，不证明原性能达标。普通/-O每类200组的合成validator属性已通过，和实测raw副本控制的分母与来源继续分别记录。
-
-环境：Python3.12.16、NumPy2.3.5、Pillow13.0.0、CPU组件helper。SDK动作交付、完整Agent.step调度、Actor/Coach推理、GPU、暖Cell20服务及真实比赛成绩不在本计量边界中。
-
-## 9. 历史 M1 / M3 / M5 的独立核算
+## 11. 历史 M1 / M3 / M5 的独立核算
 
 ### M1：旧240帧CPU功能轨迹
 
@@ -274,7 +420,9 @@ p95使用nearest-rank `sorted[ceil(0.95*n)-1]`。48个硬检查中31个失败：
 | missed / eligible | 0 / 59 |
 | accepted non-skip / nonterminal non-skip | 24 / 23 |
 
-该轮actor为350ms mock、Coach关闭、缺少score reader，`passes_joint_gate=false`。它绑定第2节旧WIP notebook/agent SHA256，不是最终C的M1。后继最终被测SHA的59格重跑：**PENDING，作为下一阶段**。
+精确中位样本为frame108，agent时间戳[88376.4925127,88376.5194306]；按原二进制float差×1000得到26.917900002445094ms，与附件receipt一致。手写的26.917900002446294不作为独立重算值。
+
+该轮actor为350ms mock、Coach关闭、缺少score reader，`passes_joint_gate=false`。它绑定第2节旧WIP notebook/agent SHA256，不是C3的M1。当前冻结C3的59格重跑：**PENDING，作为下一阶段**。
 
 ### M3：旧600秒Survivor Draft seed42
 
@@ -310,30 +458,28 @@ forced-tier部分绕过提前返回，只能解释条件阶段成本，不能作
 
 计划内部清单一致；附件未包含四个trusted runner的实际文件、完整bootstrap源文件或warm serving receipt。本轮没有执行该计划或启动路由。warm Cell20、四局durable mirror和部署授权仍为后续发布材料，未假设它们已存在，也未越过本轮GPU/Colab/Kaggle禁令。
 
-## 10. 失败候选、后继冻结与证据提交
 
-C1的所有结果继续绑定`a4e6984d8e0c2589c960d0a452ca667bf5a38ae1`。其功能PASS不能代替性能PASS，也不能在C2代码变动后继续当作C2实跑证据。后继C2必须先形成新的精确40位冻结SHA，并在同一提交上重做构建、原26/414及新增属性、真实M2和完整动态性能。
+## 12. 远端作用域、最终D与自引用
 
-若后继某个冻结提交最终通过全部本轮门，证据交付提交D只能追加结果和报告，并逐文件证明该最终被测提交到D的生产、构建器、测试、validator、输入和oracle字节不变。旧C1失败目录作为明确历史保留，不与后继成绩混同。
+C1已完成独立网络回读。[原130路径收据](results/remote-readback-a4e6984.json)保留；[扩展完整收据](results/remote-readback-a4e6984-complete.json) SHA256为
+`94da2390c5cc906ac86e65167339b604416d7f2c1e9194e4f7e6a6ca2083f8ac`。
 
-D的最终提交SHA不能写进D自身的文件形成伪自引用。`delivery_commit`继续为null，通过最终对话和远端commit对象给出。需要在仓库保存回读收据时，可用后续证据提交记录已验证父提交；当前HEAD仍由外部收据锚定。
+扩展范围为**130条存续变更路径∪134冻结输入，重叠97，得到167路径/147独立blob**。新增37未修改依赖包括四个o1导出、旧Cells/测试；mode/type/OID/完整字节/SHA256全部一致，封存blob读取0。独立network-only bare clone无local alternates、禁用隐式lazy fetch，只取显式授权对象，没有全仓库walk或push。
 
-连接已恢复，root确认C1已推送至授权分支。新的[remote-readback-a4e6984.json](results/remote-readback-a4e6984.json)（SHA256 `8f5c40638d0169109b0d9ada9af18180c7988b1365062e74f3648aee1f400900`）记录fresh network bare partial clone、无local alternates、显式授权对象获取及逐blob字节比较：**130个路径、110个独立blob，全部一致，0封存blob读取**；旧`from-5fcdf1a.patch`删除也得到确认。
+这两份旧收据仅证明**不可变C1树**，C1树没有后补results目录，当前AUDIT/CHANGELOG、C3源码也不在其作用域。C3 Windows归档提交`624e40051bfd4cf6ea1b406d17b8fea3ec445647`已经推送并获GitHub分支确认。
 
-本次独立静态核对证明：收据130个路径恰等于`0aca786d → C1`全部存续变更路径，既无缺项也无额外项；每条mode/type/OID以及110个本地冻结C1对象的size/SHA256均与收据一致。该动作是本地收据核验，没有冒充子代理重新进行了网络回读。
+随后独立网络回读[完整收据](results/remote-readback-624e400-complete.json)确认该提交的**333条变更路径∪136个C3冻结输入**，重叠99条，共**370路径/293独立blob**，完整字节、mode、OID、SHA256全部一致，封存blob读取0。收据SHA256为`66a381ef9c7484ddef2e99f72de34bd2356f4d82246404b812a8df279396fe57`；37条未修改依赖也已覆盖。可复算的[输入清单](evidence/c3_remote_input_manifest.json)、[原验证脚本](evidence/verify_remote_blobs.py)与[原始fetch日志](results/remote-readback-624e400-complete.fetch.log)一并归档。它证明C3冻结输入及截至该证据提交的全部变更，尚不涵盖之后生成的最终报告字节。
 
-**作用域必须精确：** 这份收据覆盖68张准入快照，也覆盖C1提交当时的报告快照；但134项冻结验收artifact清单中只有97项在变更路径集合内，另外37项（包括四个`o1_*.py`导出、未修改Cells及旧测试/依赖）尚未包含在这份收据中。当前更新的AUDIT/audit.json与后补正式results也不在该C1收据内。root将扩展为“变更路径 ∪ 冻结artifact清单”，最终C2/D仍须独立回读；不能把C1旧报告字节的回读当作当前或后继报告的交付完成。
+最终核验应覆盖`changed_paths ∪ audit.json.frozen_artifact_blobs`，证明136个C3输入在D不变，再回读最终变更文档和所有正式结果。源码/测试/gate/input/oracle任何变化都不能继续冒用C3实测。最终可以交付可审计的BLOCK结果，不能因此称为CPU_READY。
 
-新SHA本地M1 59格和G4四局仍需后续执行，绝不将旧WIP的26.92/45.14/0/59改挂到任何新提交。
+D自身不能诚实内嵌D的最终提交SHA，因为写入会改变D。`delivery_commit`保持null，由最终对话和远端commit/ref对象给出精确D。若回读收据再追加入仓库，它验证的是此前提交，新的HEAD仍需外部锚定。
 
-## 11. 根代理后续需完成的字段
+## 13. 交付边界与后续任务
 
-1. **C2新身份与全门收据：** 精确SHA/tree/源blob清单、新构建与patch闭合、原26/414+新增完整回归、新M2和新性能；不得在C1字段上静默换名。
-2. **后继正式性能：** 新注册、全部raw样本、8组合分层p50/p95/max、0 hit及完整warm分母、同次WIP加速倍数、同次0aca全边界不退化，实际validator结论。
-3. **实测样本副本控制：** C1普通与-O的结果和完整模式执行收据已完成并保留；后继还须执行自己的999ms、1.51ms负例，保持合成属性与实测副本口径分离。
-4. **最终文档收束：** 合并正在更新的CHANGELOG/invariants_audit并刷新文档hash；保留C1全部原始失败与本次独立计数证明。
-5. **远端交付：** C1全部130条变更路径／110blob回读已完成；补齐尚未包含的37项冻结artifact并集，再独立核验最终C2/D代码、结果和报告的完整交付范围及外部SHA收据。
-6. **最终被测代码→交付D证明：** 只对最终实际通过的冻结代码声明源字节不变；root汇总main保护、已有工作保留和操作范围。
-7. **下一阶段：** 新SHA M1 59格、G4四局及M5 warm服务/部署收据在各自实跑前继续PENDING。
+最终报告与CHANGELOG、逐行断言迁移、不变量说明及独立复核文件的hash收束于`audit.json.evidence_index`。[操作范围证明](evidence/root_operation_attestation.json)记录本轮只提交/推送授权分支，main没有被本轮操作改动；工作机既有11个无关未跟踪文件的路径仍存在，未读取其内容。此元数据核对不伪称对用户所有无关文件做过逐字节审计。六开关不变；没有封存数据、GPU、Colab或Kaggle操作。
 
-**当前明确结论仍为BLOCK：C1性能硬门失败，后继C2尚待冻结和复验。**
+交付只增加报告、正式运行结果和独立核算脚本。136个C3冻结输入在提交前的工作树中逐字节保持，提交后的精确D及其完整`changed_paths ∪ frozen_artifact_blobs`证明由独立后置回读收据给出。`delivery_commit=null`是避免自引用的设计，不允许把任何未经过回读的后续HEAD冒称为已验证D。
+
+新SHA本地M1 59格、真实G4四局及M5暖服务/部署材料仍为下一阶段；旧WIP26.92/45.14/0/59不得改挂C3。代码、测试或任何冻结输入再发生变化，都必须建立新的执行SHA和相应测量。
+
+**当前裁决保持BLOCK：C3 cloud25项、Windows26项正式性能失败都没有被报告整理、其他环境或旧候选数据抵消。**

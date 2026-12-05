@@ -1,0 +1,214 @@
+{
+  "schema": "r21-07-invariants-v1",
+  "seed": 210707,
+  "trials_per_property": 200,
+  "candidate_sha256": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+  "baseline_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "optimized": true,
+  "cases": [
+    {
+      "name": "exact_evidence_pixels_and_thresholds",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      }
+    },
+    {
+      "name": "ledger_values_immutable_snapshot_ownership",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "observations": 3600,
+        "shared_baseline_endpoints": 22800,
+        "settled_actions": 200,
+        "input_mutation_isolated": true,
+        "full_ledger_values_equal": true,
+        "exact_window_comparisons": 5600,
+        "spatial_retention_pressure_cases": 600,
+        "spatial_pressure_bytes": 25165824
+      }
+    },
+    {
+      "name": "cache_shape_dtype_and_byte_equivalence",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "exact_hits": 600,
+        "exact_misses": 600,
+        "key_includes_shape_dtype": true,
+        "cached_geometry_does_not_include_cooling": true
+      }
+    },
+    {
+      "name": "cooling_controller_coach_and_compiler_coordinates",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "kept": 2972,
+        "cooled": 828,
+        "coach_cap": 10,
+        "controller_centers_exact": true,
+        "cooling_units": "0..999 normalized 35-unit buckets, Chebyshev bucket radius 1; not physical pixels",
+        "compiler_mapping": "round(crop_origin + normalized*(crop_size-1)/999)"
+      }
+    },
+    {
+      "name": "sparse_grid_adjacency_and_translation",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "checked_edges": 1301,
+        "pitch_range": [
+          15,
+          250
+        ],
+        "translations_normalized_units": [
+          1,
+          50
+        ],
+        "sparse_14point_edges": 4930,
+        "sparse_14point_board_dimensions": [
+          5,
+          20
+        ],
+        "contiguous_core_cells": 9,
+        "claim": "visible axis neighbours; contiguous supplied core retains true board adjacency"
+      }
+    },
+    {
+      "name": "pair_and_shop_bounded_liveness",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "pair_emissions": 2266,
+        "shop_emissions": 6711,
+        "pair_sweep_bound": 196,
+        "point_anchor_bound": 28,
+        "exact_shop_cooldowns": 200,
+        "fairness_condition": "proposals are eventually emitted and accepted actions settle",
+        "synthetic_consumer_settlements": true
+      }
+    },
+    {
+      "name": "local_rectangles_full_extent_and_projection_interference",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "subfamilies": {
+          "low_contrast_1_plain": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_plain": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "strong_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "two_strict_one_relaxed_interleaved": {
+            "trials": 200,
+            "exact_full_rectangles": 600
+          },
+          "two_internal_row_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "two_internal_column_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "noise_header_solid_body": {
+            "trials": 200,
+            "false_candidates": 0
+          }
+        },
+        "exact_bbox_oracle": true,
+        "contrast_interval": [
+          23,
+          33
+        ],
+        "strict_relaxed_boundary": "delta >22 retained",
+        "source": "independently generated plain rectangles; no asset or game-specific layout"
+      }
+    },
+    {
+      "name": "foreground_components_all_fields_ties_and_no_row_wrap",
+      "status": "PASS",
+      "details": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      }
+    }
+  ],
+  "passed": true,
+  "scope": "synthetic CPU properties; no real-game M1/G4 or unconditional correctness claim"
+}

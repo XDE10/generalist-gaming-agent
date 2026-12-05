@@ -1,0 +1,3492 @@
+{
+  "schema": "gga.r21-07.cpu-performance.v1",
+  "decision": "BLOCK",
+  "candidate_commit": "d66b10315a1610f16fdebcd3db332192d1669385",
+  "candidate_notebook_sha256": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+  "sample_rows": 1080,
+  "production_boundary_measurements": 6480,
+  "detector_cache_miss_measurements": 12960,
+  "unique_decision_jpegs": 540,
+  "cache_hits": 0,
+  "profiles": {
+    "opening_scene": {
+      "small": {
+        "without_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 6.93802,
+                "p95_ms": 27.273735,
+                "max_ms": 27.273735
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.646326,
+                "p95_ms": 0.702053,
+                "max_ms": 0.702053
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.267669,
+                "p95_ms": 0.327842,
+                "max_ms": 0.327842
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.2001045,
+                "p95_ms": 0.358438,
+                "max_ms": 0.358438
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 2.6612465,
+                  "p95_ms": 7.597511,
+                  "max_ms": 7.597511
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.294218,
+                  "p95_ms": 7.395332,
+                  "max_ms": 7.395332
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.329034,
+                  "p95_ms": 11.630004,
+                  "max_ms": 11.630004
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.6324555,
+                  "p95_ms": 0.68602,
+                  "max_ms": 0.68602
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.014341,
+                  "p95_ms": 0.017085,
+                  "max_ms": 0.017085
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 7.484214,
+                "p95_ms": 9.013354,
+                "max_ms": 26.361243
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 0.7912395,
+                "p95_ms": 0.930439,
+                "max_ms": 2.884829
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.252712,
+                "p95_ms": 0.356484,
+                "max_ms": 0.644273
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.197761,
+                "p95_ms": 0.313271,
+                "max_ms": 0.715803
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 3.013016,
+                  "p95_ms": 3.777349,
+                  "max_ms": 21.469725
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2875435,
+                  "p95_ms": 0.378447,
+                  "max_ms": 0.712078
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.376984,
+                  "p95_ms": 3.926218,
+                  "max_ms": 10.606949
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.7714955,
+                  "p95_ms": 0.913755,
+                  "max_ms": 2.869827
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.015453,
+                  "p95_ms": 0.019249,
+                  "max_ms": 0.11593
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 8.009166,
+                "p95_ms": 23.828345,
+                "max_ms": 23.828345
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.802581,
+                "p95_ms": 1.335746,
+                "max_ms": 1.335746
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.376384,
+                "p95_ms": 0.981574,
+                "max_ms": 0.981574
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.3659585,
+                "p95_ms": 1.313412,
+                "max_ms": 1.313412
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 2.9575115,
+                  "p95_ms": 4.704293,
+                  "max_ms": 4.704293
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.2987795,
+                  "p95_ms": 0.592552,
+                  "max_ms": 0.592552
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.4808725,
+                  "p95_ms": 19.915097,
+                  "max_ms": 19.915097
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.7874185,
+                  "p95_ms": 1.319712,
+                  "max_ms": 1.319712
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0158835,
+                  "p95_ms": 0.018567,
+                  "max_ms": 0.018567
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 7.764907,
+                "p95_ms": 9.315868,
+                "max_ms": 27.818077
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 0.9602785,
+                "p95_ms": 1.69151,
+                "max_ms": 2.369347
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.3951915,
+                "p95_ms": 1.109132,
+                "max_ms": 1.610552
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.3459495,
+                "p95_ms": 1.061632,
+                "max_ms": 1.718178
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 3.0405465,
+                  "p95_ms": 3.690877,
+                  "max_ms": 21.483735
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.287193,
+                  "p95_ms": 0.370235,
+                  "max_ms": 0.500336
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.3780785,
+                  "p95_ms": 4.238087,
+                  "max_ms": 7.343166
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.9443045,
+                  "p95_ms": 1.653794,
+                  "max_ms": 2.35083
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.016369,
+                  "p95_ms": 0.020911,
+                  "max_ms": 0.143952
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 7.5714165,
+                "p95_ms": 21.175241,
+                "max_ms": 21.175241
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 1.275487,
+                "p95_ms": 5.269855,
+                "max_ms": 5.269855
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8356495,
+                "p95_ms": 1.098006,
+                "max_ms": 1.098006
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8558945,
+                "p95_ms": 4.168014,
+                "max_ms": 4.168014
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 2.6729335,
+                  "p95_ms": 9.103807,
+                  "max_ms": 9.103807
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.2839225,
+                  "p95_ms": 0.477112,
+                  "max_ms": 0.477112
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.0900925,
+                  "p95_ms": 6.501367,
+                  "max_ms": 6.501367
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 1.261066,
+                  "p95_ms": 5.252469,
+                  "max_ms": 5.252469
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0146915,
+                  "p95_ms": 0.019709,
+                  "max_ms": 0.019709
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 7.652867,
+                "p95_ms": 9.669078,
+                "max_ms": 38.99787
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 1.3127515,
+                "p95_ms": 1.63141,
+                "max_ms": 9.615732
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.856045,
+                "p95_ms": 1.057847,
+                "max_ms": 9.484988
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.764089,
+                "p95_ms": 0.959021,
+                "max_ms": 2.036407
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 3.0913445,
+                  "p95_ms": 3.941771,
+                  "max_ms": 17.063871
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.290633,
+                  "p95_ms": 0.377425,
+                  "max_ms": 1.058477
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 2.9566405,
+                  "p95_ms": 3.538177,
+                  "max_ms": 20.121372
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 1.2971745,
+                  "p95_ms": 1.614415,
+                  "max_ms": 9.590945
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.014536,
+                  "p95_ms": 0.018447,
+                  "max_ms": 0.099817
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        },
+        "with_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 7.239964,
+                "p95_ms": 21.441723,
+                "max_ms": 21.441723
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.7015425,
+                "p95_ms": 3.996451,
+                "max_ms": 3.996451
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.269396,
+                "p95_ms": 0.579663,
+                "max_ms": 0.579663
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.2158075,
+                "p95_ms": 2.368706,
+                "max_ms": 2.368706
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 2.639439,
+                  "p95_ms": 5.645788,
+                  "max_ms": 5.645788
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.2973175,
+                  "p95_ms": 4.463518,
+                  "max_ms": 4.463518
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.378617,
+                  "p95_ms": 7.335966,
+                  "max_ms": 7.335966
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.611595,
+                  "p95_ms": 3.845689,
+                  "max_ms": 3.845689
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.090373,
+                  "p95_ms": 0.288595,
+                  "max_ms": 0.288595
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 7.550191,
+                "p95_ms": 8.719993,
+                "max_ms": 32.529893
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 0.8833895,
+                "p95_ms": 1.063455,
+                "max_ms": 2.027033
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.255276,
+                "p95_ms": 0.349705,
+                "max_ms": 0.847777
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.1968895,
+                "p95_ms": 0.279161,
+                "max_ms": 0.422131
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 2.9334065,
+                  "p95_ms": 3.621279,
+                  "max_ms": 27.060665
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2878885,
+                  "p95_ms": 0.353209,
+                  "max_ms": 0.65227
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.392953,
+                  "p95_ms": 4.041868,
+                  "max_ms": 11.714389
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.782592,
+                  "p95_ms": 0.945522,
+                  "max_ms": 1.912975
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.09196,
+                  "p95_ms": 0.145704,
+                  "max_ms": 0.499595
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 6.895247,
+                "p95_ms": 17.828686,
+                "max_ms": 17.828686
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.843391,
+                "p95_ms": 1.810104,
+                "max_ms": 1.810104
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.4096985,
+                "p95_ms": 4.601382,
+                "max_ms": 4.601382
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.3348525,
+                "p95_ms": 0.840197,
+                "max_ms": 0.840197
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 2.490455,
+                  "p95_ms": 11.011274,
+                  "max_ms": 11.011274
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.2835315,
+                  "p95_ms": 0.395832,
+                  "max_ms": 0.395832
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.2699425,
+                  "p95_ms": 5.590768,
+                  "max_ms": 5.590768
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.7439045,
+                  "p95_ms": 1.643779,
+                  "max_ms": 1.643779
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0895225,
+                  "p95_ms": 0.166325,
+                  "max_ms": 0.166325
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 7.795963,
+                "p95_ms": 9.363279,
+                "max_ms": 47.75121
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 1.0441315,
+                "p95_ms": 1.851445,
+                "max_ms": 4.391353
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.398116,
+                "p95_ms": 1.092087,
+                "max_ms": 1.673415
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.35305,
+                "p95_ms": 1.05929,
+                "max_ms": 1.615538
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 2.9766905,
+                  "p95_ms": 3.852869,
+                  "max_ms": 29.495746
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2875585,
+                  "p95_ms": 0.389674,
+                  "max_ms": 4.531588
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.3833665,
+                  "p95_ms": 3.942401,
+                  "max_ms": 12.555977
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.9489365,
+                  "p95_ms": 1.728995,
+                  "max_ms": 4.269273
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.0927115,
+                  "p95_ms": 0.127177,
+                  "max_ms": 0.27868
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 6.994022,
+                "p95_ms": 12.471182,
+                "max_ms": 12.471182
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 1.2499795,
+                "p95_ms": 5.499613,
+                "max_ms": 5.499613
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.833036,
+                "p95_ms": 0.954955,
+                "max_ms": 0.954955
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.757354,
+                "p95_ms": 3.835735,
+                "max_ms": 3.835735
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 2.4268965,
+                  "p95_ms": 3.227049,
+                  "max_ms": 3.227049
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.29235,
+                  "p95_ms": 0.307493,
+                  "max_ms": 0.307493
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 2.952955,
+                  "p95_ms": 4.333176,
+                  "max_ms": 4.333176
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 1.1630915,
+                  "p95_ms": 5.350474,
+                  "max_ms": 5.350474
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0875235,
+                  "p95_ms": 0.149139,
+                  "max_ms": 0.149139
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 7.659657,
+                "p95_ms": 9.338643,
+                "max_ms": 24.563019
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 1.388024,
+                "p95_ms": 1.69095,
+                "max_ms": 5.719456
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.8561305,
+                "p95_ms": 1.007322,
+                "max_ms": 2.275719
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.762983,
+                "p95_ms": 0.914687,
+                "max_ms": 3.568607
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 2.9979885,
+                  "p95_ms": 3.869364,
+                  "max_ms": 19.949053
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2876885,
+                  "p95_ms": 0.359349,
+                  "max_ms": 0.490732
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 2.9342885,
+                  "p95_ms": 3.577695,
+                  "max_ms": 8.149693
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 1.2976755,
+                  "p95_ms": 1.601348,
+                  "max_ms": 5.595845
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.0901475,
+                  "p95_ms": 0.119747,
+                  "max_ms": 0.176791
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        }
+      },
+      "worst": {
+        "without_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 48.721932,
+                "p95_ms": 51.443406,
+                "max_ms": 51.443406
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.074229,
+                "p95_ms": 3.971725,
+                "max_ms": 3.971725
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.225071,
+                "p95_ms": 0.302184,
+                "max_ms": 0.302184
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.0967675,
+                "p95_ms": 0.214485,
+                "max_ms": 0.214485
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 21.416658,
+                  "p95_ms": 22.683292,
+                  "max_ms": 22.683292
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.6028825,
+                  "p95_ms": 4.556135,
+                  "max_ms": 4.556135
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 19.863001,
+                  "p95_ms": 22.276313,
+                  "max_ms": 22.276313
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.0499785,
+                  "p95_ms": 3.943924,
+                  "max_ms": 3.943924
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0230735,
+                  "p95_ms": 0.027801,
+                  "max_ms": 0.027801
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 47.0377135,
+                "p95_ms": 52.237572,
+                "max_ms": 116.13649
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.082012,
+                "p95_ms": 3.637322,
+                "max_ms": 6.258315
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.226088,
+                "p95_ms": 0.298109,
+                "max_ms": 0.617469
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.104008,
+                "p95_ms": 0.14972,
+                "max_ms": 0.234875
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 21.3646325,
+                  "p95_ms": 23.827208,
+                  "max_ms": 60.064021
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.512263,
+                  "p95_ms": 4.166311,
+                  "max_ms": 24.861124
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 18.8720295,
+                  "p95_ms": 21.180499,
+                  "max_ms": 27.905342
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.0575095,
+                  "p95_ms": 3.607779,
+                  "max_ms": 6.229933
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.0234595,
+                  "p95_ms": 0.034981,
+                  "max_ms": 0.099967
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 49.4962965,
+                "p95_ms": 67.565814,
+                "max_ms": 67.565814
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 4.129227,
+                "p95_ms": 5.758495,
+                "max_ms": 5.758495
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 1.107144,
+                "p95_ms": 1.548168,
+                "max_ms": 1.548168
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8623195,
+                "p95_ms": 1.228488,
+                "max_ms": 1.228488
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 21.4302735,
+                  "p95_ms": 42.9312,
+                  "max_ms": 42.9312
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.556008,
+                  "p95_ms": 4.334078,
+                  "max_ms": 4.334078
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 19.607791,
+                  "p95_ms": 23.29324,
+                  "max_ms": 23.29324
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 4.089018,
+                  "p95_ms": 5.70072,
+                  "max_ms": 5.70072
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.026138,
+                  "p95_ms": 0.072357,
+                  "max_ms": 0.072357
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 47.979835,
+                "p95_ms": 55.063849,
+                "max_ms": 119.838574
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.997267,
+                "p95_ms": 4.593791,
+                "max_ms": 7.986131
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 1.1489705,
+                "p95_ms": 1.596269,
+                "max_ms": 3.917421
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.935493,
+                "p95_ms": 1.353163,
+                "max_ms": 1.552204
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 21.3566825,
+                  "p95_ms": 24.495446,
+                  "max_ms": 93.031274
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.478323,
+                  "p95_ms": 4.089947,
+                  "max_ms": 7.619983
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 18.924368,
+                  "p95_ms": 21.547758,
+                  "max_ms": 33.788948
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.9732065,
+                  "p95_ms": 4.556855,
+                  "max_ms": 7.956517
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.024706,
+                  "p95_ms": 0.045387,
+                  "max_ms": 0.331458
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 48.698353,
+                "p95_ms": 53.773857,
+                "max_ms": 53.773857
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.887346,
+                "p95_ms": 5.896528,
+                "max_ms": 5.896528
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.9181265,
+                "p95_ms": 1.313163,
+                "max_ms": 1.313163
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.5644355,
+                "p95_ms": 0.764575,
+                "max_ms": 0.764575
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 22.2115425,
+                  "p95_ms": 24.350185,
+                  "max_ms": 24.350185
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.746394,
+                  "p95_ms": 4.955363,
+                  "max_ms": 4.955363
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 19.3739715,
+                  "p95_ms": 21.135063,
+                  "max_ms": 21.135063
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.861062,
+                  "p95_ms": 5.87091,
+                  "max_ms": 5.87091
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.025072,
+                  "p95_ms": 0.028512,
+                  "max_ms": 0.028512
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 46.6123265,
+                "p95_ms": 52.503157,
+                "max_ms": 76.811342
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.5421525,
+                "p95_ms": 4.162074,
+                "max_ms": 7.19091
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.835574,
+                "p95_ms": 1.070315,
+                "max_ms": 3.699094
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.54719,
+                "p95_ms": 0.707191,
+                "max_ms": 4.397661
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 21.4822945,
+                  "p95_ms": 25.076431,
+                  "max_ms": 52.471008
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.4640625,
+                  "p95_ms": 3.963809,
+                  "max_ms": 5.585909
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 17.9308285,
+                  "p95_ms": 20.514639,
+                  "max_ms": 29.907292
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.5156235,
+                  "p95_ms": 4.111019,
+                  "max_ms": 6.77646
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.0250015,
+                  "p95_ms": 0.048803,
+                  "max_ms": 0.41445
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        },
+        "with_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 47.682557,
+                "p95_ms": 50.888009,
+                "max_ms": 50.888009
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.33358,
+                "p95_ms": 3.642891,
+                "max_ms": 3.642891
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.243243,
+                "p95_ms": 0.682915,
+                "max_ms": 0.682915
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.106026,
+                "p95_ms": 0.17644,
+                "max_ms": 0.17644
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 21.885723,
+                  "p95_ms": 23.208986,
+                  "max_ms": 23.208986
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.5682765,
+                  "p95_ms": 4.065113,
+                  "max_ms": 4.065113
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 19.1109805,
+                  "p95_ms": 20.789354,
+                  "max_ms": 20.789354
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.2174445,
+                  "p95_ms": 3.471459,
+                  "max_ms": 3.471459
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.116301,
+                  "p95_ms": 0.198602,
+                  "max_ms": 0.198602
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 47.361113,
+                "p95_ms": 55.209925,
+                "max_ms": 73.849195
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.173769,
+                "p95_ms": 3.680226,
+                "max_ms": 8.153999
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.2247205,
+                "p95_ms": 0.298289,
+                "max_ms": 0.792076
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.104624,
+                "p95_ms": 0.15627,
+                "max_ms": 0.352009
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 21.5611145,
+                  "p95_ms": 24.4158,
+                  "max_ms": 48.715951
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.493151,
+                  "p95_ms": 4.084593,
+                  "max_ms": 6.920674
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 18.8999675,
+                  "p95_ms": 22.202583,
+                  "max_ms": 28.800197
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.049083,
+                  "p95_ms": 3.537515,
+                  "max_ms": 8.032199
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.116917,
+                  "p95_ms": 0.167366,
+                  "max_ms": 0.313572
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 48.4471075,
+                "p95_ms": 52.157678,
+                "max_ms": 52.157678
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 4.0223,
+                "p95_ms": 5.140405,
+                "max_ms": 5.140405
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 1.1046455,
+                "p95_ms": 1.286042,
+                "max_ms": 1.286042
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.897431,
+                "p95_ms": 1.075373,
+                "max_ms": 1.075373
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 21.197876,
+                  "p95_ms": 23.747358,
+                  "max_ms": 23.747358
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.659796,
+                  "p95_ms": 4.257976,
+                  "max_ms": 4.257976
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 19.375805,
+                  "p95_ms": 23.047418,
+                  "max_ms": 23.047418
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.8839865,
+                  "p95_ms": 5.025465,
+                  "max_ms": 5.025465
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.116647,
+                  "p95_ms": 0.159244,
+                  "max_ms": 0.159244
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 48.8347475,
+                "p95_ms": 54.083751,
+                "max_ms": 76.921516
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 4.0784115,
+                "p95_ms": 4.640398,
+                "max_ms": 6.597769
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 1.143273,
+                "p95_ms": 1.51497,
+                "max_ms": 2.967748
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.9107405,
+                "p95_ms": 1.359791,
+                "max_ms": 12.88977
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 21.959637,
+                  "p95_ms": 24.668552,
+                  "max_ms": 47.425698
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.486861,
+                  "p95_ms": 4.423179,
+                  "max_ms": 7.955504
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 19.0580555,
+                  "p95_ms": 21.658233,
+                  "max_ms": 32.590508
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.9517855,
+                  "p95_ms": 4.529094,
+                  "max_ms": 6.472295
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.116101,
+                  "p95_ms": 0.15603,
+                  "max_ms": 0.7406
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 49.055713,
+                "p95_ms": 58.735999,
+                "max_ms": 58.735999
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.729704,
+                "p95_ms": 4.853853,
+                "max_ms": 4.853853
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8308475,
+                "p95_ms": 0.981985,
+                "max_ms": 0.981985
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.5195945,
+                "p95_ms": 0.652099,
+                "max_ms": 0.652099
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 22.7850165,
+                  "p95_ms": 22.95365,
+                  "max_ms": 22.95365
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.696655,
+                  "p95_ms": 5.027359,
+                  "max_ms": 5.027359
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 18.805856,
+                  "p95_ms": 25.916941,
+                  "max_ms": 25.916941
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.562813,
+                  "p95_ms": 4.723542,
+                  "max_ms": 4.723542
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.123326,
+                  "p95_ms": 0.256497,
+                  "max_ms": 0.256497
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 46.8780315,
+                "p95_ms": 54.08518,
+                "max_ms": 85.760433
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.623021,
+                "p95_ms": 4.09767,
+                "max_ms": 10.452578
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.830066,
+                "p95_ms": 1.104145,
+                "max_ms": 2.896792
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.549163,
+                "p95_ms": 0.685709,
+                "max_ms": 3.626847
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 21.549512,
+                  "p95_ms": 24.9398,
+                  "max_ms": 49.518849
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.500375,
+                  "p95_ms": 4.09097,
+                  "max_ms": 7.637498
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 18.0003605,
+                  "p95_ms": 21.392554,
+                  "max_ms": 41.259798
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.506392,
+                  "p95_ms": 3.961814,
+                  "max_ms": 10.340123
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.114864,
+                  "p95_ms": 0.155219,
+                  "max_ms": 0.412508
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        }
+      }
+    },
+    "gameplay_scene_skipped": {
+      "small": {
+        "without_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 4.4100215,
+                "p95_ms": 4.674776,
+                "max_ms": 4.674776
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.595617,
+                "p95_ms": 0.866797,
+                "max_ms": 0.866797
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.2569485,
+                "p95_ms": 0.541588,
+                "max_ms": 0.541588
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.2011965,
+                "p95_ms": 0.370686,
+                "max_ms": 0.370686
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 0.338754,
+                  "p95_ms": 0.533005,
+                  "max_ms": 0.533005
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.2513555,
+                  "p95_ms": 0.361062,
+                  "max_ms": 0.361062
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.1342115,
+                  "p95_ms": 3.486637,
+                  "max_ms": 3.486637
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.570766,
+                  "p95_ms": 0.852896,
+                  "max_ms": 0.852896
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0142505,
+                  "p95_ms": 0.041962,
+                  "max_ms": 0.041962
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 4.7903465,
+                "p95_ms": 5.629529,
+                "max_ms": 7.941256
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 0.7897395,
+                "p95_ms": 0.967009,
+                "max_ms": 3.364109
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.256002,
+                "p95_ms": 0.377835,
+                "max_ms": 1.031771
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.2000295,
+                "p95_ms": 0.316747,
+                "max_ms": 0.839077
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 0.330856,
+                  "p95_ms": 0.459585,
+                  "max_ms": 0.609989
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2591615,
+                  "p95_ms": 0.370887,
+                  "max_ms": 0.533246
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.3617995,
+                  "p95_ms": 3.994308,
+                  "max_ms": 6.616814
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.772466,
+                  "p95_ms": 0.947891,
+                  "max_ms": 3.344581
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.0159285,
+                  "p95_ms": 0.023063,
+                  "max_ms": 0.060809
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 4.426211,
+                "p95_ms": 4.925105,
+                "max_ms": 4.925105
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.727041,
+                "p95_ms": 1.213538,
+                "max_ms": 1.213538
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.39051,
+                "p95_ms": 0.895189,
+                "max_ms": 0.895189
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.3555635,
+                "p95_ms": 0.829612,
+                "max_ms": 0.829612
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 0.28485,
+                  "p95_ms": 0.505355,
+                  "max_ms": 0.505355
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.266077,
+                  "p95_ms": 0.348794,
+                  "max_ms": 0.348794
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.1357245,
+                  "p95_ms": 3.337436,
+                  "max_ms": 3.337436
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.712599,
+                  "p95_ms": 1.197785,
+                  "max_ms": 1.197785
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.01399,
+                  "p95_ms": 0.015753,
+                  "max_ms": 0.015753
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 4.959458,
+                "p95_ms": 6.212857,
+                "max_ms": 63.250129
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 0.9549565,
+                "p95_ms": 1.766604,
+                "max_ms": 4.212863
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.3948675,
+                "p95_ms": 1.095234,
+                "max_ms": 2.409451
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.3510825,
+                "p95_ms": 1.053532,
+                "max_ms": 1.597825
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 0.330332,
+                  "p95_ms": 0.466578,
+                  "max_ms": 1.52638
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2626365,
+                  "p95_ms": 0.349934,
+                  "max_ms": 0.525034
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.3330015,
+                  "p95_ms": 3.940609,
+                  "max_ms": 61.239996
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.9369835,
+                  "p95_ms": 1.747576,
+                  "max_ms": 4.195257
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.016209,
+                  "p95_ms": 0.023304,
+                  "max_ms": 0.110653
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 4.484161,
+                "p95_ms": 4.834141,
+                "max_ms": 4.834141
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 1.1582115,
+                "p95_ms": 1.402476,
+                "max_ms": 1.402476
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.826197,
+                "p95_ms": 1.011099,
+                "max_ms": 1.011099
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.768908,
+                "p95_ms": 1.111107,
+                "max_ms": 1.111107
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 0.286577,
+                  "p95_ms": 0.391286,
+                  "max_ms": 0.391286
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.262201,
+                  "p95_ms": 0.362184,
+                  "max_ms": 0.362184
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 2.770682,
+                  "p95_ms": 2.894374,
+                  "max_ms": 2.894374
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 1.1446615,
+                  "p95_ms": 1.388977,
+                  "max_ms": 1.388977
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0134795,
+                  "p95_ms": 0.014712,
+                  "max_ms": 0.014712
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 4.8967675,
+                "p95_ms": 5.696627,
+                "max_ms": 10.507319
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 1.3073775,
+                "p95_ms": 1.554472,
+                "max_ms": 2.66554
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.8557885,
+                "p95_ms": 1.040437,
+                "max_ms": 2.048917
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.766485,
+                "p95_ms": 0.924923,
+                "max_ms": 2.76674
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 0.3314485,
+                  "p95_ms": 0.468969,
+                  "max_ms": 0.6443
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2586865,
+                  "p95_ms": 0.353311,
+                  "max_ms": 0.556481
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 2.955054,
+                  "p95_ms": 3.575231,
+                  "max_ms": 8.161518
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 1.2913585,
+                  "p95_ms": 1.540551,
+                  "max_ms": 2.646422
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.014481,
+                  "p95_ms": 0.018958,
+                  "max_ms": 0.079757
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        },
+        "with_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 4.3859265,
+                "p95_ms": 5.851981,
+                "max_ms": 5.851981
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.6510445,
+                "p95_ms": 0.765618,
+                "max_ms": 0.765618
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.228707,
+                "p95_ms": 0.318039,
+                "max_ms": 0.318039
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.204091,
+                "p95_ms": 0.268606,
+                "max_ms": 0.268606
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 0.2788055,
+                  "p95_ms": 0.402182,
+                  "max_ms": 0.402182
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.249883,
+                  "p95_ms": 0.272641,
+                  "max_ms": 0.272641
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.161758,
+                  "p95_ms": 4.57524,
+                  "max_ms": 4.57524
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.564777,
+                  "p95_ms": 0.690507,
+                  "max_ms": 0.690507
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0830425,
+                  "p95_ms": 0.11489,
+                  "max_ms": 0.11489
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 4.8171085,
+                "p95_ms": 5.681628,
+                "max_ms": 13.203206
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 0.856818,
+                "p95_ms": 1.050481,
+                "max_ms": 1.638536
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.253644,
+                "p95_ms": 0.35956,
+                "max_ms": 0.526663
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.19702,
+                "p95_ms": 0.345457,
+                "max_ms": 0.988687
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 0.32373,
+                  "p95_ms": 0.504975,
+                  "max_ms": 1.246429
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.257053,
+                  "p95_ms": 0.357276,
+                  "max_ms": 2.879606
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.3374385,
+                  "p95_ms": 3.898246,
+                  "max_ms": 9.41737
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.76679,
+                  "p95_ms": 0.941812,
+                  "max_ms": 1.550456
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.08806,
+                  "p95_ms": 0.12282,
+                  "max_ms": 0.323345
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 4.5617455,
+                "p95_ms": 6.135619,
+                "max_ms": 6.135619
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 0.7936495,
+                "p95_ms": 1.484377,
+                "max_ms": 1.484377
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.361863,
+                "p95_ms": 0.885394,
+                "max_ms": 0.885394
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.341533,
+                "p95_ms": 1.009087,
+                "max_ms": 1.009087
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 0.2932675,
+                  "p95_ms": 0.407871,
+                  "max_ms": 0.407871
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.248952,
+                  "p95_ms": 0.338699,
+                  "max_ms": 0.338699
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 3.243893,
+                  "p95_ms": 4.071588,
+                  "max_ms": 4.071588
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 0.713852,
+                  "p95_ms": 1.377269,
+                  "max_ms": 1.377269
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.084369,
+                  "p95_ms": 0.131284,
+                  "max_ms": 0.131284
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 5.031882,
+                "p95_ms": 6.07128,
+                "max_ms": 23.912874
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 1.0309765,
+                "p95_ms": 1.782447,
+                "max_ms": 6.899465
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.3952775,
+                "p95_ms": 1.213652,
+                "max_ms": 3.028505
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.3504165,
+                "p95_ms": 1.100933,
+                "max_ms": 1.722219
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 0.32258,
+                  "p95_ms": 0.485282,
+                  "max_ms": 0.690398
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.2566085,
+                  "p95_ms": 0.316417,
+                  "max_ms": 0.659792
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 3.2896395,
+                  "p95_ms": 3.908286,
+                  "max_ms": 16.342815
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 0.935459,
+                  "p95_ms": 1.693687,
+                  "max_ms": 6.799779
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.090358,
+                  "p95_ms": 0.140758,
+                  "max_ms": 0.521999
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 4.596517,
+                "p95_ms": 4.984493,
+                "max_ms": 4.984493
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 1.1907195,
+                "p95_ms": 1.535252,
+                "max_ms": 1.535252
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8191065,
+                "p95_ms": 1.169953,
+                "max_ms": 1.169953
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.734272,
+                "p95_ms": 0.989308,
+                "max_ms": 0.989308
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 0.3591845,
+                  "p95_ms": 0.404566,
+                  "max_ms": 0.404566
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 0.254105,
+                  "p95_ms": 0.40073,
+                  "max_ms": 0.40073
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 2.775028,
+                  "p95_ms": 2.996434,
+                  "max_ms": 2.996434
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 1.107191,
+                  "p95_ms": 1.405631,
+                  "max_ms": 1.405631
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.086012,
+                  "p95_ms": 0.144553,
+                  "max_ms": 0.144553
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 4.951557,
+                "p95_ms": 5.802734,
+                "max_ms": 8.991649
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 1.3882465,
+                "p95_ms": 1.697803,
+                "max_ms": 2.146724
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.8445995,
+                "p95_ms": 1.05832,
+                "max_ms": 1.476637
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.770984,
+                "p95_ms": 0.969793,
+                "max_ms": 3.492258
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 0.331474,
+                  "p95_ms": 0.480168,
+                  "max_ms": 0.772569
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 0.259813,
+                  "p95_ms": 0.351345,
+                  "max_ms": 0.685771
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 2.9465135,
+                  "p95_ms": 3.509461,
+                  "max_ms": 6.627915
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 1.2983335,
+                  "p95_ms": 1.597104,
+                  "max_ms": 1.985907
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.0868025,
+                  "p95_ms": 0.119446,
+                  "max_ms": 0.188528
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        }
+      },
+      "worst": {
+        "without_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 41.460581,
+                "p95_ms": 44.288568,
+                "max_ms": 44.288568
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.0201185,
+                "p95_ms": 3.154937,
+                "max_ms": 3.154937
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.220735,
+                "p95_ms": 0.340091,
+                "max_ms": 0.340091
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.0982045,
+                "p95_ms": 0.211031,
+                "max_ms": 0.211031
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 15.966864,
+                  "p95_ms": 18.321328,
+                  "max_ms": 18.321328
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.5149265,
+                  "p95_ms": 4.072349,
+                  "max_ms": 4.072349
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 18.65589,
+                  "p95_ms": 19.869287,
+                  "max_ms": 19.869287
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 2.9984065,
+                  "p95_ms": 3.128418,
+                  "max_ms": 3.128418
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0227135,
+                  "p95_ms": 0.05389,
+                  "max_ms": 0.05389
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 42.0884045,
+                "p95_ms": 46.932768,
+                "max_ms": 74.569704
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.115772,
+                "p95_ms": 3.499574,
+                "max_ms": 5.008435
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.2391225,
+                "p95_ms": 0.355544,
+                "max_ms": 0.593562
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.099852,
+                "p95_ms": 0.158663,
+                "max_ms": 2.399462
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 16.071662,
+                  "p95_ms": 17.730832,
+                  "max_ms": 21.374911
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.496144,
+                  "p95_ms": 4.102099,
+                  "max_ms": 8.224929
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 19.2641985,
+                  "p95_ms": 22.118018,
+                  "max_ms": 46.644825
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.0874805,
+                  "p95_ms": 3.473495,
+                  "max_ms": 4.982176
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.024436,
+                  "p95_ms": 0.041461,
+                  "max_ms": 0.260764
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 42.598047,
+                "p95_ms": 53.420895,
+                "max_ms": 53.420895
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.804549,
+                "p95_ms": 4.262168,
+                "max_ms": 4.262168
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 1.054288,
+                "p95_ms": 1.388155,
+                "max_ms": 1.388155
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.7920405,
+                "p95_ms": 2.455807,
+                "max_ms": 2.455807
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 15.841429,
+                  "p95_ms": 20.109311,
+                  "max_ms": 20.109311
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.428686,
+                  "p95_ms": 5.438851,
+                  "max_ms": 5.438851
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 19.1695365,
+                  "p95_ms": 25.588672,
+                  "max_ms": 25.588672
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.780644,
+                  "p95_ms": 4.239314,
+                  "max_ms": 4.239314
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.0243055,
+                  "p95_ms": 0.050384,
+                  "max_ms": 0.050384
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 43.3674125,
+                "p95_ms": 48.274106,
+                "max_ms": 76.134773
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 4.0312865,
+                "p95_ms": 4.580565,
+                "max_ms": 5.689863
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 1.1529925,
+                "p95_ms": 1.546337,
+                "max_ms": 3.026057
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.919222,
+                "p95_ms": 1.2907,
+                "max_ms": 1.788794
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 16.0455735,
+                  "p95_ms": 18.110307,
+                  "max_ms": 21.686579
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.5179695,
+                  "p95_ms": 4.187946,
+                  "max_ms": 8.084154
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 19.6088605,
+                  "p95_ms": 22.00366,
+                  "max_ms": 45.189301
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 4.0084275,
+                  "p95_ms": 4.533545,
+                  "max_ms": 5.661231
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.025061,
+                  "p95_ms": 0.034361,
+                  "max_ms": 0.093888
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 40.785357,
+                "p95_ms": 43.784495,
+                "max_ms": 43.784495
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.533089,
+                "p95_ms": 4.135352,
+                "max_ms": 4.135352
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8724705,
+                "p95_ms": 1.058179,
+                "max_ms": 1.058179
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.54626,
+                "p95_ms": 0.638451,
+                "max_ms": 0.638451
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 15.6645285,
+                  "p95_ms": 18.5268,
+                  "max_ms": 18.5268
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.4306635,
+                  "p95_ms": 3.948556,
+                  "max_ms": 3.948556
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 17.9252385,
+                  "p95_ms": 19.798713,
+                  "max_ms": 19.798713
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.510511,
+                  "p95_ms": 4.112348,
+                  "max_ms": 4.112348
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.022578,
+                  "p95_ms": 0.025377,
+                  "max_ms": 0.025377
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 41.8183785,
+                "p95_ms": 45.891087,
+                "max_ms": 56.384656
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.592349,
+                "p95_ms": 4.206704,
+                "max_ms": 5.806149
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.8826095,
+                "p95_ms": 1.114151,
+                "max_ms": 1.440409
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.5501445,
+                "p95_ms": 0.708033,
+                "max_ms": 0.906825
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 16.0673425,
+                  "p95_ms": 17.594866,
+                  "max_ms": 29.049706
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.4954525,
+                  "p95_ms": 4.207234,
+                  "max_ms": 6.754457
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 18.4233645,
+                  "p95_ms": 20.798822,
+                  "max_ms": 24.880141
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.56605,
+                  "p95_ms": 4.181917,
+                  "max_ms": 5.773361
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.024531,
+                  "p95_ms": 0.035793,
+                  "max_ms": 0.227936
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        },
+        "with_cycle_calls": {
+          "baseline": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 41.0563815,
+                "p95_ms": 44.10789,
+                "max_ms": 44.10789
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.1292395,
+                "p95_ms": 3.554515,
+                "max_ms": 3.554515
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.2189175,
+                "p95_ms": 0.24409,
+                "max_ms": 0.24409
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.0975085,
+                "p95_ms": 0.121579,
+                "max_ms": 0.121579
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 15.7844205,
+                  "p95_ms": 17.051106,
+                  "max_ms": 17.051106
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.4415935,
+                  "p95_ms": 4.000623,
+                  "max_ms": 4.000623
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 18.8238975,
+                  "p95_ms": 20.360251,
+                  "max_ms": 20.360251
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 2.9852175,
+                  "p95_ms": 3.434839,
+                  "max_ms": 3.434839
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.138514,
+                  "p95_ms": 0.162569,
+                  "max_ms": 0.162569
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 42.27893,
+                "p95_ms": 46.444157,
+                "max_ms": 55.087527
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.218419,
+                "p95_ms": 3.779885,
+                "max_ms": 5.242038
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.237134,
+                "p95_ms": 0.323026,
+                "max_ms": 0.72018
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.1007735,
+                "p95_ms": 0.18387,
+                "max_ms": 0.418266
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 16.0212395,
+                  "p95_ms": 17.731906,
+                  "max_ms": 20.406122
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.471666,
+                  "p95_ms": 4.055412,
+                  "max_ms": 6.373365
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 19.397522,
+                  "p95_ms": 22.346055,
+                  "max_ms": 29.452394
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.0956825,
+                  "p95_ms": 3.602053,
+                  "max_ms": 5.125847
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.116932,
+                  "p95_ms": 0.160547,
+                  "max_ms": 0.412778
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "wip137": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 41.1469745,
+                "p95_ms": 44.501871,
+                "max_ms": 44.501871
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.838833,
+                "p95_ms": 4.085067,
+                "max_ms": 4.085067
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 1.016893,
+                "p95_ms": 1.390147,
+                "max_ms": 1.390147
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8143375,
+                "p95_ms": 1.063757,
+                "max_ms": 1.063757
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 15.5395245,
+                  "p95_ms": 16.754129,
+                  "max_ms": 16.754129
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.411264,
+                  "p95_ms": 3.609807,
+                  "max_ms": 3.609807
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 18.142744,
+                  "p95_ms": 20.287133,
+                  "max_ms": 20.287133
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.7229025,
+                  "p95_ms": 3.975306,
+                  "max_ms": 3.975306
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.114068,
+                  "p95_ms": 0.135871,
+                  "max_ms": 0.135871
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 43.399781,
+                "p95_ms": 49.101943,
+                "max_ms": 80.21036
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 4.1368365,
+                "p95_ms": 4.866872,
+                "max_ms": 9.161321
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 1.1782045,
+                "p95_ms": 1.538405,
+                "max_ms": 3.559732
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.9071555,
+                "p95_ms": 1.288728,
+                "max_ms": 3.431472
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 16.0813485,
+                  "p95_ms": 18.284153,
+                  "max_ms": 43.591418
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.485752,
+                  "p95_ms": 4.144452,
+                  "max_ms": 8.495971
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 19.49813,
+                  "p95_ms": 23.121456,
+                  "max_ms": 28.78468
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 4.0157385,
+                  "p95_ms": 4.711766,
+                  "max_ms": 9.01823
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.117302,
+                  "p95_ms": 0.160056,
+                  "max_ms": 0.545583
+                }
+              },
+              "cache_hits": 0
+            }
+          },
+          "candidate": {
+            "cold": {
+              "full": {
+                "samples": 10,
+                "p50_ms": 40.6941375,
+                "p95_ms": 44.296529,
+                "max_ms": 44.296529
+              },
+              "eyes_r4": {
+                "samples": 10,
+                "p50_ms": 3.560369,
+                "p95_ms": 4.020692,
+                "max_ms": 4.020692
+              },
+              "detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.8584395,
+                "p95_ms": 1.050838,
+                "max_ms": 1.050838
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 10,
+                "p50_ms": 0.5595595,
+                "p95_ms": 0.652932,
+                "max_ms": 0.652932
+              },
+              "stages": {
+                "scene": {
+                  "samples": 10,
+                  "p50_ms": 15.9888765,
+                  "p95_ms": 16.624508,
+                  "max_ms": 16.624508
+                },
+                "decode_motion_small": {
+                  "samples": 10,
+                  "p50_ms": 3.436262,
+                  "p95_ms": 4.008575,
+                  "max_ms": 4.008575
+                },
+                "crop_view_tracker": {
+                  "samples": 10,
+                  "p50_ms": 17.708955,
+                  "p95_ms": 20.975016,
+                  "max_ms": 20.975016
+                },
+                "evidence_ui": {
+                  "samples": 10,
+                  "p50_ms": 3.434213,
+                  "p95_ms": 3.911772,
+                  "max_ms": 3.911772
+                },
+                "state_and_cycles": {
+                  "samples": 10,
+                  "p50_ms": 0.1122955,
+                  "p95_ms": 0.145444,
+                  "max_ms": 0.145444
+                }
+              },
+              "cache_hits": 0
+            },
+            "warm": {
+              "full": {
+                "samples": 260,
+                "p50_ms": 41.838165,
+                "p95_ms": 46.371861,
+                "max_ms": 62.982962
+              },
+              "eyes_r4": {
+                "samples": 260,
+                "p50_ms": 3.689898,
+                "p95_ms": 4.215717,
+                "max_ms": 7.798601
+              },
+              "detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.884538,
+                "p95_ms": 1.111156,
+                "max_ms": 1.461812
+              },
+              "uncropped_detector_cache_miss": {
+                "samples": 260,
+                "p50_ms": 0.5492535,
+                "p95_ms": 0.693551,
+                "max_ms": 0.981686
+              },
+              "stages": {
+                "scene": {
+                  "samples": 260,
+                  "p50_ms": 16.073544,
+                  "p95_ms": 17.682632,
+                  "max_ms": 29.12088
+                },
+                "decode_motion_small": {
+                  "samples": 260,
+                  "p50_ms": 3.4710455,
+                  "p95_ms": 4.052677,
+                  "max_ms": 5.117495
+                },
+                "crop_view_tracker": {
+                  "samples": 260,
+                  "p50_ms": 18.517177,
+                  "p95_ms": 21.15679,
+                  "max_ms": 30.832733
+                },
+                "evidence_ui": {
+                  "samples": 260,
+                  "p50_ms": 3.5712245,
+                  "p95_ms": 4.069692,
+                  "max_ms": 7.657524
+                },
+                "state_and_cycles": {
+                  "samples": 260,
+                  "p50_ms": 0.113082,
+                  "p95_ms": 0.158964,
+                  "max_ms": 0.633418
+                }
+              },
+              "cache_hits": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "checks": [
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.057847,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.959021,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 1.614415,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 9.669078,
+      "limit_ms": 9.013354,
+      "relation": "<=",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 38.99787,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 9.484988,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.007322,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.914687,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 1.601348,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 9.338643,
+      "limit_ms": 8.719993,
+      "relation": "<=",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 24.563019,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 3.835735,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.070315,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.707191,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 4.111019,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 52.503157,
+      "limit_ms": 52.237572,
+      "relation": "<=",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 76.811342,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 4.397661,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.104145,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.685709,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 3.961814,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 54.08518,
+      "limit_ms": 55.209925,
+      "relation": "<=",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 85.760433,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 3.626847,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.040437,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.924923,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 1.540551,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 5.696627,
+      "limit_ms": 5.629529,
+      "relation": "<=",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 10.507319,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 2.76674,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.05832,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.969793,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 1.597104,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 5.802734,
+      "limit_ms": 5.681628,
+      "relation": "<=",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 8.991649,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 3.492258,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.114151,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.708033,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 4.181917,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 45.891087,
+      "limit_ms": 46.932768,
+      "relation": "<=",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 56.384656,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 1.440409,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "detector_cache_miss",
+      "value_ms": 1.111156,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "uncropped_detector_cache_miss",
+      "value_ms": 0.693551,
+      "limit_ms": 0.8,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "evidence_ui",
+      "value_ms": 4.069692,
+      "limit_ms": 1.5,
+      "relation": "<",
+      "passed": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "full_no_regression",
+      "value_ms": 46.371861,
+      "limit_ms": 46.444157,
+      "relation": "<=",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_total_max",
+      "value_ms": 62.982962,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "metric": "per_sample_detector_max",
+      "value_ms": 1.461812,
+      "limit_ms": 200.0,
+      "relation": "<",
+      "passed": true
+    }
+  ],
+  "targets": [
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.0484805458634376,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.0841488620322002,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.491401129574004,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "opening_scene",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.372075225627069,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "without_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.0526672926856695,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "small",
+      "branch": "with_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.135224733525608,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "without_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.3879061276254299,
+      "speedup_at_least_6x": false
+    },
+    {
+      "mode": "gameplay_scene_skipped",
+      "box": "worst",
+      "branch": "with_cycle_calls",
+      "detector_under_0_35ms": false,
+      "evidence_under_1_15ms": false,
+      "detector_speedup_vs_wip": 1.3845085658539396,
+      "speedup_at_least_6x": false
+    }
+  ],
+  "synthetic_fixture": false,
+  "release_evidence_eligible": false,
+  "scope": "CPU components only; M1 59-grid and G4 reruns are required on this candidate commit",
+  "quantile_note": "Nearest-rank p95 of all registered warm per-sample totals; no trimming or sum of stage p95s.",
+  "registration_sha256": "ca3f631c80480d4f1eaa2432a9d2c949e4f8865e1557e22be53e0476065b82ac",
+  "raw_samples_sha256": "cf100dc1acb9de37298e64d4fe46b84004edb963d3674c7d9356e9787fa337a7",
+  "environment": {
+    "python": "3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]",
+    "executable": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "numpy": "2.3.5",
+    "pillow": "13.0.0"
+  },
+  "started_utc": "2026-12-05T03:45:24Z",
+  "wall_seconds": 291.3314473628998
+}
