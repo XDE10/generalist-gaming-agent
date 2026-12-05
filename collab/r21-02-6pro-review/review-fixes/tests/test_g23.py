@@ -110,8 +110,9 @@ def generic_examples(ns):
         tree = ast.parse(line)
         numeric = [n.value for n in ast.walk(tree) if isinstance(n,ast.Constant) and type(n.value) is int]
         require(numeric and all(0 <= n <= 999 for n in numeric), 'example coordinates outside declared grid')
-    require('up to 10 candidate center pairs' in ns['BE_HELP'], 'host help has stale candidate bound')
-    return {'additional_examples':pair+shop,'guidance':text,'real_mount_rate_claimed':False}
+    candidate_bounds = generic_candidate_bounds(ns)
+    return {'additional_examples':pair+shop,'guidance':text,'real_mount_rate_claimed':False,
+            'actual_candidate_bounds':candidate_bounds}
 
 
 def checked_scan(ns, pixels):
@@ -305,6 +306,62 @@ def prohibited_forms(ns):
     require(not accepted,'prohibited forms accepted: '+repr(accepted))
     return {'cases':rows,'TryStar_note':'same exception-handler boundary as Try; newly closed Python 3.12 except* gap',
             'resource_isolation_claimed':False}
+
+
+def generic_candidate_bounds(ns):
+    """Bind the help bound to real grid detection, controller state and Coach."""
+    declaration = 's.ui_buttons: up to 14 candidate center pairs (x,y), each coordinate on 0..999.'
+    help_rows = [line for line in ns['BE_HELP'].splitlines() if line.startswith('s.ui_buttons:')]
+    require(help_rows == [declaration], 'host help must declare the unique actual fourteen-candidate bound')
+    height, width, cells, pitch, left, top = 80, 112, 15, 4, 18, 12
+    pixels = np.full((height, width, 3), 20, dtype=np.int16)
+    for k in range(cells+1):
+        pixels[top+k*pitch, left:left+cells*pitch+1] = 100
+        pixels[top:top+cells*pitch+1, left+k*pitch] = 100
+    boxes = ns['be_ui_candidates'](pixels)
+    require(isinstance(boxes, tuple) and len(boxes) == 14, 'real lattice must exercise all fourteen detector candidates')
+    require(all(len(b) == 6 and all(type(v) is int and 0 <= v <= 999 for v in b)
+                and b[2] <= b[0] <= b[4] and b[3] <= b[1] <= b[5] for b in boxes),
+            'lattice candidates must retain bounded integer center/enclosure geometry')
+    centers = tuple(b[:2] for b in boxes)
+    matched = set()
+    for x, y in centers:
+        px, py = x*width/999, y*height/999
+        column, row = int((px-left)//pitch), int((py-top)//pitch)
+        require(1 <= column < cells-1 and 1 <= row < cells-1,
+                'candidate must be inside an independently generated interior grid cell')
+        require(abs(px-(left+(column+.5)*pitch)) < .4*pitch
+                and abs(py-(top+(row+.5)*pitch)) < .4*pitch,
+                'candidate is a line/border rather than an interior cell center')
+        matched.add((row,column))
+    require(len(matched) == 14, 'fourteen proposals must represent fourteen distinct real cells')
+    agent, info = new_agent(ns, command='')
+    q = agent.gemma
+    controller = "def control(s):\n    s.mem['ui'] = list(s.ui_buttons)\n    return ''"
+    q._ctl_advice('CODE:\n'+controller)
+    require(q.ctl is not None and q.ctl.src == controller,
+            'coordinate observer must mount through the real controller advice parser')
+    agent.step(fixture_observation(400, info, pixels), TOOLS)
+    require(np.array_equal(q.ctl_vnow, pixels), 'production controller view differs from the known lattice')
+    require(q._be_host.buttons == boxes, 'production ledger lost or remapped a real lattice candidate')
+    observed = tuple(q.ctl.mem.get('ui', ()))
+    require(observed == centers and len(observed) == 14,
+            'real Controller.call/CtlState must preserve all fourteen centers in order')
+    request = q._plan_request(info, 20., '')
+    coach = request_field(request, 'UI_BUTTONS(0..999)')
+    expected = [(x,y,x1-x0,y1-y0) for x,y,x0,y0,x1,y1 in boxes[:10]]
+    require(len(coach) == 10 and coach == expected,
+            'actual Coach request must keep exactly the first ten centers and extents')
+    require(tuple((b[0],b[1]) for b in coach) == observed[:10],
+            'controller and Coach coordinates are on different grids or in a different order')
+    require(declaration in request[0], 'actual Coach system prompt lacks the verified controller declaration')
+    require(q._be_host.buttons == boxes and tuple(q.ctl.mem['ui']) == centers,
+            'constructing the Coach request must not truncate or mutate controller evidence')
+    return {'declared_controller_cap':14, 'real_grid_candidates':boxes,
+            'distinct_interior_cells':len(matched), 'actual_controller_centers':observed,
+            'actual_coach_first_ten':coach, 'coach_cap':10,
+            'entry_path':'synthetic grid -> Agent.step -> ledger -> Controller.call/CtlState -> mounted _plan_request',
+            'candidate_or_state_injection':False, 'real_model_called':False}
 
 
 CASES=[

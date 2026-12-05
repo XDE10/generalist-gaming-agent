@@ -249,3 +249,27 @@ C2 `patches/r21_07_ui_detector.py` 中 `_be_grid_candidates` 为 **117 行**、`
 `patches/r21_07_evidence.py:171–173` 只将 `BE_HELP` 的 `s.ui_buttons: up to 10`更正为 **up to 14**，使控制器说明符合原本即可透传十四个格候选的实际API。Coach的 `UI_BUTTONS`前十项上限保持不变；没有为更正文案改动坐标、冷却、pair/shop预算或实际候选数。第3.5节的文字差异保留为C1历史事实，在C2源中已修复。
 
 C2主函数、grid、crop/tracker及新测试必须作为同一构建组合重跑全部正式门。所有中间profile、短CPU均值、局部质量PASS和重复预构建均不得替代新冻结身份上的完整结果；本地新SHA M1 59格及G4四局仍待重跑。六开关、68帧逐帧准入、封存集禁读和无外部路由边界全部不变。
+
+
+## 12. C3：将旧帮助文字断言绑定到实际 14 / 10 坐标链
+
+C2 `bc624bae8d2b89e9d848940b32cba49dddd24851` 的完整 30 套结果是 **28 PASS / 2 FAIL**，运行期间源码零漂移；两个失败均为 G23 `generic_examples` 的旧 `up to 10` 帮助文字。原始失败结果保存在 `results/regression-bc624ba/`，不会回写为 PASS。C3 只升级测试及说明，生产 notebook / agent / 四导出 / Cell20 / builder / detector / harness 均保持 C2 字节；完整 30 套与正式性能仍必须在 C3 冻结身份上执行。
+
+
+旧行号绑定C2上述旧测试，新行号绑定候选 `3015d5ff…`。
+
+| C2旧位置 | C3新位置 | 更强语义义务与保留范围 |
+|---|---|---|
+| 99–112：generic导航指导、两段通用示例、真实编译及0..999常量范围 | 99–112 | **原AST逐项相同。** Reset/Credits/Quit/screenshot提示、pair/shop唯一示例、compile和全部坐标断言不删。 |
+| 113：仅要求帮助字符串 `up to 10 candidate center pairs` | 113调用，313–315核验 | 改为执行完整 `generic_candidate_bounds`；帮助中必须存在且仅存在一行完整十四候选/0..999声明。数字不从当前检测返回数反推。 |
+| 无 | 316–337 | 独立生成15×15棋盘，真实detector恰好十四合法候选；独立格心oracle要求十四不同内部格，不以空输出、框线或重复候选凑数。 |
+| 无 | 338–349 | 实际 `_ctl_advice → Agent.step → ledger → Controller.call/CtlState`；view字节、完整boxes及十四中心/顺序逐项保持。仅用普通控制器mem观察真实公开 `s.ui_buttons`，不覆盖候选或状态。 |
+| 原first-ten语义另在 `current_coach_request` 已检查 | 350–356追加真实十四来源检查 | 保留原current_coach_request全部AST；新增真实grid来源 `_plan_request` 的唯一UI字段、精确前十中心/宽高，与CtlState逐项一致。 |
+| 无 | 357–359 | 实际system prompt包含已核实声明，且构造Coach请求不能改写或截断原十四候选。 |
+| 114：generic case报告 | 114–115、360–364 | 保留原报告字段并增加真实十四格、CtlState、Coach前十项和entry path；仍明确不声称真实模型调用或真实游戏mount rate。 |
+| 其余13个原函数及8项 `CASES` | 其余函数、367–376的同一注册 | 函数AST与case注册AST完全相同。G23原八个名字及顺序、原414及完整462命名检查分母不变。 |
+
+原严格路径的 `[34,34]` 比较观测、双foreground raising sentinel、缓存逐字节/工作量、低对比delta22/23、内部线、十框矩形cap、方法allowlist及拒绝用例均不改。新helper仅属于测试，不增加生产感知成本或任何性能豁免。
+
+
+独立预检为普通和 `python -O` 各 8/8；四种真实源码 mutation（CtlState 截十、倒序，Coach 扩十四、中心偏一）在两个模式都触发指定语义失败。这是新增断言有实质约束的证据，不替代正式全套。完整身份、逐行论证及收据见 `evidence/g23-c3-migration.md` 与 `diagnostics/c3/`。
