@@ -1,0 +1,709 @@
+--- a/cell_10.py
++++ b/cell_10.py
+@@ -16,32 +16,30 @@
+ 
+ 
+ class CoachConvo:
+-    """One game owns this conversation; network workers use detached snapshots.
+-
+-    The lock covers only short memory operations, never HTTP or model work.
+-    Closing a retired conversation makes late worker commits harmless.
+-    """
++    """Accepted Coach exchanges; a network worker only owns a detached turn."""
+     def __init__(self):
+         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
+         self._lock = threading.RLock()
+         self._closed = False
++        self._revision = 0
+ 
+     def snapshot(self, *, for_wire=False):
+         import copy
+         with self._lock:
+             history = copy.deepcopy(self.messages)
+-        if for_wire and CONVO_THINK_IN_CONTENT:
+-            # A server-format fallback changes the wire representation for all
+-            # future snapshots, including turns stored before that fallback.
+-            for message in history:
+-                thought = message.pop('reasoning_content', None)
+-                if thought:
+-                    message['content'] = '<think>\n' + thought + '\n</think>\n\n' + message['content']
+-        return history
++        return _coach_wire_history(history, for_wire)
++
++    def begin(self):
++        import copy
++        with self._lock:
++            if self._closed:
++                raise RuntimeError('Coach conversation is closed')
++            return CoachTurn(self, self._revision, copy.deepcopy(self.messages))
+ 
+     def close(self):
+         with self._lock:
+             self._closed = True
++            self._revision += 1
+ 
+     def mark_error(self):
+         with self._lock:
+@@ -60,7 +58,68 @@
+             self.messages += [user, a]
+             self.turns += 1
+             self.tokens = size
++            self._revision += 1
+             return True
++
++    def owns(self, turn):
++        with self._lock:
++            return (isinstance(turn, CoachTurn) and turn.parent is self
++                    and not self._closed and not turn.committed
++                    and turn.revision == self._revision)
++
++    def commit(self, turn, out):
++        """Recheck ownership under the same short lock as the only live append."""
++        with self._lock:
++            if not self.owns(turn) or turn.exchange is None:
++                return False
++            user, text, thought, size = turn.exchange
++            if text != out or not text:
++                return False
++            if not self.add(user, text, thought, size):
++                return False
++            turn.committed = True
++            return True
++
++    def commit_error(self, turn):
++        with self._lock:
++            if self.owns(turn) and turn.error:
++                self.tokens = 10 ** 9
++                return True
++            return False
++
++
++def _coach_wire_history(history, for_wire):
++    if for_wire and CONVO_THINK_IN_CONTENT:
++        for message in history:
++            thought = message.pop('reasoning_content', None)
++            if thought:
++                message['content'] = '<think>\n' + thought + '\n</think>\n\n' + message['content']
++    return history
++
++
++class CoachTurn:
++    """One immutable history snapshot plus one uncommitted worker result.
++
++    The existing single-flight Future publishes the result. Its worker never
++    mutates the parent conversation, including when a request fails late.
++    """
++    def __init__(self, parent, revision, history):
++        self.parent, self.revision, self.history = parent, revision, history
++        self.exchange, self.error, self.committed = None, False, False
++
++    def snapshot(self, *, for_wire=False):
++        import copy
++        return _coach_wire_history(copy.deepcopy(self.history), for_wire)
++
++    def mark_error(self):
++        self.error = True
++
++    def add(self, user, out, thought, size):
++        import copy
++        if self.exchange is not None or self.committed:
++            return False
++        self.exchange = (copy.deepcopy(user), out, thought, size)
++        return True
+ 
+ 
+ class FlashNextBackend:
+@@ -141,7 +200,7 @@
+         return d['choices'][0], d.get('usage') or {}
+ 
+     def _converse(self, convo, system, images, text, prefill, max_new):
+-        """A coach call inside the game's conversation (STATEFUL); the turn and reply are appended to it."""
++        """A stateful Coach call; its detached turn waits for main-thread admission."""
+         t0 = time.time()
+         history = convo.snapshot(for_wire=True)
+         user = {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': self._data_url(im)}}
+--- a/cell_13.py
++++ b/cell_13.py
+@@ -1675,12 +1675,168 @@
+     pending.cancel()
+ 
+ 
++def _coach_clock():
++    return _time.monotonic()
++
++
++def _coach_crop(agent):
++    return (tuple(agent.box) if agent.box is not None else None,
++            tuple(agent.fbox) if agent.fbox is not None else None)
++
++
++def _coach_scene(agent):
++    return (getattr(getattr(agent, '_be_host', None), 'epoch', None),
++            getattr(agent, '_coach_scene_serial', 0), _coach_external_epoch(agent))
++
++
++def _coach_external_epoch(agent):
++    info = getattr(getattr(agent, '_rtc_obs', None), 'info', None) or {}
++    return (info.get('scene_epoch'), info.get('reset_epoch'))
++
++
++def _coach_admit(agent, pending, obs, el, *, generation=None, allow_handoff=False):
++    """Current observation lineage, not pixel change, determines freshness."""
++    ticket = getattr(pending, '_gga_coach_ticket', None)
++    required = ('episode', 'scene', 'crop', 'generation', 'source_frame',
++                'elapsed', 'wall', 'fps', 'convo', 'evidence')
++    if not isinstance(ticket, dict) or any(key not in ticket for key in required):
++        return False, 'missing_ticket'
++    if getattr(pending, '_gga_adopted', False):
++        return False, 'already_adopted'
++    if getattr(pending, '_gga_discard_after_handoff', False):
++        return False, 'handoff_discard'
++    if ticket['episode'] != agent._coach_episode:
++        return False, 'episode'
++    if ticket['scene'] != _coach_scene(agent):
++        return False, 'scene'
++    if ticket['crop'] != _coach_crop(agent):
++        return False, 'crop'
++    expected_generation = agent._ctl_generation if generation is None else generation
++    if ticket['generation'] != expected_generation:
++        return False, 'controller_generation'
++    if not allow_handoff and getattr(getattr(agent, '_be_host', None), 'handoff', ''):
++        return False, 'handoff_pending'
++    frame = getattr(obs, 'frame', None)
++    if type(frame) is not int or type(ticket['source_frame']) is not int:
++        return False, 'source_frame_missing'
++    if frame < ticket['source_frame']:
++        return False, 'source_frame_reversed'
++    fps = (getattr(obs, 'info', None) or {}).get('fps', ticket['fps'])
++    if type(fps) not in (int, float) or not _math.isfinite(fps) or fps <= 0 or fps != ticket['fps']:
++        return False, 'source_clock'
++    ages = (el - ticket['elapsed'], _coach_clock() - ticket['wall'],
++            (frame - ticket['source_frame']) / fps)
++    if any(not _math.isfinite(age) or age < 0 for age in ages):
++        return False, 'clock_reversed'
++    if max(ages) > COACH_STALE_S:
++        return False, 'age'
++    turn = getattr(pending, '_gga_coach_turn', None)
++    if ticket['convo'] is not agent.convo or not agent.convo.owns(turn):
++        return False, 'conversation'
++    return True, 'accepted'
++
++
++def _coach_record(agent, pending, obs, accepted, reason):
++    ticket = getattr(pending, '_gga_coach_ticket', {})
++    key = 'admitted' if accepted else 'rejected'
++    COACH_STATS[key] = COACH_STATS.get(key, 0) + 1
++    if not accepted:
++        reasons = COACH_STATS.setdefault('admission_reasons', {})
++        reasons[reason] = reasons.get(reason, 0) + 1
++    agent._coach_last_decision = dict(accepted=accepted, reason=reason,
++        source_frame=ticket.get('source_frame'), frame=getattr(obs, 'frame', None),
++        history_committed=bool(getattr(pending, '_gga_adopted', False)))
++
++
++def _ctl_adopt_coach(agent, pending, obs, el):
++    """Validate, commit the exchange, then expose advice and acknowledge evidence."""
++    if not pending.done():
++        return False
++    accepted, reason = _coach_admit(agent, pending, obs, el)
++    if not accepted:
++        _coach_record(agent, pending, obs, False, reason)
++        return False
++    turn = pending._gga_coach_turn
++    ticket = pending._gga_coach_ticket
++    try:
++        advice = pending.result()
++    except Exception as error:
++        agent.convo.commit_error(turn)
++        _coach_record(agent, pending, obs, False, 'worker_error')
++        print('coach error:', type(error).__name__)
++        return False
++    if not isinstance(advice, str) or not advice or not agent.convo.commit(turn, advice):
++        _coach_record(agent, pending, obs, False, 'exchange')
++        return False
++    pending._gga_adopted = True
++    try:
++        agent._read_advice(advice, ticket['elapsed'])
++    except Exception as error:
++        _coach_record(agent, pending, obs, False, 'advice_error')
++        print('coach advice error:', type(error).__name__)
++        return False
++    try:
++        agent._coach_evidence_accepted(ticket['evidence'])
++    except Exception as error:
++        COACH_STATS['evidence_ack_errors'] = COACH_STATS.get('evidence_ack_errors', 0) + 1
++        _coach_record(agent, pending, obs, True, 'evidence_ack_error')
++        print('coach evidence acknowledgement error:', type(error).__name__)
++        return True
++    _coach_record(agent, pending, obs, True, 'accepted')
++    return True
++
++
++def _controller_context(agent):
++    # A reactive controller may legitimately see moving pixels. Its coordinate
++    # contract expires at episode/crop or explicit SDK epoch boundaries. Pixel
++    # change alone does not expire a reactive controller; its existing TTL stays.
++    return (agent._coach_episode, _coach_crop(agent), _coach_external_epoch(agent))
++
++
++def _ctl_context_guard(agent, obs, el):
++    ctl = agent.ctl
++    if ctl is None or not ctl.on:
++        return False
++    current = _controller_context(agent)
++    bound = getattr(ctl, '_gga_context', None)
++    if bound is None:
++        # Directly constructed controllers acquire a first-observation scope.
++        # Every production Coach mount is already bound in _ctl_advice.
++        ctl._gga_context = current
++        return False
++    if bound == current and not getattr(ctl, '_gga_context_blocked', False):
++        return False
++    if not getattr(ctl, '_gga_context_blocked', False):
++        COACH_STATS['controller_context_invalidations'] = COACH_STATS.get('controller_context_invalidations', 0) + 1
++    ctl._gga_context_blocked = True
++    host = getattr(agent, '_be_host', None)
++    if host is not None:
++        # Existing release arbitration protects every finite program frame.
++        host.handoff = host.handoff or 'controller episode/crop/explicit epoch context changed'
++    else:
++        agent._ctl_stop('controller episode/crop/explicit epoch context changed', el, drop=True)
++    return True
++
++
+ def _ctl_start_coach(agent, request, obs, el):
++    if len(request) != 8 or request[-1] is not agent.convo:
++        raise ValueError('Coach request conversation ownership mismatch')
++    frame = getattr(obs, 'frame', None)
++    fps = (getattr(obs, 'info', None) or {}).get('fps', 20)
++    if type(frame) is not int or type(fps) not in (int, float) or not _math.isfinite(fps) or fps <= 0:
++        raise ValueError('Coach request source clock is unavailable')
++    turn = agent.convo.begin()
++    ticket = dict(episode=agent._coach_episode, scene=_coach_scene(agent),
++        crop=_coach_crop(agent), generation=agent._ctl_generation,
++        source_frame=frame, elapsed=el, wall=_coach_clock(), fps=fps,
++        convo=agent.convo, evidence=agent._coach_evidence_ticket())
++    request = tuple(request[:-1]) + (turn,)
+     future = BACKGROUND_COACH.start(request)
+-    future._gga_issued_frame = int(obs.frame)
+-    future._gga_issued_elapsed = el
+-    future._gga_scene_epoch = getattr(getattr(agent, '_be_host', None), 'epoch', None)
+-    future._gga_ctl_generation = agent._ctl_generation
++    future._gga_coach_ticket, future._gga_coach_turn = ticket, turn
++    # Retain existing diagnostic names; all decisions use the full ticket.
++    future._gga_issued_frame, future._gga_issued_elapsed = frame, el
++    future._gga_scene_epoch = ticket['scene'][0]
++    future._gga_ctl_generation = ticket['generation']
+     return future
+ 
+ 
+@@ -1688,32 +1844,26 @@
+     pending = agent.pending_plan
+     old_generation = agent._ctl_generation
+     agent._ctl_generation += 1
++    agent.plan_t = None
+     if pending is None:
+-        agent.plan_t = None
+         return
+     obs = getattr(agent, '_rtc_obs', None)
++    admitted, reason = _coach_admit(agent, pending, obs, el,
++        generation=old_generation, allow_handoff=True)
++    pending._gga_handoff_admission = (admitted, reason)
++    issued_frame = getattr(pending, '_gga_issued_frame', None)
+     now_frame = getattr(obs, 'frame', None)
+-    issued = getattr(pending, '_gga_issued_elapsed', agent.plan_t)
+-    issued_frame = getattr(pending, '_gga_issued_frame', None)
+-    epoch = getattr(getattr(agent, '_be_host', None), 'epoch', None)
+-    issued_epoch = getattr(pending, '_gga_scene_epoch', epoch)
+-    generation = getattr(pending, '_gga_ctl_generation', None)
+-    old_context = (generation is not None and generation <= old_generation
+-                   and type(issued_frame) is int and type(now_frame) is int
+-                   and issued_frame < now_frame)
+-    stale = (type(issued) in (int, float) and el - issued > COACH_STALE_S)
+-    expired = old_context or issued_epoch != epoch or stale
+-    if expired:
++    same_grid = (type(issued_frame) is int and type(now_frame) is int
++                 and issued_frame == now_frame)
++    if same_grid:
++        # Transport retention is not advice admission. Even an unknown ticket
++        # may drain in its same-grid single-flight slot, but is permanently
++        # discarded. An old-episode frame-number collision cannot remount it.
++        pending._gga_discard_after_handoff = True
++    else:
+         _rtc_cancel_owned_coach(agent)
+         agent.pending_plan = None
+-        agent.plan_t = None
+-        _ctl_reset_convo(agent)
+-    elif generation is None or generation <= old_generation:
+-        # Keep a same-grid new transport and its one-flight slot alive. Its old
+-        # controller context may not remount after handoff; drain, then replan.
+-        pending._gga_discard_after_handoff = True
+-        agent.plan_t = None
+-        _ctl_reset_convo(agent)
++    _ctl_reset_convo(agent)
+ 
+ 
+ def _ctl_open_hold(ops):
+@@ -1856,6 +2006,10 @@
+         self.bad, self.cooling = {}, {}
+         self.dirs, self.buttons = (), ()
+         self.result, self.handoff, self.macro = None, "", None
++        self._r21_evidence_history = _BEDeque(maxlen=_R21_CONTEXT_HISTORY_LIMIT)
++        self._r21_coach_acked = set()
++        self._r21_coach_convo = None
++        self._r21_evidence_evicted = self._r21_evidence_evicted_before_ack = 0
+         self.explore = 0
+         self._release_bucket = -1
+         self._external_epoch = None
+@@ -2000,6 +2154,7 @@
+                 if self.macro["index"] >= len(self.macro["commands"]):
+                     self.handoff = "macro completed"
+                     self.macro = None
++        _r21_remember_evidence(self)
+         return self.result
+ 
+     def _window(self, first, last):
+@@ -3747,6 +3902,9 @@
+ 
+     # -- per-game state --------------------------------------------------------------------------------
+     def _new_game(self):
++        self._coach_episode = getattr(self, "_coach_episode", 0) + 1
++        self._coach_scene_serial = 0
++        self._coach_last_decision = None
+         if BORROWED_EYES_CTL:
+             epoch = getattr(getattr(self, '_be_host', None), 'epoch', -1)+1
+         if RTC_PREFETCH:
+@@ -3865,6 +4023,8 @@
+             self.seq_refusals = 0
+ 
+         self._update_crop(frame, W, H)
++        if delta > BIG_CHANGE:
++            self._coach_scene_serial += 1
+         if delta > BIG_CHANGE and self.frames and self.steps > 2:
+             self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
+         self.frames.append((el, obs.image))
+@@ -3888,6 +4048,8 @@
+             if self._be_host.pending is not None and is_open_tail_replaceable(self, obs):
+                 self._be_host.finish('INSUFFICIENT_EVIDENCE', 'replaceable open tail; not a completed causal trial', False)
+ 
++        _ctl_context_guard(self, obs, el)
++
+         if RTC_PREFETCH:
+             self.rtc_actor.observe(_rtc_committed_obs(self, obs), self.box, changed=delta > BIG_CHANGE)
+             self.rtc_actor.poll(_rtc_committed_obs(self, obs), self.box) if self.rtc_actor.pending is not None and self.rtc_actor.pending['token'].cancelled.is_set() else None
+@@ -3913,15 +4075,11 @@
+                      or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
+ 
+         if self.pending_plan is not None and self.pending_plan.done():
+-            discard_advice = getattr(self.pending_plan, '_gga_discard_after_handoff', False)
+-            try:
+-                advice = self.pending_plan.result()
+-            except Exception as e:
+-                print('coach error:', repr(e)[:200])
+-                advice = ''
++            pending = self.pending_plan
+             self.pending_plan = None
+-            if advice and not discard_advice and self.plan_t is not None and el - self.plan_t <= COACH_STALE_S:
+-                self._read_advice(advice, self.plan_t)
++            if not _ctl_adopt_coach(self, pending, obs, el):
++                self.plan_t = None
++                need_plan = True
+         if (need_plan and self.pending_plan is None and BACKGROUND_COACH.available()
+                 and not getattr(getattr(self, '_be_host', None), 'handoff', '')):
+             self.pending_plan = _ctl_start_coach(self, self._plan_request(info, el, refused), obs, el)
+@@ -4124,7 +4282,7 @@
+ 
+     def _warnings(self, refused, skey):
+         if BORROWED_EYES_CTL:
+-            return ('Input refused: '+refused+'\n' if refused else '') + self._be_host.feedback()
++            return ('Input refused: '+refused if refused else '')
+         w = []
+         if refused:
+             w.append(f'The game refused your previous input: {refused}')
+@@ -4150,6 +4308,8 @@
+         w = self._warnings(refused, skey)
+         if w:
+             text.append('WARNING: ' + w)
++        if BORROWED_EYES_CTL:
++            text.append(_r21_actor_context(self))
+         text.append('The screenshot is NOW. Your commands:')
+         return '\n'.join(text)
+ 
+@@ -4208,10 +4368,10 @@
+                 'controller can yet be written; explain the missing observation.')
+             args[0] = args[0].replace('(fast real-time games only)', '(all mechanisms; bounded and observation-grounded)')
+             args[0] += BE_HELP
+-            buttons = [(cx, cy, x1-x0, y1-y0) for cx, cy, x0, y0, x1, y1 in self._be_host.buttons[:10]]
+-            args[2] += '\nUI_BUTTONS(0..999): ' + repr(buttons)
++            args[2] += '\n' + _r21_ui_context(self)
+             args[2] += '\nUNBLOCKED_DIRS: ' + repr(list(self._be_host.dirs))
+-            args[2] += '\nCompleted action evidence:\n' + self._be_host.feedback()
++            evidence = _r21_coach_evidence_context(self)
++            args[2] += '\n' + evidence
+         return tuple(args)
+ 
+     def _convo_trim(self, info, el):
+@@ -4238,6 +4398,7 @@
+                 first['content'] = head + str(first['content'])
+             c.messages, c.tokens = kept, 0
+             c.trims += 1
++            c._revision += 1
+             COACH_STATS['trims'] += 1
+ 
+     def _diff_image(self, prev, cur):
+@@ -4290,6 +4451,10 @@
+     # -- coach-written controllers (variant C) ---------------------------------------------------------
+     def _ctl_step(self, frame, el, delta, refused, W, H, skey):
+         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
++        if _ctl_context_guard(self, getattr(self, "_rtc_obs", None), el):
++            if hasattr(self, "_be_host"):
++                return self._be_release(W, H, el, skey)
++            return None
+         c = self.ctl
+         why = ('scene change' if delta > BIG_CHANGE and not hasattr(self, '_be_host') else
+                'input refused: ' + refused[:60] if refused else
+@@ -4361,6 +4526,11 @@
+             if head.startswith(('none', 'no', 'stop', 'n/a', '-')):
+                 _ctl_record_none(self)
+             if head.startswith('keep') and self.ctl is not None:
++                if (getattr(self.ctl, '_gga_context', _controller_context(self)) != _controller_context(self)
++                        or getattr(self.ctl, '_gga_context_blocked', False)):
++                    self._ctl_stop('controller keep crossed its coordinate context', el, drop=True)
++                    return
++                self.ctl._gga_context = _controller_context(self)
+                 if not self.ctl.on:
+                     self.ctl_events.append(f'resume {el:.1f}s')
+                     self.ctl.still = 0
+@@ -4381,12 +4551,15 @@
+         self._ctl_generation += 1
+         _ctl_audit(self, 'mounted', source_sha256=hashlib.sha256(code.encode()).hexdigest())
+         if self.ctl is not None and self.ctl.src == code:
++            self.ctl._gga_context = _controller_context(self)
++            self.ctl._gga_context_blocked = False
+             if not self.ctl.on:
+                 self.ctl_events.append(f'resume {el:.1f}s (same code)')
+                 self.ctl.still = 0
+             self.ctl.on, self.ctl.renewed, self.ctl.errors = True, el, 0
+             return
+         self.ctl = Controller(fn, code, el)
++        self.ctl._gga_context = _controller_context(self)
+         self.ctl_note = ''
+         self.ctl_cur = self.ctl_prev = None
+         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
+@@ -4490,8 +4663,216 @@
+             # Actor owns an independent single-flight slot: handoff never cancels it.
+             return action, 0.0
+ 
++    def _coach_evidence_ticket(self):
++        return _r21_coach_evidence_ticket(self)
++
++    def _coach_evidence_accepted(self, evidence):
++        _r21_ack_coach_evidence(self, evidence)
++
+ _be_send = QwenAgent._send
+ _be_plan = QwenAgent._plan_request
+ if BORROWED_EYES_CTL:
+     _be_observe = QwenAgent._be_observe
+     _be_release = QwenAgent._be_release
++
++# This is a delivery history, not a new causal classifier or score reader.
++_R21_CONTEXT_HISTORY_LIMIT = 12
++_R21_CONTEXT_BATCH_LIMIT = 4
++_R21_ACTOR_CONTEXT_LIMIT = 800
++
++
++def _r21_remember_evidence(host):
++    result = host.result
++    if not isinstance(result, dict):
++        return
++    event_id = (result.get('scene_epoch'), result.get('seq'))
++    history = host._r21_evidence_history
++    if any((r['scene_epoch'], r['seq']) == event_id for r in history):
++        return
++    # Copy the actual four-layer result after finish() has downgraded any
++    # unsupported NO_EFFECT.  An interrupted window remains completed=False.
++    fields = ('scene_epoch', 'seq', 'crop_box', 'sent_frame', 'effective_frame',
++              'end_frame', 'input_accepted', 'visual_response',
++              'attributable_action_effect', 'score_or_progress_delta',
++              'completed', 'command', 'reason', 'frame_coverage', 'calibration')
++    row = json.loads(json.dumps({key: result.get(key) for key in fields}, allow_nan=False))
++    if len(history) == _R21_CONTEXT_HISTORY_LIMIT:
++        host._r21_evidence_evicted += 1
++        oldest = history[0]
++        old_id = (oldest['scene_epoch'], oldest['seq'])
++        if old_id not in host._r21_coach_acked:
++            host._r21_evidence_evicted_before_ack += 1
++    history.append(row)
++    live_ids = {(r['scene_epoch'], r['seq']) for r in history}
++    host._r21_coach_acked.intersection_update(live_ids)
++
++
++def _r21_ui_context(agent):
++    host = agent._be_host
++    buttons = tuple(host.buttons)
++    # Preserve detector order and every center/bound.  Do not sort, deduplicate,
++    # infer roles, or map these crop-local coordinates into the full viewport.
++    rows = [[i, *button] for i, button in enumerate(buttons[:_R4_MAX_UI])]
++    packet = dict(scene_epoch=host.epoch, observation_frame=host.frame,
++                  crop_box_frame_px=host.crop, coordinate_space='CURRENT_CROP_0_999',
++                  id_base=0, order='CtlState.ui_buttons',
++                  columns=['id', 'cx', 'cy', 'x0', 'y0', 'x1', 'y1'], rows=rows,
++                  overflow=max(0, len(buttons) - _R4_MAX_UI))
++    return ('UI_CANDIDATES ' + json.dumps(packet, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
++            + '\nCandidate centers and bounds use the NOW screenshot crop and the command 0..999 grid. '
++              'IDs apply only to this frame/epoch; older screenshots and full-viewport pixels are different coordinates.')
++
++
++def _r21_actor_number(value):
++    # Render exact bounded scalars only.  Unrepresentable diagnostic values are
++    # explicitly unshown (null), never rounded into invented progress/effect.
++    if type(value) is int:
++        return value if -999999999 <= value <= 999999999 else None
++    if type(value) is float and _math.isfinite(value):
++        return value if len(json.dumps(value, allow_nan=False)) <= 12 else None
++    return None
++
++
++def _r21_actor_context(agent):
++    host = agent._be_host
++    rows = []
++    for i, button in enumerate(host.buttons[:_R4_MAX_UI]):
++        # The detector already owns the geometry.  Do not clamp or reproject a
++        # center; retain its zero-based slot even if a future schema is invalid.
++        center = [int(v) if isinstance(v, (int, _np.integer)) and not isinstance(v, bool)
++                  and 0 <= v <= 999 else None for v in button[:2]]
++        rows.append([i, *center])
++    chosen = list(host._r21_evidence_history)[-_R21_CONTEXT_BATCH_LIMIT:]
++    events = []
++    for result in chosen:
++        raw = result['attributable_action_effect']
++        # Preserve all production raw states, especially INSUFFICIENT_EVIDENCE.
++        # Unknown future enums cannot be upgraded into EFFECT or NO_EFFECT.
++        raw = raw if raw in ('EFFECT', 'NO_EFFECT', 'INSUFFICIENT_EVIDENCE', 'UNKNOWN') else 'UNKNOWN'
++        accepted, completed = result['input_accepted'], result['completed']
++        events.append([raw, accepted if type(accepted) is bool else None,
++                       _r21_actor_number(result['visual_response']),
++                       _r21_actor_number(result['score_or_progress_delta']),
++                       completed if type(completed) is bool else None,
++                       result['scene_epoch'] == host.epoch
++                       and result['crop_box'] == (list(host.crop) if host.crop is not None else None), ''])
++    packet = dict(space='CURRENT_CROP_0_999', ui=rows, ev=events)
++    legend = ('\nui=[id,cx,cy] NOW;ev=latest4 oldest-first[raw_effect,accepted,visual,score,completed,same_scene,cmd_prefix]. '
++              'UNKNOWN/INSUFFICIENT_EVIDENCE!=NO_EFFECT;visual!=score;null=unknown/unshown;old scene=history.')
++
++    def render():
++        return 'ACTOR_CONTEXT ' + json.dumps(packet, separators=(',', ':'), ensure_ascii=True, allow_nan=False) + legend
++
++    # The fixed schema fits with all fourteen centers and four raw events.  Only
++    # optional command prefixes spend the remaining serialized ASCII budget;
++    # never slice the JSON, discard an event, or drop the final UI candidates.
++    remaining = _R21_ACTOR_CONTEXT_LIMIT - len(render())
++    if remaining < 0:
++        raise ValueError('Actor context fixed schema exceeds its ASCII budget')
++    for index, (row, result) in enumerate(zip(events, chosen)):
++        budget = remaining // (len(events) - index)
++        command = result['command'] if isinstance(result['command'], str) else ''
++        prefix, used = [], 0
++        for char in command[:64]:
++            width = len(json.dumps(char, ensure_ascii=True)) - 2
++            if used + width > budget:
++                break
++            prefix.append(char)
++            used += width
++        row[-1] = ''.join(prefix)
++        remaining -= used
++    text = render()
++    if not text.isascii() or len(text) > _R21_ACTOR_CONTEXT_LIMIT:
++        raise ValueError('Actor context serialization escaped its ASCII budget')
++    return text
++
++
++def _r21_evidence_context(host, consumer):
++    if consumer not in ('actor', 'coach'):
++        raise ValueError('unknown evidence consumer')
++    history = list(host._r21_evidence_history)
++    if consumer == 'coach':
++        eligible = [r for r in history if (r['scene_epoch'], r['seq']) not in host._r21_coach_acked]
++        chosen = eligible[:_R21_CONTEXT_BATCH_LIMIT]
++    else:
++        # Actor requests have no conversation memory.  Seeing an event once
++        # must not remove it from the next Actor request.
++        eligible = history
++        chosen = eligible[-_R21_CONTEXT_BATCH_LIMIT:]
++    ids = tuple((r['scene_epoch'], r['seq']) for r in chosen)
++    rows = []
++    for result in chosen:
++        raw_state = result['attributable_action_effect']
++        # Do not copy arbitrary nested diagnostic fields into model prompts.
++        # The retained ledger row is exact; this is an explicit projection.
++        row = dict(event_id=[result['scene_epoch'], result['seq']],
++                   frames=[result['sent_frame'], result['effective_frame'], result['end_frame']],
++                   input_accepted=result['input_accepted'], visual_response=result['visual_response'],
++                   attributable_action_effect=raw_state,
++                   effect_state=raw_state if raw_state in ('EFFECT', 'NO_EFFECT') else 'UNKNOWN',
++                   score_or_progress_delta=result['score_or_progress_delta'], completed=result['completed'],
++                   current_scene=(result['scene_epoch'] == host.epoch
++                                  and result['crop_box'] == (list(host.crop) if host.crop is not None else None)))
++        score = row['score_or_progress_delta']
++        if score is not None and (type(score) not in (int, float) or not _math.isfinite(score)):
++            # Current production results are null.  A future structured score
++            # needs its own bounded, trusted schema; never turn it into pixels.
++            row['score_or_progress_delta'] = None
++            row['score_or_progress_not_rendered'] = True
++        if consumer == 'coach':
++            coverage = result['frame_coverage']
++            row['frame_coverage'] = ({key: coverage.get(key) for key in ('expected', 'present', 'full')}
++                                     if isinstance(coverage, dict) else None)
++            row['crop_box'] = result['crop_box']
++            row['calibration'] = result['calibration']
++        # Bound model-facing text only; the retained result keeps exact values.
++        limits = (('command', 96), ('reason', 96)) if consumer == 'actor' else (('command', 160), ('reason', 180))
++        for key, limit in limits:
++            value = str(result[key] or '')
++            row[key] = value[:limit]
++            if len(value) > limit:
++                row[key + '_truncated'] = True
++        rows.append(row)
++    packet = dict(consumer=consumer, events=rows, retained=len(history),
++                  pending_not_shown=max(0, len(eligible) - len(chosen)),
++                  history_evicted_total=host._r21_evidence_evicted,
++                  evicted_before_coach_ack_total=host._r21_evidence_evicted_before_ack)
++    text = ('FINALIZED_ACTION_EVIDENCE ' + json.dumps(packet, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
++            + '\nKeep input acceptance, visible pixels, attributable effect and score/progress separate. '
++              'UNKNOWN (including INSUFFICIENT_EVIDENCE) is not NO_EFFECT. '
++              'Visual response is not score/progress; null score/progress is unknown. '
++              'An event from an older scene/crop is historical evidence, not a current click target.')
++    return text, (host, ids)
++
++
++def _r21_coach_evidence_ticket(agent):
++    snapshot = getattr(agent, '_r21_coach_evidence_snapshot', None)
++    if (snapshot is None or snapshot[0] is not getattr(agent, '_be_host', None)
++            or snapshot[2] is not agent.convo):
++        return None
++    return snapshot
++
++
++def _r21_coach_evidence_context(agent):
++    host = agent._be_host
++    if host._r21_coach_convo is not agent.convo:
++        # An accepted reply belonged to the old conversation.  A new, empty
++        # conversation must be able to see the retained evidence again.
++        host._r21_coach_convo = agent.convo
++        host._r21_coach_acked.clear()
++    text, (_, ids) = _r21_evidence_context(host, 'coach')
++    agent._r21_coach_evidence_snapshot = (host, ids, agent.convo)
++    return text
++
++
++def _r21_ack_coach_evidence(agent, snapshot):
++    if snapshot is None:
++        return False
++    host, ids, convo = snapshot
++    if host is not getattr(agent, '_be_host', None) or convo is not agent.convo:
++        return False
++    # A reply may race with later finalized events.  Acknowledge only the IDs
++    # actually rendered into its request, never the current history frontier.
++    live_ids = {(r['scene_epoch'], r['seq']) for r in host._r21_evidence_history}
++    host._r21_coach_acked.update(event_id for event_id in ids if event_id in live_ids)
++    return True

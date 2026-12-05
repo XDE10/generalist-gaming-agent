@@ -1,0 +1,13 @@
+{
+  "schema": "gga_cpu_release_authority_record_v1",
+  "arm": "B0",
+  "candidate_commit": "46dedd2648b42a45c06964d5a4a58da45771931f",
+  "cpu_release": "CONDITIONAL_CPU_PASS_LOCAL_LAPTOP",
+  "authority": "Neon, as explicitly conveyed in the user's R21-07/R21-08 execution directive",
+  "recorded_client_date": "2026-12-05",
+  "original_release_decision_sha256": "8ca9e717fa7ffa9c6965212751ca4e5f4ed12b65a0a831bb05a2e413ab03c3d6",
+  "original_release_decision_pass": false,
+  "original_performance_numbers_modified": false,
+  "scope": "Conditional local laptop CPU release for B0; not an unconditional performance pass, G4 pass, score result, or C1/C2 release",
+  "next_gate": "C1/C2 final CPU closeout, then Neon registration_sha256 and separate authorization to start Colab G4"
+}

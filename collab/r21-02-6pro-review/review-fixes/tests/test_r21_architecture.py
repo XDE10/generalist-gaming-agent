@@ -198,6 +198,7 @@ def conversations(candidate):
                     require(c.trims == 1 and len(c.messages) == 6, '44K trim boundary lost retained pairs')
                     require(request_bodies[0]['messages'][1:-1] == original,
                             'trimming changed a worker-owned request snapshot')
+                    trimmed = c.snapshot()
                 new = agent.convo
                 release.set()
                 f.result(timeout=3)
@@ -207,11 +208,39 @@ def conversations(candidate):
                             'late worker reply contaminated a new conversation')
                     require(c.snapshot() == original, 'retired conversation accepted a late write')
                 else:
-                    require(len(c.messages) == 8 and c.messages[-1]['content'].startswith('SCREEN:'),
-                            'trim/append lost or duplicated a turn')
+                    require(c.snapshot() == trimmed and len(c.messages) == 6,
+                            'detached old-revision worker wrote into trimmed history')
+                    current = SimpleNamespace(frame=404, info=info)
+                    require(not ns['_ctl_adopt_coach'](agent, f, current, 20.2),
+                            'old-revision reply passed main-thread admission after trim')
+                    require(agent._coach_last_decision['reason'] == 'conversation'
+                            and c.snapshot() == trimmed and len(c.messages) == 6,
+                            'rejected old-revision reply changed retained history')
+                    # A valid request from the new revision must still make
+                    # progress.  Worker completion alone cannot append it.
+                    agent._rtc_obs = current
+                    fresh = ns['_ctl_start_coach'](agent, request, current, 20.2)
+                    fresh.result(timeout=3)
+                    require(coach.available() and c.snapshot() == trimmed,
+                            'new-revision worker committed before main-thread admission')
+                    require(request_bodies[1]['messages'][1:-1] == trimmed,
+                            'new-revision request did not use the retained six-message snapshot')
+                    require(threading.current_thread() is threading.main_thread(),
+                            'conversation property must adopt on the main thread')
+                    require(ns['_ctl_adopt_coach'](agent, fresh, SimpleNamespace(frame=408, info=info), 20.4),
+                            'current-revision reply could not commit after trim')
+                    require(len(c.messages) == 8 and c.snapshot()[:-2] == trimmed
+                            and c.messages[-1]['content'].startswith('SCREEN:'),
+                            'main-thread commit did not preserve six retained messages and append one pair')
+                    require(not ns['_ctl_adopt_coach'](agent, fresh, SimpleNamespace(frame=408, info=info), 20.4)
+                            and len(c.messages) == 8,
+                            'accepted reply appended twice')
                 completed[kind] += 1
         return dict(sequences=sum(completed.values()), per_event=completed,
-                    shared_request_mutations=0, late_retired_commits=0, stranded_worker_slots=0)
+                    shared_request_mutations=0, late_retired_commits=0, stranded_worker_slots=0,
+                    stale_trim_replies_rejected=completed['trim'],
+                    fresh_trim_replies_main_thread_committed=completed['trim'],
+                    duplicate_trim_commits_prevented=completed['trim'])
     finally:
         cleanup(ns)
 
@@ -455,7 +484,11 @@ def structure(candidate, baseline):
                  and isinstance(n.ctx,(ast.Store,ast.Del)) and isinstance(n.value,ast.Name)
                  and n.value.id in {'QwenAgent','CtlState'}]
     require(not remaining and not mutations, 'runtime wrapper or class monkeypatch survived flattening')
-    qwen = next(n for n in new_tree.body if isinstance(n,ast.ClassDef) and n.name=='QwenAgent')
+    owners = [n for n in new_tree.body if isinstance(n,ast.ClassDef) and n.name=='QwenAgent']
+    require(len(owners) == 1, 'QwenAgent must have one direct class definition')
+    qwen = owners[0]
+    methods = [n.name for n in qwen.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    require(len(methods) == len(set(methods)), 'direct QwenAgent methods must not overwrite each other')
     for name in ('_new_game','_send','_plan_request'):
         nodes = [n for n in qwen.body if isinstance(n,ast.FunctionDef) and n.name==name]
         require(len(nodes)==1, 'owner method must have one direct implementation: '+name)
@@ -499,15 +532,20 @@ def structure(candidate, baseline):
                 after_glue[node.lineno] = 'attestation alias'
             if names & {'pair_interact_cycle','work_and_shop_cycle'}:
                 after_glue[node.lineno] = 'class interface alias'
-    require(2*len(after_glue) <= len(before_glue), 'replacement glue did not shrink by at least half')
+    # R21-07 already flattened its wrappers.  Reapplying the historical 50%
+    # deletion target to a zero-glue baseline is not a current contract.  Keep
+    # strict zero-wrapper/write and unique-method checks plus an absolute bound.
+    require(len(after_glue) <= 32, 'direct integration glue exceeded the R21-08 ceiling of 32 lines')
     excerpts = lambda lines, counted: [dict(line=line, category=kind, source=lines[line-1])
                                        for line,kind in sorted(counted.items())]
     return dict(old_cell13_lines=len(old.splitlines()), new_cell13_lines=len(new.splitlines()),
                 old_wrapper_function_lines_including_relocated_business_logic=old_forwarding,
                 remaining_forwarding_function_lines=0,
                 eliminated_wrapper_names=[n.name for n in wrappers], remaining_runtime_class_writes=0,
+                unique_direct_owner_methods=len(methods), direct_glue_limit=32,
                 old_redundant_glue_lines=len(before_glue), new_direct_glue_lines=len(after_glue),
-                glue_reduction_fraction=1-len(after_glue)/len(before_glue),
+                glue_reduction_fraction=(1-len(after_glue)/len(before_glue) if before_glue else None),
+                historical_glue_ratio_enforced=False,
                 old_glue=excerpts(old_lines,before_glue), new_glue=excerpts(new_lines,after_glue),
                 scope='actual nonempty integration/dead-glue lines; relocated business bodies excluded; total cell includes new safety mechanisms')
 

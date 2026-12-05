@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import copy
 from concurrent.futures import Future
 from datetime import datetime, timezone
 import hashlib
@@ -56,6 +57,97 @@ def request_field(request, name):
     return ast.literal_eval(rows[0])
 
 
+def coach_ui_contract(ns, request, host, boxes=None):
+    """Validate the actual versioned wire contract, not a permissive fallback.
+
+    B0/C1 still promise the original ten-center/extent field.  Presence of the
+    C2 delivery helper requires its complete current-frame fourteen-row packet;
+    a missing new field is a failure, never a reason to accept the legacy one.
+    """
+    boxes = tuple(host.buttons if boxes is None else boxes)
+    modern = '_r21_ui_context' in ns
+    prefix = 'UI_CANDIDATES '
+    lines = [line[len(prefix):] for line in request[2].splitlines() if line.startswith(prefix)]
+    if not modern:
+        require(not lines, 'legacy Coach unexpectedly emitted a new UI contract')
+        rows = request_field(request, 'UI_BUTTONS(0..999)')
+        expected = [(x, y, x1-x0, y1-y0) for x,y,x0,y0,x1,y1 in boxes[:10]]
+        require(rows == expected, 'legacy Coach center or extent remapping')
+        return dict(cap=10, rows=rows, centers=tuple(row[:2] for row in rows), schema='legacy10')
+    require(len(lines) == 1, 'C2 Coach must emit exactly one current UI_CANDIDATES field')
+    require(not any(line.startswith('UI_BUTTONS(0..999): ') for line in request[2].splitlines()),
+            'C2 Coach retained a second, contradictory legacy UI field')
+    actual = json.loads(lines[0])
+    expected = dict(scene_epoch=host.epoch, observation_frame=host.frame,
+                    crop_box_frame_px=list(host.crop) if host.crop is not None else None,
+                    coordinate_space='CURRENT_CROP_0_999', id_base=0, order='CtlState.ui_buttons',
+                    columns=['id', 'cx', 'cy', 'x0', 'y0', 'x1', 'y1'],
+                    rows=[[i, *box] for i, box in enumerate(boxes[:14])],
+                    overflow=max(0, len(boxes)-14))
+    canonical = lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    require(canonical(actual) == canonical(expected),
+            'C2 Coach changed current crop/epoch/frame, zero-based order or exact center/enclosure geometry')
+    return dict(cap=14, rows=actual['rows'], centers=tuple(tuple(row[1:3]) for row in actual['rows']),
+                schema='current_crop14', packet=actual)
+
+
+def coach_ui_negative_mutations(ns, request, host, boxes=None):
+    """Show that truncation, stale identity and remapping cannot pass the check."""
+    valid = coach_ui_contract(ns, request, host, boxes)
+    modern = valid['cap'] == 14
+    payload = valid['packet'] if modern else valid['rows']
+    prefix = 'UI_CANDIDATES ' if modern else 'UI_BUTTONS(0..999): '
+    mutations = []
+
+    def altered(name, edit):
+        value = copy.deepcopy(payload)
+        edit(value)
+        mutations.append((name, value))
+
+    if valid['rows']:
+        if modern:
+            altered('truncated', lambda p: p['rows'].pop())
+            altered('wrong_id', lambda p: p['rows'][0].__setitem__(0, p['rows'][0][0]+1))
+            altered('wrong_center', lambda p: p['rows'][0].__setitem__(1, p['rows'][0][1]+1))
+            altered('wrong_enclosure', lambda p: p['rows'][0].__setitem__(3, p['rows'][0][3]+1))
+            if len(valid['rows']) > 1:
+                altered('reordered', lambda p: p['rows'].reverse())
+        else:
+            altered('truncated', lambda p: p.pop())
+            altered('wrong_center', lambda p: p.__setitem__(0, (p[0][0]+1, *p[0][1:])))
+            altered('wrong_extent', lambda p: p.__setitem__(0, (*p[0][:2], p[0][2]+1, p[0][3])))
+            if len(valid['rows']) > 1:
+                altered('reordered', lambda p: p.reverse())
+    if modern:
+        for name, key, value in (
+            ('wrong_space', 'coordinate_space', 'FULL_VIEWPORT_PIXELS'),
+            ('wrong_id_base', 'id_base', 1),
+            ('wrong_columns', 'columns', ['id', 'cy', 'cx', 'x0', 'y0', 'x1', 'y1']),
+            ('stale_frame', 'observation_frame', host.frame-1),
+            ('wrong_epoch', 'scene_epoch', host.epoch+1),
+            ('wrong_crop', 'crop_box_frame_px', None if host.crop is not None else [1, 2, 3, 4]),
+            ('wrong_overflow', 'overflow', payload['overflow']+1),
+        ):
+            altered(name, lambda p, key=key, value=value: p.__setitem__(key, value))
+    for name, value in mutations:
+        rendered = json.dumps(value, separators=(',', ':')) if modern else repr(value)
+        changed = list(request)
+        changed[2] = '\n'.join(prefix + rendered if line.startswith(prefix) else line
+                               for line in request[2].splitlines())
+        try:
+            coach_ui_contract(ns, changed, host, boxes)
+        except AssertionError:
+            continue
+        raise AssertionError('Coach UI mutation escaped the versioned contract: ' + name)
+    duplicated = list(request)
+    duplicated[2] += '\n' + next(line for line in request[2].splitlines() if line.startswith(prefix))
+    try:
+        coach_ui_contract(ns, duplicated, host, boxes)
+    except AssertionError:
+        return len(mutations) + 1
+    raise AssertionError('duplicate Coach UI field escaped the versioned contract')
+
+
 def current_coach_request(ns):
     agent, info = new_agent(ns, command='')
     pixels = panel([(5,10,17,16,80), (28,22,42,29,80)])
@@ -74,25 +166,28 @@ def current_coach_request(ns):
     agent.step(fixture_observation(404, info, pixels), TOOLS)
     require(len(captured) == 1, 'real Agent.step did not deliver one request to Coach start')
     host = q._be_host
-    expected = [(cx,cy,x1-x0,y1-y0) for cx,cy,x0,y0,x1,y1 in host.buttons[:10]]
-    require(request_field(captured[0], 'UI_BUTTONS(0..999)') == expected, 'Coach UI differs from current host boxes')
+    current = coach_ui_contract(ns, captured[0], host)
+    expected = current['rows']
+    negative_checks = coach_ui_negative_mutations(ns, captured[0], host)
     require(request_field(captured[0], 'UNBLOCKED_DIRS') == list(host.dirs), 'Coach directions differ from current host evidence')
     require(bool(expected), 'synthetic current frame must provide at least one UI proposal')
-    # Exercise the same mounted _plan_request wrapper with more than ten current
+    # Exercise the same direct _plan_request implementation with fourteen current
     # boxes, then empty evidence. No stale cached prompt values may survive.
-    host.buttons = tuple((50+60*i,300,40+60*i,280,60+60*i,320) for i in range(12))
+    host.buttons = tuple((50+60*i,300,40+60*i,280,60+60*i,320) for i in range(14))
     host.dirs = ('ArrowDown',)
     refreshed = q._plan_request(info,20.2,'')
-    ten = request_field(refreshed, 'UI_BUTTONS(0..999)')
-    require(ten == [(50+60*i,300,20,40) for i in range(10)], 'current first-ten bound or width/height formatting failed')
+    updated = coach_ui_contract(ns, refreshed, host)
+    require(len(updated['rows']) == updated['cap'], 'current versioned candidate bound was not exercised')
+    negative_checks += coach_ui_negative_mutations(ns, refreshed, host)
     require(request_field(refreshed, 'UNBLOCKED_DIRS') == ['ArrowDown'], 'old directions leaked into refreshed request')
     host.buttons = (); host.dirs = ()
     empty = q._plan_request(info,20.2,'')
-    require(request_field(empty, 'UI_BUTTONS(0..999)') == [] and request_field(empty, 'UNBLOCKED_DIRS') == [],
+    require(coach_ui_contract(ns, empty, host)['rows'] == [] and request_field(empty, 'UNBLOCKED_DIRS') == [],
             'empty host evidence must remain explicitly empty')
-    return {'entry_path':'Agent.step -> mounted _plan_request -> captured BackgroundCoach.start',
+    return {'entry_path':'Agent.step -> direct _plan_request -> captured BackgroundCoach.start',
             'current_frame_boxes':expected, 'current_frame_directions':list(('ArrowLeft','ArrowUp')),
-            'first_ten_refreshed':ten, 'empty_fields_explicit':True,
+            'refreshed_candidates':updated['rows'], 'coach_cap':updated['cap'],
+            'negative_ui_mutations_rejected':negative_checks, 'empty_fields_explicit':True,
             'request_text':captured[0][2], 'real_model_called':False}
 
 
@@ -337,31 +432,35 @@ def generic_candidate_bounds(ns):
     require(len(matched) == 14, 'fourteen proposals must represent fourteen distinct real cells')
     agent, info = new_agent(ns, command='')
     q = agent.gemma
+    # A production Coach sees a source observation before it can mount code.
+    # Establish the real crop/SDK epoch through Agent.step first: mounting on
+    # a cold (None-crop) fixture would correctly expire at the first frame.
+    agent.step(fixture_observation(400, info, pixels), TOOLS)
     controller = "def control(s):\n    s.mem['ui'] = list(s.ui_buttons)\n    return ''"
     q._ctl_advice('CODE:\n'+controller)
     require(q.ctl is not None and q.ctl.src == controller,
             'coordinate observer must mount through the real controller advice parser')
-    agent.step(fixture_observation(400, info, pixels), TOOLS)
+    agent.step(fixture_observation(404, info, pixels), TOOLS)
     require(np.array_equal(q.ctl_vnow, pixels), 'production controller view differs from the known lattice')
     require(q._be_host.buttons == boxes, 'production ledger lost or remapped a real lattice candidate')
     observed = tuple(q.ctl.mem.get('ui', ()))
     require(observed == centers and len(observed) == 14,
             'real Controller.call/CtlState must preserve all fourteen centers in order')
-    request = q._plan_request(info, 20., '')
-    coach = request_field(request, 'UI_BUTTONS(0..999)')
-    expected = [(x,y,x1-x0,y1-y0) for x,y,x0,y0,x1,y1 in boxes[:10]]
-    require(len(coach) == 10 and coach == expected,
-            'actual Coach request must keep exactly the first ten centers and extents')
-    require(tuple((b[0],b[1]) for b in coach) == observed[:10],
+    request = q._plan_request(info, 20.2, '')
+    coach = coach_ui_contract(ns, request, q._be_host, boxes)
+    require(len(coach['rows']) == coach['cap'], 'actual Coach request lost the versioned candidate bound')
+    require(coach['centers'] == observed[:coach['cap']],
             'controller and Coach coordinates are on different grids or in a different order')
+    negative_checks = coach_ui_negative_mutations(ns, request, q._be_host, boxes)
     require(declaration in request[0], 'actual Coach system prompt lacks the verified controller declaration')
     require(q._be_host.buttons == boxes and tuple(q.ctl.mem['ui']) == centers,
             'constructing the Coach request must not truncate or mutate controller evidence')
     return {'declared_controller_cap':14, 'real_grid_candidates':boxes,
             'distinct_interior_cells':len(matched), 'actual_controller_centers':observed,
-            'actual_coach_first_ten':coach, 'coach_cap':10,
-            'entry_path':'synthetic grid -> Agent.step -> ledger -> Controller.call/CtlState -> mounted _plan_request',
-            'candidate_or_state_injection':False, 'real_model_called':False}
+            'actual_coach_rows':coach['rows'], 'coach_cap':coach['cap'],
+            'negative_ui_mutations_rejected':negative_checks,
+            'entry_path':'synthetic grid -> Agent.step -> ledger -> Controller.call/CtlState -> direct _plan_request',
+            'mount_after_source_observation':True, 'candidate_or_state_injection':False, 'real_model_called':False}
 
 
 CASES=[

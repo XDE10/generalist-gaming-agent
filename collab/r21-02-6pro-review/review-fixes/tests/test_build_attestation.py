@@ -36,10 +36,90 @@ def verify_export(root: Path, manifest: dict, reference: dict) -> None:
             raise ValueError('actual export bytes differ: ' + relative)
 
 
+def readiness_attestation(baseline: Path, candidate: Path, manifest: dict) -> dict:
+    """Keep B0's original attestation, then independently attest the new layer.
+
+    Cell 20 remains byte-frozen. Its prefix hashes are historical B0 provenance;
+    the current prefix is independently rebuilt and bound by readiness_proof.
+    """
+    import build_g4_readiness as readiness
+    frozen = readiness.DEFAULT_SOURCE_BUNDLE
+    if (digest(frozen / 'entry.ipynb') != readiness.DEFAULT_NOTEBOOK_SHA256 or
+            digest(frozen / 'manifest.json') != readiness.DEFAULT_MANIFEST_SHA256 or
+            json.loads((frozen / 'manifest.json').read_bytes()).get('build_method') == 'R21_G4_readiness_postbuild'):
+        raise ValueError('readiness attestation requires exact legacy B0 before recursion')
+    parent = run(baseline, frozen / 'entry.ipynb')
+    rows = [dict(row, name='b0/' + row['name']) for row in parent['checks']]
+    expected = digest(candidate)
+    stage = manifest['readiness_stage']
+    if stage not in ('freshness', 'combined'):
+        raise ValueError('unknown readiness stage')
+    with tempfile.TemporaryDirectory(prefix='r21-readiness-attestation-') as tmp:
+        roots = [Path(tmp) / name for name in ('first', 'second')]
+        rebuilt = [readiness.build(frozen, root, readiness.DEFAULT_NOTEBOOK_SHA256,
+                                  readiness.DEFAULT_PARENT_COMMIT,
+                                  readiness.DEFAULT_MANIFEST_SHA256, stage=stage)
+                   for root in roots]
+        def closure(root):
+            return {p.relative_to(root).as_posix(): digest(p)
+                    for p in root.rglob('*') if p.is_file()}
+        closures = [closure(root) for root in roots]
+        actual = closure(candidate.parent)
+        rows.append(dict(name='readiness_two_clean_builds_and_committed_closure',
+                         passed=closures[0] == closures[1] == actual,
+                         files=len(actual), expected_sha256=expected))
+        verify_export(candidate.parent, manifest, rebuilt[0])
+        rows.append(dict(name='readiness_actual_exports_consistent', passed=True))
+        rejected = []
+        for relative in ['agent.py'] + ['agent_modules/' + n + '.py' for n in readiness.MODULES]:
+            path = roots[0] / relative
+            original = path.read_bytes()
+            try:
+                path.write_bytes(original + b'\n# synthetic readiness tamper\n')
+                verify_export(roots[0], rebuilt[0], rebuilt[1])
+            except ValueError:
+                rejected.append(relative)
+            finally:
+                path.write_bytes(original)
+        rows.append(dict(name='readiness_export_tampering_rejected',
+                         passed=len(rejected) == 5, rejected=rejected))
+    before = json.loads((frozen / 'entry.ipynb').read_bytes())
+    after = json.loads(candidate.read_bytes())
+    changed = [i for i, (a, b) in enumerate(zip(before['cells'], after['cells'])) if a != b]
+    rows.append(dict(name='readiness_changes_only_decision_cells',
+                     passed=changed == [10, 13] and len(before['cells']) == len(after['cells'])
+                     and all({k:v for k,v in before['cells'][i].items() if k != 'source'} ==
+                             {k:v for k,v in after['cells'][i].items() if k != 'source'} for i in changed),
+                     changed_cells=changed))
+    cell20 = readiness.source(after, 20)
+    rows.append(dict(name='readiness_cell20_byte_frozen',
+                     passed=cell20 == readiness.source(before, 20)
+                     and readiness.digest_bytes(cell20.encode()) == manifest['frozen_cell20_sha256']))
+    current = [{'cell':i, 'sha256':readiness.digest_bytes(readiness.source(after, i).encode())}
+               for i, c in enumerate(after['cells'][:20]) if c['cell_type'] == 'code']
+    proof = manifest['readiness_proof']
+    rows.append(dict(name='readiness_external_prefix_hashes_current',
+                     passed=current == proof['retained_code_sha256']
+                     and proof['input_notebook_sha256'] == readiness.DEFAULT_NOTEBOOK_SHA256
+                     and proof['input_manifest_sha256'] == readiness.DEFAULT_MANIFEST_SHA256
+                     and proof['input_bundle_commit_claim'] == readiness.DEFAULT_PARENT_COMMIT
+                     and proof['frozen_cell20_sha256'] == manifest['frozen_cell20_sha256']))
+    rows.append(dict(name='readiness_hot_functions_byte_identical',
+                     passed=readiness.protected_geometry(readiness.source(before, 13)) ==
+                            readiness.protected_geometry(readiness.source(after, 13))))
+    check_identity(candidate, manifest)
+    rows.append(dict(name='readiness_source_manifest_identity', passed=True))
+    return dict(candidate_sha256=expected, test_sha256=digest(__file__), checks=rows,
+                passed=sum(row['passed'] for row in rows), total=len(rows),
+                scope='B0 original checks plus frozen Cell20 and independent readiness rebuild; CPU source only')
+
+
 def run(baseline: Path, candidate: Path) -> dict:
     rows=[]
     expected=digest(candidate)
     manifest=json.loads(candidate.with_name('manifest.json').read_text())
+    if manifest.get('build_method') == 'R21_G4_readiness_postbuild':
+        return readiness_attestation(baseline, candidate, manifest)
     with tempfile.TemporaryDirectory(prefix='r21-build-test-') as tmp:
         root=Path(tmp)
         first=build(baseline,root/'first')

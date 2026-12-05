@@ -1,0 +1,447 @@
+{
+  "candidate_origin": "independent_R21_review_build",
+  "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+  "source_archive_sha256": "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996",
+  "candidate_sha256": "a1637e78589c4f8b07b5f520c717a5bf9cef0303099cefcb671740bb75136c71",
+  "authorized_parent_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+  "predecessor_candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+  "review_revision": "R21-08-G4-readiness",
+  "cumulative_patch_base": "frozen original f0f8910f; prior R21 transforms, flat classes, exact evidence snapshots and R21-07 visual geometry",
+  "predecessor_path": "history/0aca786d/entry.ipynb",
+  "agent_export_sha256": "ab62ae93394ce1781cf376751e042115a96f866155b3be1371230a7f6ebb344e",
+  "changed_cells": [
+    10,
+    13
+  ],
+  "patches": [
+    {
+      "path": "patches/rtc_patch.py",
+      "sha256": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac"
+    },
+    {
+      "path": "patches/causal_patch.py",
+      "sha256": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e"
+    },
+    {
+      "path": "patches/g1_patch.py",
+      "sha256": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170"
+    },
+    {
+      "path": "patches/g23_patch.py",
+      "sha256": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871"
+    },
+    {
+      "path": "patches/g4_patch.py",
+      "sha256": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7"
+    },
+    {
+      "path": "patches/r21_hotpath.py",
+      "sha256": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57"
+    },
+    {
+      "path": "patches/r21_causality.py",
+      "sha256": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d"
+    },
+    {
+      "path": "patches/r21_contracts.py",
+      "sha256": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9"
+    },
+    {
+      "path": "patches/r21_lifecycle.py",
+      "sha256": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc"
+    },
+    {
+      "path": "patches/r21_refactor.py",
+      "sha256": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88"
+    },
+    {
+      "path": "patches/r21_07_evidence.py",
+      "sha256": "f2434b6a0f0fa547a1e964b97af21f7c572525c0c55bb81c57242f05fc78f8cb"
+    },
+    {
+      "path": "patches/r21_07_perception.py",
+      "sha256": "161674bcb7ddc60ea7353b39062c0cc450e2656fc3440f3a6c081a23a27c490b"
+    },
+    {
+      "path": "patches/r21_07_ui_detector.py",
+      "sha256": "9a58f4877fc964854fc9330b514b1b0b7f0af45246dc792d70130eb04f1c3be5",
+      "role": "r21_07_be_ui_candidates"
+    }
+  ],
+  "builder_sha256": "1e92419c94c8e104bfb24dd2364e61661d2680e717f38c36fb9a88d9f285c363",
+  "acceptance_environment": {
+    "GGA_RTC_PREFETCH": "1",
+    "GGA_RTC_OPEN_HOLD_FIX": "1",
+    "GGA_BORROWED_EYES_CTL": "1",
+    "GGA_EYES_R4": "1",
+    "GGA_DEFEAT_MODAL_HANDOFF": "0",
+    "GGA_CONTROLLER_AUDIT": "1"
+  },
+  "coach_think": 2000,
+  "code_cells": [
+    {
+      "cell": 6,
+      "sha256": "38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206",
+      "lines": 70,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [
+        "contextlib",
+        "io",
+        "json",
+        "numpy",
+        "os",
+        "pathlib",
+        "random",
+        "subprocess",
+        "sys",
+        "threading",
+        "time",
+        "warnings"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 8,
+      "sha256": "0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac",
+      "lines": 501,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [
+        "concurrent",
+        "contextlib",
+        "copy",
+        "glob",
+        "hashlib",
+        "json",
+        "os",
+        "pathlib",
+        "re",
+        "shlex",
+        "shutil",
+        "signal",
+        "socket",
+        "subprocess",
+        "sys",
+        "tarfile",
+        "threading",
+        "time",
+        "urllib",
+        "zipfile"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 10,
+      "sha256": "fc3db337257fd8b8e3eb17791e78e98658561b9be161be55525e4c73a5b8ac57",
+      "lines": 562,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [
+        "PIL",
+        "base64",
+        "concurrent",
+        "contextlib",
+        "copy",
+        "http",
+        "io",
+        "json",
+        "os",
+        "re",
+        "select",
+        "signal",
+        "socket",
+        "threading",
+        "time",
+        "urllib",
+        "uuid"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 13,
+      "sha256": "784e62bdbf5e95241d1d694ac1242b8daf4cfbc98e7accc4c5f8506630ec6996",
+      "lines": 4669,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [
+        "PIL",
+        "ast",
+        "builtins",
+        "collections",
+        "concurrent",
+        "contextlib",
+        "dataclasses",
+        "gga",
+        "hashlib",
+        "io",
+        "math",
+        "numpy",
+        "os",
+        "random",
+        "re",
+        "sys",
+        "time"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [
+        {
+          "line": 842,
+          "call": "compile"
+        }
+      ],
+      "dynamic_executor_references": [
+        {
+          "line": 842,
+          "name": "exec"
+        },
+        {
+          "line": 842,
+          "name": "compile"
+        }
+      ]
+    },
+    {
+      "cell": 14,
+      "sha256": "ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c",
+      "lines": 2,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 15,
+      "sha256": "e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330",
+      "lines": 169,
+      "compiled": true,
+      "writefile_target": "/kaggle/working/o1/o1_perception.py",
+      "import_roots": [
+        "PIL",
+        "collections",
+        "colorsys",
+        "io"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 16,
+      "sha256": "2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7",
+      "lines": 302,
+      "compiled": true,
+      "writefile_target": "/kaggle/working/o1/o1_actions.py",
+      "import_roots": [
+        "dataclasses",
+        "gga",
+        "o1_perception",
+        "re"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 17,
+      "sha256": "3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0",
+      "lines": 143,
+      "compiled": true,
+      "writefile_target": "/kaggle/working/o1/o1_pickers.py",
+      "import_roots": [
+        "PIL",
+        "io",
+        "o1_perception",
+        "random",
+        "time"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 18,
+      "sha256": "461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f",
+      "lines": 254,
+      "compiled": true,
+      "writefile_target": "/kaggle/working/o1/o1_agent.py",
+      "import_roots": [
+        "concurrent",
+        "gga",
+        "json",
+        "o1_actions",
+        "o1_perception",
+        "os",
+        "sys",
+        "time",
+        "traceback"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 19,
+      "sha256": "454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c",
+      "lines": 119,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [
+        "dataclasses",
+        "o1_actions",
+        "o1_agent",
+        "o1_perception",
+        "time"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [],
+      "dynamic_executor_references": []
+    },
+    {
+      "cell": 20,
+      "sha256": "91b99702cefd4035f533a41a8eff5be08609eb66f274910e0aa99609e0f6a2a2",
+      "lines": 53,
+      "compiled": true,
+      "writefile_target": null,
+      "import_roots": [
+        "hashlib",
+        "importlib",
+        "kaggle_evaluation",
+        "urllib"
+      ],
+      "identity_control_flow": [],
+      "dynamic_execution": [
+        {
+          "line": 16,
+          "call": "_r21_importlib.import_module"
+        }
+      ],
+      "dynamic_executor_references": []
+    }
+  ],
+  "emitted_module_sha256": {
+    "o1_perception": "b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8",
+    "o1_actions": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+    "o1_pickers": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+    "o1_agent": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"
+  },
+  "detector_function_physical_lines": {
+    "_be_rgb_int16": 9,
+    "_be_grid_candidates": 139,
+    "_be_foreground_components": 68,
+    "_be_normalize_box": 6,
+    "_be_rectangle_scan": 46,
+    "be_ui_candidates": 67
+  },
+  "detector_file_physical_lines": 345,
+  "note": "Inherited fields describe the R21 parent; input_file_sha256 binds exact input bytes. No claim that this new bundle is committed, pushed, released, or tested on G4.",
+  "build_method": "R21_G4_readiness_postbuild",
+  "readiness_stage": "freshness",
+  "input_bundle_commit_claim": "46dedd2648b42a45c06964d5a4a58da45771931f",
+  "input_file_sha256": {
+    "entry.ipynb": "06b37a8602f81280dc34e19ed476578d5827edf16321ddd3ed5c72e224de047d",
+    "agent.py": "13f23ae5f3ebd789c4c77a50d7200fc96f082ef65016a31040b6a2e5d46f66a8",
+    "manifest.json": "c6a19d0f72e968f2d6ad3c20f2482e24f6189798b10a7207a93f898aef1e49b2",
+    "agent_modules/o1_perception.py": "b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8",
+    "agent_modules/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+    "agent_modules/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+    "agent_modules/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10"
+  },
+  "independently_pinned_input_manifest_sha256": "c6a19d0f72e968f2d6ad3c20f2482e24f6189798b10a7207a93f898aef1e49b2",
+  "readiness_transforms": [
+    {
+      "path": "patches/r21_g4_freshness.py",
+      "sha256": "b09668bcb2be90f76ae8cfe35e1e0aa652401e041862ead2fa570fb499bfeb1e"
+    }
+  ],
+  "readiness_proof": {
+    "arm": "r21-02-independent-6pro-review",
+    "candidate_origin": "independent_R21_review_build",
+    "baseline_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+    "source_archive_sha256": "308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996",
+    "authorized_parent_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+    "predecessor_candidate_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+    "review_revision": "R21-08-G4-readiness",
+    "retained_prefix_cells": 20,
+    "retained_code_sha256": [
+      {
+        "cell": 6,
+        "sha256": "38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206"
+      },
+      {
+        "cell": 8,
+        "sha256": "0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac"
+      },
+      {
+        "cell": 10,
+        "sha256": "fc3db337257fd8b8e3eb17791e78e98658561b9be161be55525e4c73a5b8ac57"
+      },
+      {
+        "cell": 13,
+        "sha256": "784e62bdbf5e95241d1d694ac1242b8daf4cfbc98e7accc4c5f8506630ec6996"
+      },
+      {
+        "cell": 14,
+        "sha256": "ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c"
+      },
+      {
+        "cell": 15,
+        "sha256": "e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330"
+      },
+      {
+        "cell": 16,
+        "sha256": "2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7"
+      },
+      {
+        "cell": 17,
+        "sha256": "3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0"
+      },
+      {
+        "cell": 18,
+        "sha256": "461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f"
+      },
+      {
+        "cell": 19,
+        "sha256": "454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c"
+      }
+    ],
+    "sample_dispatch": false,
+    "acceptance_environment": {
+      "GGA_RTC_PREFETCH": "1",
+      "GGA_RTC_OPEN_HOLD_FIX": "1",
+      "GGA_BORROWED_EYES_CTL": "1",
+      "GGA_EYES_R4": "1",
+      "GGA_DEFEAT_MODAL_HANDOFF": "0",
+      "GGA_CONTROLLER_AUDIT": "1"
+    },
+    "coach_think": 2000,
+    "enabled_by_default": true,
+    "cpu_release_status": "BLOCK_NEW_BUILD_UNRELEASED",
+    "production_dependency_closure_verified": false,
+    "proof_scope": "source/runtime identity only; no CPU release, Linux SDK, model closure, or score verdict",
+    "build_method": "R21_G4_readiness_postbuild",
+    "readiness_stage": "freshness",
+    "input_bundle_commit_claim": "46dedd2648b42a45c06964d5a4a58da45771931f",
+    "input_notebook_sha256": "06b37a8602f81280dc34e19ed476578d5827edf16321ddd3ed5c72e224de047d",
+    "input_manifest_sha256": "c6a19d0f72e968f2d6ad3c20f2482e24f6189798b10a7207a93f898aef1e49b2",
+    "readiness_transforms": [
+      {
+        "path": "patches/r21_g4_freshness.py",
+        "sha256": "b09668bcb2be90f76ae8cfe35e1e0aa652401e041862ead2fa570fb499bfeb1e"
+      }
+    ],
+    "frozen_cell20_sha256": "91b99702cefd4035f533a41a8eff5be08609eb66f274910e0aa99609e0f6a2a2",
+    "cell20_declaration_scope": "unchanged B0 provenance; current prefix is attested by this external proof"
+  },
+  "frozen_cell20_sha256": "91b99702cefd4035f533a41a8eff5be08609eb66f274910e0aa99609e0f6a2a2",
+  "cpu_release_status": "BLOCK_NEW_BUILD_UNRELEASED",
+  "production_dependency_closure_verified": false
+}

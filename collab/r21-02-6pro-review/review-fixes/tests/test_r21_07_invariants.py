@@ -21,6 +21,7 @@ import numpy as np
 from PIL import Image
 
 from runtime_loader import Action, Observation, TOOLS, cleanup, load_notebook, new_agent
+from test_g23 import coach_ui_contract, coach_ui_negative_mutations
 
 
 SEED = 210707
@@ -319,7 +320,7 @@ def coordinate_consumers(ns, trials):
     q._ctl_brief = lambda el: ''
     q._convo_trim = lambda info, el: None
     q.prev_small = np.zeros((54, 96), np.float32)
-    kept = removed = 0
+    kept = removed = negative_ui_checks = 0
     for i in range(trials):
         host = ns['EvidenceLedger']()
         now = 400+4*(i % 20)
@@ -341,11 +342,10 @@ def coordinate_consumers(ns, trials):
         check(consumer.ui_buttons == tuple(b[:2] for b in expected), 'controller center remapping')
         q._be_host = host
         request = q._plan_request(INFO, now/20, '')
-        field = [line.split(': ', 1)[1] for line in request[2].splitlines()
-                 if line.startswith('UI_BUTTONS(0..999): ')]
-        check(len(field) == 1, 'multiple current UI fields')
-        check(ast.literal_eval(field[0]) == [(x, y, x1-x0, y1-y0) for x,y,x0,y0,x1,y1 in expected[:10]],
-              'Coach center or extent remapping')
+        field = coach_ui_contract(ns, request, host, expected)
+        check(field['centers'] == tuple(b[:2] for b in expected[:field['cap']]),
+              'Coach and controller current centers or ordering differ')
+        negative_ui_checks += coach_ui_negative_mutations(ns, request, host, expected)
         x0, y0 = rng.randrange(100), rng.randrange(100)
         width, height = rng.randrange(1, 2001), rng.randrange(1, 1201)
         box = (x0, y0, x0+width, y0+height)
@@ -355,7 +355,9 @@ def coordinate_consumers(ns, trials):
             wanted = (round(x0+x*(width-1)/999), round(y0+y*(height-1)/999))
             check(actual == wanted and x0 <= actual[0] < x0+width and y0 <= actual[1] < y0+height,
                   ('Compiler crop endpoint', i, actual, wanted))
-    return dict(trials=trials, kept=kept, cooled=removed, coach_cap=10, controller_centers_exact=True,
+    return dict(trials=trials, kept=kept, cooled=removed, coach_cap=field['cap'],
+                coach_ui_contract=field['schema'], negative_ui_mutations_rejected=negative_ui_checks,
+                controller_centers_exact=True,
                 cooling_units='0..999 normalized 35-unit buckets, Chebyshev bucket radius 1; not physical pixels',
                 compiler_mapping='round(crop_origin + normalized*(crop_size-1)/999)')
 

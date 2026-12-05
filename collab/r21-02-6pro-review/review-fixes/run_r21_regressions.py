@@ -59,6 +59,17 @@ def run(candidate, output, jobs=1, only=(), candidate_sha=None):
     if any(name == 'r21_m2_properties' for name, _, _ in plan):
         pinned_paths.add(HERE / 'r21_07_performance_gate.py')
     pinned_paths.update((HERE / 'patches').glob('*.py'))
+    # Pin local import dependencies as well as the selected test entrypoints.
+    pinned_paths.update(HERE.glob('*.py'))
+    pinned_paths.update((HERE / 'tests').glob('*.py'))
+    if json.loads(manifest.read_bytes()).get('build_method') == 'R21_G4_readiness_postbuild':
+        pinned_paths.add(HERE / 'build_g4_readiness.py')
+        pinned_paths.update(path for path in candidate.parent.rglob('*') if path.is_file())
+        frozen_root = HERE / 'eyes-r4-fix'
+        pinned_paths.update(frozen_root / name for name in ('entry.ipynb', 'agent.py', 'manifest.json'))
+        for name in ('o1_perception', 'o1_actions', 'o1_pickers', 'o1_agent'):
+            pinned_paths.add(frozen_root / 'agent_modules' / (name + '.py'))
+            pinned_paths.add(candidate.parent / 'agent_modules' / (name + '.py'))
     pinned = {str(path): sha(path) for path in sorted(pinned_paths)}
     repo = Path(subprocess.check_output(['git', '-C', str(HERE), 'rev-parse', '--show-toplevel'], text=True).strip())
     if candidate_sha is not None:

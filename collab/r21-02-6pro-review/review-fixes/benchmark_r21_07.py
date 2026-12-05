@@ -68,7 +68,9 @@ def register(args, out):
               "wip137": args.wip.read_bytes(), "candidate": args.notebook.read_bytes()}
     require(sha(bodies["baseline"]) == BASELINE_NOTEBOOK_SHA256, "baseline bytes are not 0aca786d")
     require(sha(bodies["wip137"]) == WIP_NOTEBOOK_SHA256, "WIP notebook identity")
-    require(bodies["candidate"] == git_bytes(args.repo, args.candidate_sha, NOTEBOOK_REPO_PATH), "candidate differs from frozen commit")
+    candidate_path = getattr(args, "candidate_repo_path", NOTEBOOK_REPO_PATH)
+    require(candidate_path in (NOTEBOOK_REPO_PATH, "collab/r21-08-g4-readiness/builds/c2/entry.ipynb"), "unregistered candidate notebook path")
+    require(bodies["candidate"] == git_bytes(args.repo, args.candidate_sha, candidate_path), "candidate differs from frozen commit")
     attachment = args.wip_detector.read_bytes()
     require(sha(attachment) == WIP_DETECTOR_SHA256, "WIP detector attachment identity")
     annotations = (args.handoff.parent / "evidence/m2_visual_annotations.json").read_bytes()
@@ -102,6 +104,7 @@ def register(args, out):
         stream = io.BytesIO(); spec["image"].save(stream, format="JPEG", quality=85)
         images[box] = {"image": spec["image"], "raw": stream.getvalue()}
     reg = {"schema": SCHEMA, "baseline_commit": BASELINE_COMMIT, "candidate_commit": args.candidate_sha,
+           "candidate_notebook_repo_path": candidate_path, "baseline_notebook_repo_path": NOTEBOOK_REPO_PATH,
            "sources": source, "wip_attachment_detector_sha256": WIP_DETECTOR_SHA256,
            "source_commit_bindings": source_commit_bindings,
            "m2_annotations_sha256": sha(annotations), "admitted_pack_viewports_sha256": sha(viewports),
@@ -441,6 +444,7 @@ def run_m2(reg, handoff, out):
             checks.append({"name": "supplemental_low_contrast_internal_cells:" + identity,
                            "unique_matches": count, "minimum": 3, "passed": count >= 3})
     result = {"schema": "gga.r21-07.ui68-production.v1", "candidate_commit": reg["candidate_commit"],
+              "candidate_notebook_repo_path": reg["candidate_notebook_repo_path"],
               "decision": "PASS" if all(c["passed"] for c in checks) else "BLOCK", "checks": checks, "arms": arms,
               "target_zero_le_2": candidate["zero_candidates"] <= 2, "manifest_sha256": MANIFEST_SHA,
               "annotations_sha256": reg["m2_annotations_sha256"],
@@ -463,6 +467,7 @@ if __name__ == "__main__":
     parser.add_argument("notebook", type=Path)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--candidate-sha", required=True)
+    parser.add_argument("--candidate-repo-path", choices=(NOTEBOOK_REPO_PATH, "collab/r21-08-g4-readiness/builds/c2/entry.ipynb"), default=NOTEBOOK_REPO_PATH)
     parser.add_argument("--wip", type=Path, required=True)
     parser.add_argument("--wip-detector", type=Path, required=True)
     parser.add_argument("--legacy-verifier", type=Path, required=True)
