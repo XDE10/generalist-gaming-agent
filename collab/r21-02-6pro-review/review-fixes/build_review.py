@@ -25,7 +25,7 @@ PREVIOUS_CANDIDATE_SHA = "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff
 PREDECESSOR_PATH = "history/0aca786d/entry.ipynb"
 INCREMENTAL_PATCH = "from-0aca786d.patch"
 PATCH_SEQUENCE = ("rtc_patch", "causal_patch", "g1_patch", "g23_patch", "g4_patch",
-                  "r21_hotpath", "r21_causality", "r21_contracts", "r21_lifecycle", "r21_refactor", "r21_07_evidence")
+                  "r21_hotpath", "r21_causality", "r21_contracts", "r21_lifecycle", "r21_refactor", "r21_07_evidence", "r21_07_perception")
 R21_07_UI_DETECTOR = HERE / "patches" / "r21_07_ui_detector.py"
 
 

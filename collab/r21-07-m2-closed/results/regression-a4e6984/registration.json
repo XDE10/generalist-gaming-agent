@@ -1,0 +1,203 @@
+{
+  "candidate_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+  "candidate_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+  "agent_sha256": "225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5",
+  "python": "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+  "tests": [
+    {
+      "mode": "normal",
+      "name": "rtc",
+      "script": "tests/rtc_regressions.py"
+    },
+    {
+      "mode": "normal",
+      "name": "causal",
+      "script": "tests/test_causal.py"
+    },
+    {
+      "mode": "normal",
+      "name": "source_identity",
+      "script": "tests/test_source_identity.py"
+    },
+    {
+      "mode": "normal",
+      "name": "build_attestation",
+      "script": "tests/test_build_attestation.py"
+    },
+    {
+      "mode": "normal",
+      "name": "g23",
+      "script": "tests/test_g23.py"
+    },
+    {
+      "mode": "normal",
+      "name": "g4",
+      "script": "tests/test_g4.py"
+    },
+    {
+      "mode": "normal",
+      "name": "admission",
+      "script": "test_preflight.py"
+    },
+    {
+      "mode": "normal",
+      "name": "evidence_gate",
+      "script": "test_gate_evidence.py"
+    },
+    {
+      "mode": "normal",
+      "name": "legacy_performance_gate",
+      "script": "tests/test_performance_gate.py"
+    },
+    {
+      "mode": "normal",
+      "name": "r21_properties",
+      "script": "tests/test_r21_properties.py"
+    },
+    {
+      "mode": "normal",
+      "name": "r21_causality",
+      "script": "tests/test_r21_causality.py"
+    },
+    {
+      "mode": "normal",
+      "name": "r21_hotpath",
+      "script": "tests/test_r21_hotpath.py"
+    },
+    {
+      "mode": "normal",
+      "name": "r21_architecture",
+      "script": "tests/test_r21_architecture.py"
+    },
+    {
+      "mode": "normal",
+      "name": "r21_m2_properties",
+      "script": "tests/test_r21_m2_properties.py"
+    },
+    {
+      "mode": "normal",
+      "name": "r21_07_invariants",
+      "script": "tests/test_r21_07_invariants.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "rtc",
+      "script": "tests/rtc_regressions.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "causal",
+      "script": "tests/test_causal.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "source_identity",
+      "script": "tests/test_source_identity.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "build_attestation",
+      "script": "tests/test_build_attestation.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "g23",
+      "script": "tests/test_g23.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "g4",
+      "script": "tests/test_g4.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "admission",
+      "script": "test_preflight.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "evidence_gate",
+      "script": "test_gate_evidence.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "legacy_performance_gate",
+      "script": "tests/test_performance_gate.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_properties",
+      "script": "tests/test_r21_properties.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_causality",
+      "script": "tests/test_r21_causality.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_hotpath",
+      "script": "tests/test_r21_hotpath.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_architecture",
+      "script": "tests/test_r21_architecture.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_m2_properties",
+      "script": "tests/test_r21_m2_properties.py"
+    },
+    {
+      "mode": "optimized",
+      "name": "r21_07_invariants",
+      "script": "tests/test_r21_07_invariants.py"
+    }
+  ],
+  "source_sha256": {
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/build_review.py": "1d9e05f3f6aee77fd73812ceaeeba5adaaa1537bc227360e94962f33f56d0290",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/checked_test_runner.py": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/agent.py": "225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json": "fc4f76995668bf705de5698ceeec54384d7fe8605fe5940767f958cf2865fa76",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/history/0aca786d/entry.ipynb": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/history/a4dcf7f5/entry.ipynb": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/causal_patch.py": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/g1_patch.py": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/g23_patch.py": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/g4_patch.py": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_07_evidence.py": "53f90573bae89dead239d2c903911fec6b76d91cdf5a8fb06f0e6bbdc9083e34",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_07_ui_detector.py": "bccb76b52a54f62c9fa2a663cf834901b15dc115ed4dc0bab6b430ffeed0c77c",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_causality.py": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_contracts.py": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_hotpath.py": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_lifecycle.py": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/r21_refactor.py": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/patches/rtc_patch.py": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/run_r21_regressions.py": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/test_preflight.py": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/runtime_loader.py": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_causal.py": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_g23.py": "02182ecf2d8ee1236b0b25de9d45b3f6b87630cdb68742aa6bc213f8edf7455e",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_g4.py": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_r21_07_invariants.py": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py": "8f62bf8e22bafcd12b161c184f181087c87706502fb7d56c92f3471f7df393a3",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+    "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9"
+  },
+  "parallel_jobs": 3,
+  "optimized_assertion_policy": "test body and runtime fixture compile(optimize=0); candidate compile inherits interpreter python -O; both assertion and optimization sentinels checked",
+  "scope": "synthetic CPU regression; excludes production SDK, models, GPU and sealed fixtures"
+}

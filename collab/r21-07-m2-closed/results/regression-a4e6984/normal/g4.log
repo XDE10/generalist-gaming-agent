@@ -1,0 +1,6 @@
+coach thinking so far: {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0, 'prompt_tokens': 0, 'cached_tokens': 0, 'trims': 0, 'errors': 0, 'think_in_content': 0}
+{
+  "passed": 13,
+  "failed": 0,
+  "failures": []
+}

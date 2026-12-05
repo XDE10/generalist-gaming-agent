@@ -402,12 +402,13 @@ class CtlTracker:
         self.u_prev = u
 
     def _objects(self, view):
+        """Original component/order semantics, with vectorized final Blob fields."""
         cached = getattr(self, '_r21_object_geometry', None)
-        if cached is not None and cached[0].shape == view.shape and _np.array_equal(cached[0],view):
-            return _ctl_geometry_objects(self,cached)
+        if cached is not None and cached[0].shape == view.shape and _np.array_equal(cached[0], view):
+            return _ctl_geometry_objects(self, cached)
         h, w, _ = view.shape
         q = (view >> 5).astype(_np.int16)
-        code = ((q[...,0] << 6) | (q[...,1] << 3) | q[...,2]).ravel()
+        code = ((q[..., 0] << 6) | (q[..., 1] << 3) | q[..., 2]).ravel()
         counts = _np.bincount(code, minlength=512)
         total = float(h*w)
         order = [int(c) for c in _np.argsort(-counts, kind='stable')[:24]
@@ -415,66 +416,74 @@ class CtlTracker:
         if not order:
             self._r21_object_geometry = None
             return []
-        # One stable integer bucket sort groups every colour; no code == c scans.
         grouped = _np.argsort(code, kind='stable')
         ends = _np.cumsum(counts)
         sizes = counts[order]
         flat = _np.concatenate([grouped[ends[c]-counts[c]:ends[c]] for c in order])
-        yb, xb = _np.divmod(flat,w)
+        yb, xb = _np.divmod(flat, w)
         colour = _np.repeat(_np.arange(len(order)), sizes)
         C = CTL_CELL
         cm = _np.zeros((len(order), -(-h//C), -(-w//C)), dtype=bool)
         cy, cx = yb//C, xb//C
-        cm[colour,cy,cx] = True
+        cm[colour, cy, cx] = True
         lab, size = _ctl_all_colour_components(cm)
-        lb = lab[colour,cy,cx]
-        cnt = _np.bincount(lb,minlength=size+1)
-        sx = _np.bincount(lb,weights=xb,minlength=size+1)
-        sy = _np.bincount(lb,weights=yb,minlength=size+1)
-        x0, y0 = _np.full(size+1,w), _np.full(size+1,h)
-        x1, y1 = _np.zeros(size+1,int), _np.zeros(size+1,int)
-        _np.minimum.at(x0,lb,xb); _np.minimum.at(y0,lb,yb)
-        _np.maximum.at(x1,lb,xb); _np.maximum.at(y1,lb,yb)
-        pixels = view[yb,xb]
-        rgb = [_np.bincount(lb,weights=pixels[:,j],minlength=size+1) for j in range(3)]
+        lb = lab[colour, cy, cx]
+        cnt = _np.bincount(lb, minlength=size+1)
+        sx = _np.bincount(lb, weights=xb, minlength=size+1)
+        sy = _np.bincount(lb, weights=yb, minlength=size+1)
+        x0, y0 = _np.full(size+1, w), _np.full(size+1, h)
+        x1, y1 = _np.zeros(size+1, int), _np.zeros(size+1, int)
+        _np.minimum.at(x0, lb, xb); _np.minimum.at(y0, lb, yb)
+        _np.maximum.at(x1, lb, xb); _np.maximum.at(y1, lb, yb)
+        pixels = view[yb, xb]
+        rgb = [_np.bincount(lb, weights=pixels[:, j], minlength=size+1) for j in range(3)]
         static = self.static_mask()
-        stc = (_np.bincount(lb,weights=static[yb,xb].astype(_np.float64),minlength=size+1)
+        stc = (_np.bincount(lb, weights=static[yb, xb].astype(_np.float64), minlength=size+1)
                if static is not None else None)
         gx, gy = 1000./w, 1000./h
-        out, geometry = [], []
+        bw = _np.maximum(1, ((x1-x0+1)*gx).astype(_np.intp))
+        bh = _np.maximum(1, ((y1-y0+1)*gy).astype(_np.intp))
+        eligible = (cnt <= .04*total) & (bw <= 300) & (bh <= 300)
+        selected = []
         label_base = 1
         for c in range(len(order)):
-            # Colours occupy disjoint increasing label intervals. Slice their
-            # nonempty component counts directly, without sorting pixel labels.
             label_limit = int(lab[c].max()) + 1
             components = _np.flatnonzero(cnt[label_base:label_limit]) + label_base
             label_base = label_limit
             components = components[cnt[components] >= 2]
-            rank = _np.argsort(-cnt[components],kind='stable')
+            rank = _np.argsort(-cnt[components], kind='stable')
             chosen = components[rank[:12]]
-            # Seed order matters only when accepted component counts tie. Most
-            # dense colour fields have one giant component and need no Python set.
             top_counts = cnt[components[rank[:13]]]
-            if len(top_counts)>1 and (top_counts[1:] == top_counts[:-1]).any():
+            if len(top_counts) > 1 and (top_counts[1:] == top_counts[:-1]).any():
                 ys, xs = _np.nonzero(cm[c])
-                seeds = _np.asarray(list(set(zip(ys.tolist(),xs.tolist()))), dtype=_np.intp)
-                seen = lab[c,seeds[:,0],seeds[:,1]]
+                seeds = _np.asarray(list(set(zip(ys.tolist(), xs.tolist()))), dtype=_np.intp)
+                seen = lab[c, seeds[:, 0], seeds[:, 1]]
                 first = _np.full(size+1, seen.size, dtype=_np.int32)
                 _np.minimum.at(first, seen, _np.arange(seen.size, dtype=_np.int32))
                 chosen = components[_np.lexsort((first[components], -cnt[components]))][:12]
-            for i in chosen:
-                count = int(cnt[i])
-                bw, bh = max(1,int((x1[i]-x0[i]+1)*gx)), max(1,int((y1[i]-y0[i]+1)*gy))
-                if count > .04*total or bw>300 or bh>300:
-                    continue
-                fields = (int((sx[i]/count+.5)*gx),int((sy[i]/count+.5)*gy),bw,bh,count,
-                          int(x0[i]*gx),int(y0[i]*gy),int((x1[i]+1)*gx)-1,int((y1[i]+1)*gy)-1,
-                          *(int(v[i]/count) for v in rgb))
-                geometry.append((int(i),fields))
-                out.append(Blob(*fields,static=bool(stc is not None and stc[i]>=.9*count)))
-            if len(out) >= 80:
+            selected.extend(chosen[eligible[chosen]].tolist())
+            if len(selected) >= 80:
                 break
-        self._r21_object_geometry = (view.copy(),tuple(geometry),yb,xb,lb,size)
+        ix = _np.asarray(selected, dtype=_np.intp)
+        n = cnt[ix]
+        if view.dtype.itemsize < _np.dtype(_np.intp).itemsize:
+            fields = _np.column_stack([
+                ((sx[ix]/n+.5)*gx).astype(_np.intp), ((sy[ix]/n+.5)*gy).astype(_np.intp),
+                bw[ix], bh[ix], n, (x0[ix]*gx).astype(_np.intp), (y0[ix]*gy).astype(_np.intp),
+                ((x1[ix]+1)*gx).astype(_np.intp)-1, ((y1[ix]+1)*gy).astype(_np.intp)-1,
+                *[(value[ix]/n).astype(_np.intp) for value in rgb]]).tolist()
+        else:
+            # The original unbounded Python ints also support large integer RGB
+            # arrays whose quantization wraps into otherwise valid colour buckets.
+            fields = [(int((sx[i]/count+.5)*gx), int((sy[i]/count+.5)*gy),
+                       int(bw[i]), int(bh[i]), count, int(x0[i]*gx), int(y0[i]*gy),
+                       int((x1[i]+1)*gx)-1, int((y1[i]+1)*gy)-1,
+                       *(int(value[i]/count) for value in rgb))
+                      for i in selected for count in (int(cnt[i]),)]
+        geometry = tuple((i, tuple(values)) for i, values in zip(selected, fields))
+        out = [Blob(*values, static=bool(stc is not None and stc[i] >= .9*values[4]))
+               for i, values in geometry]
+        self._r21_object_geometry = (view.copy(), geometry, yb, xb, lb, size)
         return out
 
     def _match(self, objs, u):
@@ -1462,29 +1471,52 @@ UPSCALE_TO = 448         # a game area smaller than this (long side) is enlarged
 
 
 def content_box(frame):
-    """Original crop estimator, sharing the owned RGB materialization."""
+    """Same crop thresholds, expressed as integer interval membership.
+
+    RGB samples and their per-channel median are integral or half-integral.
+    With the production integer tolerance, an integer pixel is inside the
+    original closed interval exactly when ceil(bg-tol) <= px <= floor(bg+tol).
+    Non-integer/custom tolerances retain the original arithmetic path.
+    """
     owned = getattr(frame, '_r21_decoded', False)
     if owned and hasattr(frame, '_r21_content_box'):
         return frame._r21_content_box
     fw, fh = frame.size
     k = 4 if min(fw, fh) >= 400 else 1
-    a = (np.asarray(frame.reduce(k), dtype=np.int16) if k > 1 else
-         _frame_rgb(frame).astype(np.int16, copy=False) if owned else np.asarray(frame,dtype=np.int16))
+    a = (np.asarray(frame.reduce(k)) if k > 1 else _frame_rgb(frame) if owned else np.asarray(frame))
+    exact_integer = (a.dtype == _np.uint8 and a.ndim == 3 and a.shape[-1] == 3 and a.size > 0
+                     and getattr(frame, 'mode', None) == 'RGB'
+                     and type(CROP_TOL) is int and 0 <= CROP_TOL <= 255)
+    if not exact_integer:
+        a = a.astype(np.int16, copy=False)
     h, w, _ = a.shape
-    ring = np.concatenate([a[:2].reshape(-1,3),a[-2:].reshape(-1,3),
-                           a[:,:2].reshape(-1,3),a[:,-2:].reshape(-1,3)])
-    bg = np.median(ring,axis=0)
-    if (_rgb_abs_max(ring,bg)>CROP_TOL).mean()>.03:
+    ring = np.concatenate([a[:2].reshape(-1, 3), a[-2:].reshape(-1, 3),
+                           a[:, :2].reshape(-1, 3), a[:, -2:].reshape(-1, 3)])
+    bg = np.median(ring, axis=0)
+    if exact_integer:
+        low = np.ceil(bg-CROP_TOL).astype(np.int16)
+        high = np.floor(bg+CROP_TOL).astype(np.int16)
+        def outside(pixels):
+            value = (pixels[..., 0] < low[0]) | (pixels[..., 0] > high[0])
+            for channel in (1, 2):
+                value |= ((pixels[..., channel] < low[channel])
+                          | (pixels[..., channel] > high[channel]))
+            return value
+    else:
+        def outside(pixels):
+            return (_rgb_abs_max(pixels, bg) if pixels.shape[-1] == 3
+                    else np.abs(pixels-bg).max(-1)) > CROP_TOL
+    if outside(ring).mean() > .03:
         result = None
     else:
-        mask = (_rgb_abs_max(a,bg) if a.shape[-1]==3 else np.abs(a-bg).max(2))>CROP_TOL
-        rows = np.flatnonzero(mask.sum(1)>=2)
-        cols = np.flatnonzero(mask.sum(0)>=2)
-        if rows.size==0 or cols.size==0:
-            result = (fw*.5,fh*.5,fw*.5,fh*.5)
+        mask = outside(a)
+        rows = np.flatnonzero(mask.sum(1) >= 2)
+        cols = np.flatnonzero(mask.sum(0) >= 2)
+        if rows.size == 0 or cols.size == 0:
+            result = (fw*.5, fh*.5, fw*.5, fh*.5)
         else:
-            sx, sy = fw/w,fh/h
-            result = (cols[0]*sx,rows[0]*sy,(cols[-1]+1)*sx,(rows[-1]+1)*sy)
+            sx, sy = fw/w, fh/h
+            result = (cols[0]*sx, rows[0]*sy, (cols[-1]+1)*sx, (rows[-1]+1)*sy)
     if owned:
         frame._r21_content_box = result
     return result
@@ -2334,13 +2366,13 @@ def _be_grid_candidates(cur):
         return np.where(abs(rg) >= abs(d[..., 2]), rg, d[..., 2])
 
     def projection(indices, axis):
-        key = (axis, tuple(indices))
-        if key not in strips:
+        key = (axis, indices.tobytes())
+        signed = strips.get(key)
+        if signed is None:
             strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3]
             if strip.dtype.kind == 'f':
                 strip = np.nan_to_num(np.rint(strip), nan=0, posinf=255, neginf=0)
-            strips[key] = signature(np.diff(strip.astype(np.int16, copy=False), axis=axis))
-        signed = strips[key]
+            signed = strips[key] = signature(np.diff(strip.astype(np.int16, copy=False), axis=axis))
         counts = (signed > contrast).sum(1 - axis)
         padded = np.empty(counts.size + 1, dtype=counts.dtype)
         padded[0] = 0
@@ -2348,8 +2380,11 @@ def _be_grid_candidates(cur):
         return (padded, signed)
 
     def periodic(p, start):
-        ix = ((p[1:-1] >= p[:-2]) & (p[1:-1] > p[2:])).nonzero()[0] + 1
-        ix = ix[(p[ix] > 3 * np.minimum(p[ix - 1], p[ix + 1])) & (ix >= start)]
+        first = max(1, int(start) + (int(start) < start))
+        center, before, after = (p[first:-1], p[first - 1:-2], p[first + 1:])
+        if np.count_nonzero(center) < 6:
+            return np.empty(0, dtype=int)
+        ix = ((center >= before) & (center > after) & (center > 3 * np.minimum(before, after))).nonzero()[0] + first
         if ix.size < 6:
             return np.empty(0, dtype=int)
         gap = ix[1:] - ix[:-1]
@@ -2509,64 +2544,64 @@ def be_ui_candidates(cur):
     dv, dh = _rgb_abs_max(sub[1:], sub[:-1]), _rgb_abs_max(sub[:, 1:], sub[:, :-1])
     grid = _be_grid_candidates(cur)
     if grid: return grid
-    def pack(box):
-        a = _BENP.asarray(box, dtype=_BENP.int32).reshape(-1, 4) * (sx, sy, sx, sy)
-        c = (a[:, :2] + a[:, 2:]) * 999 // ((2*W, 2*H))
-        return _BENP.concatenate((c, a * 999 // (W, H, W, H)), axis=1).clip(0, 999)
-    def dedup(boxes, cap=10):
+    def dedup(boxes, cap=10, packed=False):
         if not len(boxes): return []
         boxes = _BENP.asarray(boxes)
+        centers = boxes[:,:2] if packed else (boxes[:,:2]+boxes[:,2:])*(sx*999,sy*999)//(2*W,2*H)
         out = []
         blocked = _BENP.zeros(len(boxes), dtype=bool)
         for _ in range(min(cap, len(boxes))):
             i = int(blocked.argmin())
             if blocked[i]: break
-            b = boxes[i]
-            out.append(tuple(map(int, b)))
+            b = tuple(boxes[i].tolist())
+            out.append(b if packed else (int(centers[i,0]), int(centers[i,1]),
+                b[0]*sx*999//W, b[1]*sy*999//H, b[2]*sx*999//W, b[3]*sy*999//H))
             if len(out) == cap:
                 break
-            blocked |= _BENP.maximum(abs(boxes[:,0]-b[0]), abs(boxes[:,1]-b[1])) <= 35
+            blocked |= _BENP.maximum(abs(centers[:,0]-centers[i,0]), abs(centers[:,1]-centers[i,1])) <= 35
         return out
     def scan(threshold, percent, relaxed):
         ev, eh = dv > threshold, dh > threshold
-        pr, pc = _BENP.concatenate(([0], ev.sum(1))), _BENP.concatenate(([0], eh.sum(0)))
-        rows = ((pr[1:] > 0) & _BENP.concatenate(((ev[:-1] != ev[1:]).any(axis=1), [True]))).nonzero()[0] + 1
-        cols = ((pc[1:] > 0) & _BENP.concatenate(((eh[:,:-1] != eh[:,1:]).any(axis=0), [True]))).nonzero()[0] + 1
-        rows = rows[rows >= hud]
-        rows = _BENP.sort(rows[(-pr[rows]).argsort(kind='stable')[:12]])
-        cols = _BENP.sort(cols[(-pc[cols]).argsort(kind='stable')[:12]])
-        if min(rows.size, cols.size) < 2:
-            return []
-        rh, cw = (rows-rows[:,None])*sy*999, (cols-cols[:,None])*sx*999
+        pr, pc = ev.sum(1), eh.sum(0)
+        pr[:-1] *= (ev[:-1] != ev[1:]).any(1); pr[:max(0,hud-1)] = 0
+        pc[:-1] *= (eh[:,:-1] != eh[:,1:]).any(0)
+        rows, cols = (-pr).argsort(kind='stable')[:12], (-pc).argsort(kind='stable')[:12]
+        min_width = max(3,(32*W+sx*999-1)//(sx*999))+1
+        min_height = max(3,(22*H+sy*999-1)//(sy*999))+1
+        rows, cols = rows[pr[rows]>=(percent*min_width+99)//100]+1, cols[pc[cols]>=(percent*min_height+99)//100]+1
+        rows.sort(); cols.sort()
+        if min(rows.size, cols.size) < 2: return []
+        rh, cw = (rows-rows[:,None])*(sy*999), (cols-cols[:,None])*(sx*999)
         ri, rj = _BENP.nonzero((rh >= max(3*sy*999, 22*H)) & (rh <= 480*H))
         ci, cj = _BENP.nonzero((cw >= max(3*sx*999, 32*W)) & (cw <= 520*W))
         if not len(ri) or not len(ci): return []
-        t, b, l, r = rows[ri,None], rows[rj,None], cols[None,ci], cols[None,cj]
-        iv = _BENP.empty((len(rows), sw+1), dtype=_BENP.int16); iv[:,0] = 0
-        ev[rows-1].cumsum(axis=1, out=iv[:,1:])
-        ih = _BENP.empty((sh+1, len(cols)), dtype=_BENP.int16); ih[0] = 0
-        eh[:,cols-1].cumsum(axis=0, out=ih[1:])
+        t, b, l, r = rows[ri], rows[rj], cols[ci], cols[cj]
+        iv = ev[rows-1].cumsum(axis=1, dtype=_BENP.int16)
+        ih = eh[:,cols-1].cumsum(axis=0, dtype=_BENP.int16)
         width, height = r-l+1, b-t+1
-        hc = iv[:,r[0]+1]-iv[:,l[0]]
-        vc = ih[b[:,0]+1]-ih[t[:,0]]
-        hs, vs = 100*hc >= percent*width, 100*vc >= percent*height
-        i, j = (hs[ri] & hs[rj] & vs[:,ci] & vs[:,cj]).nonzero()
-        if not len(i): return []
+        hc = iv[:,r]-iv[:,l-1]
+        vc = ih[b]-ih[t-1]
+        hs, vs = 100*hc >= percent*width, 100*vc >= percent*height[:,None]
         hr, vr = hs.copy(), vs.copy()
         hr[1:] &= ~hs[:-1] | ((rows[1:]-rows[:-1])>1)[:,None]
         vr[:,1:] &= ~vs[:,:-1] | ((cols[1:]-cols[:-1])>1)
         hp, vp = hr.cumsum(axis=0, dtype=_BENP.int16), vr.cumsum(axis=1, dtype=_BENP.int16)
-        nh, nw = (b[i,0]-t[i,0])*sy*999, (r[0,j]-l[0,j])*sx*999
-        ok = ((10*nw*H >= 3*nh*W) & (2*nw*H <= 19*nh*W)
-              & (hp[rj[i]-1,j]-hp[ri[i],j] <= int(relaxed))
-              & (vp[i,cj[j]-1]-vp[i,ci[j]] <= int(relaxed)))
-        i, j = i[ok], j[ok]
+        hlow, hhigh = _BENP.where(hs,hp,-16), _BENP.where(hs,hp-hr,16)
+        vlow, vhigh = _BENP.where(vs,vp,-16), _BENP.where(vs,vp-vr,16)
+        htop, vleft = hlow[ri], vlow[:,ci]
+        valid = (hhigh[rj] <= (htop+1 if relaxed else htop)) & (vhigh[:,cj] <= (vleft+1 if relaxed else vleft))
+        i, j = valid.nonzero()
         if not len(i): return []
-        strong = ((4*_BENP.minimum(hc[ri[i],j],hc[rj[i],j]) >= 3*_BENP.maximum(1,width[0,j]-1-relaxed))
-                  & (4*_BENP.minimum(vc[i,ci[j]],vc[i,cj[j]]) >= 3*_BENP.maximum(1,height[i,0]-1-relaxed)))
-        order = _BENP.lexsort((-((b-t)[i,0]*(r-l)[0,j]), -strong.astype(int)))
+        dy, dx = height[i]-1, width[j]-1
+        nh, nw = dy*(sy*W), dx*(sx*H)
+        ok = (10*nw >= 3*nh) & (2*nw <= 19*nh)
+        i, j, dy, dx = i[ok], j[ok], dy[ok], dx[ok]
+        if not len(i): return []
+        strong = ((4*_BENP.minimum(hc[ri[i],j],hc[rj[i],j]) >= 3*_BENP.maximum(1,dx-relaxed))
+                  & (4*_BENP.minimum(vc[i,ci[j]],vc[i,cj[j]]) >= 3*_BENP.maximum(1,dy-relaxed)))
+        order = _BENP.lexsort((-(dy*dx), -strong.astype(int)))
         i, j = i[order], j[order]
-        return pack(_BENP.column_stack((cols[ci[j]], rows[ri[i]], cols[cj[j]], rows[rj[i]])))
+        return _BENP.column_stack((l[j], t[i], r[j], b[i]))
     strict = scan(34, 34, False)
     first = dedup(strict)
     if len(first) >= 3:
@@ -2588,12 +2623,12 @@ def be_ui_candidates(cur):
             continue
         ys0 = [(hud*1000+v*(sh-hud))*999//(sh*1000) for v in (b.y, b.y0, b.y1)]
         blobs.append((min(999,b.x), ys0[0], min(999,b.x0), ys0[1], min(999,b.x1), ys0[2]))
-    return tuple(dedup(second + blobs))
+    return tuple(dedup(second + blobs, packed=True)) if blobs else tuple(second)
 
 """[提案] Notebook integration; installed only by GGA_BORROWED_EYES_CTL=1."""
 BE_HELP = """
 Host interfaces (screen-derived proposals, never game internals):
-s.ui_buttons: up to 10 candidate center pairs (x,y), each coordinate on 0..999.
+s.ui_buttons: up to 14 candidate center pairs (x,y), each coordinate on 0..999.
 s.unblocked_dirs: only directions with a completed, calibrated attributable displacement.
 s.grid_explore_step(): one bounded direction tap; rotates after verified NO_EFFECT.
 s.step_macro(cmds): 3..8 single-command steps, each <=300ms; host advances only after

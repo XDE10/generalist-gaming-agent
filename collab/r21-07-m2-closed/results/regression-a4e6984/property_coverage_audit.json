@@ -1,0 +1,1638 @@
+{
+  "schema": "gga.r21-07.property-coverage-audit.v1",
+  "candidate_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+  "audited_at_utc": "2026-12-05T03:06:22.528206+00:00",
+  "decision": "PASS_SCOPED_WITH_LIMITATIONS",
+  "not_a_release_or_performance_decision": true,
+  "method": "Static inspection and recomputation of stored record digests only; no candidate execution, test rerun, timing, fixture generation, frame image reads, or source modification.",
+  "source_pins": {
+    "candidate_notebook_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+    "test_source_sha256": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+    "regression_registration_sha256": "84be3b058d805ef524e5b1af1a152f9013d1f6c5265fafb43a59d707e92b4042",
+    "regression_summary_sha256": "8234a8d4be2f93373f29462079ce45af01af96bbe80dfd3fd89f567df3c6986c",
+    "normal_report_sha256": "56e3bc7dd2558e0f61c51a1b8e0157623e0a72236e86fed130fc004c0214594a",
+    "optimized_report_sha256": "932dfef7d785feccffaadf6ac844c856da7d8a414dfefde9419f7b0d1a61e3a0",
+    "completed_m2_report_sha256": "34e50962f8266f607fcfcc805c015a947372df8794c31eac5fa02e3df9b732cf"
+  },
+  "checks": [
+    {
+      "name": "C1 commit registration",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "frozen candidate hash",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "test source pinned by registration",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "30 suite regression summary",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "16 source families",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal candidate and test pins",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal optimization flag",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal complete ordered families",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal aggregate PASS",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal report SHA in runner summary",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal dense_grids_5_to_20_and_15_16 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal dense_grids_5_to_20_and_15_16 canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal one_pixel_lattice_stride_phase_and_translation 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal one_pixel_lattice_stride_phase_and_translation canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal pure_board_title_bar_zero_false_candidates 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal pure_board_title_bar_zero_false_candidates canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_single_23_to_33_delta22_negative 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_single_23_to_33_delta22_negative canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_double_23_to_33_delta22_negative 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_double_23_to_33_delta22_negative canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_one_internal_line_full_recall 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_one_internal_line_full_recall canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal blank_1080_noise_tiny_extreme_and_dtype 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal blank_1080_noise_tiny_extreme_and_dtype canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal nonfinite_explicit_rejection_or_bounded_result 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal nonfinite_explicit_rejection_or_bounded_result canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal coordinates_and_1_to_50px_translation_structure 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal coordinates_and_1_to_50px_translation_structure canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal production_cache_hit_miss_direct_byte_equivalence 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal production_cache_hit_miss_direct_byte_equivalence canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal validator_single_999ms_rejected 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal validator_single_999ms_rejected canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal validator_p95_1_51ms_rejected 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal validator_p95_1_51ms_rejected canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal chromatic_grid_polarity_header_independence 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal chromatic_grid_polarity_header_independence canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal bounded_raw_grid_1080p_pitch3 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal bounded_raw_grid_1080p_pitch3 canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_dense_lattices 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal low_contrast_dense_lattices canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal dual_grid_tiers_share_per_call_differences 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal dual_grid_tiers_share_per_call_differences canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized candidate and test pins",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized optimization flag",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized complete ordered families",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized aggregate PASS",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized report SHA in runner summary",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized dense_grids_5_to_20_and_15_16 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized dense_grids_5_to_20_and_15_16 canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized one_pixel_lattice_stride_phase_and_translation 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized one_pixel_lattice_stride_phase_and_translation canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized pure_board_title_bar_zero_false_candidates 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized pure_board_title_bar_zero_false_candidates canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_single_23_to_33_delta22_negative 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_single_23_to_33_delta22_negative canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_double_23_to_33_delta22_negative 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_double_23_to_33_delta22_negative canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_one_internal_line_full_recall 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_one_internal_line_full_recall canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized blank_1080_noise_tiny_extreme_and_dtype 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized blank_1080_noise_tiny_extreme_and_dtype canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized nonfinite_explicit_rejection_or_bounded_result 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized nonfinite_explicit_rejection_or_bounded_result canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized coordinates_and_1_to_50px_translation_structure 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized coordinates_and_1_to_50px_translation_structure canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized production_cache_hit_miss_direct_byte_equivalence 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized production_cache_hit_miss_direct_byte_equivalence canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized validator_single_999ms_rejected 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized validator_single_999ms_rejected canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized validator_p95_1_51ms_rejected 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized validator_p95_1_51ms_rejected canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized chromatic_grid_polarity_header_independence 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized chromatic_grid_polarity_header_independence canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized bounded_raw_grid_1080p_pitch3 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized bounded_raw_grid_1080p_pitch3 canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_dense_lattices 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized low_contrast_dense_lattices canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized dual_grid_tiers_share_per_call_differences 200 exact seeds and PASS records",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "optimized dual_grid_tiers_share_per_call_differences canonical record digest",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "normal and optimized semantic records identical",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "separate completed M2 candidate pin",
+      "passed": true,
+      "details": null
+    },
+    {
+      "name": "static cache full identity fields",
+      "passed": true,
+      "details": null
+    }
+  ],
+  "metrics": {
+    "family_records_per_mode": 3200,
+    "family_records_both_modes": 6400,
+    "distinct_seed_configurations_across_both_modes": 3200,
+    "dense_board_instances_per_mode": 600,
+    "dense_sizes_per_mode": {
+      "5": 13,
+      "6": 13,
+      "7": 13,
+      "8": 13,
+      "9": 13,
+      "10": 13,
+      "11": 13,
+      "12": 13,
+      "13": 12,
+      "14": 12,
+      "15": 212,
+      "16": 212,
+      "17": 12,
+      "18": 12,
+      "19": 12,
+      "20": 12
+    },
+    "minimum_dense_interior_matches": 9,
+    "minimum_thin_interior_matches": 14,
+    "thin_translation_pairs": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        5,
+        1
+      ],
+      [
+        5,
+        2
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        5,
+        4
+      ],
+      [
+        5,
+        5
+      ]
+    ],
+    "title_candidates_per_mode": {
+      "0": 200
+    },
+    "button_positive_deltas": [
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33
+    ],
+    "positive_frames_per_button_family_per_mode": 2200,
+    "delta22_negative_frames_per_button_family_per_mode": 200,
+    "adversarial_labels_per_mode": {
+      "1080p_white_noise": 200,
+      "blank_uint8": 200,
+      "blank_int16": 200,
+      "blank_float32": 200,
+      "blank_float64": 200,
+      "axis_1x1": 200,
+      "axis_2x2": 200,
+      "axis_1x2500": 200,
+      "axis_2500x1": 200,
+      "axis_2x2500": 200,
+      "axis_2500x2": 200,
+      "axis_3x4000": 200,
+      "axis_4000x3": 200
+    },
+    "white_noise_candidate_counts_per_mode": {
+      "10": 200
+    },
+    "nonfinite_outcomes_per_mode": {
+      "bounded result": 600
+    },
+    "translation_distinct_vectors": 100,
+    "translation_x_absolute_magnitudes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50
+    ],
+    "translation_y_absolute_magnitudes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50
+    ],
+    "translation_x_signed_values": [
+      -50,
+      -49,
+      -48,
+      -47,
+      -46,
+      -45,
+      -44,
+      -43,
+      -42,
+      -41,
+      -40,
+      -39,
+      -38,
+      -37,
+      -36,
+      -35,
+      -34,
+      -33,
+      -32,
+      -31,
+      -30,
+      -29,
+      -28,
+      -27,
+      -26,
+      -25,
+      -24,
+      -23,
+      -22,
+      -21,
+      -20,
+      -19,
+      -18,
+      -17,
+      -16,
+      -15,
+      -14,
+      -13,
+      -12,
+      -11,
+      -10,
+      -9,
+      -8,
+      -7,
+      -6,
+      -5,
+      -4,
+      -3,
+      -2,
+      -1,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50
+    ],
+    "translation_y_signed_values": [
+      -50,
+      -48,
+      -46,
+      -44,
+      -42,
+      -40,
+      -38,
+      -36,
+      -34,
+      -32,
+      -30,
+      -28,
+      -26,
+      -24,
+      -22,
+      -20,
+      -18,
+      -16,
+      -14,
+      -12,
+      -10,
+      -8,
+      -6,
+      -4,
+      -2,
+      1,
+      3,
+      5,
+      7,
+      9,
+      11,
+      13,
+      15,
+      17,
+      19,
+      21,
+      23,
+      25,
+      27,
+      29,
+      31,
+      33,
+      35,
+      37,
+      39,
+      41,
+      43,
+      45,
+      47,
+      49
+    ],
+    "translation_candidate_counts": {
+      "2": 200
+    },
+    "translation_center_tolerance_pixels": {
+      "x": 8.2012012012012,
+      "y": 7.8408408408408405
+    },
+    "validator_999ms_branch_counts": {
+      "with_cycle_calls": 100,
+      "without_cycle_calls": 100
+    },
+    "validator_151ms_branch_counts": {
+      "with_cycle_calls": 103,
+      "without_cycle_calls": 97
+    },
+    "validator_151ms_changed_warm_rows_range": [
+      14,
+      30
+    ],
+    "rgb_orientations": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        -1,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        -1,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        -1
+      ],
+      [
+        1,
+        -1,
+        0
+      ],
+      [
+        -1,
+        1,
+        -1
+      ],
+      [
+        1,
+        1,
+        -1
+      ]
+    ],
+    "rgb_subcases_per_mode_from_pinned_source_loop": 1800,
+    "rgb_records_with_null_details": 200,
+    "pressure_observed_tensor_max_shapes": {
+      "rr": [
+        15,
+        16,
+        3,
+        3
+      ],
+      "cc": [
+        16,
+        15,
+        3,
+        3
+      ],
+      "nw": [
+        15,
+        15,
+        3
+      ],
+      "ne": [
+        15,
+        15,
+        3
+      ],
+      "sw": [
+        15,
+        15,
+        3
+      ],
+      "se": [
+        15,
+        15,
+        3
+      ]
+    },
+    "pressure_dtype_cases_from_trial_index": {
+      "uint8": 67,
+      "float32": 67,
+      "int16": 66
+    },
+    "low_grid_delta_instances_per_mode": {
+      "3": 30,
+      "4": 30,
+      "5": 30,
+      "6": 30,
+      "7": 30,
+      "8": 30,
+      "9": 30,
+      "10": 30,
+      "11": 30,
+      "12": 30,
+      "13": 30,
+      "14": 30,
+      "15": 30,
+      "16": 30,
+      "17": 30,
+      "18": 30,
+      "19": 30,
+      "20": 30,
+      "21": 30,
+      "22": 30
+    },
+    "low_grid_minimum_interior_matches": 9,
+    "shared_difference_counts_per_mode": {
+      "[2, 2]": 199,
+      "[3, 3]": 1
+    },
+    "observed_rgb_np_diff_calls_per_mode": 802
+  },
+  "families": [
+    {
+      "index": 0,
+      "name": "dense_grids_5_to_20_and_15_16",
+      "label": "密集 5–20 格及显式 15/16 格",
+      "oracle_class": "independent_constructed_geometry",
+      "oracle": "每种子绘制三个棋盘；原点、pitch、格数在调用前确定。按真值匹配至少三个不同内部格，坐标容差为每轴0.40个pitch。",
+      "observed": "600个构造棋盘；尺寸5..20齐全；15/16各212例。观察最少9个匹配。",
+      "limitations": [
+        "L01",
+        "L03"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "dense_grid",
+        "line_start": 85,
+        "line_end": 90
+      },
+      "seed_first": 21072026,
+      "seed_last": 21072225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "0c2603137a7184e6a3d4ee16d59d88e4b38e3fc7514d582b9f59274129512ade"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "0c2603137a7184e6a3d4ee16d59d88e4b38e3fc7514d582b9f59274129512ade"
+        }
+      }
+    },
+    {
+      "index": 1,
+      "name": "one_pixel_lattice_stride_phase_and_translation",
+      "label": "1 px 网格、相位和平移",
+      "oracle_class": "independent_geometry_and_metamorphic",
+      "oracle": "显式1 px线；原点相位0..6；绘图后整体平移，真值原点相应平移，再独立匹配格子。",
+      "observed": "每种子原图与移动图；25种(dx,dy)∈{1..5}²齐全；最少14个匹配。",
+      "limitations": [
+        "L02",
+        "L03"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "thin_phase_grid",
+        "line_start": 93,
+        "line_end": 102
+      },
+      "seed_first": 21082026,
+      "seed_last": 21082225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "e82ea95737bdb5cfade2abde0d030f6a54b372238b1bd585a9ee063a7f0afddb"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "e82ea95737bdb5cfade2abde0d030f6a54b372238b1bd585a9ee063a7f0afddb"
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "pure_board_title_bar_zero_false_candidates",
+      "label": "纯色棋盘加标题栏",
+      "oracle_class": "independent_negative_geometry",
+      "oracle": "正文保持单色，顶部10%放随机矩形字块；应无任何候选，不以detector旧输出作真值。",
+      "observed": "200/200记录proposals=0。",
+      "limitations": [
+        "L04"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "title_bar",
+        "line_start": 105,
+        "line_end": 115
+      },
+      "seed_first": 21092026,
+      "seed_last": 21092225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "000943163662b859cf2e60a2454b64cd304308c868504e135143ccf820eafd03"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "000943163662b859cf2e60a2454b64cd304308c868504e135143ccf820eafd03"
+        }
+      }
+    },
+    {
+      "index": 3,
+      "name": "low_contrast_single_23_to_33_delta22_negative",
+      "label": "单按钮阈值",
+      "oracle_class": "independent_constructed_rectangles",
+      "oracle": "绘制已知矩形，逐次遍历delta22..33；22要求空，23..33各要求真实矩形内部有中心。",
+      "observed": "200个种子各11个正delta及1个负delta。",
+      "limitations": [
+        "L01",
+        "L06"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "low_contrast",
+        "line_start": 118,
+        "line_end": 147
+      },
+      "seed_first": 21102026,
+      "seed_last": 21102225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "5dcfb6e35705b7c77127769cfd8cc7d604b439a57488fb4a534af68b0a28b5a6"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "5dcfb6e35705b7c77127769cfd8cc7d604b439a57488fb4a534af68b0a28b5a6"
+        }
+      }
+    },
+    {
+      "index": 4,
+      "name": "low_contrast_double_23_to_33_delta22_negative",
+      "label": "双按钮阈值",
+      "oracle_class": "independent_constructed_rectangles",
+      "oracle": "绘制两个已知、相互分离的矩形，逐delta要求两个矩形各自有内部中心。",
+      "observed": "每模式2200张正例图，每图两个召回目标；200张delta22负例图。",
+      "limitations": [
+        "L01",
+        "L06"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "low_contrast",
+        "line_start": 118,
+        "line_end": 147
+      },
+      "seed_first": 21112026,
+      "seed_last": 21112225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "b1d4762d74c621044543f3bf9d4398a97dd4f1468ed7b9d4615bcd06ace76192"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "b1d4762d74c621044543f3bf9d4398a97dd4f1468ed7b9d4615bcd06ace76192"
+        }
+      }
+    },
+    {
+      "index": 5,
+      "name": "low_contrast_one_internal_line_full_recall",
+      "label": "按钮跨内部水平线",
+      "oracle_class": "independent_constructed_rectangles",
+      "oracle": "按钮内部画一条背景色水平线；正例既要中心在按钮内，又要同一命中框覆盖完整真值高度。",
+      "observed": "每模式2200个正delta图和200个delta22负例；不是只接受上下半框。",
+      "limitations": [
+        "L01",
+        "L06"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "low_contrast",
+        "line_start": 118,
+        "line_end": 147
+      },
+      "seed_first": 21122026,
+      "seed_last": 21122225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "2ec6a27dba4824acd1469f9feb2aecd6de418d864e70c9b8cc4a3a694f902d73"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "2ec6a27dba4824acd1469f9feb2aecd6de418d864e70c9b8cc4a3a694f902d73"
+        }
+      }
+    },
+    {
+      "index": 6,
+      "name": "blank_1080_noise_tiny_extreme_and_dtype",
+      "label": "1080p、空白、微帧、极端比例及dtype",
+      "oracle_class": "contract_oracle_and_metamorphic",
+      "oracle": "明确的输出坐标/容器契约；空白和min轴<3必须空；相同整数像素的四种dtype输出字节相等。",
+      "observed": "每种子13类frame加4次同像素dtype比较；白噪声实际200例均有10个候选。",
+      "limitations": [
+        "L05",
+        "L06"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "adversarial_frames",
+        "line_start": 150,
+        "line_end": 170
+      },
+      "seed_first": 21132026,
+      "seed_last": 21132225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "a54b87bbe87bed26ccdf51040c85070d8b2440271248452ad6a7918efbec950f"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "a54b87bbe87bed26ccdf51040c85070d8b2440271248452ad6a7918efbec950f"
+        }
+      }
+    },
+    {
+      "index": 7,
+      "name": "nonfinite_explicit_rejection_or_bounded_result",
+      "label": "NaN/Inf鲁棒性",
+      "oracle_class": "contract_oracle",
+      "oracle": "每个种子分别给float32平坦图注入单个NaN、+Inf、-Inf；允许显式ValueError或满足输出契约。",
+      "observed": "600个注入子例/模式全部记录bounded result。",
+      "limitations": [
+        "L06"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "nonfinite_frames",
+        "line_start": 173,
+        "line_end": 184
+      },
+      "seed_first": 21142026,
+      "seed_last": 21142225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "1e966ee9c0906a9b7def9296db58e718340b69871b886ec82044939832f671c5"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "1e966ee9c0906a9b7def9296db58e718340b69871b886ec82044939832f671c5"
+        }
+      }
+    },
+    {
+      "index": 8,
+      "name": "coordinates_and_1_to_50px_translation_structure",
+      "label": "1–50 px 平移结构",
+      "oracle_class": "independent_rectangles_and_metamorphic",
+      "oracle": "两个固定真值矩形整体移动；要求候选总数保持、两个目标持续召回、命中中心位移误差不超过一个工作采样步加2归一化单位。",
+      "observed": "两轴绝对量1..50均覆盖；100个不同成对位移；所有记录两个候选、两个目标。",
+      "limitations": [
+        "L02"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "translate_buttons",
+        "line_start": 187,
+        "line_end": 210
+      },
+      "seed_first": 21152026,
+      "seed_last": 21152225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "84029d31712b37607dd1b90298fd740fa79ff59202d48f6d5496f1f5c2e020ef"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "84029d31712b37607dd1b90298fd740fa79ff59202d48f6d5496f1f5c2e020ef"
+        }
+      }
+    },
+    {
+      "index": 9,
+      "name": "production_cache_hit_miss_direct_byte_equivalence",
+      "label": "生产缓存字节等价",
+      "oracle_class": "metamorphic_equivalence_and_call_observation",
+      "oracle": "直接调用是缓存等价基准；观察miss计算、hit对象复用及无新增梯度，另测上下文变化、shape别名、reinterpret和strided内容身份。",
+      "observed": "200/200记录直接/miss/hit字节一致、几何/dtype联合身份检查、strided内容身份检查。",
+      "limitations": [
+        "L07"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "production_cache",
+        "line_start": 213,
+        "line_end": 248
+      },
+      "seed_first": 21162026,
+      "seed_last": 21162225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "1bb9196dbe1aa186faec149ae34a66d3cfee2726524893ddce7a16b0d060d635"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "1bb9196dbe1aa186faec149ae34a66d3cfee2726524893ddce7a16b0d060d635"
+        }
+      }
+    },
+    {
+      "index": 10,
+      "name": "validator_single_999ms_rejected",
+      "label": "999 ms毒化拒绝",
+      "oracle_class": "independent_negative_mutation",
+      "oracle": "合法synthetic fixture先必须PASS，再只注入一个999ms evidence_ui测量并重建相容计时字段；要求BLOCK。",
+      "observed": "两分支各100种子；每次changed_rows=1；normal/-O均200拒绝。",
+      "limitations": [
+        "L09"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "validator_property",
+        "line_start": 251,
+        "line_end": 263
+      },
+      "seed_first": 21172026,
+      "seed_last": 21172225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "b511f6510b67687c3f42ee47e4e01a2ef95795649a226fe4cad950b23aca9215"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "b511f6510b67687c3f42ee47e4e01a2ef95795649a226fe4cad950b23aca9215"
+        }
+      }
+    },
+    {
+      "index": 11,
+      "name": "validator_p95_1_51ms_rejected",
+      "label": "1.51 ms p95边界拒绝",
+      "oracle_class": "independent_negative_mutation",
+      "oracle": "合法fixture中一个case的14..30条warm记录被改为1.51ms，确保超过260条warm的5%占比；要求BLOCK。",
+      "observed": "两分支103/97种子；每次改14..30条warm；normal/-O均200拒绝。",
+      "limitations": [
+        "L09"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "validator_property",
+        "line_start": 251,
+        "line_end": 263
+      },
+      "seed_first": 21182026,
+      "seed_last": 21182225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "d2b18643449eb9099e50ff69efdc5f4614b552c7f482e1ec7bfc72d64d5abac4"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "d2b18643449eb9099e50ff69efdc5f4614b552c7f482e1ec7bfc72d64d5abac4"
+        }
+      }
+    },
+    {
+      "index": 12,
+      "name": "chromatic_grid_polarity_header_independence",
+      "label": "九种RGB极性",
+      "oracle_class": "independent_geometry_and_pixel_mask",
+      "oracle": "构造线mask先于检测；九个符号向量各检测一次，叠加强随机标题及侧方颜色块。要求内部格匹配和至少三个非线mask像素。",
+      "observed": "每模式200个族级trial；固定源码循环意味着1800个RGB子例全部完成。",
+      "limitations": [
+        "L03",
+        "L08"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "chromatic_grid_polarity_header_independence",
+        "line_start": 266,
+        "line_end": 286
+      },
+      "seed_first": 21192026,
+      "seed_last": 21192225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "014290eb1a85153aaa432555df960e7b30309b25dc743d0871bc79a6aa18c0b4"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "014290eb1a85153aaa432555df960e7b30309b25dc743d0871bc79a6aa18c0b4"
+        }
+      }
+    },
+    {
+      "index": 13,
+      "name": "bounded_raw_grid_1080p_pitch3",
+      "label": "1080p超密网格及交叉张量界限",
+      "oracle_class": "independent_board_bounds_plus_structural_observation",
+      "oracle": "真实绘制280×600格、pitch3；要求14候选位于已知棋盘内；观察六个实际交叉张量的前两维都≤16。",
+      "observed": "200种子、3种dtype、两种线宽；观察最大rr15×16、cc16×15、交点15×15。",
+      "limitations": [
+        "L10"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "bounded_raw_grid_1080p_pitch3",
+        "line_start": 289,
+        "line_end": 329
+      },
+      "seed_first": 21202026,
+      "seed_last": 21202225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "4e1309db60249abdf31405f164db7cecbfdbbb1f8a3ebb796c52860aeb6cab2c"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "4e1309db60249abdf31405f164db7cecbfdbbb1f8a3ebb796c52860aeb6cab2c"
+        }
+      }
+    },
+    {
+      "index": 14,
+      "name": "low_contrast_dense_lattices",
+      "label": "低对比周期网格",
+      "oracle_class": "independent_geometry_and_pixel_mask",
+      "oracle": "每种子三个已知格数的棋盘；delta3..22有格内匹配且非线mask点；同几何delta2负例必须空。",
+      "observed": "每模式600张正例和600张delta2负例；每个正delta各30张；最少9个匹配。",
+      "limitations": [
+        "L01",
+        "L03",
+        "L08"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "low_contrast_dense_lattices",
+        "line_start": 332,
+        "line_end": 358
+      },
+      "seed_first": 21212026,
+      "seed_last": 21212225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "66c7fac3e62f2026dea9dea4120fb393d9efc51826dae63c61b12d2523306bda"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "66c7fac3e62f2026dea9dea4120fb393d9efc51826dae63c61b12d2523306bda"
+        }
+      }
+    },
+    {
+      "index": 15,
+      "name": "dual_grid_tiers_share_per_call_differences",
+      "label": "双档差分共享与每次重算",
+      "oracle_class": "independent_geometry_plus_api_observation_and_metamorphic",
+      "oracle": "观察实际3D RGB np.diff输入的shape/dtype/axis/order/字节哈希，禁止同次重复；同帧两次直接调用各须重算并字节一致，另有独立棋盘真值。",
+      "observed": "199个种子各调用2次raw diff、1个种子各3次；每次重新计算，共802个可观察RGB差分调用/模式。",
+      "limitations": [
+        "L07",
+        "L10"
+      ],
+      "source": {
+        "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "function": "dual_grid_tiers_share_per_call_differences",
+        "line_start": 361,
+        "line_end": 396
+      },
+      "seed_first": 21222026,
+      "seed_last": 21222225,
+      "modes": {
+        "normal": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "e5a11100a602873c185cf56b965425b4c021fc5471ddb07bace1078c2084e00d"
+        },
+        "optimized": {
+          "status": "PASS",
+          "trials": 200,
+          "passed": 200,
+          "failed": 0,
+          "records_sha256": "e5a11100a602873c185cf56b965425b4c021fc5471ddb07bace1078c2084e00d"
+        }
+      }
+    }
+  ],
+  "limitations": [
+    {
+      "id": "L01",
+      "title": "有限生成域，不是全输入证明",
+      "text": "200固定种子是每族的实际试验数量；每种子内部有多个子例。全部已记录试验PASS不等价于所有像素图、所有棋盘或所有dtype数值的数学保证。几何主要为轴对齐矩形/规则格，未系统枚举旋转、透视、遮挡、任意纹理或文字。普通和-O重复同一3200种子配置，不能称6400个独立种子。"
+    },
+    {
+      "id": "L02",
+      "title": "平移覆盖不是全笛卡尔积",
+      "text": "1–50 px族的两个轴均覆盖每个绝对量，x覆盖全部±1..±50，y只覆盖正奇数和负偶数；200种子只有100个不同(dx,dy)对。只检查候选数、两个真实按钮召回及中心移动容差（约8.20px x、7.84px y），未逐字段检查bbox整体平移或候选排序。薄网格的比较平移仅1..5px右/下；超密压力图的0..49px对角位置变化不是before/after结构比较。"
+    },
+    {
+      "id": "L03",
+      "title": "格心oracle的精度与所有候选精度不同",
+      "text": "board_oracle以构造格中心每轴±0.40pitch匹配至少3个不同的内圈格；不要求每个返回候选都正确，也不在基本dense/thin族中逐像素排除宽格线。RGB/低对比族另要求至少3个非线mask像素，但该计数没有与那3个匹配内格逐一联合。故不能据这些属性单独声称所有提议均是安全格心。真实M2的独立像素oracle及实际Compiler.pix另行提供更严格、但仍限于准入快照的证据。"
+    },
+    {
+      "id": "L04",
+      "title": "标题栏生成分布有界",
+      "text": "标题栏族的标记固定在顶部10%带内，字形用随机矩形代替；随机的是颜色、画布尺寸及矩形位置/大小。没有200种随机标题栏占比、位置或字体的普遍零误报保证。真实Cruel两帧由正式M2另行验证为零候选。"
+    },
+    {
+      "id": "L05",
+      "title": "白噪声测试只保证不崩溃和输出契约",
+      "text": "每模式200张1080p白噪声实际都返回10个候选。测试并未要求白噪声零候选；绝不能把PASS表述成白噪声零误报。空白及极小轴样本才有显式零候选断言。"
+    },
+    {
+      "id": "L06",
+      "title": "dtype及非有限值不是全值域穷举",
+      "text": "uint8/int16/float32/float64字节等价针对相同0..255整数像素；浮点小数/舍入阈值附近、任意int16极值没有被这一族完整覆盖。单/双按钮负向颜色少数通道可低至-3，是有限的clip鲁棒性覆盖。非有限族是float32图上的单个NaN或±Inf，允许ValueError或有界结果，未证明全NaN图、多点组合或任意非有限分布的视觉召回。"
+    },
+    {
+      "id": "L07",
+      "title": "缓存等价有正确的用途，也有隔离缺口",
+      "text": "cache族以direct输出为基准，是缓存透明性测试，不是独立候选质量oracle。episode/crop/visual_id变更在同一个可变cache上连续进行，后两次并不只改变一个相对上一状态的键；reinterpret也同时改变dtype和shape。因此该族不能单独隔离证明crop、visual_id、dtype各自不可省略。冻结C1源码另明确把episode/crop/visual_id/shape/dtype放入key，像素fallback含shape/dtype/C-order bytes，补充了静态证据。正确传入visual_id、帧数据在调用期间不被外部修改，是调用契约；这些属性不替代正式动态帧0% cache-hit测量。"
+    },
+    {
+      "id": "L08",
+      "title": "RGB覆盖及子例记录粒度",
+      "text": "九个符号向量含六种单通道正负和三种混合极性，不是全部26个非零{-1,0,1}³符号向量，也不是任意RGB幅值组合。高对比RGB族每个record的details为null，1800子例完成数依据固定源码的九次无早退循环和200个PASS推导，未逐子例保存方向/候选列表。"
+    },
+    {
+      "id": "L09",
+      "title": "性能负例是校验器证明，不是速度证明",
+      "text": "两个family都使用明确标synthetic的计时fixture，先验证合法fixture再毒化。1.51ms负例故意改14..30条warm记录以越过p95；不要求一个1.51ms样本就使p95失败。records保存分支和改动条数，未保存case索引、具体sample_id或999ms样本的cold/warm类别，因此不能仅凭records声称逐case/温度穷举。实际CPU性能及其BLOCK/PASS属于独立正式性能报告。"
+    },
+    {
+      "id": "L10",
+      "title": "结构监测与几何召回要分别表述",
+      "text": "压力族的14候选仅逐个检查落在真实棋盘内缩边界，未逐个匹配280×600个格心；它的主要目的为交叉张量界限。张量观察依赖六个局部数组名，属于实现可观察的结构契约，不是复制检测算法得到预期坐标。shared_diff只观察3D RGB np.diff，不能据此宣称全函数只有两次减法/扫描、没有其他分配，或用它代替完整性能计时。"
+    }
+  ],
+  "delta_policy": {
+    "approved": "delta22 is a negative button boundary; every delta23..33 must be recalled",
+    "historical_report_field_note": "The key delta22_conflict is retained in existing reports; this audit does not treat the user-approved policy as an unresolved conflict."
+  },
+  "static_cache_source_supplement": {
+    "frozen_cell": 13,
+    "functions": {
+      "be_production_ui_visual_id": "def be_production_ui_visual_id(obs, cur, frame_hashes):\n    if cur is None:\n        return None\n    digest = (frame_hashes or {}).get(int(obs.frame))\n    if digest:\n        return ('jpeg', digest)\n    # C-order bytes alone can alias a different shape or dtype.\n    return ('pixels', tuple(cur.shape), cur.dtype.str, cur.tobytes())",
+      "be_production_ui_candidates": "def be_production_ui_candidates(cur, *, episode, crop, visual_id):\n    \"\"\"UI candidates only; ledger click cooling remains in observe().\"\"\"\n    global _be_ui_cache, _be_ui_cache_last_hit\n    if cur is None:\n        _be_ui_cache_last_hit = False\n        return ()\n    key = (episode, crop, visual_id, tuple(cur.shape), cur.dtype.str)\n    if _be_ui_cache is not None and _be_ui_cache['key'] == key:\n        _be_ui_cache_last_hit = True\n        return _be_ui_cache['buttons']\n    _be_ui_cache_last_hit = False\n    buttons = be_ui_candidates(cur)\n    _be_ui_cache = dict(key=key, buttons=buttons)\n    return buttons"
+    },
+    "scope": "Key-field inclusion is a separate static argument, not an independently isolated cache-family mutation claim."
+  },
+  "separate_completed_real_M2": {
+    "decision": "PASS",
+    "zero_candidates": 2,
+    "frames": 68,
+    "sealed_frame_reads_reported": 0,
+    "supplemental_unique_visual_samples": 1,
+    "note": "68 frame records are not 68 guaranteed unique images; supplemental low-contrast pair is explicitly one unique visual sample. This static audit did not reread snapshots."
+  },
+  "writes": [
+    "property_coverage_audit.json",
+    "property_coverage_audit.md"
+  ]
+}

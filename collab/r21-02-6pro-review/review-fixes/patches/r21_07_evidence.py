@@ -168,6 +168,9 @@ def _explicit_adjacent(code):
 
 def apply(nb):
     source = ''.join(nb['cells'][13]['source'])
+    source = _once(source,
+        's.ui_buttons: up to 10 candidate center pairs (x,y), each coordinate on 0..999.',
+        's.ui_buttons: up to 14 candidate center pairs (x,y), each coordinate on 0..999.')
     for name, edit, owner in (
         ('observe', _observe, 'EvidenceLedger'),
         ('_spatial_observe', _spatial, 'EvidenceLedger'),

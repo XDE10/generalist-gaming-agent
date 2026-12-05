@@ -12,13 +12,13 @@ def _be_grid_candidates(cur):
         return np.where(abs(rg) >= abs(d[..., 2]), rg, d[..., 2])
 
     def projection(indices, axis):
-        key = (axis, tuple(indices))
-        if key not in strips:
+        key = (axis, indices.tobytes())
+        signed = strips.get(key)
+        if signed is None:
             strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3]
             if strip.dtype.kind == 'f':
                 strip = np.nan_to_num(np.rint(strip), nan=0, posinf=255, neginf=0)
-            strips[key] = signature(np.diff(strip.astype(np.int16, copy=False), axis=axis))
-        signed = strips[key]
+            signed = strips[key] = signature(np.diff(strip.astype(np.int16, copy=False), axis=axis))
         counts = (signed > contrast).sum(1 - axis)
         padded = np.empty(counts.size + 1, dtype=counts.dtype)
         padded[0] = 0
@@ -26,8 +26,11 @@ def _be_grid_candidates(cur):
         return (padded, signed)
 
     def periodic(p, start):
-        ix = ((p[1:-1] >= p[:-2]) & (p[1:-1] > p[2:])).nonzero()[0] + 1
-        ix = ix[(p[ix] > 3 * np.minimum(p[ix - 1], p[ix + 1])) & (ix >= start)]
+        first = max(1, int(start) + (int(start) < start))
+        center, before, after = (p[first:-1], p[first - 1:-2], p[first + 1:])
+        if np.count_nonzero(center) < 6:
+            return np.empty(0, dtype=int)
+        ix = ((center >= before) & (center > after) & (center > 3 * np.minimum(before, after))).nonzero()[0] + first
         if ix.size < 6:
             return np.empty(0, dtype=int)
         gap = ix[1:] - ix[:-1]
@@ -187,64 +190,64 @@ def be_ui_candidates(cur):
     dv, dh = _rgb_abs_max(sub[1:], sub[:-1]), _rgb_abs_max(sub[:, 1:], sub[:, :-1])
     grid = _be_grid_candidates(cur)
     if grid: return grid
-    def pack(box):
-        a = _BENP.asarray(box, dtype=_BENP.int32).reshape(-1, 4) * (sx, sy, sx, sy)
-        c = (a[:, :2] + a[:, 2:]) * 999 // ((2*W, 2*H))
-        return _BENP.concatenate((c, a * 999 // (W, H, W, H)), axis=1).clip(0, 999)
-    def dedup(boxes, cap=10):
+    def dedup(boxes, cap=10, packed=False):
         if not len(boxes): return []
         boxes = _BENP.asarray(boxes)
+        centers = boxes[:,:2] if packed else (boxes[:,:2]+boxes[:,2:])*(sx*999,sy*999)//(2*W,2*H)
         out = []
         blocked = _BENP.zeros(len(boxes), dtype=bool)
         for _ in range(min(cap, len(boxes))):
             i = int(blocked.argmin())
             if blocked[i]: break
-            b = boxes[i]
-            out.append(tuple(map(int, b)))
+            b = tuple(boxes[i].tolist())
+            out.append(b if packed else (int(centers[i,0]), int(centers[i,1]),
+                b[0]*sx*999//W, b[1]*sy*999//H, b[2]*sx*999//W, b[3]*sy*999//H))
             if len(out) == cap:
                 break
-            blocked |= _BENP.maximum(abs(boxes[:,0]-b[0]), abs(boxes[:,1]-b[1])) <= 35
+            blocked |= _BENP.maximum(abs(centers[:,0]-centers[i,0]), abs(centers[:,1]-centers[i,1])) <= 35
         return out
     def scan(threshold, percent, relaxed):
         ev, eh = dv > threshold, dh > threshold
-        pr, pc = _BENP.concatenate(([0], ev.sum(1))), _BENP.concatenate(([0], eh.sum(0)))
-        rows = ((pr[1:] > 0) & _BENP.concatenate(((ev[:-1] != ev[1:]).any(axis=1), [True]))).nonzero()[0] + 1
-        cols = ((pc[1:] > 0) & _BENP.concatenate(((eh[:,:-1] != eh[:,1:]).any(axis=0), [True]))).nonzero()[0] + 1
-        rows = rows[rows >= hud]
-        rows = _BENP.sort(rows[(-pr[rows]).argsort(kind='stable')[:12]])
-        cols = _BENP.sort(cols[(-pc[cols]).argsort(kind='stable')[:12]])
-        if min(rows.size, cols.size) < 2:
-            return []
-        rh, cw = (rows-rows[:,None])*sy*999, (cols-cols[:,None])*sx*999
+        pr, pc = ev.sum(1), eh.sum(0)
+        pr[:-1] *= (ev[:-1] != ev[1:]).any(1); pr[:max(0,hud-1)] = 0
+        pc[:-1] *= (eh[:,:-1] != eh[:,1:]).any(0)
+        rows, cols = (-pr).argsort(kind='stable')[:12], (-pc).argsort(kind='stable')[:12]
+        min_width = max(3,(32*W+sx*999-1)//(sx*999))+1
+        min_height = max(3,(22*H+sy*999-1)//(sy*999))+1
+        rows, cols = rows[pr[rows]>=(percent*min_width+99)//100]+1, cols[pc[cols]>=(percent*min_height+99)//100]+1
+        rows.sort(); cols.sort()
+        if min(rows.size, cols.size) < 2: return []
+        rh, cw = (rows-rows[:,None])*(sy*999), (cols-cols[:,None])*(sx*999)
         ri, rj = _BENP.nonzero((rh >= max(3*sy*999, 22*H)) & (rh <= 480*H))
         ci, cj = _BENP.nonzero((cw >= max(3*sx*999, 32*W)) & (cw <= 520*W))
         if not len(ri) or not len(ci): return []
-        t, b, l, r = rows[ri,None], rows[rj,None], cols[None,ci], cols[None,cj]
-        iv = _BENP.empty((len(rows), sw+1), dtype=_BENP.int16); iv[:,0] = 0
-        ev[rows-1].cumsum(axis=1, out=iv[:,1:])
-        ih = _BENP.empty((sh+1, len(cols)), dtype=_BENP.int16); ih[0] = 0
-        eh[:,cols-1].cumsum(axis=0, out=ih[1:])
+        t, b, l, r = rows[ri], rows[rj], cols[ci], cols[cj]
+        iv = ev[rows-1].cumsum(axis=1, dtype=_BENP.int16)
+        ih = eh[:,cols-1].cumsum(axis=0, dtype=_BENP.int16)
         width, height = r-l+1, b-t+1
-        hc = iv[:,r[0]+1]-iv[:,l[0]]
-        vc = ih[b[:,0]+1]-ih[t[:,0]]
-        hs, vs = 100*hc >= percent*width, 100*vc >= percent*height
-        i, j = (hs[ri] & hs[rj] & vs[:,ci] & vs[:,cj]).nonzero()
-        if not len(i): return []
+        hc = iv[:,r]-iv[:,l-1]
+        vc = ih[b]-ih[t-1]
+        hs, vs = 100*hc >= percent*width, 100*vc >= percent*height[:,None]
         hr, vr = hs.copy(), vs.copy()
         hr[1:] &= ~hs[:-1] | ((rows[1:]-rows[:-1])>1)[:,None]
         vr[:,1:] &= ~vs[:,:-1] | ((cols[1:]-cols[:-1])>1)
         hp, vp = hr.cumsum(axis=0, dtype=_BENP.int16), vr.cumsum(axis=1, dtype=_BENP.int16)
-        nh, nw = (b[i,0]-t[i,0])*sy*999, (r[0,j]-l[0,j])*sx*999
-        ok = ((10*nw*H >= 3*nh*W) & (2*nw*H <= 19*nh*W)
-              & (hp[rj[i]-1,j]-hp[ri[i],j] <= int(relaxed))
-              & (vp[i,cj[j]-1]-vp[i,ci[j]] <= int(relaxed)))
-        i, j = i[ok], j[ok]
+        hlow, hhigh = _BENP.where(hs,hp,-16), _BENP.where(hs,hp-hr,16)
+        vlow, vhigh = _BENP.where(vs,vp,-16), _BENP.where(vs,vp-vr,16)
+        htop, vleft = hlow[ri], vlow[:,ci]
+        valid = (hhigh[rj] <= (htop+1 if relaxed else htop)) & (vhigh[:,cj] <= (vleft+1 if relaxed else vleft))
+        i, j = valid.nonzero()
         if not len(i): return []
-        strong = ((4*_BENP.minimum(hc[ri[i],j],hc[rj[i],j]) >= 3*_BENP.maximum(1,width[0,j]-1-relaxed))
-                  & (4*_BENP.minimum(vc[i,ci[j]],vc[i,cj[j]]) >= 3*_BENP.maximum(1,height[i,0]-1-relaxed)))
-        order = _BENP.lexsort((-((b-t)[i,0]*(r-l)[0,j]), -strong.astype(int)))
+        dy, dx = height[i]-1, width[j]-1
+        nh, nw = dy*(sy*W), dx*(sx*H)
+        ok = (10*nw >= 3*nh) & (2*nw <= 19*nh)
+        i, j, dy, dx = i[ok], j[ok], dy[ok], dx[ok]
+        if not len(i): return []
+        strong = ((4*_BENP.minimum(hc[ri[i],j],hc[rj[i],j]) >= 3*_BENP.maximum(1,dx-relaxed))
+                  & (4*_BENP.minimum(vc[i,ci[j]],vc[i,cj[j]]) >= 3*_BENP.maximum(1,dy-relaxed)))
+        order = _BENP.lexsort((-(dy*dx), -strong.astype(int)))
         i, j = i[order], j[order]
-        return pack(_BENP.column_stack((cols[ci[j]], rows[ri[i]], cols[cj[j]], rows[rj[i]])))
+        return _BENP.column_stack((l[j], t[i], r[j], b[i]))
     strict = scan(34, 34, False)
     first = dedup(strict)
     if len(first) >= 3:
@@ -266,4 +269,4 @@ def be_ui_candidates(cur):
             continue
         ys0 = [(hud*1000+v*(sh-hud))*999//(sh*1000) for v in (b.y, b.y0, b.y1)]
         blobs.append((min(999,b.x), ys0[0], min(999,b.x0), ys0[1], min(999,b.x1), ys0[2]))
-    return tuple(dedup(second + blobs))
+    return tuple(dedup(second + blobs, packed=True)) if blobs else tuple(second)

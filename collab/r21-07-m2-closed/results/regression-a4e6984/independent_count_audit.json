@@ -1,0 +1,5220 @@
+{
+  "schema": "gga.r21-07.independent-regression-count-audit.v1",
+  "decision": "PASS_INDEPENDENT_REGRESSION_COUNT_AUDIT",
+  "tested_code_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+  "historical_test_baseline_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+  "candidate_notebook_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+  "candidate_agent_sha256": "225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5",
+  "scope": "Independent static and retained-report audit; no tests rerun, no production/test/benchmark/oracle edits, no performance measurement or real-game M1/G4 claim",
+  "input_registration_sha256": "84be3b058d805ef524e5b1af1a152f9013d1f6c5265fafb43a59d707e92b4042",
+  "input_summary_sha256": "8234a8d4be2f93373f29462079ce45af01af96bbe80dfd3fd89f567df3c6986c",
+  "canonical_counts": {
+    "modes": {
+      "normal": {
+        "suites": 15,
+        "original_suites": 13,
+        "original_named_checks": 207,
+        "added_M2_named_families": 16,
+        "added_invariant_named_families": 8,
+        "all_named_checks": 231,
+        "new_top_level_family_trials": 4800
+      },
+      "optimized": {
+        "suites": 15,
+        "original_suites": 13,
+        "original_named_checks": 207,
+        "added_M2_named_families": 16,
+        "added_invariant_named_families": 8,
+        "all_named_checks": 231,
+        "new_top_level_family_trials": 4800
+      }
+    },
+    "total_suites": 30,
+    "original_suites": 26,
+    "original_named_checks": 414,
+    "added_M2_named_checks": 32,
+    "added_invariant_named_checks": 16,
+    "all_named_checks": 462,
+    "new_top_level_family_trial_executions": 9600,
+    "M2_distinct_seed_values_per_mode": 3200,
+    "M2_trials_across_modes": 6400,
+    "invariant_trials_across_modes": 3200,
+    "warning": "Normal/-O repeat the same deterministic schedules. 9600 counts trial executions, not unique seeds. Nested samples do not increase the 462 named checks."
+  },
+  "original_case_name_preservation": {
+    "baseline_AST_cases_per_mode": 207,
+    "missing_cases": [],
+    "same_name_and_order_each_mode": true,
+    "byte_identical_original_scripts": 11,
+    "modified_original_scripts": [
+      "g23",
+      "r21_hotpath"
+    ],
+    "source_lineage": [
+      {
+        "suite": "rtc",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+        "frozen_C_source_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 19,
+        "AST_named_cases": [
+          "compiler_state_reset",
+          "compiler_actual_emitted_tail",
+          "open_hold_next_200ms_and_two_turns",
+          "unknown_owner_keeps_commit",
+          "finite_program_and_handoff_protected",
+          "repeat_discrete_delivered",
+          "shortened_merged_conflicting_open_tail",
+          "same_open_hold_throttled",
+          "handoff_cancels_owned_coach_only",
+          "handoff_does_not_schedule_new_coach",
+          "handoff_keeps_same_grid_coach",
+          "actor_ready_reply_waits_for_timed_prefix",
+          "new_game_clears_state",
+          "clicks_20_21_and_invalid",
+          "ast_format_private_read_rejected",
+          "ast_normal_controller_mounts",
+          "two_code_none_actual_coach_request",
+          "trusted_progress_and_new_game_clear",
+          "audit_four_states_no_sensitive_values"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "causal",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_causal.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+        "frozen_C_source_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 25,
+        "AST_named_cases": [
+          "05_trichotomy_and_action_specific_witness",
+          "06_gap_drops_pending_preserves_scene",
+          "07_broken_receipts_reconcile",
+          "08_pair_unknown_and_frozen_binding",
+          "09_end_only_after_target_effect_once",
+          "10_work_counts_actual_sends_clicks_bound",
+          "11_shop_unknown_and_exact_cooldown",
+          "12_six_negative_only_unknown_neutral_effect_reset",
+          "04_one_pixel_clock_two_independent_calibration_windows",
+          "07_receipt_conflict_and_boolean_frame",
+          "05_partial_timed_program_cannot_be_negative",
+          "11_second_shop_failure_preserves_neighbour_button",
+          "04_incomplete_calibration_does_not_reuse_or_penalize",
+          "05_threshold_edges_and_neutral_window_independence",
+          "08_empty_candidates_recover_without_penalty",
+          "08_tagged_band_selector_unambiguous_and_bounded",
+          "08_default_pair_geometry_translation_invariant",
+          "12_explicit_pair_sweep_separate_from_six_and_reset",
+          "G1_pointer_roi_geometry_union_and_clipping",
+          "G1_real_pointer_producers_local_global_thresholds",
+          "G1_pointer_effect_requires_all_existing_gates",
+          "G1_real_pair_target_drag_effect_end_once",
+          "G1_real_one_pixel_clock_never_enables_pair_end",
+          "G1_real_shop_unknown_rejected_unresolved_resume_work",
+          "G1_real_calibration_intercepted_shop_stays_unsent"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "source_identity",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+        "frozen_C_source_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 6,
+        "AST_named_cases": [
+          "notebook_magic_equivalent_compile",
+          "byte_and_cell_identity",
+          "real_entry_fixed_controller_identity_invariance",
+          "real_Agent_step_identity_router_mutation",
+          "cell_reordering_rejected",
+          "identity_dictionary_lookup_negative_control"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "build_attestation",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+        "frozen_C_source_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 9,
+        "AST_named_cases": [
+          "two_clean_builds_byte_identical",
+          "source_and_actual_exports_consistent",
+          "actual_export_tampering_rejected",
+          "nonempty_output_rejected",
+          "unified_patch_applies_to_isolated_baseline_copy",
+          "only_expected_source_cells_changed",
+          "cell20_prefix_hashes_current",
+          "six_environment_drift_negatives_rejected",
+          "frozen_baseline_unchanged"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "g23",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "76530f5b253137d48e55d34fc8a7ad706d5b686208309abbdc44432391b82a4c",
+        "frozen_C_source_sha256": "02182ecf2d8ee1236b0b25de9d45b3f6b87630cdb68742aa6bc213f8edf7455e",
+        "source_bytes_unchanged_from_origin": false,
+        "AST_named_case_count": 8,
+        "AST_named_cases": [
+          "G2_current_UI_and_dirs_in_actual_Coach_request",
+          "G2_explicit_generic_examples_and_navigation_guidance",
+          "G2_low_contrast_single_double_and_strict_deficit",
+          "G2_relaxed_top_HUD_and_contrast_boundary",
+          "G2_strict_early_return_and_production_cache",
+          "G2_one_internal_line_dedup_and_ten_cap",
+          "G3_nine_safe_methods_join_real_Agent_delivery",
+          "G3_old_rejections_and_TryStar"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "g4",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_g4.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+        "frozen_C_source_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 13,
+        "AST_named_cases": [
+          "rgb_abs_max_exact_dtypes_noncontiguous",
+          "full_decode_rgb_pixels_errors_and_actual_caller",
+          "ctl_view_mode_copy_and_content_box_exact",
+          "ctl_blobs_sparse_exact_outputs_order_ties",
+          "tracker_match_prefilter_exact_greedy_ties",
+          "tracker_update_scene_shift_exact_sequence",
+          "tracker_unchanged_pixels_still_updates_static_clock",
+          "frame_hash_cache_conflict_capacity_mutable_reset",
+          "be_observe_view_sampling_and_exact_pil_fallback",
+          "small_motion_cache_order_and_endpoint_reuse",
+          "scene_guard_opening_menu_active_ctl_startstep",
+          "resampling_exactness_and_threshold_repairs",
+          "simple_action_trace_regression"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "admission",
+        "script": "collab/r21-02-6pro-review/review-fixes/test_preflight.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+        "frozen_C_source_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 39,
+        "AST_named_cases": [
+          "identity_router_negative_control",
+          "explicit_approved_synthetic_metadata",
+          "unlisted_identity",
+          "sealed_synthetic_batch2:S24_gem_cascade",
+          "sealed_S30",
+          "sealed_forge_holdout_blindspot",
+          "sealed_wild_holdout_primary",
+          "sealed_replicated_holdout",
+          "sealed_pulse",
+          "cache_symlink_escape",
+          "renamed_sealed_symlink",
+          "nested_zip",
+          "archive_sealed_name",
+          "archive_traversal",
+          "archive_unlisted_file",
+          "nested_sealed_origin",
+          "encoded_or_case_sealed_origin_https://example.invalid/%53%32%34_gem_cascade",
+          "encoded_or_case_sealed_origin_synthetic_batch2:Ｓ２４_gem_cascade",
+          "encoded_or_case_sealed_origin_PuLsE",
+          "match3_spelling_cannot_change_source_rule",
+          "mechanism_bound_to_approval",
+          "glob_path",
+          "noncanonical_path_../outside.png",
+          "noncanonical_path_C:\\sample.png",
+          "noncanonical_path_\\\\server\\share\\sample.png",
+          "noncanonical_path_./sample.png",
+          "noncanonical_path_sample.png.",
+          "hardlink_alias",
+          "archive_alias_src/./a.py",
+          "archive_alias_src//a.py",
+          "archive_alias_src/a.py.",
+          "archive_alias_src\\a.py",
+          "archive_alias_NUL.txt",
+          "archive_alias_.",
+          "archive_case_collision",
+          "archive_fifo",
+          "archive_symlink",
+          "archive_missing_member",
+          "valid_archive_directory_and_nonsealed_boundary"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "evidence_gate",
+        "script": "collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+        "frozen_C_source_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 45,
+        "AST_named_cases": [
+          "synthetic_positive_cannot_release",
+          "candidate_identity_mismatch",
+          "registration_candidate_mismatch",
+          "nonhex_commit",
+          "runner_self_consistency_does_not_replace_registration",
+          "missing_behavior_id",
+          "false_real_entry",
+          "unknown_behavior_outcome",
+          "behavior_boolean_assertion_count",
+          "paired_one_sample_self_registration",
+          "paired_deleted_sample",
+          "slow_sample_cannot_be_reclassified_cold",
+          "paired_duplicate_sample",
+          "paired_nan",
+          "paired_infinity",
+          "paired_negative",
+          "paired_boolean",
+          "paired_exact_2ms_rejected",
+          "paired_just_below_2ms",
+          "paired_original_order_statistic_preserved",
+          "paired_partial_scope_rejected",
+          "paired_unequal_workload",
+          "rtc_missing_grid",
+          "rtc_arbitrary_59_frames_rejected",
+          "rtc_injection_changed",
+          "rtc_unknown_state",
+          "rtc_nan",
+          "rtc_p50_exact45",
+          "rtc_p95_exact85",
+          "rtc_p95_just_below85",
+          "rtc_three_missed_separate_from_coverage",
+          "rtc_four_missed_still_fail_when_covered",
+          "rtc_missed_zero_time_forbidden",
+          "snapshots67_rejected",
+          "snapshots_duplicate_rejected",
+          "snapshots_five_zero",
+          "snapshots_six_zero",
+          "snapshot_source_binding",
+          "snapshot_match3_unicode_source_constraint",
+          "snapshot_nested_sealed_origin",
+          "closure_review_digest_binding",
+          "missing_independent_registration",
+          "duplicate_json_key",
+          "json_nan",
+          "actual_candidate_bytes_changed"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "legacy_performance_gate",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+        "frozen_C_source_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 15,
+        "AST_named_cases": [
+          "valid_complete_1080_pairs_scoped_only",
+          "999ms_consistent_raw_evidence_fails_actual_gate",
+          "missing_duplicate_reordered_rows_rejected",
+          "cold_warm_reclassification_rejected",
+          "boolean_sample_id_rejected",
+          "missing_paired_branch_rejected",
+          "missing_stage_rejected",
+          "boolean_nan_negative_duration_rejected",
+          "arithmetic_forgery_rejected",
+          "Scene_mode_rejected",
+          "budget_quantile_and_scope_drift_rejected",
+          "strict_equality_0_9ms_fails",
+          "strict_equality_2ms_fails",
+          "original_order_statistic_p95_retained",
+          "p95_of_sample_sum_not_sum_of_p95s"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "r21_properties",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+        "frozen_C_source_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 5,
+        "AST_named_cases": [
+          "finite_prefix_and_open_tail",
+          "SDK_receipt_mutations",
+          "discrete_delivery",
+          "AST_sandbox",
+          "timing_validators"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "r21_causality",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+        "frozen_C_source_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 10,
+        "AST_named_cases": [
+          "clock_dense_spatial_certificate_properties",
+          "pair_randomized_effects_unsent_and_two_pixel_jitter",
+          "shop_randomized_unknown_unsent_calibration_and_work_liveness",
+          "four_layer_mixed_event_streams_and_strict_consecutive_streak",
+          "startstep_external_input_ownership_properties",
+          "mounted_observer_and_real_startstep_entry_properties",
+          "spatial_raw_digest_integrity_properties",
+          "startstep_all_rtc_eyes_flag_combinations",
+          "active_controller_menu_handoff_preserves_prefix_then_starts",
+          "clock_600_seconds_reproducible_counterexample"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "r21_hotpath",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "993be9016ec95471ef737b1ff90f9cf18b13c38b7d4c5733fcd6f8fd3dd1f4ab",
+        "frozen_C_source_sha256": "8f62bf8e22bafcd12b161c184f181087c87706502fb7d56c92f3471f7df393a3",
+        "source_bytes_unchanged_from_origin": false,
+        "AST_named_case_count": 6,
+        "AST_named_cases": [
+          "max_contrast_view_and_crop_exact",
+          "colour_buckets_components_matches_and_static_clocks",
+          "phase_correlation_zero_semantic_drift",
+          "UI_edge_reuse_exact_proposals",
+          "exact_sampling_static_jitter_lines_large_changes",
+          "one_RGB_decode_and_exact_representation_reuse"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "r21_architecture",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+        "origin_commit": "0aca786d82c85077809b7ad34b66ac287003dd1e",
+        "origin_source_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+        "frozen_C_source_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 7,
+        "AST_named_cases": [
+          "flattening",
+          "menu_return",
+          "convo_races_and_44k_trim",
+          "nonblocking_transport_ownership",
+          "detached_snapshot_format_fallback",
+          "response_registration_cancellation_races",
+          "six_switches"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "r21_m2_properties",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+        "origin_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+        "origin_source_sha256": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+        "frozen_C_source_sha256": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 16,
+        "AST_named_cases": [
+          "dense_grids_5_to_20_and_15_16",
+          "one_pixel_lattice_stride_phase_and_translation",
+          "pure_board_title_bar_zero_false_candidates",
+          "low_contrast_single_23_to_33_delta22_negative",
+          "low_contrast_double_23_to_33_delta22_negative",
+          "low_contrast_one_internal_line_full_recall",
+          "blank_1080_noise_tiny_extreme_and_dtype",
+          "nonfinite_explicit_rejection_or_bounded_result",
+          "coordinates_and_1_to_50px_translation_structure",
+          "production_cache_hit_miss_direct_byte_equivalence",
+          "validator_single_999ms_rejected",
+          "validator_p95_1_51ms_rejected",
+          "chromatic_grid_polarity_header_independence",
+          "bounded_raw_grid_1080p_pitch3",
+          "low_contrast_dense_lattices",
+          "dual_grid_tiers_share_per_call_differences"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      },
+      {
+        "suite": "r21_07_invariants",
+        "script": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_07_invariants.py",
+        "origin_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+        "origin_source_sha256": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+        "frozen_C_source_sha256": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+        "source_bytes_unchanged_from_origin": true,
+        "AST_named_case_count": 8,
+        "AST_named_cases": [
+          "exact_evidence_pixels_and_thresholds",
+          "ledger_values_immutable_snapshot_ownership",
+          "cache_shape_dtype_and_byte_equivalence",
+          "cooling_controller_coach_and_compiler_coordinates",
+          "sparse_grid_adjacency_and_translation",
+          "pair_and_shop_bounded_liveness",
+          "local_rectangles_full_extent_and_projection_interference",
+          "foreground_components_all_fields_ties_and_no_row_wrap"
+        ],
+        "method": "literal AST registrations and statically expanded synthetic name loops; no historical tests executed"
+      }
+    ]
+  },
+  "registered_source_pins": [
+    {
+      "path": "collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+      "registered_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+      "current_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+      "frozen_C_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/build_review.py",
+      "registered_sha256": "1d9e05f3f6aee77fd73812ceaeeba5adaaa1537bc227360e94962f33f56d0290",
+      "current_sha256": "1d9e05f3f6aee77fd73812ceaeeba5adaaa1537bc227360e94962f33f56d0290",
+      "frozen_C_sha256": "1d9e05f3f6aee77fd73812ceaeeba5adaaa1537bc227360e94962f33f56d0290"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+      "registered_sha256": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c",
+      "current_sha256": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c",
+      "frozen_C_sha256": "141e139d98eed9e8efc0a2fb03db50a3b6ee096a1c2d73023db715afe179399c"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/agent.py",
+      "registered_sha256": "225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5",
+      "current_sha256": "225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5",
+      "frozen_C_sha256": "225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "registered_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+      "current_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+      "frozen_C_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json",
+      "registered_sha256": "fc4f76995668bf705de5698ceeec54384d7fe8605fe5940767f958cf2865fa76",
+      "current_sha256": "fc4f76995668bf705de5698ceeec54384d7fe8605fe5940767f958cf2865fa76",
+      "frozen_C_sha256": "fc4f76995668bf705de5698ceeec54384d7fe8605fe5940767f958cf2865fa76"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/history/0aca786d/entry.ipynb",
+      "registered_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+      "current_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+      "frozen_C_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb",
+      "registered_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+      "current_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+      "frozen_C_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/history/a4dcf7f5/entry.ipynb",
+      "registered_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+      "current_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea",
+      "frozen_C_sha256": "a4dcf7f51c1acc8d2deba02597a8f89daa7b00aca020657ae875d17caa1dabea"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/causal_patch.py",
+      "registered_sha256": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+      "current_sha256": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e",
+      "frozen_C_sha256": "39218c05c0496fd603a4d147858774c53bf1a5fa4ad7febddec25fc91c406f7e"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/g1_patch.py",
+      "registered_sha256": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+      "current_sha256": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170",
+      "frozen_C_sha256": "54906ffaa5c6f71a8b1e5ea1fe6a9c19abd9fbc19eb8d76337ea09dcd582c170"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/g23_patch.py",
+      "registered_sha256": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+      "current_sha256": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871",
+      "frozen_C_sha256": "6d2c20f3f1386bb167a3bd46bbc43ffe445a5b3b5987ce7c2675855135daf871"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/g4_patch.py",
+      "registered_sha256": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+      "current_sha256": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7",
+      "frozen_C_sha256": "f92ee8542bb4265876b9a4da97aaa333f99b57378989830bc9766e7b0a5517c7"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_07_evidence.py",
+      "registered_sha256": "53f90573bae89dead239d2c903911fec6b76d91cdf5a8fb06f0e6bbdc9083e34",
+      "current_sha256": "53f90573bae89dead239d2c903911fec6b76d91cdf5a8fb06f0e6bbdc9083e34",
+      "frozen_C_sha256": "53f90573bae89dead239d2c903911fec6b76d91cdf5a8fb06f0e6bbdc9083e34"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_07_ui_detector.py",
+      "registered_sha256": "bccb76b52a54f62c9fa2a663cf834901b15dc115ed4dc0bab6b430ffeed0c77c",
+      "current_sha256": "bccb76b52a54f62c9fa2a663cf834901b15dc115ed4dc0bab6b430ffeed0c77c",
+      "frozen_C_sha256": "bccb76b52a54f62c9fa2a663cf834901b15dc115ed4dc0bab6b430ffeed0c77c"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_causality.py",
+      "registered_sha256": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d",
+      "current_sha256": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d",
+      "frozen_C_sha256": "c5b2c063d6198c6a498d274ec9cf9826c78c3ee4ef79ce37ff8686f7a78e096d"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_contracts.py",
+      "registered_sha256": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9",
+      "current_sha256": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9",
+      "frozen_C_sha256": "be30ee5a17d8f4de311eb324809de6bef9bb5fc309f2a98840f77196fe94baf9"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_hotpath.py",
+      "registered_sha256": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57",
+      "current_sha256": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57",
+      "frozen_C_sha256": "e0ea3fd7bd10836bd937d4f99231b76dfbfe63d0d2f7eb2ec9792a4011cb6b57"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_lifecycle.py",
+      "registered_sha256": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc",
+      "current_sha256": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc",
+      "frozen_C_sha256": "60214cae5ad7dea0b2509e899d5e9f67ad5697bb8b74a9c3f61cecf553c08acc"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/r21_refactor.py",
+      "registered_sha256": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88",
+      "current_sha256": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88",
+      "frozen_C_sha256": "9e101a8f780156d58366891a76750fb8173606c1821ee2254ab57dd59fc60a88"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/patches/rtc_patch.py",
+      "registered_sha256": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+      "current_sha256": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac",
+      "frozen_C_sha256": "c327431dbef8fcdafd700859aa09c59318205726624afca6e326ad01f07537ac"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+      "registered_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+      "current_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+      "frozen_C_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py",
+      "registered_sha256": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594",
+      "current_sha256": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594",
+      "frozen_C_sha256": "bdd52ed2920d6889c88cfe40ef5fd08292c982a04ac6b66521a29152bf8db594"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/run_r21_regressions.py",
+      "registered_sha256": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc",
+      "current_sha256": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc",
+      "frozen_C_sha256": "f3149258cff50fae20d05e5c387b9b7b8c3a9b435b4cd7d13d322b47531ab8cc"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py",
+      "registered_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+      "current_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698",
+      "frozen_C_sha256": "1c46d9493fbfeee05ad0e4f0913e38d80432494ed6aaccb9cc27181daf2dd698"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/test_preflight.py",
+      "registered_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+      "current_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a",
+      "frozen_C_sha256": "e63b43e9950dab5b94c4229f867d67d6c2160ac50a6de3d216473fea65f6c60a"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+      "registered_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+      "current_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6",
+      "frozen_C_sha256": "3a76d9067878ed44d17e0ca711e62145bd4620242839f02623837219c1ef0da6"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/runtime_loader.py",
+      "registered_sha256": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1",
+      "current_sha256": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1",
+      "frozen_C_sha256": "21adc4c627f645983e43c248af092ebc7d8e88bffcca1283401b2b43d23df6f1"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+      "registered_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+      "current_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+      "frozen_C_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_causal.py",
+      "registered_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+      "current_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364",
+      "frozen_C_sha256": "8f6cdb372db94a4adb56ff98ebadffb3d1b7f762286c60463a5fb24d6bcee364"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+      "registered_sha256": "02182ecf2d8ee1236b0b25de9d45b3f6b87630cdb68742aa6bc213f8edf7455e",
+      "current_sha256": "02182ecf2d8ee1236b0b25de9d45b3f6b87630cdb68742aa6bc213f8edf7455e",
+      "frozen_C_sha256": "02182ecf2d8ee1236b0b25de9d45b3f6b87630cdb68742aa6bc213f8edf7455e"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_g4.py",
+      "registered_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+      "current_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635",
+      "frozen_C_sha256": "e13be4a574caf29d24593d7802149b1a9bca050767306268861d1da7c0ce8635"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+      "registered_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+      "current_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30",
+      "frozen_C_sha256": "1b9893eae6c9420211e1bc436ff29defe22c4eec5bc318a9e09e41adf1e12c30"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_07_invariants.py",
+      "registered_sha256": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+      "current_sha256": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499",
+      "frozen_C_sha256": "220a7ad6290073616ca9ec79c89662abaaa6ae918340b6134df609b1baacc499"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+      "registered_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+      "current_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5",
+      "frozen_C_sha256": "cd217d88f7f6b5cb54df2b5a8a0746436e90aeb22b20a278f34c9dfe3c4474b5"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py",
+      "registered_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+      "current_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed",
+      "frozen_C_sha256": "f26ef90a38dcd440e3fc597907469dcfba926c6134d5ce17abb021ed579bdaed"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py",
+      "registered_sha256": "8f62bf8e22bafcd12b161c184f181087c87706502fb7d56c92f3471f7df393a3",
+      "current_sha256": "8f62bf8e22bafcd12b161c184f181087c87706502fb7d56c92f3471f7df393a3",
+      "frozen_C_sha256": "8f62bf8e22bafcd12b161c184f181087c87706502fb7d56c92f3471f7df393a3"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+      "registered_sha256": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+      "current_sha256": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6",
+      "frozen_C_sha256": "caa6ae317e1aae20c3ea2d1bbfd0c631e6c50dd079e3f5d780fb723505ab84a6"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py",
+      "registered_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+      "current_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b",
+      "frozen_C_sha256": "477699eab8d0f25cd81f9b3f0cca62ebd5f5e16af7a80bc0fed0962d943e4e0b"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+      "registered_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+      "current_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9",
+      "frozen_C_sha256": "457052402bd6b75ef4e2e301048bc5fe4192b68b046ca496d42bbaa6cfaa03b9"
+    }
+  ],
+  "additional_local_imports_checked_now": [
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/asset_admission.py",
+      "current_sha256": "af79e7d47a62ba0c152b22cf0809c152ef24998a58d00d1d19c33194e8a95135",
+      "frozen_C_sha256": "af79e7d47a62ba0c152b22cf0809c152ef24998a58d00d1d19c33194e8a95135",
+      "receipt_scope": "independent current-vs-C byte check; not part of run pre/post registration"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/source_audit.py",
+      "current_sha256": "cbc62f447a7a8513f684e2196044334947436ca01d4347de25024c9eba528dd9",
+      "frozen_C_sha256": "cbc62f447a7a8513f684e2196044334947436ca01d4347de25024c9eba528dd9",
+      "receipt_scope": "independent current-vs-C byte check; not part of run pre/post registration"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/preflight.py",
+      "current_sha256": "c6f40fb783f3fededcdc15dc4d898d4049cab50ca6189746a1a75fc011f6fca4",
+      "frozen_C_sha256": "c6f40fb783f3fededcdc15dc4d898d4049cab50ca6189746a1a75fc011f6fca4",
+      "receipt_scope": "independent current-vs-C byte check; not part of run pre/post registration"
+    },
+    {
+      "path": "collab/r21-02-6pro-review/review-fixes/performance_gate.py",
+      "current_sha256": "caca9f2f71edafcda459ce81fac8f7cca762134dbe713645e8416ecd21d5fe6c",
+      "frozen_C_sha256": "caca9f2f71edafcda459ce81fac8f7cca762134dbe713645e8416ecd21d5fe6c",
+      "receipt_scope": "independent current-vs-C byte check; not part of run pre/post registration"
+    }
+  ],
+  "all_report_and_log_files": [
+    {
+      "path": "normal/rtc.json",
+      "sha256": "f226cf3e5238b0a178f859be5b9a2deec56e45c9bdda39180e48b98e1f92e4e5"
+    },
+    {
+      "path": "normal/rtc.log",
+      "sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705"
+    },
+    {
+      "path": "normal/causal.json",
+      "sha256": "a7191912938a8e122da21294e7f0cacbb60d927523034b82af24100f868f18ed"
+    },
+    {
+      "path": "normal/causal.log",
+      "sha256": "841f8761690da9c0dea098a998e43d656e9c8daa8ebb4a394333cec9e7e05075"
+    },
+    {
+      "path": "normal/source_identity.json",
+      "sha256": "66e96bacd85a729da7a33a532afbfaced212e68bff9e5585f333fc839cdeec28"
+    },
+    {
+      "path": "normal/source_identity.log",
+      "sha256": "d83a34cd93268e22859a094401a37d200f86036c3f6a1a40e5a6c091fb89c0cd"
+    },
+    {
+      "path": "normal/build_attestation.json",
+      "sha256": "0cd7b530ff0b6942bb12b8b64a9594cbedc6efda12466cf3d0bf6db07a905d2c"
+    },
+    {
+      "path": "normal/build_attestation.log",
+      "sha256": "0cd7b530ff0b6942bb12b8b64a9594cbedc6efda12466cf3d0bf6db07a905d2c"
+    },
+    {
+      "path": "normal/g23.json",
+      "sha256": "4a3172bd7f7ad90c017a438c8e03c53cbb7f9052921d22e79a7b4c88d77e8d09"
+    },
+    {
+      "path": "normal/g23.log",
+      "sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e"
+    },
+    {
+      "path": "normal/g4.json",
+      "sha256": "50878d548d6002fa652bb6d3fb5b7a5183dfdca941662607727e112a561069ff"
+    },
+    {
+      "path": "normal/g4.log",
+      "sha256": "3f6460665eeecf862164dca8d9c1f50ddf13b948f6be74506aac9be2993db873"
+    },
+    {
+      "path": "normal/admission.json",
+      "sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79"
+    },
+    {
+      "path": "normal/admission.log",
+      "sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79"
+    },
+    {
+      "path": "normal/evidence_gate.json",
+      "sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a"
+    },
+    {
+      "path": "normal/evidence_gate.log",
+      "sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a"
+    },
+    {
+      "path": "normal/legacy_performance_gate.json",
+      "sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b"
+    },
+    {
+      "path": "normal/legacy_performance_gate.log",
+      "sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b"
+    },
+    {
+      "path": "normal/r21_properties.json",
+      "sha256": "82202d7466b9a1bf8c91fbe6e1f5b2d0d08e173b620d146e1b6bf65704c5f3e3"
+    },
+    {
+      "path": "normal/r21_properties.log",
+      "sha256": "cc49c59bfc946a83654935f612ac27a790479412f2c5215eec0d4dadd02b112a"
+    },
+    {
+      "path": "normal/r21_causality.json",
+      "sha256": "cd6c94ed8c18391dbd65aa12f17a9c1bdf1ccb2948e5be09d7ff9d3ebf4ad574"
+    },
+    {
+      "path": "normal/r21_causality.log",
+      "sha256": "f49db4be3712c74ffe0b0cb1e7c0451b0cad43139164886a2a8b675e1af61fb5"
+    },
+    {
+      "path": "normal/r21_hotpath.json",
+      "sha256": "bf65533b4ad6ac75193e637fe0b02d4e524154f78897a7a6112047f3b0814020"
+    },
+    {
+      "path": "normal/r21_hotpath.log",
+      "sha256": "ec14d519b7e42ab1a9893897e84258d9d0724984353482d3b921f97b27fd8fc8"
+    },
+    {
+      "path": "normal/r21_architecture.json",
+      "sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84"
+    },
+    {
+      "path": "normal/r21_architecture.log",
+      "sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84"
+    },
+    {
+      "path": "normal/r21_m2_properties.json",
+      "sha256": "56e3bc7dd2558e0f61c51a1b8e0157623e0a72236e86fed130fc004c0214594a"
+    },
+    {
+      "path": "normal/r21_m2_properties.log",
+      "sha256": "3bae83c6e50ac4e08c495f7050a7e8506bcee288fbf1b6276f753f73dc6d3241"
+    },
+    {
+      "path": "normal/r21_07_invariants.json",
+      "sha256": "b6283c303082422f158603998a06f38dd69c1fdf5a1cbbf900bc564054e0330a"
+    },
+    {
+      "path": "normal/r21_07_invariants.log",
+      "sha256": "8b60e875eb079e2b37068479b52a45000829f23d173e5e82bf358b0f02a85582"
+    },
+    {
+      "path": "optimized/rtc.json",
+      "sha256": "34a2ae676956e7635ebb076bba52f7402f961dace74d55a6724dcbc718483933"
+    },
+    {
+      "path": "optimized/rtc.log",
+      "sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705"
+    },
+    {
+      "path": "optimized/causal.json",
+      "sha256": "a7191912938a8e122da21294e7f0cacbb60d927523034b82af24100f868f18ed"
+    },
+    {
+      "path": "optimized/causal.log",
+      "sha256": "841f8761690da9c0dea098a998e43d656e9c8daa8ebb4a394333cec9e7e05075"
+    },
+    {
+      "path": "optimized/source_identity.json",
+      "sha256": "66e96bacd85a729da7a33a532afbfaced212e68bff9e5585f333fc839cdeec28"
+    },
+    {
+      "path": "optimized/source_identity.log",
+      "sha256": "d83a34cd93268e22859a094401a37d200f86036c3f6a1a40e5a6c091fb89c0cd"
+    },
+    {
+      "path": "optimized/build_attestation.json",
+      "sha256": "af1e4e29275f858c2bc09aae89369a4ec51dfc98477a1624400b057c582b3652"
+    },
+    {
+      "path": "optimized/build_attestation.log",
+      "sha256": "af1e4e29275f858c2bc09aae89369a4ec51dfc98477a1624400b057c582b3652"
+    },
+    {
+      "path": "optimized/g23.json",
+      "sha256": "99c5097c9ede7e603d52feb172fffd43c77f29e6cc3ca6ab17f14b9f3dc2528e"
+    },
+    {
+      "path": "optimized/g23.log",
+      "sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e"
+    },
+    {
+      "path": "optimized/g4.json",
+      "sha256": "50878d548d6002fa652bb6d3fb5b7a5183dfdca941662607727e112a561069ff"
+    },
+    {
+      "path": "optimized/g4.log",
+      "sha256": "3f6460665eeecf862164dca8d9c1f50ddf13b948f6be74506aac9be2993db873"
+    },
+    {
+      "path": "optimized/admission.json",
+      "sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79"
+    },
+    {
+      "path": "optimized/admission.log",
+      "sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79"
+    },
+    {
+      "path": "optimized/evidence_gate.json",
+      "sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a"
+    },
+    {
+      "path": "optimized/evidence_gate.log",
+      "sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a"
+    },
+    {
+      "path": "optimized/legacy_performance_gate.json",
+      "sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73"
+    },
+    {
+      "path": "optimized/legacy_performance_gate.log",
+      "sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73"
+    },
+    {
+      "path": "optimized/r21_properties.json",
+      "sha256": "eb44efe697c18e2e0b402f13c9d580491167d8274d1715bd5ce0a3b60533a3a5"
+    },
+    {
+      "path": "optimized/r21_properties.log",
+      "sha256": "cc49c59bfc946a83654935f612ac27a790479412f2c5215eec0d4dadd02b112a"
+    },
+    {
+      "path": "optimized/r21_causality.json",
+      "sha256": "5b3983a12057ec95ded421b6446e67aa123bd17870472060a22b1e3e6d98762e"
+    },
+    {
+      "path": "optimized/r21_causality.log",
+      "sha256": "f49db4be3712c74ffe0b0cb1e7c0451b0cad43139164886a2a8b675e1af61fb5"
+    },
+    {
+      "path": "optimized/r21_hotpath.json",
+      "sha256": "bf65533b4ad6ac75193e637fe0b02d4e524154f78897a7a6112047f3b0814020"
+    },
+    {
+      "path": "optimized/r21_hotpath.log",
+      "sha256": "ec14d519b7e42ab1a9893897e84258d9d0724984353482d3b921f97b27fd8fc8"
+    },
+    {
+      "path": "optimized/r21_architecture.json",
+      "sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84"
+    },
+    {
+      "path": "optimized/r21_architecture.log",
+      "sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84"
+    },
+    {
+      "path": "optimized/r21_m2_properties.json",
+      "sha256": "932dfef7d785feccffaadf6ac844c856da7d8a414dfefde9419f7b0d1a61e3a0"
+    },
+    {
+      "path": "optimized/r21_m2_properties.log",
+      "sha256": "3bae83c6e50ac4e08c495f7050a7e8506bcee288fbf1b6276f753f73dc6d3241"
+    },
+    {
+      "path": "optimized/r21_07_invariants.json",
+      "sha256": "74986fc2461b75ce184f7786e6bc5132c098ade583675a142857b96558641b6c"
+    },
+    {
+      "path": "optimized/r21_07_invariants.log",
+      "sha256": "8b60e875eb079e2b37068479b52a45000829f23d173e5e82bf358b0f02a85582"
+    },
+    {
+      "path": "normal/rtc-controller-audit.jsonl",
+      "sha256": "a0b3c3eb7c4c16bd7e37ec91c0cc46003f949f8a9516b98e910448f0d7c273d7"
+    },
+    {
+      "path": "optimized/rtc-controller-audit.jsonl",
+      "sha256": "a0b3c3eb7c4c16bd7e37ec91c0cc46003f949f8a9516b98e910448f0d7c273d7"
+    }
+  ],
+  "suite_audit": [
+    {
+      "mode": "normal",
+      "suite": "rtc",
+      "named_cases": 19,
+      "passed_named_cases": 19,
+      "report_sha256": "f226cf3e5238b0a178f859be5b9a2deec56e45c9bdda39180e48b98e1f92e4e5",
+      "log_sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 19
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "causal",
+      "named_cases": 25,
+      "passed_named_cases": 25,
+      "report_sha256": "a7191912938a8e122da21294e7f0cacbb60d927523034b82af24100f868f18ed",
+      "log_sha256": "841f8761690da9c0dea098a998e43d656e9c8daa8ebb4a394333cec9e7e05075",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 25
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "source_identity",
+      "named_cases": 6,
+      "passed_named_cases": 6,
+      "report_sha256": "66e96bacd85a729da7a33a532afbfaced212e68bff9e5585f333fc839cdeec28",
+      "log_sha256": "d83a34cd93268e22859a094401a37d200f86036c3f6a1a40e5a6c091fb89c0cd",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "normal",
+      "suite": "build_attestation",
+      "named_cases": 9,
+      "passed_named_cases": 9,
+      "report_sha256": "0cd7b530ff0b6942bb12b8b64a9594cbedc6efda12466cf3d0bf6db07a905d2c",
+      "log_sha256": "0cd7b530ff0b6942bb12b8b64a9594cbedc6efda12466cf3d0bf6db07a905d2c",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "normal",
+      "suite": "g23",
+      "named_cases": 8,
+      "passed_named_cases": 8,
+      "report_sha256": "4a3172bd7f7ad90c017a438c8e03c53cbb7f9052921d22e79a7b4c88d77e8d09",
+      "log_sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 8
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "g4",
+      "named_cases": 13,
+      "passed_named_cases": 13,
+      "report_sha256": "50878d548d6002fa652bb6d3fb5b7a5183dfdca941662607727e112a561069ff",
+      "log_sha256": "3f6460665eeecf862164dca8d9c1f50ddf13b948f6be74506aac9be2993db873",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 13
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "admission",
+      "named_cases": 39,
+      "passed_named_cases": 39,
+      "report_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "log_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": false,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "normal",
+      "suite": "evidence_gate",
+      "named_cases": 45,
+      "passed_named_cases": 45,
+      "report_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "log_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": false,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "normal",
+      "suite": "legacy_performance_gate",
+      "named_cases": 15,
+      "passed_named_cases": 15,
+      "report_sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b",
+      "log_sha256": "36c458be23801dc66f09e31ba499c6ec8927281311fb614a85be6d0b49ff1b9b",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": false,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_properties",
+      "named_cases": 5,
+      "passed_named_cases": 5,
+      "report_sha256": "82202d7466b9a1bf8c91fbe6e1f5b2d0d08e173b620d146e1b6bf65704c5f3e3",
+      "log_sha256": "cc49c59bfc946a83654935f612ac27a790479412f2c5215eec0d4dadd02b112a",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 5
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_causality",
+      "named_cases": 10,
+      "passed_named_cases": 10,
+      "report_sha256": "cd6c94ed8c18391dbd65aa12f17a9c1bdf1ccb2948e5be09d7ff9d3ebf4ad574",
+      "log_sha256": "f49db4be3712c74ffe0b0cb1e7c0451b0cad43139164886a2a8b675e1af61fb5",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 10
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_hotpath",
+      "named_cases": 6,
+      "passed_named_cases": 6,
+      "report_sha256": "bf65533b4ad6ac75193e637fe0b02d4e524154f78897a7a6112047f3b0814020",
+      "log_sha256": "ec14d519b7e42ab1a9893897e84258d9d0724984353482d3b921f97b27fd8fc8",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 6
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_architecture",
+      "named_cases": 7,
+      "passed_named_cases": 7,
+      "report_sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84",
+      "log_sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_m2_properties",
+      "named_cases": 16,
+      "passed_named_cases": 16,
+      "report_sha256": "56e3bc7dd2558e0f61c51a1b8e0157623e0a72236e86fed130fc004c0214594a",
+      "log_sha256": "3bae83c6e50ac4e08c495f7050a7e8506bcee288fbf1b6276f753f73dc6d3241",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 3216
+      }
+    },
+    {
+      "mode": "normal",
+      "suite": "r21_07_invariants",
+      "named_cases": 8,
+      "passed_named_cases": 8,
+      "report_sha256": "b6283c303082422f158603998a06f38dd69c1fdf5a1cbbf900bc564054e0330a",
+      "log_sha256": "8b60e875eb079e2b37068479b52a45000829f23d173e5e82bf358b0f02a85582",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 8
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "rtc",
+      "named_cases": 19,
+      "passed_named_cases": 19,
+      "report_sha256": "34a2ae676956e7635ebb076bba52f7402f961dace74d55a6724dcbc718483933",
+      "log_sha256": "cf89ecb79a673024b9d8b0399f365a277f1b43f7aa75b483f400676dbe4a7705",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 19
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "causal",
+      "named_cases": 25,
+      "passed_named_cases": 25,
+      "report_sha256": "a7191912938a8e122da21294e7f0cacbb60d927523034b82af24100f868f18ed",
+      "log_sha256": "841f8761690da9c0dea098a998e43d656e9c8daa8ebb4a394333cec9e7e05075",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 25
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "source_identity",
+      "named_cases": 6,
+      "passed_named_cases": 6,
+      "report_sha256": "66e96bacd85a729da7a33a532afbfaced212e68bff9e5585f333fc839cdeec28",
+      "log_sha256": "d83a34cd93268e22859a094401a37d200f86036c3f6a1a40e5a6c091fb89c0cd",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "optimized",
+      "suite": "build_attestation",
+      "named_cases": 9,
+      "passed_named_cases": 9,
+      "report_sha256": "af1e4e29275f858c2bc09aae89369a4ec51dfc98477a1624400b057c582b3652",
+      "log_sha256": "af1e4e29275f858c2bc09aae89369a4ec51dfc98477a1624400b057c582b3652",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "optimized",
+      "suite": "g23",
+      "named_cases": 8,
+      "passed_named_cases": 8,
+      "report_sha256": "99c5097c9ede7e603d52feb172fffd43c77f29e6cc3ca6ab17f14b9f3dc2528e",
+      "log_sha256": "0be730bad78c4a733851ebb1da96012932497842aeb833020a5ae000da63235e",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 8
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "g4",
+      "named_cases": 13,
+      "passed_named_cases": 13,
+      "report_sha256": "50878d548d6002fa652bb6d3fb5b7a5183dfdca941662607727e112a561069ff",
+      "log_sha256": "3f6460665eeecf862164dca8d9c1f50ddf13b948f6be74506aac9be2993db873",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 13
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "admission",
+      "named_cases": 39,
+      "passed_named_cases": 39,
+      "report_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "log_sha256": "0d114308bbf299ea728a4b5228591399306fb33df87824425a0e322525531d79",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": false,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "optimized",
+      "suite": "evidence_gate",
+      "named_cases": 45,
+      "passed_named_cases": 45,
+      "report_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "log_sha256": "0f826717aa7857d9f2e425a49d06500318fb79fffb99256e845292350ed3d81a",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": false,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "optimized",
+      "suite": "legacy_performance_gate",
+      "named_cases": 15,
+      "passed_named_cases": 15,
+      "report_sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73",
+      "log_sha256": "54b1826612f4130f9c161b058571ea4b65380bf1a6ebfb702b3d58d89558cc73",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": false,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_properties",
+      "named_cases": 5,
+      "passed_named_cases": 5,
+      "report_sha256": "eb44efe697c18e2e0b402f13c9d580491167d8274d1715bd5ce0a3b60533a3a5",
+      "log_sha256": "cc49c59bfc946a83654935f612ac27a790479412f2c5215eec0d4dadd02b112a",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 5
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_causality",
+      "named_cases": 10,
+      "passed_named_cases": 10,
+      "report_sha256": "5b3983a12057ec95ded421b6446e67aa123bd17870472060a22b1e3e6d98762e",
+      "log_sha256": "f49db4be3712c74ffe0b0cb1e7c0451b0cad43139164886a2a8b675e1af61fb5",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 10
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_hotpath",
+      "named_cases": 6,
+      "passed_named_cases": 6,
+      "report_sha256": "bf65533b4ad6ac75193e637fe0b02d4e524154f78897a7a6112047f3b0814020",
+      "log_sha256": "ec14d519b7e42ab1a9893897e84258d9d0724984353482d3b921f97b27fd8fc8",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 6
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_architecture",
+      "named_cases": 7,
+      "passed_named_cases": 7,
+      "report_sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84",
+      "log_sha256": "f3f4229da051467e5ea4ce76a18e7c82ae8a5df6a3547a98de6720fcdd1a2c84",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {}
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_m2_properties",
+      "named_cases": 16,
+      "passed_named_cases": 16,
+      "report_sha256": "932dfef7d785feccffaadf6ac844c856da7d8a414dfefde9419f7b0d1a61e3a0",
+      "log_sha256": "3bae83c6e50ac4e08c495f7050a7e8506bcee288fbf1b6276f753f73dc6d3241",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 3216
+      }
+    },
+    {
+      "mode": "optimized",
+      "suite": "r21_07_invariants",
+      "named_cases": 8,
+      "passed_named_cases": 8,
+      "report_sha256": "74986fc2461b75ce184f7786e6bc5132c098ade583675a142857b96558641b6c",
+      "log_sha256": "8b60e875eb079e2b37068479b52a45000829f23d173e5e82bf358b0f02a85582",
+      "case_names_match_source_order": true,
+      "candidate_binding_in_payload": true,
+      "nested_status_counts": {
+        "PASS": 8
+      }
+    }
+  ],
+  "recursive_status_counts": {
+    "normal": {
+      "PASS": 3310
+    },
+    "optimized": {
+      "PASS": 3310
+    }
+  },
+  "M2_seed_and_record_audit": [
+    {
+      "mode": "normal",
+      "family": "dense_grids_5_to_20_and_15_16",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21072026,
+      "last_seed": 21072225,
+      "records_sha256": "0c2603137a7184e6a3d4ee16d59d88e4b38e3fc7514d582b9f59274129512ade",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "one_pixel_lattice_stride_phase_and_translation",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21082026,
+      "last_seed": 21082225,
+      "records_sha256": "e82ea95737bdb5cfade2abde0d030f6a54b372238b1bd585a9ee063a7f0afddb",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "pure_board_title_bar_zero_false_candidates",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21092026,
+      "last_seed": 21092225,
+      "records_sha256": "000943163662b859cf2e60a2454b64cd304308c868504e135143ccf820eafd03",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_single_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21102026,
+      "last_seed": 21102225,
+      "records_sha256": "5dcfb6e35705b7c77127769cfd8cc7d604b439a57488fb4a534af68b0a28b5a6",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_double_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21112026,
+      "last_seed": 21112225,
+      "records_sha256": "b1d4762d74c621044543f3bf9d4398a97dd4f1468ed7b9d4615bcd06ace76192",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_one_internal_line_full_recall",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21122026,
+      "last_seed": 21122225,
+      "records_sha256": "2ec6a27dba4824acd1469f9feb2aecd6de418d864e70c9b8cc4a3a694f902d73",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "blank_1080_noise_tiny_extreme_and_dtype",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21132026,
+      "last_seed": 21132225,
+      "records_sha256": "a54b87bbe87bed26ccdf51040c85070d8b2440271248452ad6a7918efbec950f",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "nonfinite_explicit_rejection_or_bounded_result",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21142026,
+      "last_seed": 21142225,
+      "records_sha256": "1e966ee9c0906a9b7def9296db58e718340b69871b886ec82044939832f671c5",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "coordinates_and_1_to_50px_translation_structure",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21152026,
+      "last_seed": 21152225,
+      "records_sha256": "84029d31712b37607dd1b90298fd740fa79ff59202d48f6d5496f1f5c2e020ef",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "production_cache_hit_miss_direct_byte_equivalence",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21162026,
+      "last_seed": 21162225,
+      "records_sha256": "1bb9196dbe1aa186faec149ae34a66d3cfee2726524893ddce7a16b0d060d635",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "validator_single_999ms_rejected",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21172026,
+      "last_seed": 21172225,
+      "records_sha256": "b511f6510b67687c3f42ee47e4e01a2ef95795649a226fe4cad950b23aca9215",
+      "branch_counts": {
+        "with_cycle_calls": 100,
+        "without_cycle_calls": 100
+      },
+      "changed_row_range": [
+        1,
+        1
+      ],
+      "all_injected_results": "BLOCK",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "validator_p95_1_51ms_rejected",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21182026,
+      "last_seed": 21182225,
+      "records_sha256": "d2b18643449eb9099e50ff69efdc5f4614b552c7f482e1ec7bfc72d64d5abac4",
+      "branch_counts": {
+        "with_cycle_calls": 103,
+        "without_cycle_calls": 97
+      },
+      "changed_row_range": [
+        14,
+        30
+      ],
+      "all_injected_results": "BLOCK",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "chromatic_grid_polarity_header_independence",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21192026,
+      "last_seed": 21192225,
+      "records_sha256": "014290eb1a85153aaa432555df960e7b30309b25dc743d0871bc79a6aa18c0b4",
+      "null_diagnostic_payloads": 200
+    },
+    {
+      "mode": "normal",
+      "family": "bounded_raw_grid_1080p_pitch3",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21202026,
+      "last_seed": 21202225,
+      "records_sha256": "4e1309db60249abdf31405f164db7cecbfdbbb1f8a3ebb796c52860aeb6cab2c",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "low_contrast_dense_lattices",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21212026,
+      "last_seed": 21212225,
+      "records_sha256": "66c7fac3e62f2026dea9dea4120fb393d9efc51826dae63c61b12d2523306bda",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "normal",
+      "family": "dual_grid_tiers_share_per_call_differences",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21222026,
+      "last_seed": 21222225,
+      "records_sha256": "e5a11100a602873c185cf56b965425b4c021fc5471ddb07bace1078c2084e00d",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "dense_grids_5_to_20_and_15_16",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21072026,
+      "last_seed": 21072225,
+      "records_sha256": "0c2603137a7184e6a3d4ee16d59d88e4b38e3fc7514d582b9f59274129512ade",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "one_pixel_lattice_stride_phase_and_translation",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21082026,
+      "last_seed": 21082225,
+      "records_sha256": "e82ea95737bdb5cfade2abde0d030f6a54b372238b1bd585a9ee063a7f0afddb",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "pure_board_title_bar_zero_false_candidates",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21092026,
+      "last_seed": 21092225,
+      "records_sha256": "000943163662b859cf2e60a2454b64cd304308c868504e135143ccf820eafd03",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_single_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21102026,
+      "last_seed": 21102225,
+      "records_sha256": "5dcfb6e35705b7c77127769cfd8cc7d604b439a57488fb4a534af68b0a28b5a6",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_double_23_to_33_delta22_negative",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21112026,
+      "last_seed": 21112225,
+      "records_sha256": "b1d4762d74c621044543f3bf9d4398a97dd4f1468ed7b9d4615bcd06ace76192",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_one_internal_line_full_recall",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21122026,
+      "last_seed": 21122225,
+      "records_sha256": "2ec6a27dba4824acd1469f9feb2aecd6de418d864e70c9b8cc4a3a694f902d73",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "blank_1080_noise_tiny_extreme_and_dtype",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21132026,
+      "last_seed": 21132225,
+      "records_sha256": "a54b87bbe87bed26ccdf51040c85070d8b2440271248452ad6a7918efbec950f",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "nonfinite_explicit_rejection_or_bounded_result",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21142026,
+      "last_seed": 21142225,
+      "records_sha256": "1e966ee9c0906a9b7def9296db58e718340b69871b886ec82044939832f671c5",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "coordinates_and_1_to_50px_translation_structure",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21152026,
+      "last_seed": 21152225,
+      "records_sha256": "84029d31712b37607dd1b90298fd740fa79ff59202d48f6d5496f1f5c2e020ef",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "production_cache_hit_miss_direct_byte_equivalence",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21162026,
+      "last_seed": 21162225,
+      "records_sha256": "1bb9196dbe1aa186faec149ae34a66d3cfee2726524893ddce7a16b0d060d635",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "validator_single_999ms_rejected",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21172026,
+      "last_seed": 21172225,
+      "records_sha256": "b511f6510b67687c3f42ee47e4e01a2ef95795649a226fe4cad950b23aca9215",
+      "branch_counts": {
+        "with_cycle_calls": 100,
+        "without_cycle_calls": 100
+      },
+      "changed_row_range": [
+        1,
+        1
+      ],
+      "all_injected_results": "BLOCK",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "validator_p95_1_51ms_rejected",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21182026,
+      "last_seed": 21182225,
+      "records_sha256": "d2b18643449eb9099e50ff69efdc5f4614b552c7f482e1ec7bfc72d64d5abac4",
+      "branch_counts": {
+        "with_cycle_calls": 103,
+        "without_cycle_calls": 97
+      },
+      "changed_row_range": [
+        14,
+        30
+      ],
+      "all_injected_results": "BLOCK",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "chromatic_grid_polarity_header_independence",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21192026,
+      "last_seed": 21192225,
+      "records_sha256": "014290eb1a85153aaa432555df960e7b30309b25dc743d0871bc79a6aa18c0b4",
+      "null_diagnostic_payloads": 200
+    },
+    {
+      "mode": "optimized",
+      "family": "bounded_raw_grid_1080p_pitch3",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21202026,
+      "last_seed": 21202225,
+      "records_sha256": "4e1309db60249abdf31405f164db7cecbfdbbb1f8a3ebb796c52860aeb6cab2c",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "low_contrast_dense_lattices",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21212026,
+      "last_seed": 21212225,
+      "records_sha256": "66c7fac3e62f2026dea9dea4120fb393d9efc51826dae63c61b12d2523306bda",
+      "null_diagnostic_payloads": 0
+    },
+    {
+      "mode": "optimized",
+      "family": "dual_grid_tiers_share_per_call_differences",
+      "trials": 200,
+      "unique_seed_count": 200,
+      "first_seed": 21222026,
+      "last_seed": 21222225,
+      "records_sha256": "e5a11100a602873c185cf56b965425b4c021fc5471ddb07bace1078c2084e00d",
+      "null_diagnostic_payloads": 0
+    }
+  ],
+  "invariant_trial_audit": [
+    {
+      "mode": "normal",
+      "family": "exact_evidence_pixels_and_thresholds",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "ledger_values_immutable_snapshot_ownership",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "observations": 3600,
+        "shared_baseline_endpoints": 22800,
+        "settled_actions": 200,
+        "input_mutation_isolated": true,
+        "full_ledger_values_equal": true,
+        "exact_window_comparisons": 5600,
+        "spatial_retention_pressure_cases": 600,
+        "spatial_pressure_bytes": 25165824
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "cache_shape_dtype_and_byte_equivalence",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "exact_hits": 600,
+        "exact_misses": 600,
+        "key_includes_shape_dtype": true,
+        "cached_geometry_does_not_include_cooling": true
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "cooling_controller_coach_and_compiler_coordinates",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "kept": 2972,
+        "cooled": 828,
+        "coach_cap": 10,
+        "controller_centers_exact": true,
+        "cooling_units": "0..999 normalized 35-unit buckets, Chebyshev bucket radius 1; not physical pixels",
+        "compiler_mapping": "round(crop_origin + normalized*(crop_size-1)/999)"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "sparse_grid_adjacency_and_translation",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "checked_edges": 1301,
+        "pitch_range": [
+          15,
+          250
+        ],
+        "translations_normalized_units": [
+          1,
+          50
+        ],
+        "sparse_14point_edges": 4930,
+        "sparse_14point_board_dimensions": [
+          5,
+          20
+        ],
+        "contiguous_core_cells": 9,
+        "claim": "visible axis neighbours; contiguous supplied core retains true board adjacency"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "pair_and_shop_bounded_liveness",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "pair_emissions": 2266,
+        "shop_emissions": 6711,
+        "pair_sweep_bound": 196,
+        "point_anchor_bound": 28,
+        "exact_shop_cooldowns": 200,
+        "fairness_condition": "proposals are eventually emitted and accepted actions settle",
+        "synthetic_consumer_settlements": true
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "local_rectangles_full_extent_and_projection_interference",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "subfamilies": {
+          "low_contrast_1_plain": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_plain": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "strong_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "two_strict_one_relaxed_interleaved": {
+            "trials": 200,
+            "exact_full_rectangles": 600
+          },
+          "two_internal_row_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "two_internal_column_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "noise_header_solid_body": {
+            "trials": 200,
+            "false_candidates": 0
+          }
+        },
+        "exact_bbox_oracle": true,
+        "contrast_interval": [
+          23,
+          33
+        ],
+        "strict_relaxed_boundary": "delta >22 retained",
+        "source": "independently generated plain rectangles; no asset or game-specific layout"
+      }
+    },
+    {
+      "mode": "normal",
+      "family": "foreground_components_all_fields_ties_and_no_row_wrap",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "exact_evidence_pixels_and_thresholds",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "ledger_values_immutable_snapshot_ownership",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "observations": 3600,
+        "shared_baseline_endpoints": 22800,
+        "settled_actions": 200,
+        "input_mutation_isolated": true,
+        "full_ledger_values_equal": true,
+        "exact_window_comparisons": 5600,
+        "spatial_retention_pressure_cases": 600,
+        "spatial_pressure_bytes": 25165824
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "cache_shape_dtype_and_byte_equivalence",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "exact_hits": 600,
+        "exact_misses": 600,
+        "key_includes_shape_dtype": true,
+        "cached_geometry_does_not_include_cooling": true
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "cooling_controller_coach_and_compiler_coordinates",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "kept": 2972,
+        "cooled": 828,
+        "coach_cap": 10,
+        "controller_centers_exact": true,
+        "cooling_units": "0..999 normalized 35-unit buckets, Chebyshev bucket radius 1; not physical pixels",
+        "compiler_mapping": "round(crop_origin + normalized*(crop_size-1)/999)"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "sparse_grid_adjacency_and_translation",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "checked_edges": 1301,
+        "pitch_range": [
+          15,
+          250
+        ],
+        "translations_normalized_units": [
+          1,
+          50
+        ],
+        "sparse_14point_edges": 4930,
+        "sparse_14point_board_dimensions": [
+          5,
+          20
+        ],
+        "contiguous_core_cells": 9,
+        "claim": "visible axis neighbours; contiguous supplied core retains true board adjacency"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "pair_and_shop_bounded_liveness",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "pair_emissions": 2266,
+        "shop_emissions": 6711,
+        "pair_sweep_bound": 196,
+        "point_anchor_bound": 28,
+        "exact_shop_cooldowns": 200,
+        "fairness_condition": "proposals are eventually emitted and accepted actions settle",
+        "synthetic_consumer_settlements": true
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "local_rectangles_full_extent_and_projection_interference",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "subfamilies": {
+          "low_contrast_1_plain": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_plain": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "low_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_row": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_1_column": {
+            "trials": 200,
+            "controls": 200,
+            "oracle": "exact_full_rectangles"
+          },
+          "strong_contrast_2_row": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "strong_contrast_2_column": {
+            "trials": 200,
+            "controls": 400,
+            "oracle": "strict_subrectangle_interior_centers"
+          },
+          "two_strict_one_relaxed_interleaved": {
+            "trials": 200,
+            "exact_full_rectangles": 600
+          },
+          "two_internal_row_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "two_internal_column_negative": {
+            "trials": 200,
+            "forbidden_full_rectangles": 0
+          },
+          "noise_header_solid_body": {
+            "trials": 200,
+            "false_candidates": 0
+          }
+        },
+        "exact_bbox_oracle": true,
+        "contrast_interval": [
+          23,
+          33
+        ],
+        "strict_relaxed_boundary": "delta >22 retained",
+        "source": "independently generated plain rectangles; no asset or game-specific layout"
+      }
+    },
+    {
+      "mode": "optimized",
+      "family": "foreground_components_all_fields_ties_and_no_row_wrap",
+      "trials": 200,
+      "details": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      }
+    }
+  ],
+  "invariant_seed_schedule": {
+    "exact_evidence_pixels_and_thresholds": "one NumPy stream seeded 210707, 200 generated trials",
+    "ledger_values_immutable_snapshot_ownership": "one NumPy stream seeded 210708, 200 generated trials",
+    "cache_shape_dtype_and_byte_equivalence": "one NumPy stream seeded 210709, 200 generated trials",
+    "cooling_controller_coach_and_compiler_coordinates": "one Python Random stream seeded 210710, 200 generated trials",
+    "sparse_grid_adjacency_and_translation": "one Python Random stream seeded 210711, 200 generated trials",
+    "pair_and_shop_bounded_liveness": "one Python Random stream seeded 210712, 200 generated trials",
+    "local_rectangles_full_extent_and_projection_interference": "14 subfamilies x 200; schedules 6210700+i,7210700+i,9210700+i,8210700+i reused between related layouts",
+    "foreground_components_all_fields_ties_and_no_row_wrap": "200 per-trial NumPy seeds 217707+i; 20 masks per seed"
+  },
+  "nested_accounting": {
+    "normal": {
+      "clock_600_seconds": {
+        "candidate": {
+          "game_duration_seconds": 600.0,
+          "last_trial_frame": 11984,
+          "last_observation_frame": 12000,
+          "sampled_observations": 3001,
+          "trials": 333,
+          "states": {
+            "EFFECT": 222,
+            "NO_EFFECT": 111,
+            "INSUFFICIENT_EVIDENCE": 0
+          },
+          "history_decodes": 0,
+          "clock_area_pixels": 4,
+          "frame_area_pixels": 8960,
+          "protocol": "20 FPS, 4-frame decision grid; dense raw PNG history; synthetic game time, no sleep"
+        },
+        "baseline": {
+          "game_duration_seconds": 600.0,
+          "last_trial_frame": 11984,
+          "last_observation_frame": 12000,
+          "sampled_observations": 3001,
+          "trials": 333,
+          "states": {
+            "EFFECT": 0,
+            "NO_EFFECT": 0,
+            "INSUFFICIENT_EVIDENCE": 333
+          },
+          "history_decodes": 0,
+          "clock_area_pixels": 4,
+          "frame_area_pixels": 8960,
+          "protocol": "20 FPS, 4-frame decision grid; dense raw PNG history; synthetic game time, no sleep"
+        }
+      },
+      "clock_negative_control_baseline_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+      "six_switches": {
+        "configurations": 64,
+        "passed": 64,
+        "unique_environment_rows": 64,
+        "keys": [
+          "GGA_BORROWED_EYES_CTL",
+          "GGA_CONTROLLER_AUDIT",
+          "GGA_DEFEAT_MODAL_HANDOFF",
+          "GGA_EYES_R4",
+          "GGA_RTC_OPEN_HOLD_FIX",
+          "GGA_RTC_PREFETCH"
+        ]
+      },
+      "startstep_flag_submatrix": {
+        "configurations": 8,
+        "sequences": 200
+      },
+      "active_controller_submatrix": {
+        "configurations": 4,
+        "sequences": 200
+      },
+      "AST_sandbox": {
+        "seed": 21022030,
+        "randomized_sequences": 240,
+        "rejected_by_family": {
+          "private_attribute": 240,
+          "format_direct": 240,
+          "format_map_direct": 240,
+          "format_alias_builtin": 240,
+          "format_higher_order": 240,
+          "format_map_higher_order": 240,
+          "indirect_subscript": 240,
+          "indirect_lambda": 240,
+          "indirect_alias": 240,
+          "protected_comprehension": 240,
+          "protected_argument": 240,
+          "TryStar": 240,
+          "power_operator": 240,
+          "power_builtin": 240,
+          "power_alias": 240,
+          "power_higher_order": 240,
+          "namespace_alias": 240,
+          "kwonly_annotation": 240,
+          "posonly_annotation": 240,
+          "vararg_annotation": 240,
+          "kwarg_annotation": 240
+        },
+        "malicious_programs": 5040,
+        "legal_programs": 2880,
+        "generator_trace_sha256": "12c8016ce0580f39eadaf7d53921952db0e82b0c4c3f5e179d18d3282808bfa9",
+        "all_legal_programs_executed": true,
+        "scope": "Static controller subset; not a claim of operating-system resource isolation."
+      },
+      "old_validator_controls": {
+        "seed": 21022031,
+        "randomized_sequences": 240,
+        "p95_contamination_cases": 480,
+        "single_999ms_poison_cases": 240,
+        "malformed_evidence_cases": 240,
+        "malformed_rejected_by_family": {
+          "missing_row": 14,
+          "duplicate_row": 14,
+          "frame_offset": 14,
+          "bool_sample": 14,
+          "temperature": 14,
+          "missing_branch": 14,
+          "branch_order": 13,
+          "missing_stage": 13,
+          "bad_ns": 13,
+          "boundary_sum": 13,
+          "total_sum": 13,
+          "eyes_sum": 13,
+          "scene_flag": 13,
+          "schema": 13,
+          "budget": 13,
+          "hash": 13,
+          "quantile": 13,
+          "scope": 13
+        },
+        "malformed_dynamic_cases": 240,
+        "dynamic_rejected_by_family": {
+          "dynamic_disabled": 16,
+          "dynamic_seed": 16,
+          "input_schedule": 16,
+          "history_schedule": 16,
+          "jpeg_quality": 16,
+          "generation_timed": 16,
+          "worst_not_1080": 16,
+          "duplicate_jpeg": 16,
+          "mode_jpeg_mismatch": 16,
+          "invalid_jpeg_hash": 16,
+          "missing_jpeg_hash": 16,
+          "jpeg_byte_count": 16,
+          "mode_jpeg_size_mismatch": 16,
+          "decode_boundary_sum": 16,
+          "decode_boundary_type": 16
+        },
+        "unique_input_hashes_per_fixture": 540,
+        "old_and_new_gates_both_executed": true,
+        "strict_equal_boundary_rejected": true,
+        "p95_contamination_minimum": 15,
+        "warm_denominator": 260,
+        "sorted_p95_index": 246,
+        "generator_trace_sha256": "6a8151ad09c91467647f815f173b1d83114e197816f485562768dcd5791616af",
+        "isolated_2_01ms_below_p95_is_valid": true,
+        "scope": "Validator property evidence only. These are injected values, not measured runtime."
+      },
+      "D5_evidence": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      },
+      "zero_flip_hotpath": {
+        "endpoint_max_abs_error": 0.0,
+        "identical_history_decode_shortcuts": 220,
+        "FROZEN_EPS_flips": 0,
+        "BIG_CHANGE_flips": 0,
+        "G1_pixels_mismatches": 0,
+        "former_threshold_failures": [
+          {
+            "changed_input_pixels": 464,
+            "new_delta": 0.004703007638454437,
+            "reference_delta": 0.004703007638454437
+          },
+          {
+            "changed_input_pixels": 468,
+            "new_delta": 0.004752178676426411,
+            "reference_delta": 0.004752178676426411
+          },
+          {
+            "changed_input_pixels": 472,
+            "new_delta": 0.004802105948328972,
+            "reference_delta": 0.004802105948328972
+          },
+          {
+            "changed_input_pixels": 476,
+            "new_delta": 0.004852789919823408,
+            "reference_delta": 0.004852789919823408
+          },
+          {
+            "changed_input_pixels": 480,
+            "new_delta": 0.004902717191725969,
+            "reference_delta": 0.004902717191725969
+          },
+          {
+            "changed_input_pixels": 484,
+            "new_delta": 0.004952644929289818,
+            "reference_delta": 0.004952644929289818
+          },
+          {
+            "changed_input_pixels": 488,
+            "new_delta": 0.005001815967261791,
+            "reference_delta": 0.005001815967261791
+          },
+          {
+            "changed_input_pixels": 492,
+            "new_delta": 0.005051743239164352,
+            "reference_delta": 0.005051743239164352
+          },
+          {
+            "changed_input_pixels": 496,
+            "new_delta": 0.005102426744997501,
+            "reference_delta": 0.005102426744997501
+          },
+          {
+            "changed_input_pixels": 24600,
+            "new_delta": 0.32025235891342163,
+            "reference_delta": 0.32025235891342163
+          },
+          {
+            "changed_input_pixels": 24616,
+            "new_delta": 0.32045963406562805,
+            "reference_delta": 0.32045963406562805
+          }
+        ],
+        "thin_lines_count": 0,
+        "global_threshold": 134
+      },
+      "G4_exact_resampling": {
+        "fixtures": 15,
+        "threshold_samples": 88,
+        "threshold_side_changes": [],
+        "ledger_gt16_boundary_cases": 4
+      },
+      "upgraded_hotpath_work": {
+        "candidate_tuples_and_order_deterministic": true,
+        "largest_proposal_count": 10,
+        "strict_and_relaxed_edge_magnitudes_shared": true,
+        "gradient_operations": 880,
+        "independently_generated_button_recall": 220,
+        "work_image_max": [
+          64,
+          96
+        ],
+        "baseline_tuple_comparison_replaced_by": "stronger bounded-work and independent geometry properties; full grid/M2 families tested separately"
+      },
+      "rectangle_subfamilies": {
+        "low_contrast_1_plain": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_1_row": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_1_column": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_2_plain": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_2_row": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_2_column": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "exact_full_rectangles"
+        },
+        "strong_contrast_1_row": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "strong_contrast_1_column": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "strong_contrast_2_row": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "strict_subrectangle_interior_centers"
+        },
+        "strong_contrast_2_column": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "strict_subrectangle_interior_centers"
+        },
+        "two_strict_one_relaxed_interleaved": {
+          "trials": 200,
+          "exact_full_rectangles": 600
+        },
+        "two_internal_row_negative": {
+          "trials": 200,
+          "forbidden_full_rectangles": 0
+        },
+        "two_internal_column_negative": {
+          "trials": 200,
+          "forbidden_full_rectangles": 0
+        },
+        "noise_header_solid_body": {
+          "trials": 200,
+          "false_candidates": 0
+        }
+      },
+      "foreground_components": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      },
+      "fixed_flags": {
+        "GGA_RTC_PREFETCH": "1",
+        "GGA_RTC_OPEN_HOLD_FIX": "1",
+        "GGA_BORROWED_EYES_CTL": "1",
+        "GGA_EYES_R4": "1",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0",
+        "GGA_CONTROLLER_AUDIT": "1"
+      },
+      "rtc_jsonl_events": 6,
+      "original_random_families": {
+        "r21_properties": {
+          "families": 5,
+          "trials_per_family": 240,
+          "seed_by_family": {
+            "finite_prefix_and_open_tail": 21022027,
+            "SDK_receipt_mutations": 21022028,
+            "discrete_delivery": 21022029,
+            "AST_sandbox": 21022030,
+            "timing_validators": 21022031
+          }
+        },
+        "r21_causality": {
+          "randomized_families": 9,
+          "sequences_per_family": 200,
+          "seed_by_family": {
+            "clock_dense_spatial_certificate_properties": 210420261205,
+            "pair_randomized_effects_unsent_and_two_pixel_jitter": 210420261206,
+            "shop_randomized_unknown_unsent_calibration_and_work_liveness": 210420261207,
+            "four_layer_mixed_event_streams_and_strict_consecutive_streak": 210420261208,
+            "startstep_external_input_ownership_properties": 210420261209,
+            "mounted_observer_and_real_startstep_entry_properties": 210420261210,
+            "spatial_raw_digest_integrity_properties": 210420261211,
+            "startstep_all_rtc_eyes_flag_combinations": 210420261212,
+            "active_controller_menu_handoff_preserves_prefix_then_starts": 210420261213
+          }
+        },
+        "r21_hotpath": {
+          "families": 6,
+          "trials_per_family": 220,
+          "reported_base_seed": 21061205
+        },
+        "r21_architecture": {
+          "menu_return": 240,
+          "convo_races_and_44k_trim": 720,
+          "nonblocking_transport_ownership": 240,
+          "detached_snapshot_format_fallback": 240,
+          "response_registration_cancellation_races": 240
+        }
+      }
+    },
+    "optimized": {
+      "clock_600_seconds": {
+        "candidate": {
+          "game_duration_seconds": 600.0,
+          "last_trial_frame": 11984,
+          "last_observation_frame": 12000,
+          "sampled_observations": 3001,
+          "trials": 333,
+          "states": {
+            "EFFECT": 222,
+            "NO_EFFECT": 111,
+            "INSUFFICIENT_EVIDENCE": 0
+          },
+          "history_decodes": 0,
+          "clock_area_pixels": 4,
+          "frame_area_pixels": 8960,
+          "protocol": "20 FPS, 4-frame decision grid; dense raw PNG history; synthetic game time, no sleep"
+        },
+        "baseline": {
+          "game_duration_seconds": 600.0,
+          "last_trial_frame": 11984,
+          "last_observation_frame": 12000,
+          "sampled_observations": 3001,
+          "trials": 333,
+          "states": {
+            "EFFECT": 0,
+            "NO_EFFECT": 0,
+            "INSUFFICIENT_EVIDENCE": 333
+          },
+          "history_decodes": 0,
+          "clock_area_pixels": 4,
+          "frame_area_pixels": 8960,
+          "protocol": "20 FPS, 4-frame decision grid; dense raw PNG history; synthetic game time, no sleep"
+        }
+      },
+      "clock_negative_control_baseline_sha256": "fa9ad9b1a4a441f3673fa5e91fff7589241cb4b0b74413c26b701cbdd2d7d4eb",
+      "six_switches": {
+        "configurations": 64,
+        "passed": 64,
+        "unique_environment_rows": 64,
+        "keys": [
+          "GGA_BORROWED_EYES_CTL",
+          "GGA_CONTROLLER_AUDIT",
+          "GGA_DEFEAT_MODAL_HANDOFF",
+          "GGA_EYES_R4",
+          "GGA_RTC_OPEN_HOLD_FIX",
+          "GGA_RTC_PREFETCH"
+        ]
+      },
+      "startstep_flag_submatrix": {
+        "configurations": 8,
+        "sequences": 200
+      },
+      "active_controller_submatrix": {
+        "configurations": 4,
+        "sequences": 200
+      },
+      "AST_sandbox": {
+        "seed": 21022030,
+        "randomized_sequences": 240,
+        "rejected_by_family": {
+          "private_attribute": 240,
+          "format_direct": 240,
+          "format_map_direct": 240,
+          "format_alias_builtin": 240,
+          "format_higher_order": 240,
+          "format_map_higher_order": 240,
+          "indirect_subscript": 240,
+          "indirect_lambda": 240,
+          "indirect_alias": 240,
+          "protected_comprehension": 240,
+          "protected_argument": 240,
+          "TryStar": 240,
+          "power_operator": 240,
+          "power_builtin": 240,
+          "power_alias": 240,
+          "power_higher_order": 240,
+          "namespace_alias": 240,
+          "kwonly_annotation": 240,
+          "posonly_annotation": 240,
+          "vararg_annotation": 240,
+          "kwarg_annotation": 240
+        },
+        "malicious_programs": 5040,
+        "legal_programs": 2880,
+        "generator_trace_sha256": "12c8016ce0580f39eadaf7d53921952db0e82b0c4c3f5e179d18d3282808bfa9",
+        "all_legal_programs_executed": true,
+        "scope": "Static controller subset; not a claim of operating-system resource isolation."
+      },
+      "old_validator_controls": {
+        "seed": 21022031,
+        "randomized_sequences": 240,
+        "p95_contamination_cases": 480,
+        "single_999ms_poison_cases": 240,
+        "malformed_evidence_cases": 240,
+        "malformed_rejected_by_family": {
+          "missing_row": 14,
+          "duplicate_row": 14,
+          "frame_offset": 14,
+          "bool_sample": 14,
+          "temperature": 14,
+          "missing_branch": 14,
+          "branch_order": 13,
+          "missing_stage": 13,
+          "bad_ns": 13,
+          "boundary_sum": 13,
+          "total_sum": 13,
+          "eyes_sum": 13,
+          "scene_flag": 13,
+          "schema": 13,
+          "budget": 13,
+          "hash": 13,
+          "quantile": 13,
+          "scope": 13
+        },
+        "malformed_dynamic_cases": 240,
+        "dynamic_rejected_by_family": {
+          "dynamic_disabled": 16,
+          "dynamic_seed": 16,
+          "input_schedule": 16,
+          "history_schedule": 16,
+          "jpeg_quality": 16,
+          "generation_timed": 16,
+          "worst_not_1080": 16,
+          "duplicate_jpeg": 16,
+          "mode_jpeg_mismatch": 16,
+          "invalid_jpeg_hash": 16,
+          "missing_jpeg_hash": 16,
+          "jpeg_byte_count": 16,
+          "mode_jpeg_size_mismatch": 16,
+          "decode_boundary_sum": 16,
+          "decode_boundary_type": 16
+        },
+        "unique_input_hashes_per_fixture": 540,
+        "old_and_new_gates_both_executed": true,
+        "strict_equal_boundary_rejected": true,
+        "p95_contamination_minimum": 15,
+        "warm_denominator": 260,
+        "sorted_p95_index": 246,
+        "generator_trace_sha256": "6a8151ad09c91467647f815f173b1d83114e197816f485562768dcd5791616af",
+        "isolated_2_01ms_below_p95_is_valid": true,
+        "scope": "Validator property evidence only. These are injected values, not measured runtime."
+      },
+      "D5_evidence": {
+        "trials": 200,
+        "threshold_checks": 1800,
+        "exact_resize_cases": 400,
+        "full_signed_mask_ownership_cases": 200,
+        "full_crop_same_size_resize_cases": 800,
+        "fused_and_domain_fallback_resize_cases": 2400,
+        "threshold_flips": 0,
+        "evidence_representation": "unchanged reduce then bilinear"
+      },
+      "zero_flip_hotpath": {
+        "endpoint_max_abs_error": 0.0,
+        "identical_history_decode_shortcuts": 220,
+        "FROZEN_EPS_flips": 0,
+        "BIG_CHANGE_flips": 0,
+        "G1_pixels_mismatches": 0,
+        "former_threshold_failures": [
+          {
+            "changed_input_pixels": 464,
+            "new_delta": 0.004703007638454437,
+            "reference_delta": 0.004703007638454437
+          },
+          {
+            "changed_input_pixels": 468,
+            "new_delta": 0.004752178676426411,
+            "reference_delta": 0.004752178676426411
+          },
+          {
+            "changed_input_pixels": 472,
+            "new_delta": 0.004802105948328972,
+            "reference_delta": 0.004802105948328972
+          },
+          {
+            "changed_input_pixels": 476,
+            "new_delta": 0.004852789919823408,
+            "reference_delta": 0.004852789919823408
+          },
+          {
+            "changed_input_pixels": 480,
+            "new_delta": 0.004902717191725969,
+            "reference_delta": 0.004902717191725969
+          },
+          {
+            "changed_input_pixels": 484,
+            "new_delta": 0.004952644929289818,
+            "reference_delta": 0.004952644929289818
+          },
+          {
+            "changed_input_pixels": 488,
+            "new_delta": 0.005001815967261791,
+            "reference_delta": 0.005001815967261791
+          },
+          {
+            "changed_input_pixels": 492,
+            "new_delta": 0.005051743239164352,
+            "reference_delta": 0.005051743239164352
+          },
+          {
+            "changed_input_pixels": 496,
+            "new_delta": 0.005102426744997501,
+            "reference_delta": 0.005102426744997501
+          },
+          {
+            "changed_input_pixels": 24600,
+            "new_delta": 0.32025235891342163,
+            "reference_delta": 0.32025235891342163
+          },
+          {
+            "changed_input_pixels": 24616,
+            "new_delta": 0.32045963406562805,
+            "reference_delta": 0.32045963406562805
+          }
+        ],
+        "thin_lines_count": 0,
+        "global_threshold": 134
+      },
+      "G4_exact_resampling": {
+        "fixtures": 15,
+        "threshold_samples": 88,
+        "threshold_side_changes": [],
+        "ledger_gt16_boundary_cases": 4
+      },
+      "upgraded_hotpath_work": {
+        "candidate_tuples_and_order_deterministic": true,
+        "largest_proposal_count": 10,
+        "strict_and_relaxed_edge_magnitudes_shared": true,
+        "gradient_operations": 880,
+        "independently_generated_button_recall": 220,
+        "work_image_max": [
+          64,
+          96
+        ],
+        "baseline_tuple_comparison_replaced_by": "stronger bounded-work and independent geometry properties; full grid/M2 families tested separately"
+      },
+      "rectangle_subfamilies": {
+        "low_contrast_1_plain": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_1_row": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_1_column": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_2_plain": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_2_row": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "exact_full_rectangles"
+        },
+        "low_contrast_2_column": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "exact_full_rectangles"
+        },
+        "strong_contrast_1_row": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "strong_contrast_1_column": {
+          "trials": 200,
+          "controls": 200,
+          "oracle": "exact_full_rectangles"
+        },
+        "strong_contrast_2_row": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "strict_subrectangle_interior_centers"
+        },
+        "strong_contrast_2_column": {
+          "trials": 200,
+          "controls": 400,
+          "oracle": "strict_subrectangle_interior_centers"
+        },
+        "two_strict_one_relaxed_interleaved": {
+          "trials": 200,
+          "exact_full_rectangles": 600
+        },
+        "two_internal_row_negative": {
+          "trials": 200,
+          "forbidden_full_rectangles": 0
+        },
+        "two_internal_column_negative": {
+          "trials": 200,
+          "forbidden_full_rectangles": 0
+        },
+        "noise_header_solid_body": {
+          "trials": 200,
+          "false_candidates": 0
+        }
+      },
+      "foreground_components": {
+        "trials": 200,
+        "masks_per_seed": 20,
+        "exact_comparisons": 4000,
+        "compared_fields": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "n",
+          "x0",
+          "y0",
+          "x1",
+          "y1",
+          "r",
+          "g",
+          "b",
+          "static"
+        ],
+        "tie_cases_beyond_cap": 200,
+        "row_wrap_negative_cases": 200,
+        "foreground_limit": 14,
+        "min_pixels": 3,
+        "readonly_and_strided_inputs": true,
+        "oracle": "actual baseline ctl_blobs"
+      },
+      "fixed_flags": {
+        "GGA_RTC_PREFETCH": "1",
+        "GGA_RTC_OPEN_HOLD_FIX": "1",
+        "GGA_BORROWED_EYES_CTL": "1",
+        "GGA_EYES_R4": "1",
+        "GGA_DEFEAT_MODAL_HANDOFF": "0",
+        "GGA_CONTROLLER_AUDIT": "1"
+      },
+      "rtc_jsonl_events": 6,
+      "original_random_families": {
+        "r21_properties": {
+          "families": 5,
+          "trials_per_family": 240,
+          "seed_by_family": {
+            "finite_prefix_and_open_tail": 21022027,
+            "SDK_receipt_mutations": 21022028,
+            "discrete_delivery": 21022029,
+            "AST_sandbox": 21022030,
+            "timing_validators": 21022031
+          }
+        },
+        "r21_causality": {
+          "randomized_families": 9,
+          "sequences_per_family": 200,
+          "seed_by_family": {
+            "clock_dense_spatial_certificate_properties": 210420261205,
+            "pair_randomized_effects_unsent_and_two_pixel_jitter": 210420261206,
+            "shop_randomized_unknown_unsent_calibration_and_work_liveness": 210420261207,
+            "four_layer_mixed_event_streams_and_strict_consecutive_streak": 210420261208,
+            "startstep_external_input_ownership_properties": 210420261209,
+            "mounted_observer_and_real_startstep_entry_properties": 210420261210,
+            "spatial_raw_digest_integrity_properties": 210420261211,
+            "startstep_all_rtc_eyes_flag_combinations": 210420261212,
+            "active_controller_menu_handoff_preserves_prefix_then_starts": 210420261213
+          }
+        },
+        "r21_hotpath": {
+          "families": 6,
+          "trials_per_family": 220,
+          "reported_base_seed": 21061205
+        },
+        "r21_architecture": {
+          "menu_return": 240,
+          "convo_races_and_44k_trim": 720,
+          "nonblocking_transport_ownership": 240,
+          "detached_snapshot_format_fallback": 240,
+          "response_registration_cancellation_races": 240
+        }
+      }
+    }
+  },
+  "optimized_execution": {
+    "commands_with_O": 15,
+    "normal_commands_without_O": 15,
+    "test_body_and_runtime_fixture_compile_optimize": 0,
+    "candidate_compile": "ordinary compile inherits sys.flags.optimize; checked runner verifies __debug__ sentinel",
+    "assertion_sentinel": "assert False compiled optimize=0 must raise before each suite",
+    "architecture_optimized_asserts_disabled_false": "expected retained test-side assertions, not candidate interpreter mode"
+  },
+  "test_assertion_upgrade_scope": {
+    "g23": "two actual directional gradients, <=64x96 work, independent buffers, strict-only >34 masks, foreground fallback sentinel, true centers and cache identity/invalidation bytes replace old allocation counts",
+    "r21_hotpath": "old detector tuple equality replaced by deterministic identical-input tuples, independent rectangle center oracle, bounded work/count/coordinates and 220 geometry cases; other properties unchanged",
+    "delta22": "USER_CLARIFIED: delta22 negative, all delta23..33 positive",
+    "evidence_reference": "../../evidence/test_assertion_changes.md and frozen source; original case names unchanged"
+  },
+  "pending_separate_gates": {
+    "formal_dynamic_zero_hit_performance": "PENDING_NOT_AUDITED_HERE",
+    "real_68_frame_M2": "PENDING_NOT_AUDITED_HERE",
+    "new_SHA_M1_59_grid": "PENDING_LOCAL_RECHECK",
+    "new_SHA_G4_four_games": "PENDING_LOCAL_RECHECK",
+    "release_decision": "NOT_ISSUED_BY_THIS_AUDIT"
+  },
+  "limitations": [
+    "This audit recomputes retained counts/hashes/name preservation without rerunning tests.",
+    "Six admission/evidence/validator suite executions bind synthetic fixture test source to C; no measured candidate runtime claim.",
+    "The 600s clock baseline counterexample is registered historical 5fcdf1a, not 0aca786d.",
+    "The g4 suite is CPU synthetic semantics, not the later four real games.",
+    "200 generated trials do not necessarily use 200 unique seed values in the invariant suite.",
+    "The chromatic-grid family retains 200 PASS records with no per-trial diagnostic payload; its source has explicit independent geometry checks.",
+    "Four local imports outside runner pre/post registration are checked against C now, with no retrospective registration claim."
+  ],
+  "findings": [],
+  "verification_checks": [
+    {
+      "check": "registration and summary freeze commit",
+      "passed": true
+    },
+    {
+      "check": "registration raw SHA256",
+      "passed": true
+    },
+    {
+      "check": "summary source unchanged receipt",
+      "passed": true
+    },
+    {
+      "check": "30 planned suites",
+      "passed": true
+    },
+    {
+      "check": "declared scoped success",
+      "passed": true
+    },
+    {
+      "check": "tracked tree remains freeze C",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/frozen-source/eyes-r4/candidate.ipynb",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/build_review.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/checked_test_runner.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/agent.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/eyes-r4-fix/manifest.json",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/history/0aca786d/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/history/5fcdf1a/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/history/a4dcf7f5/entry.ipynb",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/causal_patch.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/g1_patch.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/g23_patch.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/g4_patch.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_07_evidence.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_07_ui_detector.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_causality.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_contracts.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_hotpath.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_lifecycle.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/r21_refactor.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/patches/rtc_patch.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/r21_performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/run_r21_regressions.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/test_gate_evidence.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/test_preflight.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/rtc_regressions.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/runtime_loader.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_build_attestation.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_causal.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_g23.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_g4.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_r21_07_invariants.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_r21_architecture.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_r21_causality.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_r21_hotpath.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_r21_m2_properties.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_r21_properties.py",
+      "passed": true
+    },
+    {
+      "check": "frozen registered source collab/r21-02-6pro-review/review-fixes/tests/test_source_identity.py",
+      "passed": true
+    },
+    {
+      "check": "additional local dependency current freeze collab/r21-02-6pro-review/review-fixes/asset_admission.py",
+      "passed": true
+    },
+    {
+      "check": "additional local dependency current freeze collab/r21-02-6pro-review/review-fixes/source_audit.py",
+      "passed": true
+    },
+    {
+      "check": "additional local dependency current freeze collab/r21-02-6pro-review/review-fixes/preflight.py",
+      "passed": true
+    },
+    {
+      "check": "additional local dependency current freeze collab/r21-02-6pro-review/review-fixes/performance_gate.py",
+      "passed": true
+    },
+    {
+      "check": "original AST case count",
+      "passed": true
+    },
+    {
+      "check": "new AST families",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "reported failed normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/rtc/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/rtc",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/causal",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/causal",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/causal",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/causal",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/causal",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/causal",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/causal",
+      "passed": true
+    },
+    {
+      "check": "reported passes normal/causal",
+      "passed": true
+    },
+    {
+      "check": "reported failures normal/causal",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/causal/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/causal",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/source_identity/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/source_identity",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/build_attestation/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/g23",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/g23",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/g23",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/g23",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/g23",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/g23",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/g23",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/g23",
+      "passed": true
+    },
+    {
+      "check": "reported failed normal/g23",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/g23/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/g23",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/g23",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/g4",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/g4",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/g4",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/g4",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/g4",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/g4",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/g4",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/g4",
+      "passed": true
+    },
+    {
+      "check": "reported failed normal/g4",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/g4/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/g4",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/g4",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/admission",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/admission",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/admission",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/admission",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/admission",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/admission",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/admission",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/admission",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/admission",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/admission",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reported mode normal/legacy_performance_gate/optimization",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reported failed normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_properties/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_properties/source_candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reported mode normal/r21_properties/optimization",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reported failed normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_causality/entry_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reported mode normal/r21_causality/python_optimized",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_hotpath/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "reported total normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_architecture/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "reported failed normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_m2_properties/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "reported mode normal/r21_m2_properties/optimization",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "registration task order normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "process/parse success normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "checked runner normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "case names/order normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "reported passed normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "candidate identity normal/r21_07_invariants/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported mode normal/r21_07_invariants/optimized",
+      "passed": true
+    },
+    {
+      "check": "nested statuses normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "reported failed optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/rtc/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/rtc",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "reported passes optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "reported failures optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/causal/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/causal",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/source_identity/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/source_identity",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/build_attestation/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/build_attestation",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "reported failed optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/g23/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/g23",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "reported failed optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/g4/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/admission",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/evidence_gate",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "reported mode optimized/legacy_performance_gate/optimization",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/legacy_performance_gate",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reported failed optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_properties/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_properties/source_candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "reported mode optimized/r21_properties/optimization",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/r21_properties",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reported failed optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_causality/entry_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "reported mode optimized/r21_causality/python_optimized",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/r21_causality",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_hotpath/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "reported total optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_architecture/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/r21_architecture",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "reported failed optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_m2_properties/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "test bytes optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "reported mode optimized/r21_m2_properties/optimization",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/r21_m2_properties",
+      "passed": true
+    },
+    {
+      "check": "registration task order optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "report/log hashes optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "process/parse success optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "actual mode/full suite optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "checked runner optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "case names/order optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "all named cases passed optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "reported passed optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "candidate identity optimized/r21_07_invariants/candidate_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported mode optimized/r21_07_invariants/optimized",
+      "passed": true
+    },
+    {
+      "check": "nested statuses optimized/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "M2 root trials normal",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "zero title proposals normal",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "user clarified delta contract normal/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "user clarified delta contract normal/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "user clarified delta contract normal/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "production cache exactness normal",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "new validator actual negatives normal/999ms",
+      "passed": true
+    },
+    {
+      "check": "new validator contamination count normal/999ms",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "new validator actual negatives normal/1.51ms",
+      "passed": true
+    },
+    {
+      "check": "new validator contamination count normal/1.51ms",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness normal/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash normal/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "invariant root trials normal",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/exact_evidence_pixels_and_thresholds",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/ledger_values_immutable_snapshot_ownership",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/cache_shape_dtype_and_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/cooling_controller_coach_and_compiler_coordinates",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/sparse_grid_adjacency_and_translation",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/pair_and_shop_bounded_liveness",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/local_rectangles_full_extent_and_projection_interference",
+      "passed": true
+    },
+    {
+      "check": "invariant trials normal/foreground_components_all_fields_ties_and_no_row_wrap",
+      "passed": true
+    },
+    {
+      "check": "D5 exact nested counts normal",
+      "passed": true
+    },
+    {
+      "check": "14 rectangle subfamilies normal",
+      "passed": true
+    },
+    {
+      "check": "rectangle zero negatives normal",
+      "passed": true
+    },
+    {
+      "check": "foreground 20x200 normal",
+      "passed": true
+    },
+    {
+      "check": "9 causal randomized families normal",
+      "passed": true
+    },
+    {
+      "check": "600s 333 accounted trials normal",
+      "passed": true
+    },
+    {
+      "check": "historical 333 negative normal",
+      "passed": true
+    },
+    {
+      "check": "full six-switch matrix normal",
+      "passed": true
+    },
+    {
+      "check": "test assertions preserved normal",
+      "passed": true
+    },
+    {
+      "check": "five original property families normal",
+      "passed": true
+    },
+    {
+      "check": "AST 21x240 normal",
+      "passed": true
+    },
+    {
+      "check": "AST 2880 legal controls normal",
+      "passed": true
+    },
+    {
+      "check": "old validator negative accounting normal",
+      "passed": true
+    },
+    {
+      "check": "hotpath 6x220 normal",
+      "passed": true
+    },
+    {
+      "check": "hotpath zero flips normal",
+      "passed": true
+    },
+    {
+      "check": "upgraded hotpath oracle/work normal",
+      "passed": true
+    },
+    {
+      "check": "G4 88 exact thresholds normal",
+      "passed": true
+    },
+    {
+      "check": "G4 15 exact images normal",
+      "passed": true
+    },
+    {
+      "check": "RTC JSONL exact readback normal",
+      "passed": true
+    },
+    {
+      "check": "fixed six release flags normal",
+      "passed": true
+    },
+    {
+      "check": "M2 root trials optimized",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/dense_grids_5_to_20_and_15_16",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/one_pixel_lattice_stride_phase_and_translation",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/pure_board_title_bar_zero_false_candidates",
+      "passed": true
+    },
+    {
+      "check": "zero title proposals optimized",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "user clarified delta contract optimized/low_contrast_single_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "user clarified delta contract optimized/low_contrast_double_23_to_33_delta22_negative",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "user clarified delta contract optimized/low_contrast_one_internal_line_full_recall",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/blank_1080_noise_tiny_extreme_and_dtype",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/nonfinite_explicit_rejection_or_bounded_result",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/coordinates_and_1_to_50px_translation_structure",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/production_cache_hit_miss_direct_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "production cache exactness optimized",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/validator_single_999ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "new validator actual negatives optimized/999ms",
+      "passed": true
+    },
+    {
+      "check": "new validator contamination count optimized/999ms",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/validator_p95_1_51ms_rejected",
+      "passed": true
+    },
+    {
+      "check": "new validator actual negatives optimized/1.51ms",
+      "passed": true
+    },
+    {
+      "check": "new validator contamination count optimized/1.51ms",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/chromatic_grid_polarity_header_independence",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/bounded_raw_grid_1080p_pitch3",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/low_contrast_dense_lattices",
+      "passed": true
+    },
+    {
+      "check": "M2 trial/seed completeness optimized/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "M2 records hash optimized/dual_grid_tiers_share_per_call_differences",
+      "passed": true
+    },
+    {
+      "check": "invariant root trials optimized",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/exact_evidence_pixels_and_thresholds",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/ledger_values_immutable_snapshot_ownership",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/cache_shape_dtype_and_byte_equivalence",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/cooling_controller_coach_and_compiler_coordinates",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/sparse_grid_adjacency_and_translation",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/pair_and_shop_bounded_liveness",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/local_rectangles_full_extent_and_projection_interference",
+      "passed": true
+    },
+    {
+      "check": "invariant trials optimized/foreground_components_all_fields_ties_and_no_row_wrap",
+      "passed": true
+    },
+    {
+      "check": "D5 exact nested counts optimized",
+      "passed": true
+    },
+    {
+      "check": "14 rectangle subfamilies optimized",
+      "passed": true
+    },
+    {
+      "check": "rectangle zero negatives optimized",
+      "passed": true
+    },
+    {
+      "check": "foreground 20x200 optimized",
+      "passed": true
+    },
+    {
+      "check": "9 causal randomized families optimized",
+      "passed": true
+    },
+    {
+      "check": "600s 333 accounted trials optimized",
+      "passed": true
+    },
+    {
+      "check": "historical 333 negative optimized",
+      "passed": true
+    },
+    {
+      "check": "full six-switch matrix optimized",
+      "passed": true
+    },
+    {
+      "check": "test assertions preserved optimized",
+      "passed": true
+    },
+    {
+      "check": "five original property families optimized",
+      "passed": true
+    },
+    {
+      "check": "AST 21x240 optimized",
+      "passed": true
+    },
+    {
+      "check": "AST 2880 legal controls optimized",
+      "passed": true
+    },
+    {
+      "check": "old validator negative accounting optimized",
+      "passed": true
+    },
+    {
+      "check": "hotpath 6x220 optimized",
+      "passed": true
+    },
+    {
+      "check": "hotpath zero flips optimized",
+      "passed": true
+    },
+    {
+      "check": "upgraded hotpath oracle/work optimized",
+      "passed": true
+    },
+    {
+      "check": "G4 88 exact thresholds optimized",
+      "passed": true
+    },
+    {
+      "check": "G4 15 exact images optimized",
+      "passed": true
+    },
+    {
+      "check": "RTC JSONL exact readback optimized",
+      "passed": true
+    },
+    {
+      "check": "fixed six release flags optimized",
+      "passed": true
+    },
+    {
+      "check": "M2 normal/optimized trace hashes",
+      "passed": true
+    },
+    {
+      "check": "invariant normal/optimized details",
+      "passed": true
+    },
+    {
+      "check": "canonical arithmetic normal",
+      "passed": true
+    },
+    {
+      "check": "canonical arithmetic optimized",
+      "passed": true
+    },
+    {
+      "check": "reported component normal/rtc/runtime_loader_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component normal/g23/runtime_loader_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component normal/g4/runtime_loader_sha256",
+      "passed": true
+    },
+    {
+      "check": "registered historical baseline normal/g4",
+      "passed": true
+    },
+    {
+      "check": "reported component normal/legacy_performance_gate/gate_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component normal/r21_properties/new_gate_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component normal/r21_properties/patch_sha256",
+      "passed": true
+    },
+    {
+      "check": "actual frozen candidate no contract overlay normal",
+      "passed": true
+    },
+    {
+      "check": "registered historical baseline normal/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "registered historical baseline normal/r21_07_invariants",
+      "passed": true
+    },
+    {
+      "check": "reported component optimized/rtc/runtime_loader_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component optimized/g23/runtime_loader_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component optimized/g4/runtime_loader_sha256",
+      "passed": true
+    },
+    {
+      "check": "registered historical baseline optimized/g4",
+      "passed": true
+    },
+    {
+      "check": "reported component optimized/legacy_performance_gate/gate_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component optimized/r21_properties/new_gate_sha256",
+      "passed": true
+    },
+    {
+      "check": "reported component optimized/r21_properties/patch_sha256",
+      "passed": true
+    },
+    {
+      "check": "actual frozen candidate no contract overlay optimized",
+      "passed": true
+    },
+    {
+      "check": "registered historical baseline optimized/r21_hotpath",
+      "passed": true
+    },
+    {
+      "check": "registered historical baseline optimized/r21_07_invariants",
+      "passed": true
+    }
+  ]
+}

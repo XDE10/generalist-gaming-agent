@@ -1,0 +1,77 @@
+{
+  "candidate_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+  "test_sha256": "9ee21341d14a558328eac7021996942e7df63598689929e9d4a5714dbb283e6d",
+  "checks": [
+    {
+      "name": "two_clean_builds_byte_identical",
+      "passed": true,
+      "sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239"
+    },
+    {
+      "name": "source_and_actual_exports_consistent",
+      "passed": true,
+      "error": null
+    },
+    {
+      "name": "actual_export_tampering_rejected",
+      "passed": true,
+      "rejected": [
+        "agent.py",
+        "agent_modules/o1_perception.py",
+        "agent_modules/o1_actions.py",
+        "agent_modules/o1_pickers.py",
+        "agent_modules/o1_agent.py"
+      ]
+    },
+    {
+      "name": "nonempty_output_rejected",
+      "passed": true
+    },
+    {
+      "name": "unified_patch_applies_to_isolated_baseline_copy",
+      "passed": true,
+      "exit_code": 0,
+      "stderr": "",
+      "tampered_baseline_rejected": true,
+      "corrupt_patch_rejected": true,
+      "corrupt_patch_stderr": "error: patch fragment without header at /tmp/r21-build-test-z95rj081/corrupt.patch:14: @@ -796,11 +798,37 @@\n",
+      "incremental_patch_applied": true,
+      "predecessor_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64"
+    },
+    {
+      "name": "only_expected_source_cells_changed",
+      "passed": true,
+      "changed_cells": [
+        6,
+        10,
+        13,
+        15,
+        19,
+        20
+      ]
+    },
+    {
+      "name": "cell20_prefix_hashes_current",
+      "passed": true
+    },
+    {
+      "name": "six_environment_drift_negatives_rejected",
+      "passed": true,
+      "rejected": [
+        "GGA_RTC_PREFETCH",
+        "GGA_RTC_OPEN_HOLD_FIX",
+        "GGA_BORROWED_EYES_CTL",
+        "GGA_EYES_R4",
+        "GGA_DEFEAT_MODAL_HANDOFF",
+        "GGA_CONTROLLER_AUDIT"
+      ]
+    },
+    {
+      "name": "frozen_baseline_unchanged",
+      "passed": true
+    }
+  ],
+  "passed": 9,
+  "total": 9,
+  "scope": "CPU compilation/source attestation only; full Cell20 model/runtime verification was not executed"
+}

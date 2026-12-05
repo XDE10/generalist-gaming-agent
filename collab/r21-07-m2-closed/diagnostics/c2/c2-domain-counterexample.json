@@ -1,0 +1,1867 @@
+{
+  "decision": "PASS",
+  "diagnostic_only": true,
+  "pre_fix_sha256": "546633a8ea0e225bd4114ceba3238e8799bfdec3ceac5e020f8ea5250ad5a5b0",
+  "pre_fix_counterexample": {
+    "dtype": "uint64",
+    "shape": [
+      20,
+      30,
+      3
+    ],
+    "pixel": 9223372036854775840,
+    "original_rgb": [
+      9223372036854775808,
+      0,
+      0
+    ],
+    "pre_fix_rgb": [
+      -9223372036854775808,
+      0,
+      0
+    ],
+    "warnings": [
+      "invalid value encountered in cast"
+    ]
+  },
+  "fixed_checks": 219,
+  "records": [
+    {
+      "name": "large_integer_Blob_fields",
+      "dtype": "<class 'numpy.uint64'>",
+      "result": "return",
+      "rgb": [
+        9223372036854775808,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "large_integer_Blob_fields",
+      "dtype": "<class 'numpy.int64'>",
+      "result": "return",
+      "rgb": [
+        -9223372036854775808,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "large_integer_Blob_fields",
+      "dtype": "<class 'numpy.int64'>",
+      "result": "return",
+      "rgb": [
+        4611686018427387904,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "large_integer_Blob_fields",
+      "dtype": "<class 'numpy.uint32'>",
+      "result": "return",
+      "rgb": [
+        2147483680,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "empty_axis_(0, 0, 3)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "empty_axis_(0, 4, 3)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "empty_axis_(1, 0, 3)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "empty_ix_isolated_components",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "empty_ix_original_large_component_rejection",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float32'>_0.0",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float32'>_nan",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float32'>_inf",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float32'>_-inf",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float64'>_0.0",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float64'>_nan",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float64'>_inf",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "unsupported_float_<class 'numpy.float64'>_-inf",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGB",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "20",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "256",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "True",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "RGBA",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "20",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "256",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "True",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "L",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "20",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "256",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "True",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "P",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "20",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "256",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "True",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "1",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "20",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "256",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "True",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "I",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "20",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "20.0",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "20.5",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "256",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "True",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "np.int16(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "np.uint64(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "nan",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "inf",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "(20+1j)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": false,
+      "tolerance": "array(20)",
+      "result": "raise",
+      "exception": "ValueError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "20",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "20.0",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "20.5",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "-1",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "256",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "True",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "np.int16(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "np.uint64(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "nan",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "-inf",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "None",
+      "result": "raise",
+      "exception": "TypeError"
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "(20+1j)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "crop_domain",
+      "mode": "CMYK",
+      "owned": true,
+      "tolerance": "array(20)",
+      "result": "return",
+      "exception": null
+    },
+    {
+      "name": "empty_crop_original_warnings",
+      "size": [
+        0,
+        0
+      ],
+      "owned": false,
+      "result": "return",
+      "warnings": [
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in divide"
+        ],
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in scalar divide"
+        ]
+      ]
+    },
+    {
+      "name": "empty_crop_original_warnings",
+      "size": [
+        0,
+        0
+      ],
+      "owned": true,
+      "result": "return",
+      "warnings": [
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in divide"
+        ],
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in scalar divide"
+        ]
+      ]
+    },
+    {
+      "name": "empty_crop_original_warnings",
+      "size": [
+        0,
+        4
+      ],
+      "owned": false,
+      "result": "return",
+      "warnings": [
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in divide"
+        ],
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in scalar divide"
+        ]
+      ]
+    },
+    {
+      "name": "empty_crop_original_warnings",
+      "size": [
+        0,
+        4
+      ],
+      "owned": true,
+      "result": "return",
+      "warnings": [
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in divide"
+        ],
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in scalar divide"
+        ]
+      ]
+    },
+    {
+      "name": "empty_crop_original_warnings",
+      "size": [
+        4,
+        0
+      ],
+      "owned": false,
+      "result": "return",
+      "warnings": [
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in divide"
+        ],
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in scalar divide"
+        ]
+      ]
+    },
+    {
+      "name": "empty_crop_original_warnings",
+      "size": [
+        4,
+        0
+      ],
+      "owned": true,
+      "result": "return",
+      "warnings": [
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in divide"
+        ],
+        [
+          "RuntimeWarning",
+          "Mean of empty slice."
+        ],
+        [
+          "RuntimeWarning",
+          "invalid value encountered in scalar divide"
+        ]
+      ]
+    }
+  ],
+  "captured_warning_count": 0,
+  "window_seconds": 0.17736076199980744
+}

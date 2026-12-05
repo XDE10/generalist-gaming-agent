@@ -1,0 +1,512 @@
+{
+  "schema": "gga-r21-07-c2-d5-scheduling-review-v1",
+  "scope": "SCRATCH_DIAGNOSTICS_AND_STATIC_REVIEW_ONLY",
+  "decision": "NO_PRODUCTION_PROMOTION; PERFORMANCE_REMAINS_BLOCK",
+  "candidate_code_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+  "candidate_notebook_sha256": "58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239",
+  "production_files_changed": [],
+  "report_files_changed": [],
+  "diagnostics": [
+    {
+      "name": "schedule",
+      "wall_seconds": 5.817930197000351,
+      "summary": {
+        "serial": {
+          "evidence_ui": {
+            "n": 18,
+            "p50_ms": 3.530475,
+            "p95_nearest_rank_ms": 6.216377,
+            "max_ms": 6.216377
+          },
+          "total": {
+            "n": 18,
+            "p50_ms": 42.729751,
+            "p95_nearest_rank_ms": 49.140534,
+            "max_ms": 49.140534
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 1
+        },
+        "futures_3_reduce_1_hash": {
+          "evidence_ui": {
+            "n": 18,
+            "p50_ms": 1.769263,
+            "p95_nearest_rank_ms": 2.265233,
+            "max_ms": 2.265233
+          },
+          "total": {
+            "n": 18,
+            "p50_ms": 42.707889,
+            "p95_nearest_rank_ms": 48.235142,
+            "max_ms": 48.235142
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 5
+        },
+        "ready_3_reduce_1_hash": {
+          "evidence_ui": {
+            "n": 18,
+            "p50_ms": 1.874509,
+            "p95_nearest_rank_ms": 2.056285,
+            "max_ms": 2.056285
+          },
+          "total": {
+            "n": 18,
+            "p50_ms": 41.867894,
+            "p95_nearest_rank_ms": 45.493047,
+            "max_ms": 45.493047
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 5
+        },
+        "ready_2_reduce_1_hash": {
+          "evidence_ui": {
+            "n": 18,
+            "p50_ms": 2.048284,
+            "p95_nearest_rank_ms": 2.28351,
+            "max_ms": 2.28351
+          },
+          "total": {
+            "n": 18,
+            "p50_ms": 43.478273,
+            "p95_nearest_rank_ms": 47.942826,
+            "max_ms": 47.942826
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 4
+        },
+        "reduce3_caller_hash_then_ui": {
+          "evidence_ui": {
+            "n": 18,
+            "p50_ms": 2.388034,
+            "p95_nearest_rank_ms": 2.607717,
+            "max_ms": 2.607717
+          },
+          "total": {
+            "n": 18,
+            "p50_ms": 41.19311,
+            "p95_nearest_rank_ms": 47.851106,
+            "max_ms": 47.851106
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 4
+        }
+      },
+      "equivalence": {
+        "futures_3_reduce_1_hash": true,
+        "ready_3_reduce_1_hash": true,
+        "ready_2_reduce_1_hash": true,
+        "reduce3_caller_hash_then_ui": true
+      }
+    },
+    {
+      "name": "collector",
+      "wall_seconds": 5.8797958339991965,
+      "summary": {
+        "serial": {
+          "evidence_ui": {
+            "n": 24,
+            "p50_ms": 3.547862,
+            "p95_nearest_rank_ms": 3.875784,
+            "max_ms": 4.08331
+          },
+          "total": {
+            "n": 24,
+            "p50_ms": 43.356918,
+            "p95_nearest_rank_ms": 46.452183,
+            "max_ms": 46.971847
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 1
+        },
+        "collector3": {
+          "evidence_ui": {
+            "n": 24,
+            "p50_ms": 2.000454,
+            "p95_nearest_rank_ms": 2.207168,
+            "max_ms": 4.347834
+          },
+          "total": {
+            "n": 24,
+            "p50_ms": 41.335593,
+            "p95_nearest_rank_ms": 44.016214,
+            "max_ms": 45.113753
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 5
+        },
+        "ready_collector3": {
+          "evidence_ui": {
+            "n": 24,
+            "p50_ms": 1.804256,
+            "p95_nearest_rank_ms": 2.170194,
+            "max_ms": 2.476305
+          },
+          "total": {
+            "n": 24,
+            "p50_ms": 40.169518,
+            "p95_nearest_rank_ms": 44.142253,
+            "max_ms": 44.156114
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 5
+        },
+        "collector2": {
+          "evidence_ui": {
+            "n": 24,
+            "p50_ms": 1.843853,
+            "p95_nearest_rank_ms": 2.571885,
+            "max_ms": 3.752893
+          },
+          "total": {
+            "n": 24,
+            "p50_ms": 43.116373,
+            "p95_nearest_rank_ms": 48.254641,
+            "max_ms": 51.229941
+          },
+          "cache_hits": 0,
+          "total_computing_threads": 4
+        }
+      },
+      "equivalence": {
+        "collector3": true,
+        "ready_collector3": true,
+        "collector2": true
+      }
+    }
+  ],
+  "scope_limits": [
+    "These are 18/24-frame unregistered CPU scheduling diagnostics, not frozen 260-warm-sample acceptance runs.",
+    "All diagnostic samples retained; p95 is nearest rank, so n=18 p95 is the maximum.",
+    "Only previous evidence snapshot bytes, buttons and stored frame hashes were compared; complete ledger state, receipt causality, exceptions and all shape/dtype domains were not established.",
+    "Original _be_after_view(...,{}) pixel-key behavior is intentionally retained in prototypes. JPEG-key hit behavior can change.",
+    "3 reduction workers +1 hash worker + caller means 5 concurrently computing threads, although the executor has4 workers. The 2-reduction variant has4 total threads.",
+    "No new 200-seed stripe-equivalence suite was executed."
+  ],
+  "critical_path_ms": {
+    "futures_3_reduce_1_hash": {
+      "hash": {
+        "p50": 1.04011,
+        "p95": 1.256729,
+        "min": 0.934995
+      },
+      "ui": {
+        "p50": 1.285341,
+        "p95": 1.70567,
+        "min": 1.052859
+      },
+      "all_started_at": {
+        "p50": 0.366409,
+        "p95": 0.854453,
+        "min": 0.303026
+      },
+      "last_reduce_done_at": {
+        "p50": 1.109928,
+        "p95": 1.453384,
+        "min": 0.911446
+      },
+      "reduce_join_after_ui": {
+        "p50": 0.037695,
+        "p95": 0.184652,
+        "min": 0.035031
+      },
+      "resize_and_conversion": {
+        "p50": 0.164983,
+        "p95": 0.262896,
+        "min": 0.161197
+      },
+      "hash_join_tail": {
+        "p50": 0.001662,
+        "p95": 0.002564,
+        "min": 0.001462
+      },
+      "tracking_and_ledger": {
+        "p50": 0.174487,
+        "p95": 0.260994,
+        "min": 0.150482
+      },
+      "drain": {
+        "p50": 0.015863,
+        "p95": 0.041671,
+        "min": 0.014872
+      },
+      "latest_task_end": {
+        "p50": 1.397411,
+        "p95": 1.783785,
+        "min": 1.238873
+      }
+    },
+    "ready_3_reduce_1_hash": {
+      "hash": {
+        "p50": 1.070966,
+        "p95": 1.401372,
+        "min": 0.907806
+      },
+      "ui": {
+        "p50": 0.971499,
+        "p95": 1.151995,
+        "min": 0.803903
+      },
+      "all_started_at": {
+        "p50": 0.320492,
+        "p95": 0.430578,
+        "min": 0.256362
+      },
+      "last_reduce_done_at": {
+        "p50": 1.389099,
+        "p95": 1.581052,
+        "min": 0.864292
+      },
+      "reduce_join_after_ui": {
+        "p50": 0.120557,
+        "p95": 0.512394,
+        "min": 0.034962
+      },
+      "resize_and_conversion": {
+        "p50": 0.167717,
+        "p95": 0.410684,
+        "min": 0.161217
+      },
+      "hash_join_tail": {
+        "p50": 0.001722,
+        "p95": 0.002644,
+        "min": 0.001402
+      },
+      "tracking_and_ledger": {
+        "p50": 0.178122,
+        "p95": 0.223458,
+        "min": 0.14303
+      },
+      "drain": {
+        "p50": 0.015393,
+        "p95": 0.016695,
+        "min": 0.014892
+      },
+      "latest_task_end": {
+        "p50": 1.452858,
+        "p95": 1.581052,
+        "min": 1.308095
+      }
+    },
+    "ready_2_reduce_1_hash": {
+      "hash": {
+        "p50": 0.981815,
+        "p95": 1.109513,
+        "min": 0.914896
+      },
+      "ui": {
+        "p50": 1.195049,
+        "p95": 1.398638,
+        "min": 0.871762
+      },
+      "all_started_at": {
+        "p50": 0.252526,
+        "p95": 0.362839,
+        "min": 0.209393
+      },
+      "last_reduce_done_at": {
+        "p50": 1.576695,
+        "p95": 1.787455,
+        "min": 1.133619
+      },
+      "reduce_join_after_ui": {
+        "p50": 0.120838,
+        "p95": 0.426032,
+        "min": 0.032037
+      },
+      "resize_and_conversion": {
+        "p50": 0.178903,
+        "p95": 0.229658,
+        "min": 0.161889
+      },
+      "hash_join_tail": {
+        "p50": 0.001723,
+        "p95": 0.002504,
+        "min": 0.001542
+      },
+      "tracking_and_ledger": {
+        "p50": 0.186014,
+        "p95": 0.250268,
+        "min": 0.156029
+      },
+      "drain": {
+        "p50": 0.014822,
+        "p95": 0.016244,
+        "min": 0.01346
+      },
+      "latest_task_end": {
+        "p50": 1.577582,
+        "p95": 1.787455,
+        "min": 1.442077
+      }
+    },
+    "reduce3_caller_hash_then_ui": {
+      "hash": {
+        "p50": 0.920605,
+        "p95": 0.946583,
+        "min": 0.894285
+      },
+      "ui": {
+        "p50": 0.951641,
+        "p95": 1.177012,
+        "min": 0.817513
+      },
+      "all_started_at": {
+        "p50": 0.247279,
+        "p95": 0.309811,
+        "min": 0.21084
+      },
+      "last_reduce_done_at": {
+        "p50": 1.155726,
+        "p95": 1.716751,
+        "min": 1.064291
+      },
+      "reduce_join_after_ui": {
+        "p50": 0.037895,
+        "p95": 0.084575,
+        "min": 0.035112
+      },
+      "resize_and_conversion": {
+        "p50": 0.164082,
+        "p95": 0.238722,
+        "min": 0.160205
+      },
+      "hash_join_tail": {
+        "p50": 0.00036,
+        "p95": 0.000551,
+        "min": 0.00025
+      },
+      "tracking_and_ledger": {
+        "p50": 0.18393,
+        "p95": 0.239553,
+        "min": 0.133106
+      },
+      "drain": {
+        "p50": 0.015292,
+        "p95": 0.020329,
+        "min": 0.014261
+      },
+      "latest_task_end": {
+        "p50": 1.961426,
+        "p95": 2.200939,
+        "min": 1.837063
+      }
+    }
+  },
+  "cache_argument": {
+    "detector_is_pure_function_of_current_array": true,
+    "pixel_identity": "(shape, dtype.str, C-order bytes)",
+    "required_key_context": [
+      "episode",
+      "crop"
+    ],
+    "conditional_conclusion": "Identical full pixel identity and context returns byte-identical uncooled candidate tuples; ledger cooling still runs on every observation.",
+    "not_equivalent": "JPEG-different but view-identical frames may become cache hits. This must be disclosed and dynamic zero-hit evidence must use actual current views.",
+    "evidence_hash_algorithm": "Unchanged SHA256; no evidence hash sampling or digest substitution."
+  },
+  "partition_proof": {
+    "domain": "Already decoded, privately owned RGB frame; integer nonempty in-bounds box; scalar integer factor>1; source immutable until all jobs drain.",
+    "height_output": "R=ceil((y1-y0)/factor)",
+    "cut": "cut_i=min(y1,y0+floor(i*R/n)*factor)",
+    "same_block": "Each output row j covers [y0+j*factor,min(y0+(j+1)*factor,y1)); all internal cuts coincide with block boundaries.",
+    "last_partial": "Only final stripe contains original partial bottom block; horizontal interval and partial-right divisor are unchanged.",
+    "resampling": "Concatenate stripes in original order, then the exact same whole-image112x80 BILINEAR and int16 conversion; never independently resize stripes.",
+    "fallback": "Use existing serial path for invalid/fractional/out-of-bounds/tiny/non-RGB/mutable-or-unowned domains and existing evidence pixel-cache hits.",
+    "validation_status": "Block-partition argument plus restricted diagnostic comparisons; broader200-seed evidence required before integration."
+  },
+  "lifecycle_and_exception_conditions": [
+    "One synchronous owner must control each namespace/agent observation. All uses of the shared hash OrderedDict must obey the same exclusion contract.",
+    "A persistent executor may have at most4 background workers. Document that the caller can make total computing-thread count5; use at most3 backgrounds if the cap is total4.",
+    "Frame-specific jobs are submitted only after entering _be_observe and all are joined before it returns or raises.",
+    "Pre-submit every dependency before the collector; reserve a worker slot for every dependent reduction and never recursively submit work from the collector.",
+    "Worker frame access is read-only and already loaded; returned arrays are private and immutable. Only owner publishes _r21_evidence, UI cache and ledger state.",
+    "Hash worker is sole writer of _be_frame_hash_cache for the duration; immutable raw byte objects and all frame inputs require strong references until drain.",
+    "On any exception: cancel not-started futures, drain all running jobs in finally, then propagate failure. Do not silently fall back and double-apply state.",
+    "Explicit executor shutdown(wait=True,cancel_futures=True) is required at agent/test teardown; no per-frame pool creation and no orphaned process-global pools.",
+    "A hash-worker failure or pixel-worker failure can leave a correctly populated digest cache but no committed ledger; full cache-side-effect exception equivalence has not been proved by these prototypes.",
+    "Module/import, episode-reset, fork, teardown and overlapping-agent paths must be reviewed before production; current probes only install a pool inside an isolated runtime and shut it down after the arm."
+  ],
+  "bounds": {
+    "mathematical": "With parallel independent branches, T >= max(hash path, pixel path, UI path)+strictly post-join owner work; do not add unrelated per-component p95 quantiles.",
+    "sha_observation": "C1 native SHA path is around0.9ms in provided profile/diagnostics. This is an empirical critical path, not a hardware lower-bound theorem.",
+    "why_no_impossibility_claim": "The empirical SHA floor plus owner work remains below1.50ms; therefore data do not prove that every lawful scheduling/implementation is impossible.",
+    "why_no_pass_claim": "All tested scheduling variants remain above1.50ms; observed launch/GIL/completion contention and final ledger work prevent these variants from satisfying the hard gate.",
+    "c2_prediction": "Subtracting an expected0.25ms detector improvement from one18/24-frame p95 is not a valid acceptance argument. Only the integrated frozen implementation can establish the result."
+  },
+  "primary_external_reference": {
+    "url": "https://docs.python.org/3.12/library/hashlib.html",
+    "fact": "CPython releases the GIL for a constructor/update given more than2047 bytes. This supports SHA parallelism but not guaranteed wall latency."
+  },
+  "sources": [
+    {
+      "path": "/workspace/scratch/e877fab8152f/c1-diagnostic/profile.json",
+      "sha256": "b6e0e9b9a858060b5378b1a3551e7b7ad0a1a1c97c93854be240e35e5bfed987",
+      "bytes": 43939
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_parallel_reduce_probe.py",
+      "sha256": "5a225538ea40b3740437d8fd2df423442f842a215d9bc2ee03bb8b2960f540d6",
+      "bytes": 1752
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_parallel_reduce_probe.json",
+      "sha256": "27c7d0db3c60cc1d6e2a70649436574bd4ed8b71c57bf8cd39d44abdec2ef9e8",
+      "bytes": 918
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_evidence_parallel_probe.py",
+      "sha256": "ceb6669c0701cd901fb8bc84af20a10e697cb0a6f5857767649a8b2203b41f72",
+      "bytes": 3279
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_evidence_parallel_probe.json",
+      "sha256": "3364b531cdd3f9223b59d5d51309e49654b2fce476dde38ce3683035a3fb9653",
+      "bytes": 1818426
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_evidence_parallel_probe_v2.py",
+      "sha256": "393ebd2aa78bb76175493429dc40ef40020137b26ec813db8ffc1ffee0c19e78",
+      "bytes": 3296
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_evidence_parallel_probe_v2.json",
+      "sha256": "8b6e0dea3fe65a225f139a071495cc7038fd3c61c67369fa88937bbc88df3605",
+      "bytes": 1818427
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_reduce_probe.py",
+      "sha256": "d5f3976717daf7abe74873afb866dace049f583362531026e3289c5a2a189106",
+      "bytes": 1993
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_reduce_probe.json",
+      "sha256": "46d18a42cd918160a89630c025bfc8a0263d9737bbf7d14998268a43f9b6fe21",
+      "bytes": 3657
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_d5_schedule_diagnostic.py",
+      "sha256": "bd2542181fb4385eb7ae2bf6cd064202c790b01c76e11ef5258991e263adf2eb",
+      "bytes": 8308
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_d5_schedule_diagnostic.json",
+      "sha256": "19f1ed9a0388a0f4075c522f6f840693e52c2c35a1918a50f6d4a481f2a0deeb",
+      "bytes": 713035
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_d5_schedule_trace_summary.json",
+      "sha256": "98f619bc5fc81ff11074c9cb3c2866b091d1e2283131eb8008bc02ebebacf6dd",
+      "bytes": 4659
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_d5_collector_diagnostic.py",
+      "sha256": "2583ba4cc0ec9285365dbc4bb725d6851ba2bf690d8d9cf89a0f5f5ed331794c",
+      "bytes": 8698
+    },
+    {
+      "path": "/workspace/scratch/e877fab8152f/c2_d5_collector_diagnostic.json",
+      "sha256": "fe443abebd49358ac259f4263c1b14b8eabca179a0f9c9d4a8e7b6740a07be97",
+      "bytes": 854951
+    }
+  ]
+}

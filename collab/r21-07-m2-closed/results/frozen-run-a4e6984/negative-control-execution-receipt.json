@@ -1,0 +1,45 @@
+{
+  "scope": "Explicit normal and python -O revalidation of unchanged C1 actual raw measurements; original performance remains BLOCK. This receipt does not turn negative controls into a positive performance measurement.",
+  "candidate_commit": "a4e6984d8e0c2589c960d0a452ca667bf5a38ae1",
+  "gate_sha256": "5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e",
+  "raw_sha256": "59e9ea0bad1a115363a260d1b21672823852fb6e432734393814dd59120e7152",
+  "commands": [
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-a4e6984",
+        "--negative-controls",
+        "--output",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-a4e6984/negative-controls-normal-reverified.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 0,
+      "started_unix_ns": 1796441041482705628,
+      "completed_unix_ns": 1796441042329724357,
+      "result_path": "negative-controls-normal-reverified.json",
+      "result_sha256": "2468cf04010a284682f9dcee0f84c27b095c2c43bf0f5b5af3748c3fcf5d98c9",
+      "stdout_sha256": "9e5b8bf918f40b441e4887c94c0f376868667916900286e4592ac13c09435a97",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-O",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-02-6pro-review/review-fixes/r21_07_performance_gate.py",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-a4e6984",
+        "--negative-controls",
+        "--output",
+        "/workspace/scratch/e877fab8152f/repo/collab/r21-07-m2-closed/results/frozen-run-a4e6984/negative-controls-optimized-reverified.json"
+      ],
+      "process_returncode": 0,
+      "interpreter_optimize_flag_with_identical_arguments": 1,
+      "started_unix_ns": 1796441042329845956,
+      "completed_unix_ns": 1796441043225434934,
+      "result_path": "negative-controls-optimized-reverified.json",
+      "result_sha256": "2468cf04010a284682f9dcee0f84c27b095c2c43bf0f5b5af3748c3fcf5d98c9",
+      "stdout_sha256": "9e5b8bf918f40b441e4887c94c0f376868667916900286e4592ac13c09435a97",
+      "stderr": ""
+    }
+  ]
+}

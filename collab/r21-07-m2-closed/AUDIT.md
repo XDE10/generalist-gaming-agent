@@ -1,53 +1,64 @@
-# R21-07 最终 CPU 审计
+# R21-07 CPU 终审记录：C1 失败，后继 C2 待复验
 
-> **模板状态：PENDING。当前裁决：BLOCK。**
-> 本文件已经区分已核实的历史证据、实现审查、待冻结的代码身份和待执行的新 SHA 验收。
-> 所有新候选的计数、耗时、构建和远端验证项目，在实际收据产生前保持 PENDING。
-> 更新本报告时必须同时更新 [`audit.json`](audit.json)，保留失败记录和尚未满足的规格。
+> **当前裁决：BLOCK。** 冻结候选C1已完成构建闭合、30/30套件与462/462命名检查，以及真实68帧M2；正式性能实测仍失败：两种detector view和evidence_ui均8/8未过硬门，完整感知边界7/8回退。
+>
+> C1的注册、原始样本和失败报告完整保留。后继C2尚无冻结SHA或正式结果，不继承C1的通过项。C1已推送，130条变更路径／110个blob回读一致；完整冻结artifact并集和最终后继交付仍待验证。机器可读状态见[audit.json](audit.json)。
 
-## 1. 裁决与精确身份
+## 1. 裁决、身份与剩余阻断
 
-| 字段 | 当前值 / 待填内容 |
+| 字段 | 已核实身份 / 当前状态 |
 |---|---|
-| 最终裁决 | **BLOCK — 尚无同一冻结代码 SHA 的完整验收；delta=22 合同已由用户澄清** |
-| 被测代码提交 `tested_code_commit` | **PENDING：填写完整 40 位冻结 SHA C** |
-| 被测代码树 / 受测文件清单 | **PENDING：填写树 SHA、逐文件 Git blob SHA 与 SHA256 清单路径** |
-| 实际候选 `entry.ipynb` SHA256 | **PENDING** |
-| 实际候选 `agent.py` SHA256 | **PENDING** |
-| 交付分支 | `codex/r21-07-m2-closed` |
-| 证据交付提交 `delivery_commit` | **在最终外部收据中记录 D；本文件不伪造其所在提交的自引用 SHA** |
-| 生产/官方榜单发布授权 | 本轮范围为 CPU 实现、验证与交付；未运行 GPU、Colab 或 Kaggle |
-| 下一阶段 | 新 SHA 的本地 M1 59 格与 G4 四局，仍需重跑 |
-
-只有全部本轮 CPU 硬门及用户已确认的阈值合同通过、且报告没有未声明豁免时，才可把 CPU 裁决改为
-`CPU_READY_FOR_M1_RECHECK_AND_G4`。该状态明确保留下一阶段 M1/G4 重跑，不表示已有新 SHA 的游戏成绩、模型服务收据或 Kaggle 分数。
+| 当前候选状态 | `FAILED_FROZEN_CANDIDATE_C1` |
+| 被测代码提交C1 | `a4e6984d8e0c2589c960d0a452ca667bf5a38ae1` |
+| C1 Git tree | `79b4d6109a61c6d0ea5b0b2a5ebc1d979e92f113` |
+| 候选entry.ipynb SHA256 | `58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239` |
+| 候选agent.py SHA256 | `225f569f9710cae3bb77089d1cd22d24a4a2a642664e91eb459f289a8bb7bfd5` |
+| Detector物理行数 | **95**；硬上限110与目标95均满足 |
+| 本轮交付分支 | `codex/r21-07-m2-closed` |
+| 后继C2 | **PENDING：优化后重新冻结，全部硬门重新执行** |
+| 交付提交D | 由最终外部收据给出；本文件不伪造自身提交SHA |
+| 远端状态 | **C1推送已确认；130条存续变更路径／110个独立blob全部字节一致**。收据覆盖冻结artifact清单97/134项；37项未修改依赖／导出与最终后继交付另待回读 |
 
 当前阻断项：
 
-1. `PENDING_CODE_FREEZE`：精确被测代码 SHA 与受测 blob 清单尚未填入。
-2. `PENDING_BUILD_ATTESTATION`：两次干净构建、全部导出与补丁字节闭合尚未录入。
-3. `PENDING_FULL_REGRESSIONS`：冻结 SHA 上原 26 套 / 414 项及新增属性套件尚未录入。
-4. `PENDING_M2_REAL_CELLS`：冻结 SHA 上 68 帧、真实内部格心与 Cruel Mines 全零尚未录入。
-5. `PENDING_EXCLUSIVE_PERFORMANCE`：冻结 SHA 上配对动态计时及普通 / `-O` 毒化控制尚未录入。
-6. `PENDING_REMOTE_BLOB_READBACK`：交付提交推送后的全部授权交付 blob 回读尚未执行。
+1. **C1 detector硬门失败。** 生产view p95为1.158314–1.285762ms，uncropped为0.836100–1.199975ms；两类各8/8均未满足严格小于0.80ms。
+2. **C1 evidence_ui硬门失败。** 暖态p95为1.610630–4.385141ms，8/8均未满足严格小于1.50ms。
+3. **C1全边界不退化门失败。** 8个mode/box/branch组合中7个回退；包括仅0.028822ms的回退也按原严格门判失败，没有容差豁免。
+4. **后继C2身份及全部验收待完成。** 代码改变必须产生新冻结提交，不能沿用C1的PASS收据。
+5. **最终后继交付与完整冻结artifact并集回读待完成。** C1全部130条变更路径已经核验，不能将其扩大成尚未包含的37项冻结依赖、当前报告或后补results也已回读。
 
-## 2. 源码谱系与历史证据身份
+`SPEC_CONFLICT_DELTA22`已由用户明确澄清，不列BLOCK。新SHA的本地M1 59格与G4四局仍是后续阶段；旧成绩不能挂到C1、C2或交付提交。
 
-| 身份 | 精确值 | 可证明的范围 |
-|---|---|---|
-| 414/414 历史基点 | `0aca786d82c85077809b7ad34b66ac287003dd1e` | 冻结旧源码与旧回归基点；新代码仍需完整重跑 |
-| 基点 notebook SHA256 | `5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64` | 从上述 Git commit 的实际 notebook 字节获取 |
-| 重建的历史 WIP notebook SHA256 | `23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3` | 与附件 M1/M2/profile 的旧 notebook 身份一致 |
-| 附件 WIP agent SHA256 | `f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3` | 旧 M1 receipt 的导出身份 |
-| 附件 137 行 detector SHA256 | `461a990b7ddc9017b60a2e218db3934e8e4bc5245511919a02cc50305bbddf63` | 原缺陷复现源文件，保留原字节 |
-| 新代码冻结 SHA | **PENDING C** | 本轮所有正式新结果必须指向它 |
+## 2. 源码谱系、构建与字节闭合
 
-原 WIP 以 notebook/agent 的 SHA256 进行字节绑定；本报告没有为其虚构一个独立 Git commit。
-历史 WIP notebook 保存在 [`evidence/wip-23c9ea-entry.ipynb`](evidence/wip-23c9ea-entry.ipynb)，用于同次三臂对照。
-新构建的直接 predecessor 和 `from-0aca.patch` 应明确绑定 `0aca786d`；旧历史快照保留用于既有回归，不得因为增加新 predecessor 而改变原测试分母。
+| 身份 | 精确值 / 证据 |
+|---|---|
+| 原414项基线 | `0aca786d82c85077809b7ad34b66ac287003dd1e` |
+| 基线notebook SHA256 | `5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64` |
+| 历史WIP notebook SHA256 | `23c9ea539d09a9b063e685792c2d669bae078a13431d54e90f18795c38fd16d3` |
+| 历史WIP agent SHA256 | `f536566c9e1a0344a4fe55f954da2201acb4f8f9857c2bb61fa38a2bb17d1df3` |
+| 附件137行detector原字节SHA256 | `461a990b7ddc9017b60a2e218db3934e8e4bc5245511919a02cc50305bbddf63` |
+| C1构建器SHA256 | `1d9e05f3f6aee77fd73812ceaeeba5adaaa1537bc227360e94962f33f56d0290` |
+| C1受测源码登记 | [回归registration](results/regression-a4e6984/registration.json)、[性能registration](results/frozen-run-a4e6984/registration.json) |
+| C1文件身份索引 | audit.json内134条`frozen_artifact_blobs`；Git blob来自C1树，SHA256来自冻结及准入收据 |
 
-冷启动与源码阅读收据：**PENDING：补入此次读取/构建源码清单、版本及哈希**。
-消费者独立审查另见 [`evidence/invariants_audit.md`](evidence/invariants_audit.md)。其中的中间候选通过记录保留其原范围，不自动升级为最终 C 的结果。
+历史WIP按实际notebook/agent字节绑定，没有虚构独立Git提交。冷启动读码过程保留在本轮对话；本报告不伪造事后生成的过去时点阅读记录。
+
+两次干净构建共 **16个生成物逐字节一致**，预冻结收据见[build_reproducibility.json](evidence/build_reproducibility.json)。随后在C1普通和-O正式回归中，[normal构建9项](results/regression-a4e6984/normal/build_attestation.json)、[optimized构建9项](results/regression-a4e6984/optimized/build_attestation.json)均再次通过，包括真实导出一致性、五个导出篡改负例、六开关漂移负例、Cell20 prefix哈希及错误补丁/错误基线拒绝。
+
+`entry.ipynb.patch`从原f0f8910f…notebook应用，`from-0aca786d.patch`从0aca notebook应用，两者结果都与C1 notebook字节一致。独立预冻结收据与C1重复构建检查相互绑定；CPU构建通过不表示Cell20模型或服务启动完成。
+
+| 生成物 | C1 SHA256 |
+|---|---|
+| `agent_modules/o1_actions.py` | `39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407` |
+| `agent_modules/o1_agent.py` | `fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10` |
+| `agent_modules/o1_perception.py` | `b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8` |
+| `agent_modules/o1_pickers.py` | `8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c` |
+| `cells/cell_20.py` | `a0aba0ee9104b32d407c37b84a46454fba7bcfac91060c688a9c0c366fd454b0` |
+| `entry.ipynb.patch` | `6af0a850a793a3fb6fd91a4da918811578b8128d341adc99359ffc35bc1b18f4` |
+| `from-0aca786d.patch` | `7de9493affaa3c6a241fd6e0161954aee2a4ad4190c675cd22901403fd6c1c4b` |
+
+原基线文件保持旧身份，变更涉及的notebook源cell仍为6、10、13、15、19、20。四个o1导出及agent均由真实builder产生，不是手工替代版本。
 
 ## 3. 准入、封存隔离与真实 M2 判据
 
@@ -91,25 +102,47 @@ M2 必须调用原真实路径：
 所以旧 `2/68` 零候选计数不能证明格心质量。反例保存在
 [`evidence/wip_real_cell_oracle_diagnostic.json`](evidence/wip_real_cell_oracle_diagnostic.json)，本轮新 M2 必须独立满足更强的真实格心判据。
 
-## 4. D1–D5：复现、实现意图与新 SHA 验收状态
+### C1正式真实68帧结果：PASS
 
-缺陷复现文件：[`evidence/defect_reproduction.json`](evidence/defect_reproduction.json)。
+正式收据：[m2_report.json](results/frozen-run-a4e6984/m2_report.json)，SHA256
+`34e50962f8266f607fcfcc805c015a947372df8794c31eac5fa02e3df9b732cf`。
 
-| 缺陷 | 已核实的旧行为 | 新实现必须满足的条件 | 最终 C 状态 |
-|---|---|---|---|
-| D1：无有效降采样 | 120×160 上旧步长 1×1，共 19,200 工作像素 | `(H+63)//64`、`(W+95)//96`；二维工作图 ≤64×96；120×160 得到 60×80；单像素网格的采样相位不能造成召回损失 | **PENDING** |
-| D2：周期段反复排序 | 8/16/32 个峰对应 21/105/465 次排序；32 峰累计排序 5425 个元素 | 周期峰扫描按 K 线性推进；无对每个子区间重复排序；确定性的最长合法段和并列规则 | **PENDING** |
-| D3：坐标/支持度 | 差分行列下标均缺边界坐标恢复；工作宽 16 时固定最少 20 支持点不可满足 | 行、列使用统一边界坐标约定；支持度随实际工作宽高缩放；输出和消费者之间不重复偏移 | **PENDING** |
-| D4：面积/量化 | 44×80 主体的 q 为22×40，却按大图面积判填充；12% 有效成48%；4096 桶 | 9-bit `>>5`、512 桶；填充像素数与实际 q.shape 同量纲；奇数尺寸按真实样本数处理 | **PENDING** |
-| D5：证据开销 | 同一次观察的像素被多次拷贝；`reduce(1)` 多出中间副本 | 一个私有只读 endpoint snapshot；保留 mutation isolation；完全相同的 evidence resize、mask、因果判定和零阈值翻转 | **PENDING** |
+| 项目 | 冻结C1结果 |
+|---|---|
+| 正向准入与逐帧绑定 | 68/68；68个唯一asset ID |
+| 主M2检查 | 10/10 PASS |
+| 零候选帧 | **2/68**；两帧均为要求不误检的Cruel Mines |
+| Minesweeper t15 / t20 | 每帧14个候选，**14/14个不同真实严格内部格心** |
+| Gomoku t15 / t20 | 每帧14个候选，**14/14个不同真实严格内部格心** |
+| Cruel Mines t15 / t20 | **0 / 0**；没有标题栏或底部说明误检 |
+| Cellular t15 / t20补充独立oracle | 每帧**14个不同严格内部格心** |
+| 本次M2候选cache hit | 0/68 |
+| 封存帧读取 | 0 |
+| 同次三臂零候选计数 | 0aca：26/68；WIP137：2/68；C1：2/68 |
 
-现有实现审查还提出并修复了两个独立消费者反例，最终结果仍须在 C 上重跑：
+原WIP逐帧计数已在真实crop路径完整复现，历史差异列表为空。C1的其余66帧均产出候选；四张主棋盘帧不再以“仅有候选”替代格心质量。
 
-- 生产缓存的像素 fallback 必须把 shape/dtype 纳入身份；相同字节的不同形状数组不能互借候选。
-- 默认及显式角色的邻接配对不能按固定 35-unit pitch 合并不同格点或跨过可见邻格；检测器的有上限抽样也须保留实际相邻候选，消费者不凭空补齐未见格子。
+Cellular补充oracle独立文件为[m2_low_contrast_grid_annotations.json](evidence/m2_low_contrast_grid_annotations.json)，SHA256
+`8a2555d1faac1af9d15393105f78d1f9161ba3b4f952d8b3828c60166300219b`。
+原四帧oracle的哈希未变。该补充标注仅用于评估，47条内部竖线×39条内部横线围成1748个严格内部格心；两帧图像字节相同，明确只代表**一个独立视觉样本**。没有将游戏ID、标题或oracle坐标带入生产逻辑，也没有发出实际游戏动作。
 
-最终 detector 的物理行数、共享 `dv/dh` 调用次数、额外一维采样及其复杂度说明：
-**PENDING：填写冻结源码的实测行数和精确实现；不要把此处的实现意图当作证明完成。**
+## 4. D1–D5功能修复、复杂度与C1证明
+
+旧缺陷复现见[defect_reproduction.json](evidence/defect_reproduction.json)。下表的PASS只表示C1功能与语义证据通过；**C1性能仍BLOCK**。
+
+| 缺陷 | 旧问题 | C1已实现与证明 |
+|---|---|---|
+| D1 | 120×160旧步长1×1，19200工作像素 | 天花板步长使主二维工作图≤64×96，small为60×80；共享一对dv/dh。另用原输入的一维RGB条带恢复单像素/密集格线，200-trial相位、1080p及真实格心门通过 |
+| D2 | periodic反复sorted；32峰465次排序，累计5425元素 | 每份gaps只作一次median partial selection和一次线性最长段扫描；不再按所有子区间反复排序；候选≤14，交叉验证张量各轴≤16 |
+| D3 | 差分边界错位、固定20支持点 | prefix-zero/+1统一边界坐标，ev[rows−1]/eh[:,cols−1]对应同一边界；边界支持按实际矩形宽高缩放；真实Compiler像素映射及消费链200-trial通过 |
+| D4 | q面积缩4倍却用主图面积，12%实效48%；4096桶 | 9-bit >>5 / 512桶；填充面积以实际q尺寸换算；foreground连通组件字段、排序、同面积tie与行边界用4000次/模式对照证明 |
+| D5 | 多次中间复制、原证据开销 | 私有只读endpoint复用；完整signed mask保持原值；合法RGB整数非空in-bounds且factor>1用reduce(box)消除大crop副本；等价full-crop/reduce(1)/同尺寸resize去除no-op；阈值翻转0 |
+
+D5的浮点/越界box保留原crop舍入与补边语义，不能无条件强制转整。C1每模式有400次基础resize、800次全crop/同尺寸resize、2400次融合/域外fallback精确对照，以及1800次阈值边界检查。缓存键与只读ownership保持原合同。
+
+实现行数如实披露：`be_ui_candidates=95`、`_be_grid_candidates=114`、`_be_foreground_components=56`。主函数满足95目标；helper没有从报告中隐去。一维条带在原输入上按固定数量采样，强弱网格层共享每个条带的差分；主二维dv/dh仍只计算一次。局部矩形评估以向量化积分和有界峰组合处理。
+
+这些结构消除了已复现缺陷，但没有保证当前CPU成本达标；正式实测已证明C1尚未达到绝对时延和全边界不退化硬门，须由C2继续优化。
 
 ## 5. 形式化不变量与测试迁移
 
@@ -126,89 +159,106 @@ M2 必须调用原真实路径：
 
 上述有界性不等于要求在环境永不发送或永不结算时无条件完成。每个函数调用的有限工作量与跨调用协议的公平性条件应分别报告。
 
-### 保留原分母，追加新验证
+### C1原分母完整保留，追加属性全部实跑
 
-原分母仍是 **13 套 × 普通/-O = 26 套，207 named checks/模式，共414项**。
-新增 M2 12 个 property families 和 invariants 6 个 families，每个 family 每模式至少200个固定种子。
-最新完整 runner 的预期总分母因此是 **30 套 = 原26 + M2两套 + invariants两套**；预期 named checks 为462项。最终必须以实际报告核对，不能用新增总数替代原414项的完整保留。
+正式汇总：[summary.json](results/regression-a4e6984/summary.json)。独立复算：[independent_count_audit.md](results/regression-a4e6984/independent_count_audit.md)及[JSON](results/regression-a4e6984/independent_count_audit.json)。
 
-`test_assertion_changes.md` 中28套的叙述记录了仅加入M2时的中间状态；最终总数必须包含后续加入的两套 invariants。
-333/333角落时钟、64/64开关矩阵及5040 AST逃逸检查属于原套件内的独立覆盖量，不与414直接相加。
+| 范围 | normal | optimized | 合计 |
+|---|---:|---:|---:|
+| 原13套件命名检查 | 207 | 207 | **414** |
+| 新M2属性族 | 16 | 16 | **32** |
+| 新invariants属性族 | 8 | 8 | **16** |
+| 命名检查总数 | 231 | 231 | **462** |
+| 套件总数 | 15 | 15 | **30** |
 
-允许替换的是旧 `40×56` 画布和 allocation-pass 等实现绑定断言。替代义务是更强的当前语义：真实双向差分调用、规定尺寸上界、缓冲区不别名、真矩形/真格心、确定性、生产缓存等价及严格/放宽路径行为。
-仅有“重复调用相同”不足以替代旧召回断言。零候选的恒定函数必须被新真值 oracle 拒绝。
+原207个用例名由Git 0aca源码AST静态提取，与两模式报告的名称、数量、顺序完全一致，删除0。11份原套件源码字节不变；仅g23/hotpath更新实现绑定断言，保留真几何召回、严格阈值、工作上界和缓存哨兵。仅重复调用确定性不能代替召回oracle。
 
-## 6. delta=22：用户已明确澄清的阈值合同
+每个新增族每模式200组，故 **9600是顶层trial执行数，不是9600个不同seed**。M2每模式16×200个不同seed，两个模式复用；invariants前6族使用固定RNG流各生成200组，其余族按固定逐trial计划。M2全部records哈希可复算，两个模式逐族一致。
 
-本轮文字同时提出：
+每模式的嵌套硬覆盖：600s角落时钟 **333=222 EFFECT+111 NO_EFFECT+0 insufficient**；开关完整 **64/64**；AST **21×240=5040**个恶意程序拒绝、2880合法程序执行；G4固定15组像素和88个阈值样本精确相同；FROZEN_EPS、BIG_CHANGE及G1像素翻转均0。这些数字不重复加进462。
 
-1. 保留 `0aca786d` 的全部零阈值翻转断言；原 G23 对同一 low-contrast fixture 明确要求 **delta=22 拒绝、delta=23 接受**，对应严格 `>22`。
-2. 低对比按钮 **delta 22..33 全部100%召回**。
+15个optimized命令都含真实-O。checked runner保留测试和fixture的assert，同时候选编译继承解释器优化级别；两类sentinel均生效。独立审计核对568项来源/计数/状态，40份注册源码以及额外4份当前依赖字节一致。额外依赖明确标注为当前回读，没有伪造pre/post收据。
 
-两者原先对相同 delta=22 图像要求相反输出。**用户已在本轮对话明确选择保留原边界：delta=22 为负例，delta=23..33 逐值要求100%召回。** 这是用户对当前验收合同的明确澄清，不是审计者自行缩减召回要求。
+静态论证仍按上述公平性条件限定；synthetic G4套件不是后续四局真实G4，也不是正式性能验收。逐行测试迁移说明见[test_assertion_changes.md](evidence/test_assertion_changes.md)和[CHANGELOG.md](CHANGELOG.md)，最终文档哈希由root收束。
 
-据此，`SPEC_CONFLICT_DELTA22` 的状态为 **USER_CLARIFIED**，从 BLOCK 清单移除。既有严格 `>22` 断言保持，新增测试须同时证明22负边界、23..33各对比度的单/双按钮及跨内部水平线召回。该合同的**最终C实跑状态仍为PENDING**；用户明确规格并不替代测试结果。
+## 6. 用户已澄清且C1已验证的delta边界
 
-追溯依据：用户在当前任务中对阈值选择的明确答复，主集成代理已转达并确认；最终报告可补入该答复的对话引用。此前审查文件保留原冲突的发现过程，本节记录其已被最新用户指令消解。
+用户已明确选择：**保留原严格>22边界，delta22为负例，delta23–33逐值100%召回。** 原文字对delta22的相反要求仅保留为问题发现历史；`SPEC_CONFLICT_DELTA22`状态为`USER_CLARIFIED`，不是当前BLOCK项。
 
-## 7. 同一冻结 C 的硬门验收表
+C1 normal/-O的新M2单按钮、双按钮、跨一条内部线三个族，各200组，都同时检查22拒绝及23–33逐值召回。图像几何、dtype、平移及缓存合同的各自族也已执行。用户澄清与测试结果是两项独立证据；两者现均有明确范围。
 
-| 硬门 | 预登记要求 | 实际收据 / 本轮结果 |
-|---|---|---|
-| detector 行数 | ≤110，目标≤95；记录物理行数 | **PENDING** |
-| 干净构建一/二 | notebook、agent、四个 o1 导出、Cell20 与补丁100%字节一致 | **PENDING** |
-| `git apply` | 从0aca predecessor应用补丁后与候选导出逐字节一致 | **PENDING** |
-| 原回归 | 26/26套、414/414 named checks；普通及-O | **PENDING** |
-| 原嵌套覆盖量 | 333角落时钟、64开关矩阵、5040 AST逃逸、零阈值翻转 | **PENDING** |
-| 新M2属性 | 12 families，每family每模式≥200 seeds，100%成功 | **PENDING** |
-| 新消费者/证据属性 | 6 families，每family每模式≥200 seeds，100%成功 | **PENDING** |
-| 真实M2准入 | 固定68帧逐帧hash，零封存读取 | **PENDING：新C正式重跑** |
-| 真实M2零候选 | ≤5/68，目标≤2/68 | **PENDING** |
-| 真实M2格心 | Mines/Gomoku四帧各≥3个不同真实内部格心 | **PENDING** |
-| Cruel Mines | 两帧各零候选 | **PENDING** |
-| detector生产view/uncropped | 两种view暖态p95均严格<0.80ms，目标<0.35ms | **PENDING** |
-| evidence_ui | 暖态p95严格<1.50ms，目标<1.15ms | **PENDING** |
-| 全感知边界 | 每mode/box/branch的新候选p95≤同次0aca p95 | **PENDING** |
-| 动态/缓存 | 每case10cold+260warm全保留，主路径与sidecar 0%命中 | **PENDING** |
-| 性能负例 | 单999ms及1.51ms污染在普通/-O由真实validator拒绝；每项≥200seed属性验证 | **PENDING** |
-| 模块通用性、六开关、操作范围 | 无标题/ID/URL/特定文字/颜色/布局生产特化；既定六开关；无GPU/Colab/Kaggle | **PENDING：最终差异及操作收据汇总** |
-| 推送和远端回读 | 正确分支；每个授权交付blob回读匹配；main和既有工作保护 | **PENDING：提交后执行** |
+后继C2若修改代码，仍必须重新执行这些边界测试，不得继承C1的结果。
 
-### 严格门与更高目标分别报告
+## 7. C1硬门状态与更高目标
 
-| 指标 | 硬门 | 更高目标 |
-|---|---|---|
-| detector miss p95 | `<0.80 ms` | `<0.35 ms` |
-| evidence_ui p95 | `<1.50 ms` | `<1.15 ms` |
-| detector加速倍数 | 不能替代绝对门或全边界不退化门 | 相对本次WIP臂≥6×，争取10× |
-| 零候选帧 | `≤5/68`，仍须真实格心/Cruel门全过 | `≤2/68` |
-| 行数 | `≤110` | `≤95` |
+| 硬门 | C1正式结果 |
+|---|---|
+| 主detector≤110，目标≤95 | **PASS：95行** |
+| 两次构建、导出、Cell20、补丁闭合 | **PASS：16生成物；两模式各9项** |
+| 原26套/414项 | **PASS：名称和顺序完整保留** |
+| 新16 M2族+8不变量族，双模式各200组 | **PASS：总30套/462项，9600顶层trial执行** |
+| 68准入真实快照、格心、Cruel | **PASS：2/68；四主棋盘各14真格心；Cruel0/0** |
+| detector生产view <0.80ms | **BLOCK：0/8通过** |
+| detector uncropped <0.80ms | **BLOCK：0/8通过** |
+| evidence_ui <1.50ms | **BLOCK：0/8通过** |
+| 每组合完整感知p95≤同次0aca | **BLOCK：1/8通过，7/8回退** |
+| 动态计量分母与0%cache hit | **PASS：1080行、6480边界、12960 detector计量、0 hit** |
+| 999ms/1.51ms校验器属性，普通/-O | **PASS：每负例每模式200组均拒绝** |
+| 实测样本副本毒化 | **PASS：normal/-O均拒绝**；已有完整command、returncode0及同参数解释器optimize0/1执行收据 |
+| C1推送及全部变更路径回读 | **PASS：130路径／110blob，0差异，0封存读取**；完整冻结artifact并集及最终后继交付另待验证 |
+| 后继C2 | **PENDING：重新冻结并重跑所有门** |
 
-目标未达到时必须报告实际差距。绝对门、全边界不退化门、召回门或源身份门失败，裁决保持 BLOCK。
+硬门与目标不混用：detector目标<0.35ms、evidence_ui目标<1.15ms、相对同次WIP detector目标至少6×。C1这些性能目标全部未达；本次WIP倍数范围仅 **0.887667–1.306822×**。不能用历史2.13/3.02ms或本次较有利单项抵消硬门失败。
 
-## 8. 新毫秒表与计量边界
+## 8. C1正式毫秒表与失败证据
 
-**PENDING：以下新结果必须从最终 C 的同一预登记原始样本复算，禁止填入旧 profile 数字。**
+正式性能报告：[performance_report.json](results/frozen-run-a4e6984/performance_report.json)，SHA256：
+`66c9d6332915fd22777cd066170d9771cfc6a3bedd78916fc0e86c26041d782a`。
 
-| mode | 原始图像家族 | cycle branch | detector生产view p95 | uncropped detector p95 | evidence_ui p95 | 全边界新p95 | 同次0aca全边界p95 |
-|---|---|---|---|---|---|---|---|
-| opening | small | without | PENDING | PENDING | PENDING | PENDING | PENDING |
-| opening | small | with | PENDING | PENDING | PENDING | PENDING | PENDING |
-| opening | 1080p noise | without | PENDING | PENDING | PENDING | PENDING | PENDING |
-| opening | 1080p noise | with | PENDING | PENDING | PENDING | PENDING | PENDING |
-| gameplay | small | without | PENDING | PENDING | PENDING | PENDING | PENDING |
-| gameplay | small | with | PENDING | PENDING | PENDING | PENDING | PENDING |
-| gameplay | 1080p noise | without | PENDING | PENDING | PENDING | PENDING | PENDING |
-| gameplay | 1080p noise | with | PENDING | PENDING | PENDING | PENDING | PENDING |
+原始样本：[raw_samples.json](results/frozen-run-a4e6984/raw_samples.json)，SHA256：
+`59e9ea0bad1a115363a260d1b21672823852fb6e432734393814dd59120e7152`。原始失败数据不覆盖、不修剪、不挑选重跑；C2必须写新的冻结目录。
 
-逐层完整 p50/p95/max 与原始样本路径：**PENDING**。阶段为 `scene`（含共享RGB解码）、`decode_motion_small`、`crop_view_tracker`、`evidence_ui`、`state_and_cycles`；detector为独立namespace中的实际生产cache-miss调用，包含cache lookup及检测器本体。
+### 暖态p95，单位ms
 
-原小图JPEG保持320×240，其uncropped生产view为120×160；主路径保留真实crop，并逐样本记录实际view大小。
-worst为每帧独立生成的1920×1080噪声。图像生成/编码在测量区间外，输入字节在三臂之间相同；阶段计时内执行实际生产helper，不注入检测器instrumentation wrapper。
+| mode | 图像家族 | cycle | detector生产view | detector uncropped | evidence_ui | 完整边界C1 | 同次0aca边界 | 完整边界门 |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| opening | small | without | 1.263809 | 1.154409 | 1.815131 | 10.173089 | 9.128331 | BLOCK |
+| opening | small | with | 1.285762 | 1.199975 | 1.863752 | 9.890533 | 8.958610 | BLOCK |
+| opening | 1080p noise | without | 1.243690 | 0.889630 | 4.385141 | 55.187611 | 55.158789 | BLOCK |
+| opening | 1080p noise | with | 1.275537 | 0.922958 | 4.356802 | 55.634077 | 55.269200 | BLOCK |
+| gameplay | small | without | 1.187778 | 1.090324 | 1.633824 | 5.992548 | 5.352827 | BLOCK |
+| gameplay | small | with | 1.182430 | 1.035944 | 1.610630 | 6.132214 | 5.551620 | BLOCK |
+| gameplay | 1080p noise | without | 1.169651 | 0.836100 | 4.003572 | 44.449234 | 45.511455 | PASS |
+| gameplay | 1080p noise | with | 1.158314 | 0.844392 | 4.067134 | 45.299644 | 45.080071 | BLOCK |
 
-预登记分母：1080输入行、6480完整生产边界、12960 detector miss计量。每case保留10cold和260warm，不裁剪、不补跑挑选。p95使用 `sorted[ceil(0.95*n)-1]`；完整边界p95从每次完整边界耗时复算，不相加各层p95。
+### C1逐层暖态p95，单位ms
 
-范围仍是CPU组件调用。SDK观察/动作交付、完整Agent.step调度、Actor/Coach推理、GPU、真实比赛分数及warm Cell20服务状态不在此计量边界内，必须由后续M1/G4/部署收据分别覆盖。
+| mode | 图像家族 | cycle | scene/共享解码 | decode_motion_small | crop_view_tracker | evidence_ui | state_and_cycles |
+|---|---|---|---:|---:|---:|---:|---:|
+| opening | small | without | 4.238206 | 0.418386 | 4.117168 | 1.815131 | 0.019819 |
+| opening | small | with | 3.681837 | 0.404195 | 4.147062 | 1.863752 | 0.125194 |
+| opening | 1080p noise | without | 25.734122 | 4.208692 | 22.286282 | 4.385141 | 0.029965 |
+| opening | 1080p noise | with | 24.675954 | 4.286557 | 23.037776 | 4.356802 | 0.172755 |
+| gameplay | small | without | 0.451514 | 0.305570 | 3.726744 | 1.633824 | 0.017696 |
+| gameplay | small | with | 0.462170 | 0.319961 | 3.725753 | 1.610630 | 0.119977 |
+| gameplay | 1080p noise | without | 17.114514 | 3.890835 | 20.205701 | 4.003572 | 0.030435 |
+| gameplay | 1080p noise | with | 17.417930 | 3.953818 | 20.684874 | 4.067134 | 0.164802 |
+
+每层的p50/p95/max及cold/warm统计均保留在正式报告；audit.json也列出C1每个warm阶段的完整统计。**完整边界p95来自逐样本总耗时，不能相加各层p95。**
+
+三臂为0aca、WIP137、C1；每mode/box/branch有10 cold和260 warm，全保留。原small JPEG为320×240，uncropped view为120×160；worst为1920×1080动态白噪声。540个唯一JPEG按预登记计划在模式/分支/三臂之间复用以形成配对，共1080输入行；这不是cache命中，报告实际0 hit。JPEG生成/编码在计时区间外；主计时不使用detector instrumentation wrapper。
+
+p95使用nearest-rank `sorted[ceil(0.95*n)-1]`。48个硬检查中31个失败：生产/uncropped detector各8项、evidence_ui8项和full-no-regression7项；单样本200ms保护的两类检查各8项仍通过，不能抵消p95失败。
+
+实测样本副本负例现已有[normal结果](results/frozen-run-a4e6984/negative-controls-normal.json)与[optimized结果](results/frozen-run-a4e6984/negative-controls-optimized.json)。两者均绑定C1，均声明输入不是synthetic fixture；单999ms修改1行并触发`per_sample_total_max`，1.51ms修改260个warm行并触发`evidence_ui`，两种负例均BLOCK且算术一致。root已明确确认分别以普通和`python -O`执行，**不再把optimized执行写成未完成**。
+
+两份结果JSON逐字节相同，SHA256均为`2468cf04010a284682f9dcee0f84c27b095c2c43bf0f5b5af3748c3fcf5d98c9`；不能仅凭这两个文件名推断运行模式。现已有独立[negative-control-execution-receipt.json](results/frozen-run-a4e6984/negative-control-execution-receipt.json)，SHA256为`1da146bdbfaf0bb9cc3cb7a21f6ee0afb84d14f1d39d6af99db9770a9b5e3a11`：分别记录完整普通与`-O`命令、returncode均0、同参数解释器优化级别0/1，以及gate/raw/result/stdout哈希。
+
+静态回查gate SHA256=`5a951e2fe26d477b261c20d452979392d98298fa5a800ab615d4d209119f350e`、原raw SHA256=`59e9ea0bad1a115363a260d1b21672823852fb6e432734393814dd59120e7152`均匹配冻结C1；[normal重验结果](results/frozen-run-a4e6984/negative-controls-normal-reverified.json)和[optimized重验结果](results/frozen-run-a4e6984/negative-controls-optimized-reverified.json)的哈希与执行收据一致。旧结果和[最早普通模式收据](results/frozen-run-a4e6984/negative_controls.json)均保留，没有覆盖或伪加模式字段。**C1两个模式的实测raw副本负例及其模式执行收据均已完成。**
+
+原C1本就BLOCK，这些收据证明指定毒化触发了指定失败指标，不证明原性能达标。普通/-O每类200组的合成validator属性已通过，和实测raw副本控制的分母与来源继续分别记录。
+
+环境：Python3.12.16、NumPy2.3.5、Pillow13.0.0、CPU组件helper。SDK动作交付、完整Agent.step调度、Actor/Coach推理、GPU、暖Cell20服务及真实比赛成绩不在本计量边界中。
 
 ## 9. 历史 M1 / M3 / M5 的独立核算
 
@@ -218,13 +268,13 @@ worst为每帧独立生成的1920×1080噪声。图像生成/编码在测量区�
 
 | 指标 | 已核实旧值 |
 |---|---:|
-| p50 | 26.917900002446294 ms |
+| p50 | 26.917900002445094 ms |
 | nearest-rank p95 | 45.14069999277126 ms |
 | max | 48.773100003018044 ms |
 | missed / eligible | 0 / 59 |
 | accepted non-skip / nonterminal non-skip | 24 / 23 |
 
-该轮actor为350ms mock、Coach关闭、缺少score reader，`passes_joint_gate=false`。它绑定第2节旧WIP notebook/agent SHA256，不是最终C的M1。新C的59格重跑：**PENDING，作为下一阶段**。
+该轮actor为350ms mock、Coach关闭、缺少score reader，`passes_joint_gate=false`。它绑定第2节旧WIP notebook/agent SHA256，不是最终C的M1。后继最终被测SHA的59格重跑：**PENDING，作为下一阶段**。
 
 ### M3：旧600秒Survivor Draft seed42
 
@@ -260,31 +310,30 @@ forced-tier部分绕过提前返回，只能解释条件阶段成本，不能作
 
 计划内部清单一致；附件未包含四个trusted runner的实际文件、完整bootstrap源文件或warm serving receipt。本轮没有执行该计划或启动路由。warm Cell20、四局durable mirror和部署授权仍为后续发布材料，未假设它们已存在，也未越过本轮GPU/Colab/Kaggle禁令。
 
-## 10. 冻结代码与后续证据提交：避免提交哈希自引用
+## 10. 失败候选、后继冻结与证据提交
 
-本报告采用两个明确身份：
+C1的所有结果继续绑定`a4e6984d8e0c2589c960d0a452ca667bf5a38ae1`。其功能PASS不能代替性能PASS，也不能在C2代码变动后继续当作C2实跑证据。后继C2必须先形成新的精确40位冻结SHA，并在同一提交上重做构建、原26/414及新增属性、真实M2和完整动态性能。
 
-1. **C：被测代码冻结提交。** 包含生产代码、构建器、导出、测试、validator、fixtures、准入输入与oracle。所有正式运行登记C及文件hash；注册后源字节变化导致失败。代码或任何影响结果的测试/输入改变，都必须产生新C并重新完成所需验证。
-2. **D：证据交付提交。** 在C运行完毕后，仅加入真实结果、更新报告及必要的证据说明。报告继续声明测试的是C。必须逐文件证明C→D所有被测代码/测试/门/输入/oracle的Git blob和SHA256不变，并审核差异仅为允许的报告/结果路径。新存入结果目录的冻结源码副本必须匹配原受测身份。
+若后继某个冻结提交最终通过全部本轮门，证据交付提交D只能追加结果和报告，并逐文件证明该最终被测提交到D的生产、构建器、测试、validator、输入和oracle字节不变。旧C1失败目录作为明确历史保留，不与后继成绩混同。
 
-提交哈希包含其文件树；若把D的最终SHA写入D自身的文件，修改后的提交就会产生不同SHA。因此：
+D的最终提交SHA不能写进D自身的文件形成伪自引用。`delivery_commit`继续为null，通过最终对话和远端commit对象给出。需要在仓库保存回读收据时，可用后续证据提交记录已验证父提交；当前HEAD仍由外部收据锚定。
 
-- `audit.json` 保存完整C、源blob manifest、原始数据hash及本轮结果。
-- D自身SHA通过最终对话与远端分支/commit对象给出。文件中的 `delivery_commit` 保持 `null`，并附 `external_post_commit_receipt` 解析说明；不将未知SHA写成已知事实。
-- 在D推送后，读取远端的全部授权交付blob并与本地Git blob和SHA256核对。最终对话报告D及这一步的实际完成状态；预提交报告中的该步骤保持明确的 `PENDING_POST_COMMIT`，不会预先宣称成功。
-- 若需要在仓库追加回读收据，可使用一个单独证据提交记录其**已验证父提交**。新提交自身仍由外部最终收据锚定，不无限追逐自引用，不把不同SHA的成绩混成同一次测试。
+连接已恢复，root确认C1已推送至授权分支。新的[remote-readback-a4e6984.json](results/remote-readback-a4e6984.json)（SHA256 `8f5c40638d0169109b0d9ada9af18180c7988b1365062e74f3648aee1f400900`）记录fresh network bare partial clone、无local alternates、显式授权对象获取及逐blob字节比较：**130个路径、110个独立blob，全部一致，0封存blob读取**；旧`from-5fcdf1a.patch`删除也得到确认。
 
-最终交付措辞应为：“**被测代码SHA C；交付SHA D；D仅追加证据，所有受测文件与C完全一致；远端D的授权交付blob已回读核验。**”
-不得写成“D已运行全套”而实际只运行C，也不得把历史M1的26.92/45.14/0/59改挂到C或D。
+本次独立静态核对证明：收据130个路径恰等于`0aca786d → C1`全部存续变更路径，既无缺项也无额外项；每条mode/type/OID以及110个本地冻结C1对象的size/SHA256均与收据一致。该动作是本地收据核验，没有冒充子代理重新进行了网络回读。
 
-## 11. 最终待填字段
+**作用域必须精确：** 这份收据覆盖68张准入快照，也覆盖C1提交当时的报告快照；但134项冻结验收artifact清单中只有97项在变更路径集合内，另外37项（包括四个`o1_*.py`导出、未修改Cells及旧测试/依赖）尚未包含在这份收据中。当前更新的AUDIT/audit.json与后补正式results也不在该C1收据内。root将扩展为“变更路径 ∪ 冻结artifact清单”，最终C2/D仍须独立回读；不能把C1旧报告字节的回读当作当前或后继报告的交付完成。
 
-- 完整C与候选/agent/四个o1/Cell20/patch逐文件hash，detector物理行数，两个干净构建收据。
-- 普通及-O各套实际退出码、named checks分母、原26/414保留情况，以及每个新增family的200seed结果和失败列表。
-- 新M2三臂逐帧结果、四张真实棋盘的唯一格心匹配、Cruel两帧全零、完整68分母。
-- 最终预登记性能raw样本与report hash、各case逐层p50/p95/max、0%cache-hit、全部warm分母、WIP倍数、全感知baseline对照。
-- 普通/-O真实validator负例收据；阶段状态必须与实际测试对应。
-- 补入用户阈值澄清的对话引用；核对22负例、23..33全召回的最终实测，保留 `USER_CLARIFIED` 的规格状态。
-- C→D受测blob不变证明、推送后的精确D与外部远端回读收据。
+新SHA本地M1 59格和G4四局仍需后续执行，绝不将旧WIP的26.92/45.14/0/59改挂到任何新提交。
 
-**本模板完成不等于终审完成。最终实测尚未填入的项目全部保持PENDING。**
+## 11. 根代理后续需完成的字段
+
+1. **C2新身份与全门收据：** 精确SHA/tree/源blob清单、新构建与patch闭合、原26/414+新增完整回归、新M2和新性能；不得在C1字段上静默换名。
+2. **后继正式性能：** 新注册、全部raw样本、8组合分层p50/p95/max、0 hit及完整warm分母、同次WIP加速倍数、同次0aca全边界不退化，实际validator结论。
+3. **实测样本副本控制：** C1普通与-O的结果和完整模式执行收据已完成并保留；后继还须执行自己的999ms、1.51ms负例，保持合成属性与实测副本口径分离。
+4. **最终文档收束：** 合并正在更新的CHANGELOG/invariants_audit并刷新文档hash；保留C1全部原始失败与本次独立计数证明。
+5. **远端交付：** C1全部130条变更路径／110blob回读已完成；补齐尚未包含的37项冻结artifact并集，再独立核验最终C2/D代码、结果和报告的完整交付范围及外部SHA收据。
+6. **最终被测代码→交付D证明：** 只对最终实际通过的冻结代码声明源字节不变；root汇总main保护、已有工作保留和操作范围。
+7. **下一阶段：** 新SHA M1 59格、G4四局及M5 warm服务/部署收据在各自实跑前继续PENDING。
+
+**当前明确结论仍为BLOCK：C1性能硬门失败，后继C2尚待冻结和复验。**

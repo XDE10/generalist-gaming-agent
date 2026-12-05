@@ -1,0 +1,48 @@
+{
+  "scope": "C2 final two independent clean build processes and byte-exact git apply before code freeze; frozen full regression repeats construction attestation",
+  "candidate_notebook_sha256": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+  "agent_sha256": "422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3",
+  "builder_sha256": "5f14795a94df4ad096fe21d651e90fc11db3fe27571581fc166931b3edd4ff72",
+  "file_count": 16,
+  "all_artifact_hashes": {
+    "agent.py": "422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3",
+    "agent_modules/o1_actions.py": "39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407",
+    "agent_modules/o1_agent.py": "fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10",
+    "agent_modules/o1_perception.py": "b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8",
+    "agent_modules/o1_pickers.py": "8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c",
+    "cells/cell_06.py": "38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206",
+    "cells/cell_10.py": "17b4f95e6221e7b295f26235eedf7b6ea18ce34e5e9c6515f34ab3590447dcc9",
+    "cells/cell_13.py": "fb9c251220c5631011b47ec181dc10f922a231002075e3859af84b963a603a8b",
+    "cells/cell_15.py": "e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330",
+    "cells/cell_19.py": "454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c",
+    "cells/cell_20.py": "a9e74e942ea38e0e5c6fcd85c15b61672b14e44e3a9da525018d2c08f1d816f9",
+    "entry.ipynb": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+    "entry.ipynb.patch": "435dc4f625016622b4ee38f9262a65870c1c665777625101cbe406c7d05b367f",
+    "from-0aca786d.patch": "095eea8a44d185e74e9fb98209a2c74219da919a4bf86d2edf23a5247f636a69",
+    "manifest.json": "d5f326aefcdfbe0dd6586766624c576bda71eb92d2381478b707857d1a291e6c",
+    "source.patch": "9e63f591a81a28eeee1a8a54af67e00ca151eaf7b4572453ae74871cfbca8b3b"
+  },
+  "all_files_byte_equal": true,
+  "function_physical_lines": {
+    "_be_grid_candidates": 117,
+    "_be_foreground_components": 56,
+    "be_ui_candidates": 95
+  },
+  "cell20_sha256": "a9e74e942ea38e0e5c6fcd85c15b61672b14e44e3a9da525018d2c08f1d816f9",
+  "patches": [
+    {
+      "patch": "entry.ipynb.patch",
+      "patch_sha256": "435dc4f625016622b4ee38f9262a65870c1c665777625101cbe406c7d05b367f",
+      "base_sha256": "f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493",
+      "result_sha256": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+      "byte_equal": true
+    },
+    {
+      "patch": "from-0aca786d.patch",
+      "patch_sha256": "095eea8a44d185e74e9fb98209a2c74219da919a4bf86d2edf23a5247f636a69",
+      "base_sha256": "5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64",
+      "result_sha256": "942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c",
+      "byte_equal": true
+    }
+  ]
+}

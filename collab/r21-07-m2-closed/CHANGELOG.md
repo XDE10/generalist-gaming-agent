@@ -4,6 +4,12 @@
 
 本文件记录生产修复、测试义务及证据边界。精确冻结 Git SHA、该 SHA 的实际结果、逐层毫秒表和最终裁决由同目录 `AUDIT.md`、`audit.json` 及其绑定报告给出。开发期的局部 PASS、附件历史成绩和诊断耗时都不能替代最终冻结门。
 
+## C1 冻结功能结果
+
+已实跑的执行提交为 **`a4e6984d8e0c2589c960d0a452ca667bf5a38ae1`**，notebook SHA-256 为 `58fb17523eb7db9c0cda078976a44fe90588cc91799a4c5a6187bad67e2d0239`。`results/regression-a4e6984/summary.json` 记录 **30/30 PASS_SCOPED**、运行期间源文件无变化；原26套及414命名检查完整保留，新增M2十六族与invariants八族双模式后为 **462** 项。`results/frozen-run-a4e6984/m2_report.json` 记录正式 **PASS、2/68 空候选**；Minesweeper、Gomoku和补充低对比格逐帧均有14个独立匹配格心，Cruel Mines两帧零候选。补充低对比两行只有一个唯一视觉样本，不能重复计算为两种场景。
+
+本文件只据正式收据更新功能结论，未据此宣布性能通过。C1正式 `results/frozen-run-a4e6984/performance_report.json` 已裁决 **BLOCK**，功能通过不能覆盖性能失败；后续优化必须另冻结并保留C1原始收据。新SHA的本地M1 59格与G4四局仍待重跑。下文中间源码、旧7/7或scratch差分均保留原身份，不能冒充C1成绩。
+
 ## 1. D1–D5：从复现到修复
 
 缺陷复现的输入和计算见 `evidence/defect_reproduction.json`；附件的 137 行实现 SHA-256 为 `461a990b7ddc9017b60a2e218db3934e8e4bc5245511919a02cc50305bbddf63`。
@@ -14,13 +20,13 @@
 | D2：反复子区间排序 | 8、16、32 个峰分别触发 21、105、465 次 `sorted`，累计排序元素 77、665、5,425；嵌套起止区间还反复扫描增长的 gaps。 | 周期检测从一次 gap 数组、有效间隔和连续 run 求边界，不再对每个起止子区间重复排序。矩形评估用广播和积分计数，候选行列各最多 12 条，矩形矩阵最多 `66×66`。所有备用路径的工作仍计入实际生产耗时。 |
 | D3：边界错位与固定支持数 | 差分行 11、19 对应真实边界 12、20；差分列 7、17 对应边界 8、18。宽 16 的工作图永远不能满足写死的支持数 20。 | 积分和 packing 统一使用真实边界坐标，避免漏掉差分下标到边界的 `+1`。边缘支持按候选跨度比例计算，网格还验证跨另一轴的持续支持，不以固定 20 像素作为通用准入条件。 |
 | D4：四倍面积错配和 4096 桶 | 二次采样 `q` 的 `22×40` 像素数与一次采样 `44×80` 面积相比；示例框面积被当作 264 而非 66，12% 实际变成 48%。 | blob 面积换算使用真实 `q.shape`，奇数尺寸也不假定恰好四倍。RGB 三通道各右移 5 位，组合为 9 bit、512 桶；颜色只是当前帧的几何/前景统计，不含预置特定颜色。 |
-| D5：同一证据端点及无效中间结果多次分配 | `previous`、`idle`、接受动作的 `before`、多个 baseline 终点及 spatial cache 重复复制同一像素；全图 crop、同尺寸 resize、重复 all/set、未超限排序和 mask 临时结果还产生冗余工作。 | 每次 observation 仅复制一份私有只读快照，各历史窗口共享它；调用者修改输入不能改写历史。直接 spatial 调用仍防御复制。追加五项精确分配优化，见下文；所有像素、dtype、阈值和历史结果仍以 baseline 差分验证。 |
+| D5：同一证据端点及无效中间结果多次分配 | `previous`、`idle`、接受动作的 `before`、多个 baseline 终点及 spatial cache 重复复制同一像素；全图 crop、同尺寸 resize、重复 all/set、未超限排序和 mask 临时结果还产生冗余工作。 | `observe` 入场建立一份私有只读端点，替换该函数内的重复快照；相关历史窗口共享它；调用者修改输入不能改写历史。直接 spatial 调用仍防御复制。追加五项精确分配优化，见下文；所有像素、dtype、阈值和历史结果仍以 baseline 差分验证。 |
 
 `EvidenceLedger.mask` 的严格 `>16` 判定不变；一次考虑过的逐通道改写因诊断变慢被放弃。最终版本只在新建的 subtraction 和 maximum 结果上复用 `out`，不写输入。D5 的证据是实际新旧像素、ledger 字段和结算结果逐项比较，不能由“共享内存看似安全”的文字推断代替。
 
 追加的五项 D5 修复各自有明确等价范围：
 
-1. `_evidence_pixels` 在 crop 恰好是完整图像时直接使用原图，保留原 cache key；在 reduction 结果已为 `112×80` 时省去同尺寸 resize。`reduce(1)` 同样省去；其他 box reduction 与 bilinear 不改。200 seeds 另产生 800 个 owned/unowned、全图/无 crop、1..4 倍目标尺寸的 baseline 逐字节对照。
+1. `_evidence_pixels` 在 crop 恰好是完整图像时直接使用原图，保留原 cache key；在 reduction 结果已为 `112×80` 时省去同尺寸 resize。`reduce(1)` 同样省去。C1另在RGB、四个Python/NumPy整数非bool、非空且完全在图内、原factor>1的域中使用 `frame.reduce(factor, box=box)`，消除全尺寸crop副本；浮点/越界box仍走原crop路径，cache key、dtype和最终bilinear语义不变。每模式200 seeds包括800个全图/无crop、1..4倍目标尺寸的对照，另有2,400个真实JPEG/PNG的融合域及fallback逐字节对照；正式报告阈值翻转为0。
 2. `_window` 只求一次 `complete`，用 `hashes.count(hashes[0]) == len(hashes)` 代替为内部字符串 digest 创建 set。空窗、缺帧、冲突后的缺口及相同/不同 digest 均与真实 baseline 对照；每 200 seeds 共 5,600 个窗口比较。
 3. `_spatial_observe` 只在 raw retention 总量严格超过 24 MiB 时排序并执行原来的最旧帧逐个淘汰；未超限时原循环本来也会在第一项前 break。200 seeds 各测低于、等于、超过边界，共 600 个真实 baseline retention/插入顺序对照，并保留过期、未来帧、冲突及输入变更隔离检查。
 4. cooling 为空时直接形成当前 `tuple(buttons)`；非空时仍执行原 35 单位邻桶谓词。该路径复用不可变几何，不能复用历史 cooling 后的输出。
@@ -43,14 +49,14 @@
 
 ### 2.1 保持完整候选字节的成本收敛
 
-最终矩形/前景草案主函数为 95 行；独立 `_be_grid_candidates` 为 114 行、`_be_foreground_components` 为 56 行。三者及整个调用成本都必须进入冻结构建与性能核算；这些行数不以主函数名掩盖 helper 工作。
+C1 冻结矩形/前景主函数为 95 行；独立 `_be_grid_candidates` 为 114 行、`_be_foreground_components` 为 56 行。三者及整个调用成本都必须进入冻结构建与性能核算；这些行数不以主函数名掩盖 helper 工作。
 
 - 积分只保留最多十二条被查询的水平/垂直边界。`ev[rows-1]` 的横向 prefix 与原完整积分对应行完全相同；`eh[:,cols-1]` 的纵向 prefix 与原完整积分对应列完全相同。最大 sum 不超过 96/64，`int16` 无溢出。支持数、真实边界的 `+1` 和内部 run 定义不变。
 - 四边支持先组成原矩阵谓词的必要条件；只在通过该条件的 `(i,j)` 上评估原 aspect 与内部 run 条件。布尔交集的结合律保证最终候选集合相同；row-major `nonzero` 加同次序过滤保持相同 tie 次序。strong 排名也只对原最终通过的框求值。行列十二条、`66×66` 组合界与全部阈值不减。
 - greedy 去重用 Boolean blocked 的第一个 false，严格等同于原顺序遍历后的第一个未屏蔽框；<=35 Chebyshev 距离及十个上限不变。ndarray 直接方法和二维 concatenate 只减少通用 dispatch 与列表往返。
 - 前景私有 helper 在实际至多 `32×48` mask、`CTL_CELL=4` 域中以位集算完全相同的八邻接连通分量。左右列掩码阻止跨行 wrap，横向扩张后纵向扩张覆盖斜邻。每轮只增加尚未移除的已占格，故有限终止。多分量继续使用原 tuple-set seed 顺序，保留等大小 tie；单分量直接统计的整数和都远小于 `2^53`，与原 float64 weighted bincount 精确相同。十三个 Blob 字段及14/min3条件不改。
 
-草案 `bccb76b52a54f62c9fa2a663cf834901b15dc115ed4dc0bab6b430ffeed0c77c` 与已做功能差分的 `c2d66d9829ecd8a546bf0b27c5b9137040f9d2795f6d082428f61dd1817951da` 全 AST 相同，仅两处清楚的 early return 合成单行。开发期 4,000 个 mask、408 个合成 detector 输入、按准入逐帧核验的 68 帧生产链与十四按钮子族各200组都通过差分或独立 oracle；68 帧 zero 为2。此记录仍是中间源证据，新增正式第八族、新 sentinel 与全部门必须在最终冻结组合上重新实跑。cProfile 仅用于选择需要消除的分配，不提供正式 p95 或性能 PASS。
+草案 `bccb76b52a54f62c9fa2a663cf834901b15dc115ed4dc0bab6b430ffeed0c77c` 与已做功能差分的 `c2d66d9829ecd8a546bf0b27c5b9137040f9d2795f6d082428f61dd1817951da` 全 AST 相同，仅两处清楚的 early return 合成单行。开发期 4,000 个 mask、408 个合成 detector 输入、按准入逐帧核验的 68 帧生产链与十四按钮子族各200组都通过差分或独立 oracle；68 帧 zero 为2。此记录仍是中间源证据；新增正式第八族和双foreground sentinel现已在C1普通/优化两模式实跑通过，具体收据见 `evidence/invariants_audit.md` 开头。cProfile 仅用于选择需要消除的分配，不提供正式 p95 或性能 PASS。
 
 ## 3. 缓存、端点所有权与消费者不变量
 
@@ -78,6 +84,11 @@ cooling 中的 35 是 **0..999 归一化坐标单位**，不是物理屏幕像�
 
 work burst 仍限 1..8。shop `NO_EFFECT` 只冷却该精确命令十五决策格，不污染通用邻桶 cooling；`expiry-1` 仍冷却，`expiry` 即允许。未知结果只推进一次 cursor 并恢复 work。所有商店都冷却时继续 work，不自旋等待。
 
+
+### 3.5 C1 保留的一处提示文字差异
+
+C1 `agent.py:3133` 的 `BE_HELP` 仍把 `s.ui_buttons` 描述为“up to 10”，实际 `CtlState` 在4056行可透传十四个格候选；Coach在4627–4628行取前十项则是原有明确上限。正式性质已验证实际十四／十的输出范围和中心不变。这是控制器帮助文字落后于实际API的说明缺陷，不能扩写为坐标故障，也不能称文字合同全部一致。性能独占期间未修改冻结源码；若后续另冻执行版本，应同时更正这句帮助文字并绑定新的收据。
+
 ## 4. 原 414 项命名检查与套件分母
 
 原 13 套测试计划和顺序保留，每套均运行普通与 `python -O` 两种模式。
@@ -101,7 +112,7 @@ work burst 仍限 1..8。shop `NO_EFFECT` 只冷却该精确命令十五决策�
 
 新增 `r21_m2_properties` 与 `r21_07_invariants` 各两模式，完整 runner 因此执行 **30 套**；`baseline_suites` 仍单列原 **26** 套。当前 M2 有 16 个性质，invariants 有 8 个性质，新增命名检查共 48，完整分母为 **462**，即 `414 + 2×16 + 2×8`。后续只可追加性质并据实际注册更新新增分母，原 414 不变；每性质内部的 200 seeds、14 个按钮子族、64 开关组合及 5,040 AST 逃逸案例不另冒充顶层命名检查。
 
-静态核对确认 G23 原八个 case 名称和顺序、hotpath 原六个 case 名称和顺序完全保留。尤其 `UI_edge_reuse_exact_proposals` 仍保留为同名入口，其报告明确说明不再声称与过时 detector 的输出逐 tuple 相同。原 RTC、因果、600s 角落时钟、64/64 开关矩阵、AST 逃逸和全部非 UI 精确等价义务未因这次迁移删去。保留名称或 source 不等于通过；最终仍须逐套在同一冻结身份上实际运行。
+静态核对确认 G23 原八个 case 名称和顺序、hotpath 原六个 case 名称和顺序完全保留。尤其 `UI_edge_reuse_exact_proposals` 仍保留为同名入口，其报告明确说明不再声称与过时 detector 的输出逐 tuple 相同。原 RTC、因果、600s 角落时钟、64/64 开关矩阵、AST 逃逸和全部非 UI 精确等价义务未因这次迁移删去。保留名称或source本身不等于通过；C1现已按相同冻结身份逐套实跑，原26/26与完整30/30均通过，见正式summary和独立计数审计。
 
 ## 5. G23：旧实现绑定断言逐行迁移
 
@@ -154,7 +165,7 @@ build 将 predecessor 明确绑定到 `0aca786d` 及其 notebook bytes；所有�
 
 初始要求同时包括“保留全部原零阈值翻转”与“delta 22..33 的 100% 召回”。原 G23 对同一图明确要求 delta=22 无候选、delta=23 有候选。二者对 delta=22 原本不能同时成立。审查明确指出这一反例后，用户在本会话中批准 **22 为负例、23..33 全召回**，该规格冲突已经解除。
 
-本次实现和测试据此保留既有硬不变量：**22 是负边界，23..33 必须全召回**。报告保留初始要求和明确授权的来由，不能把 23..33 写成闭区间 22..33，不能删除原边界测试、改名称隐藏差异，或以别的颜色/布局另造 delta=22 图来声称解决同一反例。delta=22 不再作为未解决 BLOCK 项；实际 23..33 召回和 delta=22 拒绝仍须由冻结测试通过。
+本次实现和测试据此保留既有硬不变量：**22 是负边界，23..33 必须全召回**。报告保留初始要求和明确授权的来由，不能把 23..33 写成闭区间 22..33，不能删除原边界测试、改名称隐藏差异，或以别的颜色/布局另造 delta=22 图来声称解决同一反例。delta=22 不再作为未解决 BLOCK 项；实际23..33召回和delta=22拒绝现已由C1冻结测试在普通/优化两模式通过。
 
 ## 9. 历史证据和中间结果的边界
 
@@ -164,7 +175,7 @@ build 将 predecessor 明确绑定到 `0aca786d` 及其 notebook bytes；所有�
 
 附件 profile 明示诊断用途，只有 5 warmup + 12 timed samples，强制 tier 部分绕过生产早返；提示中的 `2.13/3.02 ms` 不能直接从该附件汇总复现。最终提速必须引用同机、同量法实际旧/新测量，不能挑不同机器或相加各子项 p95。
 
-独立开发记录的 `c57bd286…` 按钮核心、`9c122cf9…` 临时 notebook 的 7/7 双模式 PASS，以及 `d2975be08e7267d5e207348165a401acd13dd893274ee87050463fd4e3769d58` 整数核心十四按钮子族各 200 PASS，均为修复过程证据。它们不覆盖最终 helper、build 和全部运行源的冻结组合。最终 SHA 上仍须统一实跑原 26 套、新增套件、M2 已准入 68 帧与性能门；M1 59 格及 G4 四局必须明确标为等待本地新 SHA 重跑。
+独立开发记录的 `c57bd286…` 按钮核心、`9c122cf9…` 临时 notebook 的 7/7 双模式 PASS，以及 `d2975be08e7267d5e207348165a401acd13dd893274ee87050463fd4e3769d58` 整数核心十四按钮子族各 200 PASS，均为修复过程证据。它们不覆盖最终 helper、build 和全部运行源的冻结组合。C1已统一实跑原26套、新增套件和M2已准入68帧；性能须依据独立冻结收据裁决，M1 59格及G4四局仍明确等待本地新SHA重跑。
 
 六开关保持 `GGA_RTC_PREFETCH=1`、`GGA_RTC_OPEN_HOLD_FIX=1`、`GGA_BORROWED_EYES_CTL=1`、`GGA_EYES_R4=1`、`GGA_DEFEAT_MODAL_HANDOFF=0`、`GGA_CONTROLLER_AUDIT=1`。封存集合、GPU、Colab、Kaggle、main 与外部推理路由均不属于本轮获准工作范围。68 帧只按 `admission-gate-manifest.json` 的正向准入和逐帧 hash 使用；它们的验收结果不外推为封存集成绩。
 
@@ -172,6 +183,69 @@ build 将 predecessor 明确绑定到 `0aca786d` 及其 notebook bytes；所有�
 
 - `evidence/defect_reproduction.json`：D1–D4 实际代码/算术反例。
 - `evidence/invariants_audit.md`：完整冷读范围、源码行号、坐标/所有权/有限性证明及其条件。
-- `evidence/test_assertion_changes.md`：迁移过程的独立审查底稿。本文件进一步补入 strict 比较 sentinel、独立 truth RNG 和新增 invariant suite；早期底稿的 28 套与十二项 M2 是当时的中间分母，最终以本文件与实际 runner 注册为准。
+- `evidence/test_assertion_changes.md`：绑定C1的逐行迁移终审，包含strict比较及双foreground sentinel、独立truth RNG、16个M2与8个invariant族；早期28套/十二族只作为历史中间计数。
 - `evidence/evidence_audit.md`、`evidence/evidence_audit.json`：68 帧准入、附件历史 M1/M3/M5 独立核算。
 - `AUDIT.md`、`audit.json`：精确冻结身份、最终结果、性能毫秒表和放行或 BLOCK 项。
+
+## 11. C2 追加变更：正式门待新 SHA 冻结
+
+本节记录 C1 性能 BLOCK 之后的第二次优化。前文 C1 的提交、哈希、30/30、2/68 和性能 BLOCK 收据保持原身份；它们不是 C2 的结果。**本节完成时，C2 正式全回归、M2 和独占性能门尚待统一冻结实跑，不能宣布 CPU_READY。** 空 PIL 输入 guard 补齐后已经重新完成两次独立干净构建及两份补丁的实际`git apply`字节核验，见 [build_reproducibility-c2.json](evidence/build_reproducibility-c2.json)：16个产物全部相同，两份补丁均恢复同一notebook。其当前notebook SHA-256为`942decfd853e7b40815190f7ae48605eb8ebb09d722215b40483d71b7817a40c`，agent为`422d884de3488e35f63b2f61c16ebad72a590c2dde7d23f00d45814abace82e3`，Cell20为`a9e74e942ea38e0e5c6fcd85c15b61672b14e44e3a9da525018d2c08f1d816f9`。这是冻结前的构建闭合证据；更早的中间bytes不能覆盖它，正式build attestation仍随全套重跑。最终执行Git SHA及双模式成绩由 `AUDIT.md`、`audit.json` 和新注册收据绑定。
+
+### 11.1 网格 helper：相同条带与相同周期峰，减少无效中间结果
+
+C2 `patches/r21_07_ui_detector.py` 中 `_be_grid_candidates` 为 **117 行**、`_be_foreground_components` 仍为 **56 行**、`be_ui_candidates` 仍为 **95 行**。三个函数全部成本仍在原 detector/perception 计时边界内。
+
+| C1 → C2 源码位置 | 精确变更及不变量 |
+|---|---|
+| `projection` 原14–26行 → C2 14–26行 | 局部 key 从逐元素 Python tuple 改为 `(axis, indices.tobytes())`，并用一次 `dict.get` 取条带差分。索引由内部一维同 dtype 的整数构造产生，同轴、相同字节即相同索引序列；此 key 不对外开放。字典仍每次 helper 调用重新创建，只共享同帧两级对比度的原始差分，不跨帧缓存。 |
+| `periodic` 原28–32行 → C2 28–35行 | 先将合法起点写为 `max(1,ceil(start))`，合并原局部峰、相邻比值和起点三个谓词。在内部非负 count 投影中，合法峰必为非零；因此合法范围非零项不足六个时，原“至少六个峰”的必要条件不成立，可精确返回空。并未降低六峰、gap、容差、最长连续 run 或两轴交叉支持要求。 |
+
+独立开发证据 [c2_grid_quality.json](diagnostics/c2/c2_grid_quality.json) 保留2,000组周期函数等价、七个各200-seed网格性质、80个生产 view 与68帧完整链逐字节等价。这些是该 helper 的局部证据；完整集成版本仍须另冻验收。
+
+### 11.2 主函数六项等价优化，所有候选与 tie 次序保持
+
+详细条件证明见 [c2_rect_proof.md](diagnostics/c2/c2_rect_proof.md)；集中证据见 [c2_rect_variant-quality-summary.json](diagnostics/c2/c2_rect_variant-quality-summary.json)。集成的是被验证的95行主函数，函数段 SHA-256（不含末尾换行）为 `0b4669ba6a6a95704d5d4b06f7f38308af60a340c5e7fee0fbf377d9248274c8`，没有把旧C1 helper覆盖回C2。下表行号指C2的 `patches/r21_07_ui_detector.py`。
+
+| C2 行号 | 优化 | 保留的精确语义 |
+|---|---|---|
+| 193–208 | 先归一化所有中心，仅对 greedy dedup 实际保留的框归一化四边，省去未用 packed 数组。 | 整数中心公式、原顺序、十框 cap 和归一化坐标 `<=35` Chebyshev 去重不变。真实工作边界乘stride严格小于原图尺寸，故原矩形 clip 恒等；foreground 已归一化数据用 `packed=True`，不二次缩放。 |
+| 211–219 | 在私有投影和中标记无效边界，stable top-12之后删除不满足最小合法跨度支持下界的行/列。 | **先选12再剪枝，不补位、不减cap。** 被删行对任一合法水平区间的支持均为False；列同理。实际坐标差仍决定局部run起点，所以删除False位置不会错误连接分离支持段。 |
+| 224–230 | selected cumsum取消前置零，并用一维端点索引。 | 所有端点至少为1；`I[r+1]-I[l] == J[r]-J[l-1]`，仍包含左右端点，纵向同理。最大计数96/64，int16安全，不引入D3错位。 |
+| 231–239 | 将四边支持和原内部run约束编码为有界prefix标签，在一次矩阵谓词中筛选。 | 有效计数0..12与哨兵-16/+16严格分离；strict仍允许0条、relaxed仍允许1条内部支持run。完整行区间×列区间矩阵仍向量评估。 |
+| 241–250 | 消去aspect交叉乘法两侧共同正因子999，复用整数dx/dy计算strong等级及面积。 | 没有新增浮点舍入，`.3..9.5`条件、strong优先级、面积和稳定tie次序不变。返回原顺序对应的raw框，交给同义dedup。 |
+| 272 | 原foreground全部筛选后若没有新框，直接返回已去重`second`。 | 对自己已保留的有序集合再次执行同一greedy dedup是恒等操作；若有任何foreground框，原合并顺序和完整去重仍执行。 |
+
+同一主函数在普通Python scratch批次通过1,080个输入的完整有序输出差分、68帧manifest绑定完整生产链差分（保持2/68）、加强G23三项、16×200 M2及8×200 invariants。后者包括十四矩形子族各200组和4,000个foreground mask全部十三字段/顺序。G23实际记录仍为 `[34,34]`，strict三框早返不能执行relaxed二维比较或两种foreground sentinel。**这些批次只运行普通模式，没有最终p95；C2双模式全门及整体组合尚待冻结。**
+
+### 11.3 整条感知边界内的精确整数优化与真实反例修复
+
+新增 `patches/r21_07_perception.py`（SHA-256 `161674bcb7ddc60ea7353b39062c0cc450e2656fc3440f3a6c081a23a27c490b`）是构建期源码替换：分别验证既有 `content_box` 与 `CtlTracker._objects` 的唯一位置和前驱函数SHA，在原top-level/原class中替换，不新增runtime wrapper、开关或依赖。所有工作仍在原感知调用边界内。
+
+`content_box` 第31–33行仅在**非空H×W×3 uint8、PIL RGB、`type(CROP_TOL) is int`且0..255**域进入整数快路径。像素是整数、median是整数或半整数，因此原严格 `abs(p-bg)>tol` 与 `p<ceil(bg-tol) or p>floor(bg+tol)`逐像素等价；区间端点在-255..510内，int16无溢出。边框3%、每行列至少2像素、Pillow reduction、crop映射与owned-frame cache均不变。其余dtype、mode、NumPy/bool/float/complex等tolerance保留原int16转换及差分路径。空PIL图的median可能为NaN，故明确排除快路径，保留原返回值及warning类别/消息序列，避免新增NaN转int16告警。
+
+`CtlTracker._objects` 只将最终Blob字段计算向量化，保留原512桶、24色及stable tie、连通分量、每色top12及原tuple-set tie次序、large-object拒绝、每色处理后达到80才停止的原overshoot行为、static计数和geometry-cache内容。当前第134行只在dtype itemsize小于本机intp时进入字段cast快路径；较宽整数保留原Python `int(...)`标量构造。
+
+这个fallback来自真实反例，而非假设：`20×30×3 uint64`中一个3×3红色patch赋值`2**63+32`，原量化仍可产生合法色桶，原float64均值转无界Python int得到`+2**63`；初稿`.astype(intp)`却得到`-2**63`并报cast warning。反例、未守护原稿和修复边界完整保存在 [c2_perception_domain_audit.md](diagnostics/c2/c2_perception_domain_audit.md) 与 [c2-domain-counterexample.json](diagnostics/c2/c2-domain-counterexample.json)。生产uint8/int16继续向量计算，未通过拒绝原本合法大整数来规避差异。
+
+### 11.4 Hotpath新增219个固定域子检查，原分母和随机序列不变
+
+本段绑定C2 `tests/test_r21_hotpath.py` SHA-256 `35f099af9a03532423f76d5bb427c0cfe49fb4af13612202c5c04bcc9df01c8c`。原六个命名case及顺序、原`TRIALS=220`、objects原**220×8**逐字段/历史/static-clock检查完整保留；新增检查附在原 `colour_buckets_components_matches_and_static_clocks` 的details中，不作为新增顶层case。因此计划仍为原414命名检查、完整462命名检查/30套；219个子项不能另加到这些分母。
+
+| C1 → C2 行号 | 新增义务及未放宽项 |
+|---|---|
+| 无 → 59–70 | `fixed_domain_checks`使用显式raise；比较返回值或异常类型，Blob比较全部slots。`python -O`不会消除这些条件。 |
+| 无 → 72–81 | 4个大整型反例；uint64还必须实际产生一个Blob且原RGB字段超过intp上界，防止“fixture未命中”假通过。 |
+| 无 → 82–101 | 3个空轴、2个不同空选择路径、8个float32/float64含NaN/±Inf场景。空结果必须为`[]`；原不支持浮点的`TypeError`必须保留。UI detector的浮点支持义务不因此改变。 |
+| 无 → 102–119 | 7种PIL mode×2种owned状态×14种tolerance，共196项，使用不同新图防止旧cache满足新调用，比较crop返回值/异常类型。 |
+| 无 → 120–136 | 3种空PIL尺寸×2种owned状态，共6项，返回值及完整warning类别/消息序列逐项比较；finally恢复双方tolerance。 |
+| 95–115 → 177–197 | 原objects的SEED+1、220个输入、八步状态/历史/static-mask对照不改。 |
+| 原116行报告 → 198–207 | 原随机oracle继续由suite参数保持`history/5fcdf1a`；只为新增219项另加载**已pin的`history/0aca786d/entry.ipynb`**并finally清理。0aca已有owned非RGB的RGB转换，5fc没有，因此不能误用5fc来要求删掉既有0aca行为。 |
+| 132–182 → 223–273 | UI的SEED+5原220场景及SEED+6独立真值源、真实双梯度/shape/不alias/完整tuple/真实按钮召回断言不改，只有插入新代码导致行号移动。 |
+
+固定域总数为 **219 = 4 + 3 + 2 + 8 + 196 + 6**；普通scratch诊断已对最终守护版本通过，但不是C2正式普通/-O收据。219是固定反例域，不伪称每项各200随机seeds，也不替代既有16+8族的200-seed义务。前一个213项草案未覆盖空PIL的额外cast warning，属于已被219项修订覆盖的中间记录。
+
+### 11.5 帮助文字与冻结边界
+
+`patches/r21_07_evidence.py:171–173` 只将 `BE_HELP` 的 `s.ui_buttons: up to 10`更正为 **up to 14**，使控制器说明符合原本即可透传十四个格候选的实际API。Coach的 `UI_BUTTONS`前十项上限保持不变；没有为更正文案改动坐标、冷却、pair/shop预算或实际候选数。第3.5节的文字差异保留为C1历史事实，在C2源中已修复。
+
+C2主函数、grid、crop/tracker及新测试必须作为同一构建组合重跑全部正式门。所有中间profile、短CPU均值、局部质量PASS和重复预构建均不得替代新冻结身份上的完整结果；本地新SHA M1 59格及G4四局仍待重跑。六开关、68帧逐帧准入、封存集禁读和无外部路由边界全部不变。
