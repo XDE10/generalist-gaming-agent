@@ -8,6 +8,7 @@ main measurement, with the exact ctl_view input and an actual cache miss.
 from __future__ import annotations
 
 import argparse
+import platform
 import ast
 import inspect
 import io
@@ -118,7 +119,8 @@ def register(args, out):
            "dynamic_seed": DYNAMIC_SEED, "dynamic_inputs": True, "input_generation_timed": False, "jpeg_quality": 85,
            "arm_order_schedule": "rotate_by_sample_id", "detector_measurement": "separate_runtime_production_cache_miss_on_actual_ctl_view",
            "uncropped_detector_measurement": True,
-           "primary_timing_instrumented": False, "protocol_stub": True, "release_evidence_eligible": False,
+            "timing_contract": "neon-r21-07-wsl2-v1", "kernel": platform.release(),
+           "primary_timing_instrumented": True, "protocol_stub": True, "release_evidence_eligible": False,
            "synthetic_fixture": False, "image_sizes": {"small": [320, 240], "worst": [1920, 1080]},
            "small_detector_view_note": "Original 320x240 small JPEG has a nominal uncropped 120x160 ctl_view; production crop can reduce it; both detector measurements are mandatory",
            "input_schedule": "Identical generated_raw(box,i,base_image) bytes across all arms/modes/branches; PCG64 seed 21061205+i",
@@ -187,6 +189,49 @@ def detector_sidecar(ns, pixels, crop, row, branch, production, full_pixels):
             "detector_output_sha256": output_digest, "production_detector_output_sha256": production_digest}
 
 
+def install_evidence_meter(ns, agent):
+    # Each notebook arm has its own runtime namespace and class objects.
+    current = None
+    last = None
+
+    def measure(fn, name):
+        def wrapped(*args, **kwargs):
+            if current is None:
+                return fn(*args, **kwargs)
+            require(name not in current, "duplicate evidence phase: " + name)
+            start = time.perf_counter_ns()
+            value = fn(*args, **kwargs)
+            current[name] = time.perf_counter_ns() - start
+            return value
+        return wrapped
+
+    for key, name in (("pil", "_evidence_pixels"), ("sha256", "be_frame_hashes"),
+                      ("ui_detector", "be_production_ui_candidates")):
+        ns[name] = measure(ns[name], key)
+    for key, cls, name in (("me_track", type(agent.ctl_track), "me_track"),
+                           ("host_observe", type(agent._be_host), "observe")):
+        setattr(cls, name, measure(getattr(cls, name), key))
+    original = agent._be_observe
+
+    def measured(obs, frame):
+        nonlocal current, last
+        require(current is None, "evidence meter is reentrant")
+        current = {}
+        try:
+            original(obs, frame)
+            last = current
+        finally:
+            current = None
+
+    def read():
+        require(last is not None, "missing production evidence meter")
+        return {"evidence_stage_ns": last, "controllable_ns":
+                sum(last[name] for name in ("me_track", "ui_detector", "host_observe"))}
+
+    agent._be_observe = measured
+    return read
+
+
 def run_performance(reg, images, out):
     started, rows, contexts = time.time(), [], []
     try:
@@ -200,7 +245,8 @@ def run_performance(reg, images, out):
                         ns = load_notebook(notebook); contexts.append(ns)
                         sidecar = load_notebook(notebook); contexts.append(sidecar)
                         wrapper, info = prepare(ns, notebook, data["image"], data["raw"], mode)
-                        runtimes[branch][arm] = (ns, sidecar, wrapper, info)
+                        meter = install_evidence_meter(ns, wrapper.gemma)
+                        runtimes[branch][arm] = (ns, sidecar, wrapper, info, meter)
                 for i in range(SAMPLES):
                     raw = generated_raw(box, i, data["image"])
                     row = {"mode": mode, "box": box, "sample_id": i, "frame": 32+4*i,
@@ -210,7 +256,7 @@ def run_performance(reg, images, out):
                         measured = {}
                         # All main arms complete before any sidecar microtiming.
                         for arm in row["arm_order"]:
-                            ns, sidecar, wrapper, info = runtimes[branch][arm]
+                            ns, sidecar, wrapper, info, meter = runtimes[branch][arm]
                             if i < COLD:
                                 ns["be_production_ui_cache_clear"](); ns["be_frame_hash_cache_clear"]()
                                 wrapper.gemma._r21_frame_cache = None
@@ -218,9 +264,10 @@ def run_performance(reg, images, out):
                             value = perception(ns, wrapper, sample_obs(raw, row["frame"], info), cycles=branch == "with_cycle_calls")
                             require(value["scene_constructed"] is (mode == "opening_scene"), "actual Scene mode drift")
                             require(value["ui_cache_hit"] is False, "main production UI cache hit")
+                            value.update(meter())
                             measured[arm] = value
                         for arm in row["arm_order"]:
-                            ns, sidecar, wrapper, info = runtimes[branch][arm]
+                            ns, sidecar, wrapper, info, meter = runtimes[branch][arm]
                             crop = tuple(wrapper.gemma.fbox or (0, 0, info["width"], info["height"]))
                             full_pixels = sidecar["ctl_view"](Image.open(io.BytesIO(raw)).convert("RGB"), None)
                             measured[arm].update(detector_sidecar(sidecar, wrapper.gemma.ctl_vnow, crop, row, branch,
@@ -230,7 +277,7 @@ def run_performance(reg, images, out):
                     if (i + 1) % 30 == 0:
                         print(json.dumps({"stage": "timing", "mode": mode, "box": box, "completed": i+1, "total": SAMPLES}), flush=True)
                 for branch in BRANCHES:
-                    for ns, sidecar, _, _ in runtimes[branch].values():
+                    for ns, sidecar, _, _, _ in runtimes[branch].values():
                         cleanup(ns); cleanup(sidecar)
                         contexts = [v for v in contexts if v is not ns and v is not sidecar]
         raw_bytes = (json.dumps(rows, indent=2, allow_nan=False) + "\n").encode()

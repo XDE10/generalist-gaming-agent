@@ -886,7 +886,7 @@
  
  JOURNAL_N = 8             # coach replies kept as the coach's memory of this game
  JOURNAL_FIELD_MAX = 400    # characters kept per field of a remembered reply
-@@ -1388,6 +1529,2383 @@
+@@ -1388,6 +1529,2156 @@
  DIFF_EPS = 24            # CHANGES image: a pixel changed when a channel moved by more than this (0-255)
  DIFF_MIN_SHARE = 0.0005  # ... and the image is left out when fewer than this share of pixels changed
  
@@ -1399,8 +1399,12 @@
 +                self._hash_conflicts.add(f); self._hashes.pop(f,None)
 +            elif f not in self._hash_conflicts:
 +                self._hashes[f] = str(v)
-+        self._hashes = {f:v for f,v in self._hashes.items() if now-30*self.grid <= f <= now}
-+        self._hash_conflicts = {f for f in self._hash_conflicts if now-30*self.grid <= f <= now}
++        lower = now - 30*self.grid
++        for stale in [f for f in self._hashes if f < lower or f > now]:
++            del self._hashes[stale]
++        if self._hash_conflicts:
++            self._hash_conflicts.difference_update(
++                [f for f in self._hash_conflicts if f < lower or f > now])
 +        self._spatial_observe(obs, pixels, crop, frame_hashes, _owned=True)
 +        p = self.pending
 +        if p:
@@ -1535,25 +1539,34 @@
 +                owned.setflags(write=False)
 +                self._spatial_cache[digest] = (raw_now, owned)
 +            self._spatial_cache.move_to_end(digest)
-+        samples = [*(getattr(obs, 'history', ()) or ()), *(getattr(obs, 'frames', ()) or ())]
 +        fps = int(obs.info.get('fps', 20))
-+        if raw_now is not None and fps > 0:
-+            samples.append((now / fps, raw_now))
-+        for item in samples:
-+            if not isinstance(item, (tuple, list)) or len(item) != 2:
-+                continue
-+            timestamp, raw = item
-+            if not isinstance(raw, (bytes, bytearray)):
-+                continue
-+            frame = round(float(timestamp) * fps)
-+            dig = hashes.get(frame)
-+            if lower <= frame <= now and dig and frame not in self._hash_conflicts:
-+                self._spatial_raw[frame] = (dig, bytes(raw))
-+        self._spatial_raw = {f: value for f, value in self._spatial_raw.items()
-+                             if lower <= f <= now and f not in self._hash_conflicts}
-+        # This bound is in addition to the 121-frame horizon. Under pressure a
-+        # missing spatial witness yields UNKNOWN; it never weakens a proof.
-+        raw_bytes = sum(len(value[1]) for value in self._spatial_raw.values())
++        history = getattr(obs, 'history', ()) or ()
++        frames = getattr(obs, 'frames', ()) or ()
++        current = ((now / fps, raw_now),) if raw_now is not None and fps > 0 else ()
++        evidence = self._spatial_raw
++        conflicts = self._hash_conflicts
++        for samples in (history, frames, current):
++            for item in samples:
++                if not isinstance(item, (tuple, list)) or len(item) != 2:
++                    continue
++                timestamp, raw = item
++                if not isinstance(raw, (bytes, bytearray)):
++                    continue
++                frame = round(float(timestamp) * fps)
++                dig = hashes.get(frame)
++                if lower <= frame <= now and dig and frame not in conflicts:
++                    existing = evidence.get(frame)
++                    if existing is None or existing[0] != dig or existing[1] is not raw:
++                        evidence[frame] = (dig, bytes(raw))
++        stale = []
++        raw_bytes = 0
++        for frame, (_, raw) in evidence.items():
++            if lower <= frame <= now and frame not in conflicts:
++                raw_bytes += len(raw)
++            else:
++                stale.append(frame)
++        for frame in stale:
++            del evidence[frame]
 +        if raw_bytes > 24 * 1024 * 1024:
 +            for frame in sorted(self._spatial_raw):
 +                if raw_bytes <= 24 * 1024 * 1024:
@@ -1720,19 +1733,17 @@
 +        rgb = np.nan_to_num(np.rint(rgb), copy=False, nan=0, posinf=255, neginf=0)
 +    if rgb.dtype == np.int16 and int(rgb.view(np.uint16).max(initial=0)) <= 255:
 +        return rgb
-+    if rgb.dtype != np.uint8:
-+        rgb = rgb.clip(0, 255)
-+    return rgb.astype(np.int16, copy=False)
++    bounded = rgb if rgb.dtype == np.uint8 else rgb.clip(0, 255)
++    return bounded.astype(np.int16, copy=False)
 +
 +
 +def _be_grid_candidates(cur):
 +    """Validate two-axis lattice cells, reusing sparse raw RGB differences."""
 +    np = _BENP
 +    H, W = cur.shape[:2]
-+    probes = tuple((i * 0.618033988749895 + 0.381966011250105) % 1.0 for i in range(9))
-+    ystart = H * 0.12
-+    ys = [int(ystart + p * (H - ystart)) for p in probes]
-+    xs = [int(p * W) for p in probes]
++    probes = [(i*0.618033988749895+0.381966011250105)%1.0 for i in range(9)]
++    ystart = H*0.12
++    xs, ys = [int(p*W) for p in probes], [int(ystart+p*(H-ystart)) for p in probes]
 +
 +    def signature(d):
 +        # Equal-magnitude channels retain the first RGB channel's polarity.
@@ -1741,85 +1752,37 @@
 +        rg = np.where(red >= green, d[..., 0], d[..., 1])
 +        return np.where(np.maximum(red, green) >= blue, rg, d[..., 2])
 +
-+    aliased = set()
++    aliased = False
 +
-+    def projection(indices, axis, *, primary=False):
-+        # Both orientations now have shape (position, probe, RGB).
-+        if axis == 0:
-+            strip = cur[:, indices, :3]
-+            start = ystart
-+        else:
-+            strip = cur[indices, :, :3].swapaxes(0, 1)
-+            start = 0
-+
-+        def signed_delta(samples):
-+            rgb = _be_rgb_int16(samples)
-+            if axis == 1:
-+                return signature(np.diff(rgb.swapaxes(0, 1), axis=1)).T
-+            return signature(np.diff(rgb, axis=0))
-+
-+        size = strip.shape[0]
-+        first = max(1, int(start) + (int(start) < start))
-+        if size - 2 - first < 15:
++    def projection(indices, axis, primary=False):
++        nonlocal aliased
++        strip = cur[:, indices, :3] if axis == 0 else cur[indices, :, :3].swapaxes(0, 1)
++        size = len(strip)
++        first = int(np.ceil(ystart)) if axis == 0 else 1
++        raw = np.ascontiguousarray(strip)
++        rows = raw.view(np.dtype((np.void, raw.shape[1] * 3 * raw.itemsize))).reshape(size)
++        changes = np.flatnonzero(rows[1:] != rows[:-1])
++        if primary:
++            aliased = len(changes) == 2
++        lo, hi = changes.searchsorted((first-1, size-2))
++        if hi-lo < 6 or changes[hi-1] - changes[lo] < 15:
 +            return None
++        if len(changes) * 4 > size:
++            raw = _be_rgb_int16(raw)
++            return signature(np.diff(raw, axis=0)) if axis == 0 else signature(np.diff(raw.swapaxes(0, 1), axis=1)).T
++        selected = _be_rgb_int16(raw[np.r_[0, changes+1]])
++        signed = signature(np.diff(selected, axis=0)) if axis == 0 else signature(np.diff(selected.swapaxes(0, 1), axis=1)).T
++        result = np.zeros((size-1, len(indices)), dtype=np.int16)
++        result[changes] = signed
++        return result
 +
-+        if strip.dtype.kind in 'buif':
-+            packed = np.ascontiguousarray(strip)
-+            row_bytes = packed.shape[1] * packed.shape[2] * packed.itemsize
-+            records = packed.reshape(size, -1).view(
-+                np.dtype((np.void, row_bytes))
-+            ).reshape(size)
-+            changes = np.flatnonzero(records[1:] != records[:-1]) + 1
-+            # An aliased probe can see a single bounded uniform run instead
-+            # of periodic grid stripes. Noise or a flat screen does not qualify.
-+            if primary and changes.size == 2:
-+                aliased.add(axis)
-+
-+            # Only [first, size - 2] can supply positive periodic peaks.
-+            lo, hi = changes.searchsorted((first, size - 1))
-+            if hi - lo < 6 or changes[hi - 1] - changes[lo] < 15:
-+                return None
-+
-+            # A dispatch choice only. Both paths produce the same signed edges.
-+            if 4 * changes.size <= size:
-+                samples = np.empty(changes.size + 1, dtype=np.intp)
-+                samples[0] = 0
-+                samples[1:] = changes
-+                return signed_delta(packed[samples]), changes, first, size
-+
-+            strip = packed
-+
-+        signed = signed_delta(strip)
-+        return signed, None, first, size
-+
-+    def periodic(proj, contrast):
-+        if proj is None:
++    def periodic(signed, start, contrast):
++        if signed is None:
 +            return ()
-+
-+        signed, changes, first, size = proj
-+        if changes is None:
-+            p = np.empty(size, dtype=np.intp)
-+            p[0] = 0
-+            np.add.reduce(signed > contrast, axis=1, out=p[1:])
-+            center = p[first:-1]
-+            before = p[first - 1:-2]
-+            after = p[first + 1:]
-+            if np.count_nonzero(center) < 6:
-+                return ()
-+            peak = (center >= before) & (center > after)
-+            peak &= center > 3 * np.minimum(before, after)
-+            ix = np.flatnonzero(peak) + first
-+        else:
-+            count = np.count_nonzero(signed > contrast, axis=1)
-+            adjacent = changes[1:] - changes[:-1] == 1
-+            before = np.zeros_like(count)
-+            after = np.zeros_like(count)
-+            np.multiply(count[:-1], adjacent, out=before[1:])
-+            np.multiply(count[1:], adjacent, out=after[:-1])
-+            peak = (changes >= first) & (changes < size - 1)
-+            peak &= (count >= before) & (count > after)
-+            peak &= count > 3 * np.minimum(before, after)
-+            ix = changes[peak]
++        first = max(1, int(np.ceil(start)))
++        counts = np.r_[0, np.count_nonzero(signed > contrast, axis=1)]
++        center, before, after = counts[first:-1], counts[first-1:-2], counts[first+1:]
++        ix = np.flatnonzero((center >= before) & (center > after) & (center > 3*np.minimum(before, after))) + first
 +        if ix.size < 6:
 +            return ()
 +        gap = ix[1:] - ix[:-1]
@@ -1834,42 +1797,33 @@
 +            if run > best_length:
 +                best_length, best_end = (run, end)
 +        return ix[best_end - best_length + 1:best_end + 1] if best_length >= 6 else ()
-+    base_rows = projection(xs, 0, primary=True)
-+    base_cols = projection(ys, 1, primary=True)
-+    recovery = ({}, {})
-+    primary_has_lines = False
-+    columns_by_contrast = {}
-+    for shifted, contrast in ((False, 22), (False, 2), (True, 22), (True, 2)):
-+        if shifted and contrast == 22:
-+            if primary_has_lines or not aliased:
-+                return ()
-+            # One-pixel phase retry when both original axes miss thick gridlines.
-+            base_rows = projection([min(x + 1, W - 1) for x in xs], 0)
-+        nr, nc = base_rows, base_cols
-+        gy = periodic(nr, contrast)
-+        if not shifted:
-+            columns_by_contrast[contrast] = periodic(nc, contrast)
-+        gx = columns_by_contrast[contrast]
-+        if not len(gy) and not len(gx):
++    base = [projection(xs, 0, True), projection(ys, 1)]
++    recovery, starts = {}, (ystart, 0)
++    primary_hits = False
++    cached_x = {level: periodic(base[1], 0, level) for level in (22, 2)}
++    for phase, contrast in ((0, 22), (0, 2), (1, 22), (1, 2)):
++        if phase and contrast == 22:
++            if primary_hits or not aliased:
++                break
++            base[0] = projection([min(x+1, W-1) for x in xs], 0)
++        raw = base.copy()
++        lattice = [periodic(raw[0], ystart, contrast), cached_x[contrast]]
++        if not any(map(len, lattice)):
 +            continue
-+        if not shifted:
-+            primary_has_lines = True
-+        if len(gy) < 6:
-+            left, right = gx[len(gx) // 2 - 1:len(gx) // 2 + 1]
-+            key = (left, right)
-+            if key not in recovery[0]:
-+                xi = np.linspace(left + 1, right - 1, min(13, right - left - 1), dtype=int)
-+                recovery[0][key] = projection(xi, 0)
-+            nr = recovery[0][key]
-+            gy = periodic(nr, contrast)
-+        if len(gx) < 6:
-+            top, bottom = gy[len(gy) // 2 - 1:len(gy) // 2 + 1]
-+            key = (top, bottom)
-+            if key not in recovery[1]:
-+                yi = np.linspace(top + 1, bottom - 1, min(13, bottom - top - 1), dtype=int)
-+                recovery[1][key] = projection(yi, 1)
-+            nc = recovery[1][key]
-+            gx = periodic(nc, contrast)
++        primary_hits = True
++        for axis in range(2):
++            if len(lattice[axis]) >= 6:
++                continue
++            opposite = lattice[1-axis]
++            i = len(opposite)//2
++            low, high = opposite[i-1:i+1]
++            key = (axis, low, high)
++            if key not in recovery:
++                recovery[key] = projection(np.linspace(low+1, high-1, min(13, high-low-1), dtype=int), axis)
++            raw[axis] = recovery[key]
++            lattice[axis] = periodic(raw[axis], starts[axis], contrast)
++        gy, gx = lattice
++        nr, nc = raw
 +        if min(len(gy), len(gx)) < 6:
 +            continue
 +        nrow, ncol = (len(gy) - 1, len(gx) - 1)
@@ -1913,13 +1867,8 @@
 +        def edge(a, b):
 +            return np.median(np.max(abs(a - b), axis=2))
 +
-+        def line_centers(lines, proj, backwards):
-+            signed, changes, _, _ = proj
-+            has_opposite = (signed < -contrast).any(axis=1)
-+            if changes is None:
-+                opposite = np.flatnonzero(has_opposite) + 1
-+            else:
-+                opposite = changes[has_opposite]
++        def line_centers(lines, signed, backwards):
++            opposite = np.flatnonzero((signed < -contrast).any(axis=1)) + 1
 +            if not opposite.size:
 +                return lines
 +            indices = opposite.searchsorted(lines)
@@ -1935,75 +1884,12 @@
 +        boxes = np.column_stack((gx2[cx], gy2[ry], gx2[cx + 1], gy2[ry + 1]))
 +        centers = (boxes[:, :2] + boxes[:, 2:]) * 999 // (2 * np.array((W, H)))
 +        packed = np.column_stack((centers, boxes * 999 // (W, H, W, H))).clip(0, 999)
-+        result = tuple((tuple(map(int, b)) for b in packed))
-+        return result
++        return tuple(tuple(map(int, b)) for b in packed)
 +    return ()
 +
 +
 +def _be_foreground_components(mask):
-+    """Exact CTL_CELL 8-connectivity for the bounded UI mask, with original tie order."""
-+    np = _BENP
-+    yb, xb = np.nonzero(mask)
-+    if len(yb) < 3:
-+        return []
-+    h, w = mask.shape
-+    C = CTL_CELL
-+    gh, gw = (h+C-1)//C, (w+C-1)//C
-+    cy, cx = yb//C, xb//C
-+    cells = np.zeros((gh, gw), dtype=bool)
-+    cells[cy, cx] = True
-+    remaining = int.from_bytes(np.packbits(cells.ravel(), bitorder='little').tobytes(), 'little')
-+    first_column = ((1 << (gh*gw))-1) // ((1 << gw)-1)
-+    last_column = first_column << (gw-1)
-+    def expand(component, unassigned):
-+        while True:
-+            row = component | ((component & ~first_column) >> 1) | ((component & ~last_column) << 1)
-+            spread = (row | (row << gw) | (row >> gw)) & unassigned
-+            if spread == component:
-+                return component
-+            component = spread
-+
-+    if expand(remaining & -remaining, remaining) == remaining:
-+        count = len(xb)
-+        gx, gy = 1000.0/w, 1000.0/h
-+        x0, y0, x1, y1 = xb.min(), yb.min(), xb.max(), yb.max()
-+        return [Blob(int((xb.sum()/count+0.5)*gx), int((yb.sum()/count+0.5)*gy),
-+                     max(1,int((x1-x0+1)*gx)), max(1,int((y1-y0+1)*gy)), count,
-+                     int(x0*gx), int(y0*gy), int((x1+1)*gx)-1, int((y1+1)*gy)-1, 0, 0, 0, static=False)]
-+    labels = np.zeros(gh*gw, dtype=np.int16)
-+    n = 0
-+    # This is the same tuple-set traversal used to prioritize equal-sized
-+    # components in _ctl_blob_pixels, independent of flood expansion order.
-+    ys, xs = np.nonzero(cells)
-+    for y, x in set(zip(ys.tolist(), xs.tolist())):
-+        component = 1 << (y*gw+x)
-+        if not remaining & component:
-+            continue
-+        component = expand(component, remaining)
-+        remaining ^= component
-+        n += 1
-+        while component:
-+            bit = component & -component
-+            labels[bit.bit_length()-1] = n
-+            component ^= bit
-+    lb = labels[cy*gw+cx]
-+    cnt = np.bincount(lb, minlength=n+1)
-+    order = [int(i) for i in (-cnt[1:]).argsort(kind='stable')+1 if cnt[i] >= 3][:14]
-+    if not order:
-+        return []
-+    sx = np.bincount(lb, weights=xb, minlength=n+1)
-+    sy = np.bincount(lb, weights=yb, minlength=n+1)
-+    x0, y0 = np.full(n+1, w), np.full(n+1, h)
-+    x1, y1 = np.zeros(n+1, int), np.zeros(n+1, int)
-+    np.minimum.at(x0, lb, xb)
-+    np.minimum.at(y0, lb, yb)
-+    np.maximum.at(x1, lb, xb)
-+    np.maximum.at(y1, lb, yb)
-+    gx, gy = 1000.0/w, 1000.0/h
-+    return [Blob(int((sx[i]/cnt[i]+0.5)*gx), int((sy[i]/cnt[i]+0.5)*gy),
-+                 max(1,int((x1[i]-x0[i]+1)*gx)), max(1,int((y1[i]-y0[i]+1)*gy)), int(cnt[i]),
-+                 int(x0[i]*gx), int(y0[i]*gy), int((x1[i]+1)*gx)-1, int((y1[i]+1)*gy)-1,
-+                 0, 0, 0, static=False) for i in order]
++    return ctl_blobs(mask, limit=14, min_n=3)
 +
 +
 +def _be_normalize_box(box, sx, sy, width, height):
@@ -2014,156 +1900,51 @@
 +            x0 // width, y0 // height, x1 // width, y1 // height)
 +
 +
-+def _be_sparse_rectangles(ev, eh, rows, cols, ri, rj, ci, cj,
-+                          sx, sy, width, height, percent, relaxed):
-+    """Evaluate a few border pairs with exact packed-edge popcounts."""
++def _be_rectangle_scan(dv, dh, hud, min_width, min_height, sx, sy, W, H, percent, relaxed, peaks):
 +    np = _BENP
-+    def bits(edges):
-+        return [int.from_bytes(row, "little")
-+                for row in np.packbits(edges, axis=1, bitorder="little")]
-+    row_bits = bits(ev[rows - 1])
-+    col_bits = bits(eh.T[cols - 1])
-+    row_lines, col_lines = rows.tolist(), cols.tolist()
++    axes = []
++    for gradient, start, minimum, scale, extent, low, high in (
++        (dv, max(0, hud-1), min_width, sy, H, 22, 480),
++        (dh.T, 0, min_height, sx, W, 32, 520),
++    ):
++        edges = gradient > percent
++        lines = peaks(edges, start, (percent*minimum+99)//100)
++        delta = (lines-lines[:, None]) * (scale*999)
++        lo, hi = np.nonzero((delta >= max(3*scale*999, low*extent)) & (delta <= high*extent))
++        if not lo.size:
++            return ()
++        axes.append((edges[lines-1], lines, lo, hi))
++    (row_edges, rows, ri, rj), (col_edges, cols, ci, cj) = axes
++    t, b, l, r = rows[ri], rows[rj], cols[ci], cols[cj]
++    width, height = r-l+1, b-t+1
 +
-+    def borders(edges, lines, low, high, start, end):
-+        length = end - start + 1
-+        edge_mask = ((1 << length) - 1) << start
-+        threshold = (percent * length + 99) // 100
-+        first = (edges[low] & edge_mask).bit_count()
-+        last = (edges[high] & edge_mask).bit_count()
-+        if min(first, last) < threshold:
-+            return 0
-+        runs = 0
-+        previous = lines[low]
-+        for index in range(low + 1, high):
-+            current = lines[index]
-+            if (edges[index] & edge_mask).bit_count() >= threshold:
-+                runs += current > previous + 1
-+                if runs > relaxed:
-+                    return 0
-+                previous = current
-+            else:
-+                previous = -2
-+        return min(first, last)
++    def check(edges, lines, lo, hi, start, end):
++        prefix = edges.cumsum(axis=1, dtype=np.int16)
++        counts = prefix[:, end] - prefix[:, start-1]
++        support = 100*counts >= percent*(end-start+1)
++        starts = support.copy()
++        starts[1:] &= ~support[:-1] | ((lines[1:]-lines[:-1]) > 1)[:, None]
++        elapsed = starts.cumsum(axis=0, dtype=np.int16)
++        return counts, support[lo] & support[hi] & (elapsed[hi]-elapsed[lo]-starts[hi] <= relaxed)
 +
-+    cols_to_check = []
-+    for i, j in zip(ci.tolist(), cj.tolist()):
-+        left, right = col_lines[i], col_lines[j]
-+        cols_to_check.append((i, j, left, right, right-left))
-+    matches = []
-+    for i, j in zip(ri.tolist(), rj.tolist()):
-+        top, bottom = row_lines[i], row_lines[j]
-+        dy = bottom-top
-+        nh = dy * sy * width
-+        for k, l, left, right, dx in cols_to_check:
-+            nw = dx * sx * height
-+            if not (10*nw >= 3*nh and 2*nw <= 19*nh):
-+                continue
-+            hc = borders(row_bits, row_lines, i, j, left, right)
-+            if not hc:
-+                continue
-+            vc = borders(col_bits, col_lines, k, l, top, bottom)
-+            if not vc:
-+                continue
-+            strong = (4*hc >= 3*max(1, dx-relaxed)
-+                      and 4*vc >= 3*max(1, dy-relaxed))
-+            matches.append((strong, dy*dx, (left, top, right, bottom)))
-+    matches.sort(key=lambda match: match[:2], reverse=True)
-+    return tuple(zip(*(match[2] for match in matches))) if matches else ()
-+
-+
-+def _be_rectangle_scan(dv, dh, hud, min_width, min_height,
-+                       sx, sy, W, H, percent, relaxed, peaks):
-+    np = _BENP
-+
-+    def pairs(lines, step, extent, lower, upper):
-+        delta = (lines - lines[:, None]) * (step * 999)
-+        return np.nonzero(
-+            (delta >= max(3 * step * 999, lower * extent))
-+            & (delta <= upper * extent)
-+        )
-+
-+    def counts_for_spans(edges, lines, left, right):
-+        sampled = edges[lines - 1]
-+        if left.size == 1:
-+            segment = sampled[:, left[0]:right[0] + 1]
-+            return segment.sum(axis=1, dtype=np.int16)[:, None]
-+        prefix = sampled.cumsum(axis=1, dtype=np.int16)
-+        return prefix[:, right] - prefix[:, left - 1]
-+
-+    def supported_pairs(counts, length, lines, lo, hi):
-+        support = 100 * counts >= percent * length
-+        packed = np.packbits(support, axis=0, bitorder="little")
-+        mask = packed[0].astype(np.uint16)
-+        if packed.shape[0] == 2:
-+            mask |= packed[1].astype(np.uint16) << 8
-+        left_bits, right_bits = (1 << lo).astype(np.uint16), (1 << hi).astype(np.uint16)
-+        endpoints = (left_bits | right_bits)[:, None]
-+        accepted = (mask & endpoints) == endpoints
-+        if not accepted.any():
-+            return accepted
-+        gaps = np.flatnonzero(lines[1:] - lines[:-1] > 1) + 1
-+        separated = int(np.bitwise_or.reduce(1 << gaps, initial=0))
-+        starts = mask & (~(mask << 1) | separated)
-+        inside = starts & ((right_bits - 2 * left_bits)[:, None])
-+        if relaxed:
-+            return accepted & ((inside & (inside - 1)) == 0)
-+        return accepted & (inside == 0)
-+
-+    ev = dv > percent
-+    rows = peaks(ev, max(0, hud - 1), (percent * min_width + 99) // 100)
-+    if rows.size < 2:
++    hc, horizontal = check(row_edges, rows, ri, rj, l, r)
++    nh, nw = (height-1)*(sy*W), (width-1)*(sx*H)
++    horizontal &= (10*nw >= 3*nh[:, None]) & (2*nw <= 19*nh[:, None])
++    live = np.flatnonzero(horizontal.any(axis=1))
++    if not live.size:
 +        return ()
-+    ri, rj = pairs(rows, sy, H, 22, 480)
-+    if not ri.size:
++    vc, vertical = check(col_edges, cols, ci, cj, t[live], b[live])
++    active, j = np.nonzero(horizontal[live] & vertical.T)
++    if not active.size:
 +        return ()
-+
-+    eh = dh > percent
-+    cols = peaks(eh.T, 0, (percent * min_height + 99) // 100)
-+    if cols.size < 2:
-+        return ()
-+    ci, cj = pairs(cols, sx, W, 32, 520)
-+    if not ci.size:
-+        return ()
-+
-+    if ri.size * ci.size <= 40:
-+        return _be_sparse_rectangles(ev, eh, rows, cols, ri, rj, ci, cj,
-+                                     sx, sy, W, H, percent, relaxed)
-+    t, b = rows[ri], rows[rj]
-+    l, r = cols[ci], cols[cj]
-+    width, height = r - l + 1, b - t + 1
-+    hc = counts_for_spans(ev, rows, l, r)
-+    horizontal = supported_pairs(hc, width, rows, ri, rj)
-+
-+    nh = (height - 1) * (sy * W)
-+    nw = (width - 1) * (sx * H)
-+    horizontal &= 10 * nw >= 3 * nh[:, None]
-+    horizontal &= 2 * nw <= 19 * nh[:, None]
-+
-+    live = horizontal.any(axis=1)
-+    if not live.any():
-+        return ()
-+    if not live.all():
-+        ri, rj = ri[live], rj[live]
-+        t, b, height = t[live], b[live], height[live]
-+        horizontal = horizontal[live]
-+
-+    # All column peaks still participate in interior-run accounting.
-+    vc = counts_for_spans(eh.T, cols, t, b)
-+    vertical = supported_pairs(vc, height, cols, ci, cj)
-+    i, j = np.nonzero(horizontal & vertical.T)
-+    if not i.size:
-+        return ()
-+
-+    if i.size > 1:
-+        dy, dx = height[i] - 1, width[j] - 1
++    i = live[active]
++    if len(i) > 1:
++        dy, dx = height[i]-1, width[j]-1
 +        hmin = np.minimum(hc[ri[i], j], hc[rj[i], j])
-+        vmin = np.minimum(vc[ci[j], i], vc[cj[j], i])
-+        strong = 4 * hmin >= 3 * np.maximum(1, dx - relaxed)
-+        strong &= 4 * vmin >= 3 * np.maximum(1, dy - relaxed)
-+        order = np.lexsort((-(dy * dx), -strong.astype(int)))
++        vmin = np.minimum(vc[ci[j], active], vc[cj[j], active])
++        strong = (4*hmin >= 3*np.maximum(1, dx-relaxed)) & (4*vmin >= 3*np.maximum(1, dy-relaxed))
++        order = np.lexsort((-(dy*dx), -strong.astype(int)))
 +        i, j = i[order], j[order]
-+
 +    return l[j].tolist(), t[i].tolist(), r[j].tolist(), b[i].tolist()
 +
 +
@@ -2175,7 +1956,7 @@
 +    sy, sx = (H + 63) // 64, (W + 95) // 96
 +    np = _BENP
 +    sub = _be_rgb_int16(cur[::sy, ::sx, :3])
-+    sh, sw = sub.shape[:2]
++    sh = sub.shape[0]
 +    hud = sh * 12 // 100
 +    dv, dh = _rgb_abs_max(sub[1:], sub[:-1]), _rgb_abs_max(sub[:, 1:], sub[:, :-1])
 +    grid = _be_grid_candidates(cur)
@@ -2203,22 +1984,14 @@
 +        top = (-counts).argsort(kind='stable')[:12]
 +        return np.sort(top[counts[top] >= lower]) + start + 1
 +
-+    def scan(percent, relaxed):
-+        return _be_rectangle_scan(
-+            dv, dh, hud, min_width, min_height,
-+            sx, sy, W, H, percent, relaxed, peaks
-+        )
-+
-+    strict = scan(34, False)
++    scan_args = (dv, dh, hud, min_width, min_height, sx, sy, W, H)
++    strict = _be_rectangle_scan(*scan_args, 34, False, peaks)
 +    first = dedup(zip(*strict))
 +    if len(first) >= 3:
 +        return tuple(first)
-+    relaxed = scan(22, True)
-+    if relaxed:
-+        ranked = (box for batch in (relaxed, strict) for box in zip(*batch))
-+        second = dedup(ranked)
-+    else:
-+        second = first
++    relaxed = _be_rectangle_scan(*scan_args, 22, True, peaks)
++    ordered = (box for batch in (relaxed, strict) for box in zip(*batch))
++    second = dedup(ordered) if relaxed else first
 +    if len(second) >= 3:
 +        return tuple(second)
 +    q = sub[hud::2, ::2]
@@ -2226,7 +1999,7 @@
 +    histogram = np.bincount(code.ravel(), minlength=4096)
 +    modal = histogram.argmax()
 +    # Only a pixel outside the modal 16-level bin can exceed distance 22.
-+    if code.size - int(histogram[modal]) < 3:
++    if code.size - histogram[modal] < 3:
 +        return tuple(second)
 +    bg = q[code == modal].mean(0).astype(np.int16)
 +    distance = _BENP.maximum(_BENP.maximum(abs(q[...,0]-bg[0]), abs(q[...,1]-bg[1])), abs(q[...,2]-bg[2]))
@@ -3270,7 +3043,7 @@
  
  class QwenAgent:
      def __init__(self):
-@@ -1398,25 +3916,32 @@
+@@ -1398,25 +3689,32 @@
  
      # -- per-game state --------------------------------------------------------------------------------
      def _new_game(self):
@@ -3307,7 +3080,7 @@
          self.frozen = 0
          self.scores = deque(maxlen=6)
          self.pointer = None
-@@ -1441,7 +3966,14 @@
+@@ -1441,7 +3739,14 @@
          self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
          self.ctl_events = []                # start / stop / reject events (diagnostic logs)
          self.ctl_track = CtlTracker()       # objects of the game area: the player (s.me()), static pixels
@@ -3323,7 +3096,7 @@
  
      # -- public interface ------------------------------------------------------------------------------
      def step(self, obs, tools):
-@@ -1466,23 +3998,17 @@
+@@ -1466,23 +3771,17 @@
              self._new_game()
          self.desc = desc
          self.last_elapsed = el
@@ -3351,7 +3124,7 @@
          # A reply takes effect at the grid point of the NEXT observation, so the change seen now belongs to the
          # program that was running before this point, not to the one sent last step (that one starts now).
          if self.run_entry is not None and self.prev_small is not None:
-@@ -1528,13 +4054,19 @@
+@@ -1528,13 +3827,19 @@
          self.steps += 1
          if hasattr(self, "_be_host"):
              self._be_observe(obs, frame)
@@ -3374,7 +3147,7 @@
  
          if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
              self.mode = 'no-model'
-@@ -1550,23 +4082,25 @@
+@@ -1550,23 +3855,25 @@
                       or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
  
          if self.pending_plan is not None and self.pending_plan.done():
@@ -3406,7 +3179,7 @@
                  self.rtc_actor.submit(rtc_request(self, frame, info, el, refused, skey, prefix, obs.frame),
                                        self.box, obs.frame, prefix)
              self.mode = 'commit'
-@@ -1574,7 +4108,7 @@
+@@ -1574,7 +3881,7 @@
              return Action('skip'), 0.0
  
          if hasattr(self, "_be_host"):
@@ -3415,7 +3188,7 @@
                  return Action("skip"), 0.0
              if self._be_host.handoff:
                  return self._be_release(W,H,el,skey)
-@@ -1605,7 +4139,7 @@
+@@ -1605,7 +3912,7 @@
          else:
              self.mode = 'act'
              if RTC_PREFETCH:
@@ -3424,7 +3197,7 @@
                  if text is None:
                      if self.rtc_actor.pending is None:
                          self.rtc_actor.submit(rtc_request(self, frame, info, el, refused, skey, None, obs.frame),
-@@ -1641,8 +4175,32 @@
+@@ -1641,8 +3948,32 @@
          return action, T('ACT_SECONDS')
  
      def _send(self, ops, W, H, el, skey):
@@ -3457,7 +3230,7 @@
          if RTC_PREFETCH and action.tool != 'skip' and self.rtc_actor.pending is not None:
              self.rtc_actor.invalidate()  # any new non-RTC owner also invalidates its queued suffix
          self.pointer = (comp.px, comp.py)
-@@ -1654,9 +4212,16 @@
+@@ -1654,9 +3985,16 @@
                   'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
          self.log.append(entry)
          self.next_entry = entry
@@ -3474,7 +3247,7 @@
          """A program was replaced: if the screen never moved while it ran, remember it did nothing here."""
          if e is not None and e['key'] and e['change'] is not None and e['active'] < FROZEN_EPS:
              self.noop.setdefault(e['key'], set()).add(e['cmd'])
-@@ -1727,6 +4292,8 @@
+@@ -1727,6 +4065,8 @@
          return '\n'.join(rows) if rows else '  (none yet)'
  
      def _warnings(self, refused, skey):
@@ -3483,7 +3256,7 @@
          w = []
          if refused:
              w.append(f'The game refused your previous input: {refused}')
-@@ -1795,31 +4362,52 @@
+@@ -1795,31 +4135,52 @@
              text.append(f'Screenshots: {ages + ", " if ages else ""}and NOW (last).'
                          + (' Nothing changed between the last two.' if len(imgs) >= 2 else ''))
          self._convo_trim(info, el)
@@ -3557,7 +3330,7 @@
  
      def _diff_image(self, prev, cur):
          """Changed pixels in colour on dark grey; None when (almost) nothing changed or sizes differ."""
-@@ -1888,20 +4476,26 @@
+@@ -1888,20 +4249,26 @@
                  return self._be_release(W,H,el,skey)
              self.mode = 'ctl'
              if fail:
@@ -3587,7 +3360,7 @@
                  c.errors += 1
                  c.err = 'unreadable command ' + repr(text[:60])
                  if c.errors < CTL_MAX_ERR:
-@@ -1927,11 +4521,14 @@
+@@ -1927,11 +4294,14 @@
          """The coach's CODE field: none / keep / a new controller."""
          m = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:', out)
          if not m:
@@ -3602,7 +3375,7 @@
              if head.startswith('keep') and self.ctl is not None:
                  if not self.ctl.on:
                      self.ctl_events.append(f'resume {el:.1f}s')
-@@ -1944,9 +4541,14 @@
+@@ -1944,9 +4314,14 @@
          code = ctl_source(rest)
          fn, err = ctl_compile(code)
          if fn is None:
@@ -3617,7 +3390,7 @@
          if self.ctl is not None and self.ctl.src == code:
              if not self.ctl.on:
                  self.ctl_events.append(f'resume {el:.1f}s (same code)')
-@@ -1992,1038 +4594,73 @@
+@@ -1992,1038 +4367,73 @@
                  chosen.append(older[-1])
          return [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen + [now]]
  
@@ -4854,7 +4627,7 @@
 +++ b/cell_20.py
 @@ -1,4 +1,22 @@
 -generic_proof = {'arm': '6pro-rtc-local-hotpath', 'source_sha256': 'e6150c852a65418052351a0d81f42ca76e2d7b751a1ae2fcd94b1df584eaac3d', 'source_commit': 'be7b10e28b7a3ad4dc283537bacaf25913b40908', 'retained_prefix_cells': 20, 'sample_dispatch': False, 'retained_code_sha256': ['77af377738c11fe38c56daf11de07d672722d1f39e5b85b729c30fb21ecb9be1', '0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac', 'a5e899e55db43073fd681ac723c549a331e68c9a95a73866cf3112c69f2ab068', '847eff67d071ec6835fd67bcc704206b3a526d4ebd68d4718e9a3d45ff1d381b', 'ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c', 'a3bf1c15b08bea14aef45b8aaa31b00559934f4c6cf660b65b06862b3ce707ca', '2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7', '3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0', '461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f', 'fd78f660166dfbe3be851eb0759a7d2e25a4fa73408fd867a3922154cc8c5c1e'], 'source_notebook_sha256': '7e021ad14989fd289f04fe711fe56a7243ed143cdbee74aa9adcf330351fea99', 'factor_flags': ['GGA_RTC_PREFETCH', 'GGA_BORROWED_EYES_CTL', 'GGA_DEFEAT_MODAL_HANDOFF'], 'enabled_by_default': False}
-+generic_proof = {'arm': 'r21-02-independent-6pro-review', 'candidate_origin': 'independent_R21_review_build', 'baseline_sha256': 'f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493', 'source_archive_sha256': '308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996', 'authorized_parent_commit': '0aca786d82c85077809b7ad34b66ac287003dd1e', 'predecessor_candidate_sha256': '5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64', 'review_revision': 'R21-07-M2-closed', 'retained_prefix_cells': 20, 'retained_code_sha256': [{'cell': 6, 'sha256': '38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206'}, {'cell': 8, 'sha256': '0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac'}, {'cell': 10, 'sha256': '17b4f95e6221e7b295f26235eedf7b6ea18ce34e5e9c6515f34ab3590447dcc9'}, {'cell': 13, 'sha256': '300adbd91ac55258552991e619f1b6955598d4d4a7290b42ba7d465beb675203'}, {'cell': 14, 'sha256': 'ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c'}, {'cell': 15, 'sha256': 'e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330'}, {'cell': 16, 'sha256': '2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7'}, {'cell': 17, 'sha256': '3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0'}, {'cell': 18, 'sha256': '461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f'}, {'cell': 19, 'sha256': '454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c'}], 'sample_dispatch': False, 'acceptance_environment': {'GGA_RTC_PREFETCH': '1', 'GGA_RTC_OPEN_HOLD_FIX': '1', 'GGA_BORROWED_EYES_CTL': '1', 'GGA_EYES_R4': '1', 'GGA_DEFEAT_MODAL_HANDOFF': '0', 'GGA_CONTROLLER_AUDIT': '1'}, 'coach_think': 2000, 'enabled_by_default': True, 'cpu_release_status': 'BLOCK_PENDING_COMPLETE_EVIDENCE', 'production_dependency_closure_verified': False, 'proof_scope': 'declared source identity plus runtime configuration/module checks; not a CPU/B release verdict'}
++generic_proof = {'arm': 'r21-02-independent-6pro-review', 'candidate_origin': 'independent_R21_review_build', 'baseline_sha256': 'f0f8910f932a4d76b4bd7097a165f47ba4ee9975ef031a3d34cae12dd37a7493', 'source_archive_sha256': '308a38abce8a86b0716db6b733a1b294ccf606720919b0f4a1b5ccb8dceb4996', 'authorized_parent_commit': '0aca786d82c85077809b7ad34b66ac287003dd1e', 'predecessor_candidate_sha256': '5dbc53a2cf0b7dd0f8c589f4762ca6c2c50841f1c8166636460bff042d07de64', 'review_revision': 'R21-07-M2-closed', 'retained_prefix_cells': 20, 'retained_code_sha256': [{'cell': 6, 'sha256': '38cdbb233f57227d006150f64248fe7e84c96a17fb7b2492232b1a579d121206'}, {'cell': 8, 'sha256': '0e1669aac7ced549a91c31458a47840a9d0fef090489f043c31035c04fa9a9ac'}, {'cell': 10, 'sha256': '17b4f95e6221e7b295f26235eedf7b6ea18ce34e5e9c6515f34ab3590447dcc9'}, {'cell': 13, 'sha256': '5696bd1104145c971469dc45c7621375d9b76d40b8470f055a558fc2b1f03b27'}, {'cell': 14, 'sha256': 'ec53d68f2ee4e8ad4affc80fca0cbcd6847fb1bd587227808bab1f44a254928c'}, {'cell': 15, 'sha256': 'e4f72c0cea2aca025c60531bfeb67e6b491afc1bdaa05d109caa223d21c51330'}, {'cell': 16, 'sha256': '2f79d126b45bea2a949277411d0dfde62670e36c6ad11adc0842d50a5fbc7de7'}, {'cell': 17, 'sha256': '3c4cd34cdf1e6f0dde5487e7101f1190b22e1ce52261cfd360d55746f41b30f0'}, {'cell': 18, 'sha256': '461de8a1a1f75c4bee04cee0c5fe2819bec36aabd5c1cba748c537bca89cfe1f'}, {'cell': 19, 'sha256': '454fa2cccdad2519b8ff9883ceeae3cb8bb88a502cfeab8c4ffaf8a32645c82c'}], 'sample_dispatch': False, 'acceptance_environment': {'GGA_RTC_PREFETCH': '1', 'GGA_RTC_OPEN_HOLD_FIX': '1', 'GGA_BORROWED_EYES_CTL': '1', 'GGA_EYES_R4': '1', 'GGA_DEFEAT_MODAL_HANDOFF': '0', 'GGA_CONTROLLER_AUDIT': '1'}, 'coach_think': 2000, 'enabled_by_default': True, 'cpu_release_status': 'BLOCK_PENDING_COMPLETE_EVIDENCE', 'production_dependency_closure_verified': False, 'proof_scope': 'declared source identity plus runtime configuration/module checks; not a CPU/B release verdict'}
 +R21_EMITTED_MODULE_HASHES = {'o1_perception': 'b50ea8ea8a0c5ccf6c5262776e2da2dbb759c833865cc9b29aa4fbd087ed92b8', 'o1_actions': '39ecd6f9299fe16c2eb38aaff7eced0afcad4b0bacf7d69f0e822dab2acd5407', 'o1_pickers': '8438549052faf6f900db2229323dc4a47c27fbf71a41cfb7ed1f5437dda0080c', 'o1_agent': 'fe460c7b0346f99b6c1a19e744d635760bbb7365739d2e76f1a37fcffd34cb10'}
 +
 +# R21 configuration/closure guard: evaluate the bound globals as well as env.

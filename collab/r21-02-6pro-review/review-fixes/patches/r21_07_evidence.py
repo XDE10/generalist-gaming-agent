@@ -48,6 +48,15 @@ def _observe(code):
     # Keep only the private entry copy; every former retained copy is read-only.
     head, tail = code.split('pixels = pixels.copy()', 1)
     code = head+'pixels = pixels.copy()'+tail.replace('pixels.copy()', 'pixels')
+    code = _once(code,
+        '    self._hashes = {f:v for f,v in self._hashes.items() if now-30*self.grid <= f <= now}\n'
+        '    self._hash_conflicts = {f for f in self._hash_conflicts if now-30*self.grid <= f <= now}',
+        '    lower = now - 30*self.grid\n'
+        '    for stale in [f for f in self._hashes if f < lower or f > now]:\n'
+        '        del self._hashes[stale]\n'
+        '    if self._hash_conflicts:\n'
+        '        self._hash_conflicts.difference_update(\n'
+        '            [f for f in self._hash_conflicts if f < lower or f > now])')
     return _once(code, '    self.buttons = tuple(b for b in buttons if not any(',
                  '    self.buttons = tuple(buttons) if not self.cooling else tuple(b for b in buttons if not any(')
 
@@ -56,6 +65,37 @@ def _spatial(code):
     code = _once(code, 'def _spatial_observe(self, obs, pixels, crop, frame_hashes):',
                  'def _spatial_observe(self, obs, pixels, crop, frame_hashes, *, _owned=False):')
     code = _once(code, 'owned = pixels.copy()', 'owned = pixels if _owned else pixels.copy()')
+    start = code.index("    samples = [")
+    stop = code.index("\n    for frame in sorted(self._spatial_raw):", start) + 1
+    code = code[:start] + '''    fps = int(obs.info.get('fps', 20))
+    history = getattr(obs, 'history', ()) or ()
+    frames = getattr(obs, 'frames', ()) or ()
+    current = ((now / fps, raw_now),) if raw_now is not None and fps > 0 else ()
+    evidence = self._spatial_raw
+    conflicts = self._hash_conflicts
+    for samples in (history, frames, current):
+        for item in samples:
+            if not isinstance(item, (tuple, list)) or len(item) != 2:
+                continue
+            timestamp, raw = item
+            if not isinstance(raw, (bytes, bytearray)):
+                continue
+            frame = round(float(timestamp) * fps)
+            dig = hashes.get(frame)
+            if lower <= frame <= now and dig and frame not in conflicts:
+                existing = evidence.get(frame)
+                if existing is None or existing[0] != dig or existing[1] is not raw:
+                    evidence[frame] = (dig, bytes(raw))
+    stale = []
+    raw_bytes = 0
+    for frame, (_, raw) in evidence.items():
+        if lower <= frame <= now and frame not in conflicts:
+            raw_bytes += len(raw)
+        else:
+            stale.append(frame)
+    for frame in stale:
+        del evidence[frame]
+''' + code[stop:]
     pressure = ('    for frame in sorted(self._spatial_raw):\n'
                 '        if raw_bytes <= 24 * 1024 * 1024:\n'
                 '            break\n'

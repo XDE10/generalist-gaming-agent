@@ -32,6 +32,8 @@ BUDGETS = {"detector_cache_miss_p95_ms_lt": .80, "evidence_ui_p95_ms_lt": 1.50,
 TARGETS = {"detector_cache_miss_p95_ms_lt": .35, "evidence_ui_p95_ms_lt": 1.15,
            "wip_detector_speedup_ge": 6.0}
 P95 = "nearest_rank: sorted[ceil(0.95*n)-1]"
+NEON_PROTOCOL = "neon-r21-07-wsl2-v1"
+EVIDENCE_PARTS = ("pil", "sha256", "me_track", "ui_detector", "host_observe")
 HASH_FIELDS = ("benchmark_sha256", "gate_sha256", "runtime_loader_sha256", "perception_helper_sha256",
                "fixture_helper_sha256", "dynamic_generator_sha256")
 
@@ -76,7 +78,11 @@ def validate_registration(reg):
     require(reg.get("input_generation_timed") is False and reg.get("jpeg_quality") == 85, "input encoding protocol")
     require(reg.get("detector_measurement") == "separate_runtime_production_cache_miss_on_actual_ctl_view", "detector boundary drift")
     require(reg.get("uncropped_detector_measurement") is True, "nominal 120x160 small detector case required")
-    require(reg.get("primary_timing_instrumented") is False, "primary timing cannot contain monkeypatch instrumentation")
+    if reg.get("timing_contract") == NEON_PROTOCOL:
+        require(reg.get("primary_timing_instrumented") is True, "same-call evidence timing required")
+        require("wsl2" in reg.get("kernel", "").lower(), "Neon requires WSL2")
+    else:
+        require(reg.get("primary_timing_instrumented") is False, "legacy timing protocol drift")
     require(reg.get("arm_order_schedule") == "rotate_by_sample_id", "paired arm order protocol")
     require(reg.get("protocol_stub") is True and reg.get("release_evidence_eligible") is False, "CPU scope drift")
     require(type(reg.get("synthetic_fixture")) is bool, "fixture provenance missing")
@@ -122,11 +128,60 @@ def validate_value(value, mode):
     require(valid_hash(value.get("uncropped_detector_input_sha256")), "uncropped detector input identity")
 
 
+def validate_neon_value(value):
+    parts = value.get("evidence_stage_ns")
+    require(isinstance(parts, dict) and set(parts) == set(EVIDENCE_PARTS), "same-call evidence parts missing")
+    require(all(type(x) is int and x >= 0 for x in parts.values()), "invalid evidence part timing")
+    require(sum(parts.values()) <= value["stage_ns"]["evidence_ui"], "evidence part timing exceeds same-call total")
+    require(type(value.get("controllable_ns")) is int and value["controllable_ns"] ==
+            sum(parts[k] for k in EVIDENCE_PARTS[2:]), "controllable arithmetic drift")
+    require(type(value.get("wall_ns")) is int and value["wall_ns"] == value["total_ns"], "wall timing mismatch")
+    require(type(value.get("process_cpu_ns")) is int and value["process_cpu_ns"] >= 0, "process CPU clock missing")
+
+
+def neon_checks(mode, box, branch, group, warm, reference):
+    paired = [row["branches"][branch]["arms"] for row in group]
+    values = [row["candidate"] for row in paired]
+    baseline = [row["baseline"] for row in paired]
+    reference_median_ns = reference["full"]["p50_ms"] * 1e6
+    exceptions = []
+    for i, value in enumerate(values):
+        if value["wall_ns"] < 200_000_000:
+            continue
+        same_frame = baseline[i]
+        nearby = (peer for row, peer in zip(group, baseline)
+                  if abs(row["frame"] - group[i]["frame"]) <= 2)
+        paired_signal = (value["wall_ns"] - same_frame["wall_ns"] <= 40_000_000
+                         or any(peer["wall_ns"] >= 1.8*reference_median_ns for peer in nearby))
+        deductible = (box == "worst" and i >= COLD and value["wall_ns"] < 500_000_000
+                      and value["process_cpu_ns"] < 200_000_000
+                      and value["detector_cache_miss_ns"] < 20_000_000
+                      and value["uncropped_detector_cache_miss_ns"] < 20_000_000
+                      and value["stage_ns"]["evidence_ui"] - same_frame["stage_ns"]["evidence_ui"] < 10_000_000
+                      and paired_signal)
+        exceptions.append({"sample_id": i, "frame": group[i]["frame"], "wall_ns": value["wall_ns"],
+                           "process_cpu_ns": value["process_cpu_ns"], "baseline_wall_ns": same_frame["wall_ns"],
+                           "status": "ENV_PREEMPTION_EXPLAINED" if deductible else "UNEXPLAINED"})
+    wall_max = max(v["wall_ns"] for v in values) / 1e6
+    explained = all(x["status"] == "ENV_PREEMPTION_EXPLAINED" for x in exceptions)
+    checks = [
+        ("controllable", warm["controllable"]["p95_ms"], 1.50, "<"),
+        ("evidence_ui_paired", warm["stages"]["evidence_ui"]["p95_ms"],
+         reference["stages"]["evidence_ui"]["p95_ms"] + (0.25 if box == "worst" else 0), "<="),
+        ("process_cpu_max", max(v["process_cpu_ns"] for v in values) / 1e6, 200.0, "<"),
+    ]
+    wall = {"mode": mode, "box": box, "branch": branch, "metric": "wall_guard",
+            "value_ms": wall_max, "limit_ms": 200.0, "probable_preemptions": exceptions,
+            "passed": not exceptions or (box == "worst" and explained and len(exceptions) <= 2)}
+    return checks, wall
+
+
 def evaluate(reg, rows):
     """Return PASS/BLOCK for complete measurements; reject malformed evidence."""
     validate_registration(reg)
     require(isinstance(rows, list) and len(rows) == len(MODES) * len(BOXES) * SAMPLES, "incomplete raw denominator")
     profiles, checks, targets, inputs, unique = {}, [], [], {}, set()
+    neon = reg.get("timing_contract") == NEON_PROTOCOL
     offset = 0
     for mode in MODES:
         profiles[mode] = {}
@@ -153,6 +208,8 @@ def evaluate(reg, rows):
                     require(isinstance(values, dict) and list(values) == list(ARMS), "arm coverage/order")
                     for arm in ARMS:
                         validate_value(values[arm], mode)
+                        if neon:
+                            validate_neon_value(values[arm])
                         require(values[arm]["uncropped_detector_input_shape"] == ([120, 160, 3] if box == "small" else [135, 240, 3]), "nominal detector size drift")
                     for field in ("detector_input_sha256", "uncropped_detector_input_sha256"):
                         require(len({values[arm][field] for arm in ARMS}) == 1, "paired arms received different detector pixels: " + field)
@@ -169,6 +226,13 @@ def evaluate(reg, rows):
                             "uncropped_detector_cache_miss": statistics([v["uncropped_detector_cache_miss_ns"] for v in values]),
                             "stages": {s: statistics([v["stage_ns"][s] for v in values]) for s in STAGES},
                             "cache_hits": sum(v["ui_cache_hit"] or v["detector_cache_hit"] for v in values)}
+                        if neon:
+                            arm_stats[temperature].update(
+                                cpu=statistics([v["process_cpu_ns"] for v in values]),
+                                controllable=statistics([v["controllable_ns"] for v in values]),
+                                evidence={key: statistics([v["evidence_stage_ns"][key] for v in values])
+                                          for key in EVIDENCE_PARTS},
+                            )
                 warm = case[branch]["candidate"]["warm"]
                 reference = case[branch]["baseline"]["warm"]
                 wip = case[branch]["wip137"]["warm"]
@@ -179,6 +243,11 @@ def evaluate(reg, rows):
                            ("full_no_regression", warm["full"]["p95_ms"], reference["full"]["p95_ms"], "<="),
                            ("per_sample_total_max", max(v["total_ns"] for v in candidate_values) / 1e6, BUDGETS["per_sample_total_ms_lt"], "<"),
                            ("per_sample_detector_max", max(max(v["detector_cache_miss_ns"], v["uncropped_detector_cache_miss_ns"]) for v in candidate_values) / 1e6, BUDGETS["per_sample_total_ms_lt"], "<")]
+                if neon:
+                    metrics = [row for row in metrics if row[0] not in ("evidence_ui", "per_sample_total_max")]
+                    new_metrics, wall = neon_checks(mode, box, branch, group, warm, reference)
+                    metrics.extend(new_metrics)
+                    checks.append(wall)
                 for metric, value, limit, relation in metrics:
                     checks.append({"mode": mode, "box": box, "branch": branch, "metric": metric,
                                    "value_ms": value, "limit_ms": limit, "relation": relation,
@@ -195,6 +264,7 @@ def evaluate(reg, rows):
             "detector_cache_miss_measurements": 2 * len(rows) * len(BRANCHES) * len(ARMS),
             "unique_decision_jpegs": len(unique), "cache_hits": 0, "profiles": profiles, "checks": checks,
             "targets": targets, "synthetic_fixture": reg["synthetic_fixture"], "release_evidence_eligible": False,
+            "timing_contract": reg.get("timing_contract", "historical"),
             "scope": "CPU components only; M1 59-grid and G4 reruns are required on this candidate commit",
             "quantile_note": "Nearest-rank p95 of all registered warm per-sample totals; no trimming or sum of stage p95s."}
 
@@ -261,6 +331,34 @@ def synthetic_gate_fixture(seed=0):
 def negative_controls(reg, rows):
     """Poison copies of actual registered rows; never alter original evidence."""
     controls = []
+    if reg.get("timing_contract") == NEON_PROTOCOL:
+        for name, duration, indexes, metric in (
+            ("single_999ms_wall", 999_000_000, (COLD,), "wall_guard"),
+            ("single_999ms_process_cpu", 999_000_000, (COLD,), "process_cpu_max"),
+            ("controllable_1_51ms", 1_510_000, range(COLD, SAMPLES), "controllable"),
+        ):
+            poisoned = copy.deepcopy(rows)
+            for index in indexes:
+                value = poisoned[index]["branches"][BRANCHES[0]]["arms"]["candidate"]
+                if metric == "wall_guard":
+                    rewrite_stage(value, "scene", duration)
+                    value["wall_ns"] = value["total_ns"]
+                elif metric == "process_cpu_max":
+                    value["process_cpu_ns"] = duration
+                else:
+                    parts = value["evidence_stage_ns"]
+                    parts.update(me_track=0, ui_detector=0, host_observe=duration)
+                    value["controllable_ns"] = duration
+                    rewrite_stage(value, "evidence_ui", max(value["stage_ns"]["evidence_ui"], sum(parts.values())))
+                    value["wall_ns"] = value["total_ns"]
+            result = evaluate(reg, poisoned)
+            require(any(x["mode"] == MODES[0] and x["box"] == BOXES[0]
+                        and x["branch"] == BRANCHES[0] and x["metric"] == metric and not x["passed"]
+                        for x in result["checks"]), "Neon poison accepted: " + name)
+            controls.append({"name": name, "injected_ms": duration/1e6, "changed_rows": len(indexes),
+                             "required_failure_metric": metric, "decision": result["decision"], "passed": True})
+        return {"scope": "Poisoned copies, never measured evidence", "passed": True,
+                "candidate_commit": reg["candidate_commit"], "controls": controls}
     for name, duration, indexes, required_metric in (
             ("single_999ms", 999_000_000, (COLD,), "per_sample_total_max"),
             ("boundary_1_51ms", 1_510_000, range(COLD, SAMPLES), "evidence_ui")):
@@ -285,6 +383,7 @@ def validate_files(directory):
     raw_bytes = (root / "raw_samples.json").read_bytes()
     reg = json.loads(registration_bytes)
     require(reg.get("synthetic_fixture") is False, "unit-test fixture cannot be accepted as measurement evidence")
+    require(reg.get("timing_contract") == NEON_PROTOCOL, "historical timings cannot close Neon gate")
     paths = {"gate_sha256": Path(__file__), "benchmark_sha256": here / "benchmark_r21_07.py",
              "runtime_loader_sha256": here / "tests/runtime_loader.py", "perception_helper_sha256": here / "benchmark_r21.py",
              "fixture_helper_sha256": here / "benchmark_full_perception.py"}

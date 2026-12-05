@@ -11,6 +11,8 @@ import copy
 import difflib
 import hashlib
 import importlib.util
+import io
+import tokenize
 import json
 from pathlib import Path
 
@@ -45,7 +47,7 @@ def _replace_be_ui_candidates(cell13: str, detector_text: str) -> str:
     compile(detector_text, str(R21_07_UI_DETECTOR), "exec")
     det_tree = ast.parse(detector_text)
     expected = ("_be_rgb_int16", "_be_grid_candidates", "_be_foreground_components",
-                "_be_normalize_box", "_be_sparse_rectangles", "_be_rectangle_scan",
+                "_be_normalize_box", "_be_rectangle_scan",
                 "be_ui_candidates")
     if (len(det_tree.body) != len(expected)
             or any(not isinstance(n, ast.FunctionDef) for n in det_tree.body)
@@ -54,6 +56,17 @@ def _replace_be_ui_candidates(cell13: str, detector_text: str) -> str:
             "detector must contain only the reviewed geometry helpers and entry point; got "
             + repr([getattr(n, 'name', type(n).__name__) for n in det_tree.body])
         )
+    docstrings = set()
+    for fn in ast.walk(det_tree):
+        if isinstance(fn, ast.FunctionDef) and ast.get_docstring(fn):
+            doc = fn.body[0]
+            docstrings.update(range(doc.lineno, doc.end_lineno + 1))
+    tokens = list(tokenize.generate_tokens(io.StringIO(detector_text).readline))
+    ignored = {tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT,
+               tokenize.COMMENT, tokenize.ENDMARKER}
+    code_lines = {token.start[0] for token in tokens if token.type not in ignored} - docstrings
+    if len(code_lines) > 260 or any(token.type == tokenize.OP and token.string == ";" for token in tokens):
+        raise ValueError(f"detector module violates Neon line/semicolon budget: {len(code_lines)} lines")
     definitions = [ast.get_source_segment(detector_text, node) for node in det_tree.body]
     if any(definition is None for definition in definitions):
         raise ValueError("cannot recover reviewed detector source in " + str(R21_07_UI_DETECTOR))
