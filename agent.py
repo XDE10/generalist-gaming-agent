@@ -326,7 +326,7 @@ from collections import deque
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from gga.protocol import Action
+from gga.protocol import Action, normalize_key
 
 try:
     from gga.protocol import NAMED_KEYS as _NAMED_KEYS
@@ -1331,6 +1331,12 @@ _NUM = re.compile(r'^-?\d+(?:\.\d+)?$')
 
 def norm_key(tok):
     t = tok.strip().strip('"\'`.,:[]{}()')
+    literal = re.fullmatch(r'ascii([2-7][0-9a-f])', t, re.I)
+    if literal:
+        value = int(literal[1], 16)
+        if value <= 0x7e:
+            return normalize_key(chr(value))
+        return None
     if t != '*':
         t = t.strip('*')
     if not t:
@@ -1364,15 +1370,22 @@ _VERBS = {'click', 'lclick', 'rclick', 'rightclick', 'dblclick', 'doubleclick', 
           'drag', 'swipe', 'scroll', 'wheel', 'tap', 'press', 'key', 'hold', 'keys', 'wait', 'sleep', 'idle', 'clear', 'type', 'skip', 'noop'}
 
 
+_LITERAL_TAP = re.compile(
+    r"""(?im)(^|[;|][ \t]*)((?:tap|press|key)[ \t]+)(?:"([ -~])"|'([ -~])'|`([ -~])`|([!-~]))"""
+    r"(?=(?:[ \t]+\d+)?[ \t]*(?:[;|]|$))"
+)
+
+
 def _command_line(line):
     line = re.sub(r'^[*-][ \t]+', '', line.strip())
     if line.startswith('**') and line.endswith('**'):
         line = line[2:-2].strip()
+    if line.startswith('`') and line.endswith('`'):
+        line = line[1:-1].strip()
     return line
 
 
 def _pick_line(text):
-    text = text.replace('`', ' ')
     m = re.search(r'\bACT[ \t]*\*{0,2}[ \t]*(?::\*{0,2})[ \t]*([^\r\n]*)', text)
     if m and m.group(1).strip():
         return _command_line(m.group(1))
@@ -1386,7 +1399,11 @@ def _pick_line(text):
 
 def parse_program(text):
     ops = []
-    for part in re.split(r'[;|]', _pick_line(text)):
+    line = _LITERAL_TAP.sub(
+        lambda m: m[1] + m[2] + f'ascii{ord(next(c for c in m.groups()[2:] if c is not None)):02x}',
+        _pick_line(text),
+    )
+    for part in re.split(r'[;|]', line):
         keyboard = re.match(r'^\s*(?:tap|press|key|hold|keys)\b', part, re.I)
         # In keyboard commands, a bare "=" (including in a chord) is a key.
         separators = r'[,()]|(?<=\w)=|=(?=\w)' if keyboard else r'[,()=]'
