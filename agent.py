@@ -1135,6 +1135,7 @@ class Controller:
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
+        self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
@@ -1169,7 +1170,10 @@ class Controller:
         if self.on:
             head = f'running for {el - self.t0:.0f} s ({self.n} calls)'
         else:
-            head = f'paused ({self.stopped}) after {self.n} calls; CODE: keep resumes it'
+            recovery = 'CODE: keep resumes it'
+            if self.stopped == 'frozen screen':
+                recovery += ' once the screen changes'
+            head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
         if self.trace:
             hits, total = _collections.Counter(), _collections.Counter()
@@ -2230,7 +2234,8 @@ class QwenAgent:
         waiting = self.turn_hold and ops and all(o['op'] == 'wait' for o in ops)
         if mode and mode[0].startswith('turn') and (mouse or waiting) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
-            self.turn_t = self.last_elapsed
+            if mouse:
+                self.turn_t = self.last_elapsed
         else:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
 
@@ -2286,6 +2291,8 @@ class QwenAgent:
                 'what you established, and change it where the screenshots now contradict it):\n' + '\n'.join(rows))
 
     def _read_advice(self, out, el, *, allow_actions=True):
+        if not allow_actions:
+            return
         fields = {}
         for line in out.splitlines():
             m = re.match(r'\s*(SCREEN|SCORE|LEARNED|PLAN|MODE|ACT)\s*:\s*(.*)', line)
@@ -2299,9 +2306,8 @@ class QwenAgent:
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
-        if allow_actions:
-            self._ctl_advice(out)
-            self._turn_advice(fields)
+        self._ctl_advice(out)
+        self._turn_advice(fields)
         sc = fields.get('SCORE', '').strip()
         if sc and sc != '?':
             self.scores.append((el, sc[:24]))
@@ -2362,10 +2368,26 @@ class QwenAgent:
         if c.on:
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
         c.on, c.stopped, c.stop_t = False, why, el
+        c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
         if drop:
             self.ctl_note = f'your last controller was dropped: {why}'
             self.ctl = None
+
+    def _ctl_resume(self, same_code=False):
+        c = self.ctl
+        el = self.last_elapsed
+        if not c.on:
+            if c.stopped == 'frozen screen':
+                frame, frozen = self.prev_small, c.frozen_frame
+                if frame is None or frozen is None or np.abs(frame - frozen).mean() < FROZEN_EPS:
+                    self.ctl_events.append(f'ignore resume {el:.1f}s: screen still frozen')
+                    return
+            suffix = ' (same code)' if same_code else ''
+            self.ctl_events.append(f'resume {el:.1f}s{suffix}')
+            c.still = 0
+            c.frozen_frame = None
+        c.on, c.renewed, c.errors = True, el, 0
 
     def _ctl_advice(self, out):
         """The coach's CODE field: none / keep / a new controller."""
@@ -2377,10 +2399,7 @@ class QwenAgent:
         el = self.last_elapsed
         if 'def control' not in rest:
             if head.startswith('keep') and self.ctl is not None:
-                if not self.ctl.on:
-                    self.ctl_events.append(f'resume {el:.1f}s')
-                    self.ctl.still = 0
-                self.ctl.on, self.ctl.renewed, self.ctl.errors = True, el, 0
+                self._ctl_resume()
             elif head.startswith(('none', 'no', 'stop', 'n/a', '-')) and self.ctl is not None:
                 self._ctl_stop('the coach said none', el)
                 self.ctl = None
@@ -2396,10 +2415,7 @@ class QwenAgent:
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
         if self.ctl is not None and self.ctl.src == code:
-            if not self.ctl.on:
-                self.ctl_events.append(f'resume {el:.1f}s (same code)')
-                self.ctl.still = 0
-            self.ctl.on, self.ctl.renewed, self.ctl.errors = True, el, 0
+            self._ctl_resume(same_code=True)
             return
         self.ctl = Controller(fn, code, el)
         self.ctl_note = ''
