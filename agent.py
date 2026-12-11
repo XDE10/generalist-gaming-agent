@@ -1007,6 +1007,20 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
         _sys.settrace(old)
 
 
+def ctl_unlabelled_block(reply):
+    """Recover one trailing Python controller block from a structured coach reply."""
+    if reply.count('```') != 2:
+        return None
+    match = re.search(r'(?ims)^[ \t]*```(?:python|py)[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\s*\Z', reply)
+    if not match or not re.search(r'(?m)^def[ \t]+control[ \t]*\(', match[1]):
+        return None
+    fields = {field[1].upper() for line in reply[:match.start()].splitlines()
+              if (field := _FIELD.match(line))}
+    if 'CODE' in fields or not {'SCREEN', 'PLAN', 'ACT'} <= fields:
+        return None
+    return match[0]
+
+
 def ctl_source(text):
     """The controller code in a coach reply (the part after 'CODE:'), without fences or trailing prose."""
     t = text.strip()
@@ -2392,9 +2406,9 @@ class QwenAgent:
     def _ctl_advice(self, out):
         """The coach's CODE field: none / keep / a new controller."""
         m = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:', out)
-        if not m:
+        rest = out[m.end():] if m else ctl_unlabelled_block(out)
+        if rest is None:
             return
-        rest = out[m.end():]
         head = rest.strip().lower()
         el = self.last_elapsed
         if 'def control' not in rest:
