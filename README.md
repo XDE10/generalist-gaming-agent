@@ -1,15 +1,21 @@
-# Generalist Gaming Agent (GARC / Kaggle) — Project CHIMERA-HKRL
+# Generalist Gaming Agent
 
-离线实时通用网页游戏智能体工程仓（Kaggle [Generalist Gaming Agent](https://www.kaggle.com/competitions/generalist-gaming-agent)）。
+主线以 ozertuu 公开的 0.429 Notebook 为基线。日常只修改 `agent.py`。它保留作者的通用开局、Actor、Coach、控制器和 live/turns 逻辑，已移除四个样例游戏的专用分发。0.429 是作者报告的原版公榜成绩，通用版单独计分。
 
-> **协作说明（给 ChatGPT 6 Pro / 协作者）**：
-> - 本仓仅保存源码、协议核实笔记、架构方案与轻量可视化预览图（`docs/assets/`）。
-> - 官方竞赛数据包（`data/`）、本地录像（`runs/`）与模型权重均在 `.gitignore` 中排除；大体积产物与百款游戏轨迹集统一存放于 Colab / Google Drive。
-> - 阅读入口：先看 [docs/PROTOCOL_FACTS.md](docs/PROTOCOL_FACTS.md)（第一手官方源码核实约束），再看 [docs/ARCHITECTURE_CHIMERA.md](docs/ARCHITECTURE_CHIMERA.md)（三速神经解剖学架构与双提交对赌方案）。
+## 复现一局
 
-## 目录结构
+1. 在 Kaggle Linux 环境中，按 `reference/kernel-metadata.json` 挂载比赛数据、Pennyroyal v2.5.3、缓存、Qwen3.8-Flash-Next W4A16 和 MTP 草稿模型。另挂载 14 游戏练习包 `teddybrown414/gga-practice-pack`，包内有 `gga_practice/` 和 `games.json`。
+2. 按原版 Notebook 的 **Config and common setup** 和 **Launch Qwen3.8-Flash-Next** 两节准备环境、启动服务。准备好官方 SDK 对应的 Playwright Chromium 和录像用 FFmpeg。保留 `CHUNK=8192`、`MAMBA_CACHE=16`，等 `http://127.0.0.1:8001/health` 返回 200。Agent 默认请求模型 `flashnext`，复用已启动的服务。
+3. 在仓库根目录执行以下命令。把 `PACK` 设为练习包的实际挂载目录，每局使用一个新的仓库外输出目录。
 
-- `docs/`：协议第一手核实笔记、CHIMERA-HKRL 架构设计与评审文档、关键帧/HUD 可视化预览（`docs/assets/`）。
-- `src/`：核心运行框架（神经虚拟 Mod、贾维斯 HUD 渲染器、本地 130ms 仲裁器、投机条件分支宏引擎、HKRL 风格局内三模型世界集成等）。
-- `notebooks/`：Kaggle 96GB RTX Pro 6000 步时压测与无网提交入口 Notebook。
-- `data/`（本地忽略）：官方精简竞赛代码与 4 款练习游戏资产（不含 716 MB Linux Chrome `kit/`）。
+```bash
+python evaluate.py --game canvas_cruiser --seed 42 --minutes 5 \
+  --harness-dir /kaggle/input/competitions/generalist-gaming-agent \
+  --pack-dir "$PACK" --out /kaggle/working/gga-runs/canvas-s42-01
+```
+
+比较时固定 SDK、模型服务、游戏、seed 和时长。先看归一化分，再看原始最高分、动作回执、模型回复和录像。练习包的归一化参考值是暂定值，尚无人类实测基线。
+
+## 对照
+
+`reference/` 原样保存作者的 Notebook 和挂载配置。迁入时通用 Agent 的 SHA-256 为 `84f438ad2d39a04d28134c1593a64d1eb653014f659864bbeac5a7d18639ea1f`。旧 CHIMERA 主线保存在 Git 提交 `cc67f172fd3a6ff2b93eef66a0f2708c8d6961c2`。[ozertuu 原作](https://www.kaggle.com/code/ozertuu/gga-agent-0-429)

@@ -1,0 +1,3 @@
+# Preserve the verified snapshot bytes on every platform.
+/agent.py -text
+/reference/* -text
