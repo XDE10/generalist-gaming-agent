@@ -1145,6 +1145,7 @@ class Controller:
     def __init__(self, fn, src, el):
         self.fn, self.src = fn, src
         self.t0 = self.renewed = el
+        self.feedback_from = (el, 0)
         self.mem, self.n, self.errors, self.still = {}, 0, 0, 0
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
@@ -2036,10 +2037,17 @@ class QwenAgent:
                 self.pending_plan = None
                 if fut_epoch == self.game_epoch and advice and self.plan_t is not None and el - self.plan_t <= COACH_STALE_S:
                     self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
+                    if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
+                        self.ctl.feedback_from = (el, self.ctl.n)
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             # turns: ask again once the coach's move has played and the screen has settled
             need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
                          and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
+        if self.ctl is not None and self.ctl.on:
+            observed_from, calls_at_reply = self.ctl.feedback_from
+            # A plan made at the old cadence can still be due on the same frame as a new controller.
+            if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
+                need_plan = False
         if need_plan and self.pending_plan is None and BACKGROUND_COACH.available():
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
