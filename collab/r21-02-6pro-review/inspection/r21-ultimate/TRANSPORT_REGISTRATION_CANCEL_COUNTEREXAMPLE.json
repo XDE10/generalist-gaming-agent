@@ -1,7 +1,0 @@
-{
-  "cancelled_before_response_registered": true,
-  "yielded_after_cancellation": true,
-  "entered_blocking_body_read_after_cancellation": true,
-  "body": "B",
-  "scope": "Deterministic fake Connection:close getresponse registration gap plus a real local socket reader; no network/server."
-}

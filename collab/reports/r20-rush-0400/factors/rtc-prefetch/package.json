@@ -1,6 +1,0 @@
-{
-  "label": "rtc-prefetch",
-  "local_agent_sha256": "ac79fbf887309ef5ff65a3ce2d3bafee4bd8b427da5ace54bfc7bfbef0a24b63",
-  "notebook_sha256": "1002fee8d0872a2a03823f922a1db5add0b8806c5bec5326cad3f105ed5b2f5d",
-  "g4_agent_sha256": "62610ee84f9faeffe678dbbf128d3a013d467014ac0cac400e6a8c2588aac4b9"
-}

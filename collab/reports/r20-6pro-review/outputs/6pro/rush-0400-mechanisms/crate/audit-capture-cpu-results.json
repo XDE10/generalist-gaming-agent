@@ -1,8 +1,0 @@
-{
-  "evidence_state": "CPU 功能验证",
-  "tests_run": 7,
-  "failures": 0,
-  "errors": 0,
-  "passed": true,
-  "scope": "Read-only capture semantics against bounded fake agent; no GPU score or real browser coverage."
-}

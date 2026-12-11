@@ -1,8 +1,0 @@
-test_eagle_accepted_and_raw_value_preserved (test_server.ServerPreflightTests.test_eagle_accepted_and_raw_value_preserved) ... ok
-test_nextn_accepted_and_raw_value_preserved (test_server.ServerPreflightTests.test_nextn_accepted_and_raw_value_preserved) ... ok
-test_unsupported_algorithm_rejected (test_server.ServerPreflightTests.test_unsupported_algorithm_rejected) ... ok
-
-----------------------------------------------------------------------
-Ran 3 tests in 0.004s
-
-OK

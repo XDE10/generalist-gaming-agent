@@ -1,2 +1,0 @@
-{"case_id": "cpu_fixture:one", "arm": "C2_OFF", "status": "COMPLETE", "snapshot_sha256": "c16698dc94c28a73cb2a2bcce48e0976cb2c8818a01f8c21aa4d4c587d3659d5", "output": "SCREEN: synthetic fixture\nCODE: \n```python\ndef control(s):\n    return \"tap ArrowRight\"\n```"}
-{"case_id": "cpu_fixture:one", "arm": "C2_ON", "status": "COMPLETE", "snapshot_sha256": "c16698dc94c28a73cb2a2bcce48e0976cb2c8818a01f8c21aa4d4c587d3659d5", "output": "SCREEN: synthetic fixture\nCODE: \n```python\ndef control(s):\n    return s.grid_explore_step()\n```"}

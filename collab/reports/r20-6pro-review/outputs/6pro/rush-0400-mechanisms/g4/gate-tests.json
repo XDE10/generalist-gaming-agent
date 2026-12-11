@@ -1,8 +1,0 @@
-{
-  "evidence_state": "CPU 功能验证",
-  "scope": "synthetic schema/NaN/hash/identity/denominator rejection; no GPU/browser execution",
-  "tests": 14,
-  "failures": 0,
-  "errors": 0,
-  "passed": true
-}

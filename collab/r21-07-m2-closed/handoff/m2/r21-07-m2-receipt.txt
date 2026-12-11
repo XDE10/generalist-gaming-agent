@@ -1,1 +1,0 @@
-R21-07 M2 PASS: frames=68 zero=2/5 per_frame_centers=ok manifest_scan=ok pair_diag=yes

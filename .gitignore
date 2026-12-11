@@ -31,17 +31,9 @@ access_token
 .DS_Store
 Thumbs.db
 
-# Generated outputs from historical R20/R21 benchmark runs.
-/collab/r21-02-6pro-review/inspection/**/raw_samples.json
-/collab/r21-02-6pro-review/inspection/**/r21_properties.json
-/collab/r21-02-6pro-review/inspection/**/causal.json
-/collab/r21-07-m2-closed/results/frozen-run-*/raw_samples.json
-/collab/r21-07-m2-closed/results/frozen-run-*/m2_report.json
-/collab/r21-07-m2-closed/results/regression-*/*/r21*properties.json
-/collab/r21-07-m2-closed/results/regression-*/*/causal.json
-/collab/r21-07-m2-closed/diagnostics/c2/c2*diagnostic.json
-/collab/r21-07-m2-closed/diagnostics/c2/c2_evidence_parallel_probe*.json
-/collab/r21-07-m2-closed/diagnostics/c2/c2_rect_variant-*-quality.json
-/collab/r21-07-m2-closed/diagnostics/c2/c2-scan-blocks.json
-/collab/reports/r20-6pro-review/outputs/6pro/rush-0400-mechanisms/crate/*-ticks.json
-/collab/reports/r20-6pro-review/outputs/6pro/rush-0400-mechanisms/crate/*-archived-replay-events.json
+# Archived experiment packages (full source snapshot: 46dedd2).
+/collab/r21-02-6pro-review/
+/collab/r21-07-m2-closed/
+/collab/reports/r20-6pro-review/
+/collab/reports/r20-rush-0400/
+/references/gga-0388-stateful-coach/

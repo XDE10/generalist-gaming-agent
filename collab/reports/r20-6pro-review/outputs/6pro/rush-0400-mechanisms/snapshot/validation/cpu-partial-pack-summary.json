@@ -1,9 +1,0 @@
-{
-  "evidence_state": "[CPU 功能验证]",
-  "scope": "exact request constructor on incomplete CPU fixture; not eligible for GPU or scored comparison",
-  "capture_status": "INSUFFICIENT_EVIDENCE",
-  "game_seconds": 18.4,
-  "identical_images": true,
-  "s_seq_frames": 20,
-  "gpu_used": false
-}
