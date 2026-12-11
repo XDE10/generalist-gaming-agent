@@ -2226,7 +2226,9 @@ class QwenAgent:
         # the actor's harm in turn games came from blind clicks and drags, so turns needs a mouse move
         mouse = any(o.get('op') in ('click', 'clicks', 'drag') or (o.get('op') == 'hold' and o.get('buttons'))
                     for o in ops)
-        if mode and mode[0].startswith('turn') and ops and mouse and not busy:
+        # An explicit wait can continue an existing hold, but cannot start one.
+        waiting = self.turn_hold and ops and all(o['op'] == 'wait' for o in ops)
+        if mode and mode[0].startswith('turn') and (mouse or waiting) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             self.turn_t = self.last_elapsed
         else:
