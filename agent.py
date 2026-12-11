@@ -1386,11 +1386,16 @@ def parse_program(text):
                 dy = int(_clamp(int(nums[2]), -2000, 2000))
                 if dy != 0:
                     ops.append({'op': 'scroll', 'xy': xy(0), 'dy': dy})
-            elif verb in ('tap', 'press', 'key') and words:
-                keys = [norm_key(k) for w in words for k in w.split('+')]
-                keys = [k for k in keys if k]
-                n = _clamp(int(nums[0]), 1, 20) if nums else 1
+            elif verb in ('tap', 'press', 'key'):
+                if args and len(args[0]) == 1 and args[0] in '0123456789':
+                    keys = [args[0]]
+                    counts = nums[1:]
+                else:
+                    keys = [norm_key(k) for w in words for k in w.split('+')]
+                    keys = [k for k in keys if k]
+                    counts = nums
                 if len(keys) == 1:
+                    n = _clamp(int(counts[0]), 1, 20) if counts else 1
                     ops.append({'op': 'tap', 'key': keys[0], 'n': n})
                 elif keys:
                     ops.append({'op': 'hold', 'keys': keys, 'buttons': [], 'xy': None, 'ms': 120})
