@@ -1,5 +1,5 @@
-# Standalone pure-generic extraction of ozertuu 0.429 (4 public solvers stripped).
-# Source: D:/Codex/Artifacts/public-intel/ozertuu-gga-agent-0-429/gga-agent-0-429.ipynb
+# Standalone ozertuu 0.429 generic agent (QwenFN + o1 start step).
+# Optional sample-game solvers: GGA_SAMPLE_ROUTES=1 (from reference/gga-agent-0-429.ipynb).
 import os, sys, time, random, warnings, tempfile as _oz_tempfile
 from pathlib import Path
 import numpy as np
@@ -9,6 +9,11 @@ os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
 random.seed(0)
 np.random.seed(0)
 warnings.filterwarnings('ignore')
+
+SAMPLE_ROUTES = os.environ.get('GGA_SAMPLE_ROUTES') == '1'
+_NB_SOLVERS_SHA = 'db9f3f0561d5f506b87dc6c257cc3241f180c9913b980fa34e1f8606a985671d'
+_NB_SOLVERS = Path(__file__).resolve().parent / 'reference' / 'gga-agent-0-429.ipynb'
+_WRITEFILE_SOLVERS = '%%writefile /kaggle/working/solvers/'
 
 _oz_modules_dir = _oz_tempfile.TemporaryDirectory(prefix='gga-ozertuu-0429-o1-')
 _OZ_MODULE_ROOT = Path(_oz_modules_dir.name)
@@ -2491,3 +2496,21 @@ class Agent(TwoTierAgent):
     # what the Play cell prints
     last_action = property(lambda self: self.previous)
     thought_s = property(lambda self: self.step_s)
+
+if SAMPLE_ROUTES:
+    _raw = _NB_SOLVERS.read_bytes()
+    if hashlib.sha256(_raw).hexdigest() != _NB_SOLVERS_SHA:
+        raise RuntimeError('reference notebook sha mismatch')
+    _dest = _OZ_MODULE_ROOT / 'solvers'
+    _dest.mkdir(parents=True, exist_ok=True)
+    for _cell in json.loads(_raw.decode('utf-8'))['cells']:
+        _src = ''.join(_cell.get('source', []))
+        _first, _, _body = _src.partition('\n')
+        if _first.startswith(_WRITEFILE_SOLVERS):
+            (_dest / _first.rsplit('/', 1)[-1]).write_bytes(_body.replace('\r\n', '\n').encode('utf-8'))
+    from solvers.dispatch import Agent as Dispatch
+    _StartStepAgent = Agent
+
+    class Agent(Dispatch):
+        def __init__(self):
+            super().__init__(fallback=_StartStepAgent())

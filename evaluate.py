@@ -21,7 +21,8 @@ import urllib.request
 import urllib.response
 from pathlib import Path
 
-AGENT_PATH = Path(__file__).resolve().with_name("agent.py")
+ROOT = Path(__file__).resolve().parent
+AGENT_PATH = ROOT / "agent.py"
 SDK = ("game.py", "protocol.py", "inputs.py", "lockstep.py", "scoring.py", "runner.py")
 PACK_META = ("pack.json", "games.json", "manifest.json")
 PACK_PRACTICE = ("gga_practice/readers.json", "gga_practice/install.py")
@@ -65,6 +66,11 @@ def _shutdown_coach(mod) -> None:
         pool.shutdown(wait=True)
 
 
+def _published_sdk_sample(harness: Path, game_id: str) -> bool:
+    registry = json.loads((harness / "games.json").read_bytes())
+    return bool(registry["games"].get(game_id, {}).get("published"))
+
+
 def _wire_unmatched(wire: Path) -> list[int]:
     if not wire.is_dir():
         return []
@@ -75,12 +81,16 @@ def _wire_unmatched(wire: Path) -> list[int]:
 
 
 def _agent_log_fields(agent) -> dict:
-    gem = getattr(agent, "gemma", None)
+    solver = getattr(agent, "solver", None)
+    core = solver if solver is not None else agent
+    is_generic = solver is None or solver is getattr(agent, "fallback", None)
+    gem = getattr(core, "gemma", None)
     ctl = getattr(gem, "ctl", None) if gem is not None else None
     return {
-        "on_menu": getattr(agent, "on_menu", None),
+        "on_menu": getattr(core, "on_menu", None),
         "ctl_on": bool(getattr(ctl, "on", False)) if ctl is not None else False,
         "turn_hold": getattr(gem, "turn_hold", None) if gem is not None else None,
+        "active_solver": "generic" if is_generic else type(solver).__module__.rsplit(".", 1)[-1],
     }
 
 
@@ -126,8 +136,11 @@ def _chat_wire(wire: Path, chat_url: str, agent_mod):
 
 def run_eval(args: argparse.Namespace) -> dict:
     out = Path(args.out).resolve()
-    out.mkdir(parents=True, exist_ok=False)
     pack, harness = Path(args.pack_dir).resolve(), Path(args.harness_dir).resolve()
+    if (ROOT / ".git").exists() and out.is_relative_to(ROOT):
+        raise ValueError("Choose an output directory outside the Git checkout")
+    published_sample = _published_sdk_sample(harness, args.game)
+    out.mkdir(parents=True, exist_ok=False)
     _runtime_env(args.seed)
     gga = harness / "gga"
     digests = {
@@ -149,17 +162,23 @@ def run_eval(args: argparse.Namespace) -> dict:
     stats = {"requests": 0, "responses": 0, "http_errors": 0, "unmatched": []}
     frames = actions_ok = 0
     twin_dir = None
+    unscored = False
     t0 = time.monotonic()
     try:
         sys.path.insert(0, str(pack))
         from gga_practice.install import install
 
         twin_dir = Path(tempfile.mkdtemp(prefix="gga_eval_"))
-        install(harness=harness, target=twin_dir, games=[args.game], include_samples=False, as_hidden=True)
+        if published_sample:
+            install(harness=harness, target=twin_dir, games=[], include_samples=True, as_hidden=False)
+        else:
+            install(harness=harness, target=twin_dir, games=[args.game], include_samples=False, as_hidden=True)
         from gga.game import Game
         from gga.protocol import Action, EpisodeEnded
 
         mod = _import_agent(AGENT_PATH)
+        sample_routes = bool(getattr(mod, "SAMPLE_ROUTES", False))
+        result["sample_routes"] = sample_routes
         chat_url = str(getattr(mod, "FLASH_URL", "")).rstrip("/") + "/v1/chat/completions"
         result["model"] = {
             "flash_url": getattr(mod, "FLASH_URL", None),
@@ -169,7 +188,9 @@ def run_eval(args: argparse.Namespace) -> dict:
         cfg_blob = json.dumps(
             {
                 "game": args.game, "seed": args.seed, "minutes": args.minutes,
-                "hashes": digests, "model": result["model"], "as_hidden": True,
+                "hashes": digests, "model": result["model"],
+                "sample_routes": sample_routes, "published_sample": published_sample,
+                "as_hidden": not published_sample,
             },
             sort_keys=True, ensure_ascii=False, default=str,
         )
@@ -185,6 +206,8 @@ def run_eval(args: argparse.Namespace) -> dict:
             wall_cap = max(float(args.minutes) * 60.0 + 90.0, 90.0)
             game = Game(args.game, video_dir=str(video_dir))
             game.initialize({"minutes": float(args.minutes), "wall_s": wall_cap})
+            unscored = published_sample and game.reader is None
+            result["unscored"] = unscored
             tools = game.tools()
             next_frame_s = 0.0
             for _ in range(int(args.minutes * 60 * 10) + 500):
@@ -227,7 +250,10 @@ def run_eval(args: argparse.Namespace) -> dict:
                         break
                     result["protocol_errors"] += 1
             game.stop()
-        result.update(video=game.video, score=game.get_score(), raw_best=game.best_value)
+        if unscored:
+            result.update(video=game.video, score=None, raw_best=None)
+        else:
+            result.update(video=game.video, score=game.get_score(), raw_best=game.best_value)
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-1200:]}"
     finally:
@@ -261,7 +287,10 @@ def run_eval(args: argparse.Namespace) -> dict:
             reasons.append("wire_unmatched")
         result["fail_reasons"] = reasons
         result["wire"] = stats
-        result["ok"] = not reasons and result.get("score") is not None and int(result.get("steps") or 0) > 0
+        if result.get("unscored"):
+            result["ok"] = not reasons and int(result.get("steps") or 0) > 0
+        else:
+            result["ok"] = not reasons and result.get("score") is not None and int(result.get("steps") or 0) > 0
         if trace is not None:
             trace.close()
         (out / "RESULT.json").write_text(json.dumps(result, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")

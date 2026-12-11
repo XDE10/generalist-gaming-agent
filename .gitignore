@@ -30,3 +30,8 @@ kaggle.json
 access_token
 .DS_Store
 Thumbs.db
+
+# Local experiment outputs
+/artifacts/
+/outputs/
+*.log
