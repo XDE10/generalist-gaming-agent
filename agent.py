@@ -163,7 +163,7 @@ class FlashNextBackend:
         user = {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': self._data_url(im)}}
                                             for im in images] + [{'type': 'text', 'text': text}]}
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
-                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': COACH_THINK + int(max_new),
+                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 1800, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
         global CONVO_THINK_IN_CONTENT
@@ -189,13 +189,35 @@ class FlashNextBackend:
             convo.tokens = 10 ** 9
             raise
         msg = ch.get('message') or {}
-        out = re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip()
-        thought = (msg.get('reasoning_content') or '').strip()
+        raw = msg.get('content') or ''
+        thought, marker, out = raw.partition('</think>')
+        if marker:
+            thought = thought.removeprefix('<think>').strip()
+            out = out.strip()
+        else:
+            thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
         COACH_STATS['calls'] += 1
+        size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+        if ch.get('finish_reason') == 'length' and raw:
+            if not marker:
+                thought = raw.removeprefix('<think>').strip()
+            suffix = '' if marker else '\n</think>\n\nSCREEN:'
+            resume = dict(body, continue_final_message=True, max_tokens=int(max_new),
+                          messages=body['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
+            try:
+                ch2, usage2 = self._post_full(resume, 60)
+            except (OSError, TimeoutError):
+                COACH_STATS['errors'] += 1
+            else:
+                COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes', 0) + 1
+                thought = (thought if marker else raw.removeprefix('<think>')).strip()
+                prefix = raw.partition('</think>')[2].lstrip() if marker else 'SCREEN:'
+                out = (prefix + ((ch2.get('message') or {}).get('content') or '')).strip()
+                ch, usage = ch2, usage2
+                size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
         COACH_STATS['think_chars'] += len(thought)
         COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
-        size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
