@@ -1331,6 +1331,8 @@ _NUM = re.compile(r'^-?\d+(?:\.\d+)?$')
 
 def norm_key(tok):
     t = tok.strip().strip('"\'`.,:[]{}()')
+    if t != '*':
+        t = t.strip('*')
     if not t:
         return None
     low = t.lower()
@@ -1362,22 +1364,33 @@ _VERBS = {'click', 'lclick', 'rclick', 'rightclick', 'dblclick', 'doubleclick', 
           'drag', 'swipe', 'scroll', 'wheel', 'tap', 'press', 'key', 'hold', 'keys', 'wait', 'sleep', 'idle', 'clear', 'type', 'skip', 'noop'}
 
 
+def _command_line(line):
+    line = re.sub(r'^[*-][ \t]+', '', line.strip())
+    if line.startswith('**') and line.endswith('**'):
+        line = line[2:-2].strip()
+    return line
+
+
 def _pick_line(text):
-    text = text.replace('`', ' ').replace('*', ' ')
-    m = re.search(r'ACT\s*:\s*([^\n]*)', text)
+    text = text.replace('`', ' ')
+    m = re.search(r'\bACT[ \t]*\*{0,2}[ \t]*(?::\*{0,2})[ \t]*([^\r\n]*)', text)
     if m and m.group(1).strip():
-        return m.group(1)
-    for line in text.splitlines():
+        return _command_line(m.group(1))
+    for raw in text.splitlines():
+        line = _command_line(raw)
         words = line.replace(';', ' ').split()
         if words and words[0].lower().rstrip(':') in _VERBS:
             return line
-    return text.splitlines()[0] if text.strip() else ''
+    return _command_line(text.splitlines()[0]) if text.strip() else ''
 
 
 def parse_program(text):
     ops = []
     for part in re.split(r'[;|]', _pick_line(text)):
-        toks = re.sub(r'[,()=]', ' ', part).split()
+        keyboard = re.match(r'^\s*(?:tap|press|key|hold|keys)\b', part, re.I)
+        # In keyboard commands, a bare "=" (including in a chord) is a key.
+        separators = r'[,()]|(?<=\w)=|=(?=\w)' if keyboard else r'[,()=]'
+        toks = re.sub(separators, ' ', part).split()
         if not toks:
             continue
         verb = toks[0].lower().rstrip(':')
