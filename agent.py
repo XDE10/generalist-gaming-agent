@@ -1914,6 +1914,81 @@ DIFF_EPS = 24            # CHANGES image: a pixel changed when a channel moved b
 DIFF_MIN_SHARE = 0.0005  # ... and the image is left out when fewer than this share of pixels changed
 
 
+def _turn_pixels(before, near, after, src, dst):
+    """Measure appearance, never game success. Coordinates are pixels in one stable crop."""
+    facts = dict(src='UNKNOWN', dst='UNKNOWN', delta='UNKNOWN', outcome='UNKNOWN')
+    if not src or before.size != after.size:
+        return facts
+    a, b = (np.asarray(x.convert('L')) for x in (before, after))
+    h, w = a.shape
+    r = max(6, round(min(h, w) / 20))
+
+    def patch(im, pt, rad):
+        x, y = pt
+        return im[max(0, y-rad):y+rad+1, max(0, x-rad):x+rad+1]
+
+    for label, pt in [('src', src), ('dst', dst)]:
+        if pt and 0 <= pt[0] < w and 0 <= pt[1] < h:
+            diff = patch(a, pt, r//2).astype('int16') - patch(b, pt, r//2)
+            facts[label] = round(float((np.abs(diff) > 32).mean()), 3)
+    if not dst or near is None or near.size != before.size or facts['src'] in ('UNKNOWN', 0):
+        return facts
+    try:
+        import cv2 as cv
+    except ImportError:
+        return facts
+    roi = patch(a, src, r)
+    if roi.shape != (2*r+1, 2*r+1):
+        return facts
+    edge = np.concatenate((roi[0], roi[-1], roi[1:-1, 0], roi[1:-1, -1]))
+    bg = np.median(edge)
+    mask = np.abs(roi.astype('float32') - bg) > max(32, 3*np.median(np.abs(edge-bg)))
+    _, _, stats, centers = cv.connectedComponentsWithStats(mask.astype('uint8'))
+    objects = []
+    for (x, y, width, height, n), (u, v) in zip(stats[1:], centers[1:]):
+        size = max(width, height)
+        if (min(x, y) and x+width < len(roi) and y+height < len(roi) and n >= 12
+                and n >= width*height*.4 and size <= 3*min(width, height)
+                and _math.hypot(u-r, v-r) <= size*.9):
+            objects.append(((src[0]+round(u-r), src[1]+round(v-r)), _math.ceil(.75*size)))
+    if len(objects) != 1:
+        return facts
+    (x, y), d = objects[0]
+    template = patch(a, (x, y), d)
+    if template.shape != (2*d+1, 2*d+1):
+        return facts
+
+    def locate(im):
+        matches = cv.matchTemplate(im, template, cv.TM_CCOEFF_NORMED)
+        _, best, _, p = cv.minMaxLoc(matches)
+        cv.circle(matches, p, d, -1, -1)
+        if best >= .68 and best - cv.minMaxLoc(matches)[1] >= .10:
+            return (p[0]+d, p[1]+d)
+
+    pos = locate(b)
+    if not pos or pos == (x, y) or locate(a) != (x, y):
+        return facts
+    prior = locate(np.asarray(near.convert('L')))
+    if prior and _math.dist(prior, pos) <= d/2:
+        dx, dy = pos[0]-x, pos[1]-y
+        # A camera pan carries the same patch. Abstain if its translation
+        # also explains the surrounding scene better than a stationary world.
+        u, v = max(0, -dx), max(0, -dy)
+        stopx, stopy = min(w, w-dx), min(h, h-dy)
+        sample = np.s_[v:stopy:3, u:stopx:3]
+        a0 = a[sample]
+        same = cv.absdiff(a0, b[sample])
+        moved = cv.absdiff(a0, b[v+dy:stopy+dy:3, u+dx:stopx+dx:3])
+        for pt in [(x, y), pos, (x-dx, y-dy)]:
+            center = ((pt[0]-u)//3, (pt[1]-v)//3)
+            for residual in (same, moved):
+                cv.circle(residual, center, d, 0, -1)
+        if np.count_nonzero(moved > 32) < np.count_nonzero(same > 32):
+            return facts
+        facts['delta'] = [dx, dy]
+    return facts
+
+
 class QwenAgent:
     def __init__(self):
         self.last_elapsed = float('inf')
@@ -1937,6 +2012,7 @@ class QwenAgent:
         self.convo = CoachConvo()
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
+        self.turn_window = self.effect_receipt = None
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
         self.last_prog_s = 0.0
         self.release_ctl = False
@@ -2050,6 +2126,11 @@ class QwenAgent:
             self.seq_refusals = 0
 
         self._update_crop(frame, W, H)
+        if self.turn_window is not None:
+            if self.turn_hold:
+                self._observe_turn(obs, receipt, W, H)
+            else:
+                self.turn_window = None
         if delta > BIG_CHANGE:
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
@@ -2156,6 +2237,10 @@ class QwenAgent:
                 self.mode = 'turn'
                 self.turn_moves += 1
                 act = self._send(ops, W, H, el, skey)
+                p = act.params or {}
+                self.turn_window = dict(seq=self.turn_moves, tool=act.tool, box=(self.box, self.fbox, W, H),
+                                        src=(p['x'], p['y']) if act.tool in ('drag', 'click') else None,
+                                        dst=(p['x2'], p['y2']) if act.tool == 'drag' else None)
                 self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
                 return act, 0.0
             else:
@@ -2312,7 +2397,73 @@ class QwenAgent:
         text.append('The screenshot is NOW. Your commands:')
         return '\n'.join(text)
 
+    def _observe_turn(self, obs, receipt, W, H):
+        # The SDK picture at receipt.frame precedes that grid point's input.
+        w = self.turn_window
+        f = obs.frame
+        if w is None or w.get('reason'):
+            return
+        if (not receipt.get('ok') or receipt.get('frame') != f or f is None
+                or any(receipt.get(k) for k in ('error', 'notice', 'dropped', 'replaced'))
+                or w['seq'] != self.turn_moves or w['box'] != (self.box, self.fbox, W, H)):
+            w['reason'] = 'unverified'
+            return
+        if 'apply' not in w:
+            if receipt.get('tool') != w['tool'] or w['tool'] == 'skip':
+                w['reason'] = 'not-applied'
+                return
+            w.update(apply=f, before=obs.image, at=obs.elapsed_s)
+            # The last program element can live until the watchdog. Only count
+            # steps that actually hold an input. Never infer release from latency.
+            ends = [s['end_frame'] for s in obs.program if s['buttons'] or s['keys']]
+            if not ends or obs.program[-1]['buttons'] or obs.program[-1]['keys']:
+                w['reason'] = 'unbounded'
+                return
+            w['release'] = max(ends)
+        elif receipt.get('tool') != 'skip' or f <= w['seen']:
+            w['reason'] = 'intervened'
+            return
+        w['seen'] = f
+        if (f > w['release'] and not obs.program_left_s
+                and not obs.held.get('buttons') and not obs.held.get('keys')):
+            w['near'], w['now'] = w.get('now'), (f, obs.image)
+        else:
+            w['now'] = None
+
+    def _turn_evidence(self, imgs):
+        w, self.turn_window = self.turn_window or {}, None
+        r = self.effect_receipt = {k: w.get(k) for k in ('seq', 'tool', 'apply', 'release')}
+        r.update(src='UNKNOWN', dst='UNKNOWN', delta='UNKNOWN', outcome='UNKNOWN',
+                 observed=w.get('seen'), reason=w.get('reason', 'incomplete'))
+        if (w.get('reason') or not w.get('now') or not w.get('near')
+                or w['now'][0] != w['seen'] or w['seq'] != self.turn_moves
+                or not w['apply'] <= w['release'] < w['near'][0] < w['seen']):
+            return 'Turn effect UNKNOWN.'
+        before = Image.open(io.BytesIO(w['before'])).convert('RGB')
+        # Replace the historical picture, never append a picture.
+        if len(imgs) >= 2:
+            imgs[-2] = (w['at'], self._view(before))
+        r.update(reason='window', near=w['near'][0])
+        if self.turn_still < 3:
+            r['reason'] = 'still-moving'
+        elif w['src']:
+            box, crop, W, H = w['box']
+            x0, y0, x1, y1 = box or (0, 0, W, H)
+            a, b, c = [im.crop(crop) if crop else im for im in
+                       (before, *(Image.open(io.BytesIO(w[k][1])).convert('RGB') for k in ('near', 'now')))]
+            def local(xy):
+                if xy and x0 <= xy[0] < x1 and y0 <= xy[1] < y1:
+                    return (round((xy[0]-x0)*(a.width-1)/max(1, x1-x0-1)),
+                            round((xy[1]-y0)*(a.height-1)/max(1, y1-y0-1)))
+            r.update(_turn_pixels(a, b, c, local(w['src']), local(w['dst'])))
+            if r['delta'] != 'UNKNOWN':
+                r['grid_delta'] = [round(999*n/max(1, size-1)) for n, size in zip(r['delta'], a.size)]
+        return (f"Turn #{r['seq']} {r['tool']} frames {r['apply']}/{r['release']}/{r['observed']} "
+                f"source/end change fractions {r['src']}/{r['dst']} "
+                f"screen-grid displacement {r.get('grid_delta', 'UNKNOWN')} outcome UNKNOWN.")
+
     def _plan_request(self, info, el, refused):
+        self.effect_receipt = None
         imgs = self._plan_images(el)
         if self.convo.turns:
             imgs = imgs[-2:]      # earlier screenshots are already in the conversation
@@ -2330,8 +2481,7 @@ class QwenAgent:
         if w:
             text.append('WARNING: ' + w)
         if self.turn_hold:
-            t = (f'MODE turns: only your ACT lines play ({self.turn_moves} moves so far); nothing else touched '
-                 'the game since your last reply.')
+            t = f'MODE turns: {self.turn_moves} programs sent.'
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
@@ -2348,8 +2498,15 @@ class QwenAgent:
                 except Exception as e:
                     print('death frame error:', repr(e)[:120])
             self.big_before = None
-        ages = ', '.join(f'{el - t:.0f} s ago' for t, _ in imgs[:-1])
         diff = self._diff_image(imgs[-2][1], imgs[-1][1]) if len(imgs) >= 2 else None
+        if self.turn_hold:
+            # The baseline's optional CHANGES slot is a strict ceiling, including
+            # static scenes. A missing observation cannot be called unchanged.
+            slot, diff = diff is not None, None
+            text.append(self._turn_evidence(imgs))
+            if slot and self.effect_receipt['reason'] == 'window':
+                diff = self._diff_image(imgs[-2][1], imgs[-1][1])
+        ages = ', '.join(f'{el - t:.0f} s ago' for t, _ in imgs[:-1])
         if diff is not None:
             text.append(f'Screenshots: {ages + ", " if ages else ""}and NOW, then a CHANGES image: the pixels '
                         'that changed from the screenshot before NOW to NOW in their own colours, everything '
@@ -2357,7 +2514,7 @@ class QwenAgent:
             imgs = imgs + [(el, diff)]
         else:
             text.append(f'Screenshots: {ages + ", " if ages else ""}and NOW (last).'
-                        + (' Nothing changed between the last two.' if len(imgs) >= 2 else ''))
+                        + (' Nothing changed between the last two.' if len(imgs) >= 2 and not self.turn_hold else ''))
         self._convo_trim(info, el)
         return (SYSTEM_PLAN, [im for _, im in imgs], '\n'.join(text), 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
