@@ -1,4 +1,4 @@
-# Standalone ozertuu 0.429 generic agent (QwenFN + o1 start step).
+# Standalone generalist agent derived from ozertuu 0.429 (QwenFN).
 # Optional sample-game solvers: GGA_SAMPLE_ROUTES=1 (from reference/gga-agent-0-429.ipynb).
 import os, sys, time, random, warnings, tempfile as _oz_tempfile
 from pathlib import Path
@@ -15,17 +15,10 @@ _NB_SOLVERS_SHA = 'db9f3f0561d5f506b87dc6c257cc3241f180c9913b980fa34e1f8606a9856
 _NB_SOLVERS = Path(__file__).resolve().parent / 'reference' / 'gga-agent-0-429.ipynb'
 _WRITEFILE_SOLVERS = '%%writefile /kaggle/working/solvers/'
 
-_oz_modules_dir = _oz_tempfile.TemporaryDirectory(prefix='gga-ozertuu-0429-o1-')
-_OZ_MODULE_ROOT = Path(_oz_modules_dir.name)
-for _oz_name, _oz_src in {'o1_perception': b'"""Generic perception from pixels, with no model: one Scene per frame.\n\nA Scene is the frame reduced to GRID cells. From it, code answers four questions:\n  - did the screen change (colour_signature / signature_distance: scrolling keeps it, a new screen changes it);\n  - is this a known menu screen (ink_match: do the menu\'s non-background cells still show);\n  - where are the things that stand out (salient: rare-colour blobs);\n  - where is a named colour, and which way is it from the player (colour cells, direction_keys).\nIt knows no game and no object, only colours and positions.\n"""\nimport colorsys\nimport io\nfrom collections import Counter\n\nfrom PIL import Image\n\n# Tuning numbers, in one block.\nGRID = (96, 60)                # the frame is reduced to this many cells\nRARE_SHARE = 0.04              # a colour bucket covering less of the frame than this is "rare" (salient)\nCENTRE_HOLE = 0.06             # salient-near ignores blobs closer to the centre than this (the player itself)\nINK_SHARE = 0.10               # a colour bucket covering less of the frame than this is layout ("ink")\nMIN_INK = 0.01                 # a frame with less non-background than this has no layout to match\nPLAYER_HOLE = 0.06             # cells this close to the player are the player, when it shares the colour\nTOUCH = 0.025                  # closer than this to a colour counts as on it: no key is pressed\nAXIS_SHARE = 0.4               # an axis gets a key when its part of the direction is at least this share\n\nCOLOURS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white", "black")\n# hue limits as shares of the colour circle: orange from 15 degrees, yellow from 45, green from 68, cyan from 165 ...\n_HUES = ((0.042, "red"), (0.125, "orange"), (0.19, "yellow"), (0.46, "green"), (0.53, "cyan"), (0.70, "blue"),\n         (0.80, "purple"), (0.93, "pink"), (1.01, "red"))\n\n\ndef colour_name(r, g, b):\n    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)\n    if v < 0.16:\n        return "black"\n    if s < 0.18:\n        return "white" if v > 0.85 else None\n    if s < 0.35 or v < 0.3:\n        return None\n    return next(name for limit, name in _HUES if h < limit)\n\n\nclass Scene:\n    def __init__(self, jpeg):\n        image = Image.open(io.BytesIO(jpeg))\n        image.draft("RGB", (GRID[0] * 4, GRID[1] * 4))      # the JPEG decoder does most of the shrinking\n        # NEAREST keeps a thin line\'s own colour; averaging would blend it into the background\n        self.pixels = list(image.convert("RGB").resize(GRID, Image.NEAREST).getdata())\n        self.buckets = [(r >> 5, g >> 5, b >> 5) for r, g, b in self.pixels]\n        self._counts = Counter(self.buckets)\n        self.background = self._counts.most_common(1)[0][0]\n        self._signature = self._salient = self._colours = self._ink = None\n\n    # ---- did the screen change ----\n    def signature(self):\n        if self._signature is None:\n            counts = Counter((r >> 1, g >> 1, b >> 1) for r, g, b in self.buckets)    # 64 buckets\n            self._signature = {k: n / len(self.buckets) for k, n in counts.items()}\n        return self._signature\n\n    def distance(self, other):\n        a, b = self.signature(), other.signature()\n        return sum(abs(a.get(k, 0) - b.get(k, 0)) for k in set(a) | set(b)) / 2\n\n    # ---- is this a known menu screen ----\n    def ink(self):\n        """The cells that make up the screen\'s layout: text, buttons, small objects. Large even areas\n        (the background, a page margin around the canvas) are left out: they stay when the menu goes."""\n        if self._ink is None:\n            limit = INK_SHARE * len(self.buckets)\n            self._ink = [i for i, bucket in enumerate(self.buckets) if self._counts[bucket] < limit]\n        return self._ink\n\n    def ink_match(self, menu):\n        """Share of `menu`\'s non-background cells that this frame still shows; 0 when the menu has no layout."""\n        ink = menu.ink()\n        if len(ink) < MIN_INK * len(menu.buckets):\n            return 0.0\n        return sum(self.buckets[i] == menu.buckets[i] for i in ink) / len(ink)\n\n    # ---- what stands out ----\n    def _blobs(self, wanted):\n        cols, rows = GRID\n        blobs, seen = [], set()\n        for start in range(len(wanted)):\n            if not wanted[start] or start in seen:\n                continue\n            stack, cells = [start], []\n            seen.add(start)\n            while stack:\n                cell = stack.pop()\n                cells.append(cell)\n                x, y = cell % cols, cell // cols\n                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):\n                    neighbour = ny * cols + nx\n                    if 0 <= nx < cols and 0 <= ny < rows and wanted[neighbour] and neighbour not in seen:\n                        seen.add(neighbour)\n                        stack.append(neighbour)\n            blobs.append((len(cells), sum(c % cols + 0.5 for c in cells) / len(cells) / cols,\n                          sum(c // cols + 0.5 for c in cells) / len(cells) / rows))\n        return blobs\n\n    def salient(self):\n        """{\'salient-near\': (x, y), \'salient-big\': (x, y)} as frame fractions; {} when nothing stands out."""\n        if self._salient is None:\n            limit = RARE_SHARE * len(self.buckets)\n            blobs = self._blobs([self._counts[b] < limit for b in self.buckets])\n            out = {}\n            if blobs:\n                out["salient-big"] = max(blobs)[1:]\n                away = [(((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5, x, y) for _, x, y in blobs]\n                away = [blob for blob in away if blob[0] >= CENTRE_HOLE]\n                if away:\n                    out["salient-near"] = min(away)[1:]\n            self._salient = out\n        return self._salient\n\n    # ---- named colours ----\n    def colours(self):\n        """{colour name: [(x, y), ...]} cell centres as frame fractions; the background colour is left out."""\n        if self._colours is None:\n            cols, rows = GRID\n            out = {}\n            for i, (pixel, bucket) in enumerate(zip(self.pixels, self.buckets)):\n                if bucket == self.background:\n                    continue\n                name = colour_name(*pixel)\n                if name:\n                    out.setdefault(name, []).append(((i % cols + 0.5) / cols, (i // cols + 0.5) / rows))\n            self._colours = out\n        return self._colours\n\n    def player(self, colour, previous):\n        """The player\'s position: the cell of `colour` nearest where it was (the centre at first)."""\n        anchor = previous or (0.5, 0.5)\n        cells = self.colours().get(colour) if colour else None\n        if not cells:\n            return anchor\n        near = min(cells, key=lambda c: (c[0] - anchor[0]) ** 2 + (c[1] - anchor[1]) ** 2)\n        group = [c for c in cells if abs(c[0] - near[0]) < 0.04 and abs(c[1] - near[1]) < 0.06]\n        return (sum(c[0] for c in group) / len(group), sum(c[1] for c in group) / len(group))\n\n    def nearest(self, colour, origin, hole=0.0):\n        """(distance, dx, dy) from `origin` to the nearest cell of `colour`, or None when it is not on screen.\n        Cells closer than `hole` are left out: the player\'s own cells, when it has that colour."""\n        cells = self.colours().get(colour)\n        if cells and hole:\n            cells = [c for c in cells if (c[0] - origin[0]) ** 2 + (c[1] - origin[1]) ** 2 >= hole * hole]\n        if not cells:\n            return None\n        x, y = min(cells, key=lambda c: (c[0] - origin[0]) ** 2 + (c[1] - origin[1]) ** 2)\n        dx, dy = x - origin[0], y - origin[1]\n        return ((dx * dx + dy * dy) ** 0.5, dx, dy)\n\n\ndef direction_keys(dx, dy, keys4):\n    """The direction keys for a move along (dx, dy); keys4 is (left, right, up, down)."""\n    length = (dx * dx + dy * dy) ** 0.5\n    if length < TOUCH:\n        return []\n    left, right, up, down = keys4\n    out = []\n    if abs(dx) >= AXIS_SHARE * length:\n        out.append(right if dx > 0 else left)\n    if abs(dy) >= AXIS_SHARE * length:\n        out.append(down if dy > 0 else up)\n    return out\n', 'o1_actions': b'"""The generic action library for the two-tier agent, and the input state that plays it.\n\nNothing here knows a game. An option is one line of a small fixed grammar:\n\n    wait                       let go of every key and button\n    hold K | hold K1+K2        keep these keys down (the mouse stays as it is)\n    tap K                      press K once (keys already held stay held)\n    aim T                      move the pointer to T, no button (the keys stay as they are)\n    fire T                     pointer at T with the left button held (the keys stay as they are)\n    click T                    one left click at T\n    toward C | away C          move toward / away from the nearest thing of colour C, with the direction\n                               keys the controls name (code finds the colour and the player in the frame)\n\n    T is a region (top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right),\n    a position "X%,Y%" (across, down), or a salient target found in the frame by code:\n    salient-near (the rare-colour blob nearest the screen centre) or salient-big (the largest one).\n    C is a colour name from o1_perception.COLOURS.\n\nKeys and mouse are two channels: a key option does not release the mouse and a mouse option does\nnot release the keys. That lets a picker that returns one option per step fly and fire at once.\nThe 255 options of the host\'s Drex Max starter are also built here, with the starter\'s own\nlabels and the starter\'s own actions, for the full-action-set arms.\n"""\nimport re\nfrom dataclasses import dataclass, field\n\nfrom gga.protocol import Action, normalize_key, valid_key\nfrom o1_perception import COLOURS, PLAYER_HOLE, direction_keys\n\nMAX_OPTIONS = 16\nREGIONS = {\n    "top-left": (1 / 6, 1 / 6), "top": (1 / 2, 1 / 6), "top-right": (5 / 6, 1 / 6),\n    "left": (1 / 6, 1 / 2), "center": (1 / 2, 1 / 2), "right": (5 / 6, 1 / 2),\n    "bottom-left": (1 / 6, 5 / 6), "bottom": (1 / 2, 5 / 6), "bottom-right": (5 / 6, 5 / 6),\n}\nSALIENT = ("salient-near", "salient-big")\nMOUSE_KINDS = ("aim", "fire", "click")\n\n@dataclass(frozen=True)\nclass Option:\n    label: str                 # the grammar line; this is what a picker sees\n    kind: str                  # wait | hold | tap | aim | fire | click | toward | away | starter_hold | starter_click\n    keys: tuple = ()\n    target: object = None      # (x_frac, y_frac), a SALIENT name, or a colour name for toward / away\n    note: str = ""             # the orchestrator\'s few words on what the option is for\n\n\n@dataclass\nclass Plan:\n    goal: str\n    options: list\n    source: str                       # which orchestrator wrote it, or "default" / "fixed"\n    latency_s: float = 0.0\n    raw: str = ""\n    rejected: list = field(default_factory=list)   # reply lines that are not in the library\n    screen: str = ""                  # the text the orchestrator read on the screen\n    phase: str = ""                   # menu | playing | gameover | "" (not said)\n    player: str = ""                  # the player\'s colour, "" when unknown\n    targets: dict = field(default_factory=dict)    # colour -> follow | take | avoid\n\n\ndef parse_option(line):\n    """One grammar line -> Option, or None when the line is not in the library."""\n    text = line.strip().strip("-*\xe2\x80\xa2`\'\\" \\t")\n    text = re.sub(r"^\\d+[.)]\\s*", "", text)\n    note = ""\n    if "|" in text:\n        text, note = (part.strip() for part in text.split("|", 1))\n    words = text.split(None, 1)\n    if not words:\n        return None\n    kind = words[0].lower().rstrip(":")\n    kind = {"press": "tap", "move": "toward", "avoid": "away", "shoot": "fire"}.get(kind, kind)\n    rest = words[1].strip() if len(words) > 1 else ""\n    if kind == "wait" and not rest:\n        return Option("wait", "wait", note=note[:80])\n    if kind in ("hold", "tap"):\n        keys = [normalize_key(k) for k in re.split(r"\\s*\\+\\s*|\\s+and\\s+|\\s*,\\s*", rest) if k.strip()]\n        if not keys or len(keys) > (1 if kind == "tap" else 3) or not all(valid_key(k) for k in keys):\n            return None\n        if len(set(keys)) != len(keys):\n            return None\n        return Option(f"{kind} {\'+\'.join(keys)}", kind, keys=tuple(keys), note=note[:80])\n    if kind in ("toward", "away"):\n        colour = rest.lower().replace("the ", "").strip()\n        colour = {"gray": "white", "grey": "white", "violet": "purple", "magenta": "pink"}.get(colour, colour)\n        return Option(f"{kind} {colour}", kind, target=colour, note=note[:80]) if colour in COLOURS else None\n    if kind in MOUSE_KINDS:\n        target = rest.lower().replace(" ", "")\n        if target in ("centre", "middle"):\n            target = "center"\n        if target in REGIONS or target in SALIENT:\n            return Option(f"{kind} {target}", kind, target=REGIONS.get(target, target), note=note[:80])\n        match = re.fullmatch(r"(\\d{1,3})%?,(\\d{1,3})%?", target)\n        if match:\n            x, y = (min(max(int(v), 2), 98) for v in match.groups())\n            return Option(f"{kind} {x}%,{y}%", kind, target=(x / 100, y / 100), note=note[:80])\n    return None\n\n\ndef parse_options(lines):\n    """Grammar lines -> at most MAX_OPTIONS distinct options, in the order given."""\n    seen, out = set(), []\n    for line in lines:\n        option = parse_option(line)\n        if option and option.label not in seen:\n            seen.add(option.label)\n            out.append(option)\n        if len(out) == MAX_OPTIONS:\n            break\n    return out\n\n\n# ---- the first list, before the orchestrator has answered: read from the controls text ----\n\n_KEY_WORDS = {\n    "space": ["Space"], "spacebar": ["Space"], "enter": ["Enter"], "return": ["Enter"],\n    "shift": ["Shift"], "escape": ["Escape"], "tab": ["Tab"], "ctrl": ["Control"], "control": ["Control"],\n}\n_DIRECTION_SETS = {"arrow": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], "wasd": ["a", "d", "w", "s"]}\n\n\ndef default_options(controls):\n    """The fallback option list, from the controls text alone (no model, no screenshot)."""\n    text = controls or ""\n    low = text.lower()\n    start, moves, mouse = [], [], []\n    for word, keys in _KEY_WORDS.items():\n        if re.search(rf"\\b{word}\\b", low):\n            start += [f"tap {k}" for k in keys]\n    if "any key" in low and "tap Space" not in start:\n        start.append("tap Space")\n    # single keys named in capitals: "press R", "Q, W, E or R"\n    for letter in re.findall(r"(?<![A-Za-z\'])([A-Z])(?![A-Za-z\'])", text):\n        if letter not in "AI" or re.search(rf"\\b(press|key)\\s+{letter}\\b", text):\n            start.append(f"tap {letter.lower()}")\n    direction_sets = [keys for word, keys in _DIRECTION_SETS.items() if word in low]\n    if "arrow" in low and "wasd" in low:\n        direction_sets = direction_sets[:1]              # the brief offers either set: one is enough\n    for keys in direction_sets:\n        moves += [f"hold {k}" for k in keys]\n    has_mouse = bool(re.search(r"\\b(click|mouse|pointer|hover|drag|cursor)", low))\n    if has_mouse:\n        mouse += ["click salient-big", "click center"]\n        if re.search(r"\\b(aim|fire|shoot|hold the left)", low):\n            mouse += ["fire salient-near", "fire left", "fire right", "fire top", "fire bottom"]\n        else:\n            mouse += ["click salient-near", "click left", "click right", "click top", "click bottom"]\n    lines = start[:4] + moves + mouse + start[4:] + ["wait"]\n    if len(parse_options(lines)) < 3:                    # a brief that names nothing we recognise\n        lines = ["tap Space", "tap Enter", "click center", "hold ArrowLeft", "hold ArrowRight",\n                 "hold ArrowUp", "hold ArrowDown", "wait"]\n    options = parse_options(lines)\n    if options[-1].kind != "wait":                       # the cap must not cut the release option\n        options[-1] = Option("wait", "wait")\n    return options\n\n\ndef movement_keys(controls):\n    """(left, right, up, down) as the controls name them: WASD only when arrow keys are not offered."""\n    low = (controls or "").lower()\n    if "wasd" in low and "arrow" not in low:\n        return ("a", "d", "w", "s")\n    return ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown")\n\n\n# Where a start button usually is: the centre column, swept from the top down, then the columns beside it.\n# Top down, because a menu lists its main button first. Measured on the cavebots title (PLAY, SETTINGS,\n# CREDITS): a click at the largest salient blob opened CREDITS; a sweep from the top reaches PLAY first.\nSTART_CLICK_GRID = [(x, y) for x in (50, 30, 70) for y in range(20, 93, 6)]\n\n\ndef start_candidates(controls):\n    """Inputs that may start or restart a game, from the controls text alone, most likely first.\n\n    Keys the text ties to starting come first. Clicks follow when the text says to click: a sweep\n    down the middle of the screen, from the top (a start button\'s place is not in the text; the\n    orchestrator\'s reading of the screen replaces this guess when it arrives).\n    """\n    text = controls or ""\n    lines = []\n    for sentence in re.split(r"(?<=[.;])\\s+", text):\n        low = sentence.lower()\n        if not re.search(r"\\b(start|begin|play|restart|again|continue)", low):\n            continue\n        for word, keys in _KEY_WORDS.items():\n            if re.search(rf"\\b{word}\\b", low):\n                lines += [f"tap {k}" for k in keys]\n        if "any key" in low:\n            lines.append("tap Space")\n        for letter in re.findall(r"(?<![A-Za-z\'])([A-Z])(?![A-Za-z\'])", sentence):\n            lines.append(f"tap {letter.lower()}")\n        if "click" in low:\n            lines += [f"click {x}%,{y}%" for x, y in START_CLICK_GRID]\n    if not lines:\n        lines = ["tap Space", "tap Enter"] + [f"click {x}%,{y}%" for x, y in START_CLICK_GRID[:13]]\n    seen, out = set(), []\n    for line in lines:\n        option = parse_option(line)\n        if option and option.label not in seen:\n            seen.add(option.label)\n            out.append(option)\n    return out\n\n\n# ---- the host starter\'s 255 options, with its labels and its actions ----\n\nSTARTER_KEYS = [[\'Space\'], [\'Enter\'], [\'ArrowLeft\'], [\'ArrowRight\'], [\'ArrowUp\'], [\'ArrowDown\'], [\'w\'], [\'a\'], [\'s\'],\n                [\'d\'], [\'Shift\'], [\'Control\'], [\'Escape\'], [\'Tab\'], [\'Backspace\'],\n                *[[k] for k in \'bcefghijklmnopqrtuvxyz0123456789\'],\n                *[[v, h] for v in [\'ArrowUp\', \'ArrowDown\'] for h in [\'ArrowLeft\', \'ArrowRight\']],\n                *[[v, h] for v in \'ws\' for h in \'ad\'], *[[k, \'Space\'] for k in [\'ArrowLeft\', \'ArrowRight\', \'a\', \'d\']]]\nSTARTER_GRID = 15, 13\n\n\ndef starter_options():\n    cells = [((c + 0.5) / STARTER_GRID[0], (r + 0.5) / STARTER_GRID[1])\n             for r in range(STARTER_GRID[1]) for c in range(STARTER_GRID[0])]\n    options = [Option("wait", "wait")]\n    options += [Option("hold " + " and ".join(keys), "starter_hold", keys=tuple(keys)) for keys in STARTER_KEYS]\n    options += [Option(f"click {x:.0%} {y:.0%}", "starter_click", target=(x, y)) for x, y in cells]\n    assert len(options) == 255\n    return options\n\n\n# ---- playing an option ----\n\nclass InputState:\n    """What the agent holds: keys, mouse buttons and the pointer. One option changes one channel."""\n\n    def __init__(self):\n        self.keys, self.buttons, self.pointer = [], [], None\n\n    def _step(self, width, height, duration_ms, keys=None, buttons=None):\n        step = {"keys": list(self.keys if keys is None else keys),\n                "buttons": list(self.buttons if buttons is None else buttons), "duration_ms": duration_ms}\n        if self.pointer is not None:\n            step["x"] = round(self.pointer[0] * (width - 1))\n            step["y"] = round(self.pointer[1] * (height - 1))\n        return step\n\n    def play(self, option, width, height, scene, world):\n        """The harness Action for this option.\n\n        scene is the current frame\'s o1_perception.Scene. world is what the agent knows of the game:\n        {"keys4": (left, right, up, down), "player": colour or None, "player_at": (x, y) or None}.\n        """\n        kind = option.kind\n        if kind == "wait":\n            self.keys, self.buttons = [], []\n            return Action("wait", {"duration_ms": 1, "release_inputs": True})\n        if kind == "starter_hold":      # the starter: let go of everything for a frame, then hold these\n            self.keys, self.buttons = list(option.keys), []\n            return Action("sequence", {"steps": [{"keys": [], "duration_ms": 50},\n                                                 {"keys": list(option.keys), "duration_ms": 0}]})\n        if kind == "starter_click":\n            x, y = option.target\n            return Action("click", {"x": round(x * (width - 1)), "y": round(y * (height - 1))})\n        if kind == "hold":\n            self.keys = list(option.keys)\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind in ("toward", "away"):  # the colour is found now, in this frame; not on screen: keep the keys\n            found = scene.nearest(option.target, world["player_at"] or (0.5, 0.5),\n                                  PLAYER_HOLE if option.target == world["player"] else 0.0)\n            if found is not None:\n                sign = 1 if kind == "toward" else -1\n                dx, dy = sign * found[1] * width, sign * found[2] * height      # in pixels: cells are not square\n                scale = max(width, height)\n                if kind == "away":      # always move: the distance does not matter, only the direction\n                    scale = ((dx * dx + dy * dy) ** 0.5) or 1.0\n                    dx = dx or (scale if dy == 0 else 0.0)\n                self.keys = direction_keys(dx / scale, dy / scale, world["keys4"])\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind == "tap":\n            key = option.keys[0]\n            others = [k for k in self.keys if k != key]\n            steps = [self._step(width, height, 100, keys=others + [key])]\n            if key in self.keys:        # already down: let go first, so the game sees a new press\n                steps.insert(0, self._step(width, height, 50, keys=others))\n            self.keys = others\n            return Action("sequence", {"steps": steps + [self._step(width, height, 0)]})\n        # the mouse channel\n        target = option.target\n        if isinstance(target, str):\n            target = scene.salient().get(target)\n        if target is not None:\n            self.pointer = (min(max(target[0], 0.0), 1.0), min(max(target[1], 0.0), 1.0))\n        elif self.pointer is None:      # a salient option with nothing salient and no pointer yet\n            self.pointer = (0.5, 0.5)\n        if kind == "aim":\n            self.buttons = []\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind == "fire":\n            self.buttons = ["left"]\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind == "click":\n            self.buttons = []\n            return Action("sequence", {"steps": [self._step(width, height, 50),\n                                                 self._step(width, height, 100, buttons=["left"]),\n                                                 self._step(width, height, 0)]})\n        raise ValueError(f"unknown option kind {kind!r}")\n', 'o1_pickers': b'"""Pickers: the fast tier. pick(options, context) returns the index of one option, every step.\n\ncontext is a dict: jpeg (the current frame), scene (its o1_perception.Scene), description, controls,\ngoal (None when no orchestrator runs), notes (text the orchestrator read on the screens), previous (the\nlabel played last step), static_steps (steps in a row the screen did not change), targets (colour ->\nfollow | take | avoid, from the orchestrator), player (its colour or None), player_at ((x, y) or None).\n\n    RandomPicker   uniform over the list\n    RulePicker     a code rule: play the orchestrator\'s first option, move down the list when the screen stalls\n    ColourRulePicker  a code rule on the orchestrator\'s colour targets and the blob positions: no model per step\n    DrexPicker     Drex Max: one forward pass gives every option a probability\n"""\nimport io\nimport random\nimport time\n\nfrom PIL import Image\n\nfrom o1_perception import PLAYER_HOLE\n\n# Tuning numbers, in one block.\nDREX_IMAGE_SIDE = 448          # for the short list. Measured on the RTX Pro 6000 (kernel gga-drex-latency v2, bf16,\n                               # median of 20): 16 options 263 ms at 768 px, 199 ms at 448, 195 ms at 256;\n                               # 255 options 1,009 / 946 / 917 ms. The option count sets the latency.\nSTARTER_IMAGE_SIDE = 768       # the host starter\'s frame size, for the 255-option arm\nRULE_STALL_STEPS = 10          # 2 s without a screen change: the rule moves to the next option\nRULE_HOLD_STEPS = 5            # the rule stays on an option at least this many steps\nAVOID_RADIUS = 0.12            # an "avoid" colour closer than this share of the frame: move away from it\nTAKE_RADIUS = 0.15             # a "take" colour closer than this: go and take it before following\n\nSTARTER_INSTRUCTIONS = (\n    \'You are playing the video game in the image. Choose the input that best makes progress in the game. \'\n    \'hold X holds key X until your next choice, and choosing it again presses it again. \'\n    \'click X% Y% clicks X% across and Y% down the screen. wait lets go of every key and button.\')\nLIST_INSTRUCTIONS = (\n    \'You are playing the video game in the image. Choose the input that best makes progress toward the goal \'\n    \'right now. hold keeps keys down until another key option is chosen. tap presses a key once. \'\n    \'aim moves the mouse pointer, fire holds the left mouse button with the pointer there, click clicks once. \'\n    \'toward and away move with the direction keys relative to the nearest thing of that colour. \'\n    \'A key option leaves the mouse as it is and a mouse option leaves the keys as they are. \'\n    \'wait lets go of every key and button.\')\n\n\nclass RandomPicker:\n    def __init__(self, seed=0):\n        self.seed = seed\n        self.rng = random.Random(seed)\n\n    def new_game(self):\n        self.rng = random.Random(self.seed)       # the same sequence in every game, as baselines/random_agent.py\n\n    def pick(self, options, context):\n        return self.rng.randrange(len(options))\n\n\nclass RulePicker:\n    """No model. The orchestrator orders its list (start or restart input first), so the first\n    option is its best guess; when the screen has not changed for RULE_STALL_STEPS the rule tries the next."""\n\n    def __init__(self):\n        self.new_game()\n\n    def new_game(self):\n        self.index, self.held, self.labels = 0, 0, None\n\n    def pick(self, options, context):\n        labels = [option.label for option in options]\n        if labels != self.labels:                 # a new list: start again from its first option\n            self.labels, self.index, self.held = labels, 0, 0\n        self.held += 1\n        if context["static_steps"] >= RULE_STALL_STEPS and self.held >= RULE_HOLD_STEPS:\n            self.index, self.held = (self.index + 1) % len(options), 0\n        return self.index\n\n\nclass ColourRulePicker:\n    """The orchestrator reads what each colour means once; this rule turns that into a move every step.\n\n    Order: move away from an "avoid" colour that is close; else go to a "take" colour that is close;\n    else move toward the "follow" colour; else toward any "take" colour on screen. With no colour\n    target known or on screen it falls back to RulePicker.\n    """\n\n    def __init__(self):\n        self.fallback = RulePicker()\n\n    def new_game(self):\n        self.fallback.new_game()\n\n    def pick(self, options, context):\n        index = {option.label: i for i, option in enumerate(options)}\n        scene, origin = context["scene"], context["player_at"] or (0.5, 0.5)\n        found = {}\n        for colour, role in context["targets"].items():\n            label = f"{\'away\' if role == \'avoid\' else \'toward\'} {colour}"\n            near = scene.nearest(colour, origin, PLAYER_HOLE if colour == context["player"] else 0.0)\n            if near is not None and label in index:\n                found.setdefault(role, []).append((near[0], index[label]))\n        close_avoid = [hit for hit in found.get("avoid", []) if hit[0] < AVOID_RADIUS]\n        if close_avoid:\n            return min(close_avoid)[1]\n        close_take = [hit for hit in found.get("take", []) if hit[0] < TAKE_RADIUS]\n        if close_take:\n            return min(close_take)[1]\n        if found.get("follow"):\n            return min(found["follow"])[1]\n        if found.get("take"):\n            return min(found["take"])[1]\n        return self.fallback.pick(options, context)\n\n\nclass DrexPicker:\n    """`model` is a drex_max.model.DecisionModel, or anything with its predict(rows) method.\n\n    With goal None, STARTER_INSTRUCTIONS and STARTER_IMAGE_SIDE the request is the host starter\'s request,\n    word for word. Every token costs time (about 3 ms per option), so the request carries the option\n    labels only: no per-option notes and no screen text beyond the one-line goal.\n    """\n\n    def __init__(self, model, instructions=LIST_INSTRUCTIONS, image_side=DREX_IMAGE_SIDE):\n        self.model, self.instructions, self.image_side = model, instructions, image_side\n        self.probability, self.thought_s = 0.0, 0.0\n\n    def new_game(self):\n        pass\n\n    def pick(self, options, context):\n        start = time.time()\n        frame = Image.open(io.BytesIO(context["jpeg"])).convert("RGB")\n        frame.thumbnail((self.image_side, self.image_side))\n        state = f"Brief: {context[\'description\']}\\nControls: {context[\'controls\']}\\n"\n        if context["goal"]:                       # the goal already carries what the orchestrator read on the screen\n            state += f"Goal now: {context[\'goal\']}\\n"\n        state += f"Previous action: {context[\'previous\']}"\n        question = {"type": "choice", "instructions": self.instructions,\n                    "criteria": {option.label: None for option in options}}      # labels only: text costs time\n        probabilities = self.model.predict([{"state": state, "question": question, "images": [frame]}])[0]\n        if len(probabilities) != len(options):\n            raise ValueError(f"{len(probabilities)} probabilities for {len(options)} options")\n        best = max(range(len(options)), key=probabilities.__getitem__)\n        self.probability, self.thought_s = probabilities[best], time.time() - start\n        return best\n', 'o1_agent': b'"""The two-tier agent (O1): a slow orchestrator reads the screen and writes the option list, a fast\npicker picks every step, and a start step in code gets the game off its menu.\n\n    TwoTierAgent(orchestrator, picker)                      the orchestrator\'s list, refreshed in a background thread\n    TwoTierAgent(None, picker, options=default_options)     a fixed list built from the controls text, no orchestrator\n    TwoTierAgent(None, picker, options=starter_options(), start=False)\n                                                            the host starter\'s 255 options, nothing else\n\nstep() never waits for the orchestrator. Until its first answer the list is default_options(controls);\nwhen it fails or is slow, the last list stays. There is no sleep: a reply goes out as soon as it is ready.\n\nThe start step. The first frame of a game is taken as its opening screen (title, rules, PLAY). While the\ncurrent frame still shows that screen\'s layout (Scene.ink_match), the agent plays start candidates, one\nevery START_EVERY steps: the input that left this screen last time, the orchestrator\'s first option for a\nmenu or game-over screen, then start_candidates(controls). The picker takes over on the first frame that\nno longer matches. A game that dies back to the same screen is caught on the first frame, with no model call.\nA screen the orchestrator labels menu or gameover is remembered as a menu screen too, on trial: if the\nstart candidates do not get the game off it within START_PATIENCE_S, it was not a menu (or not one we\ncan leave) and it is forgotten. The opening screen is never forgotten.\n"""\nimport json\nimport os\nimport sys\nimport time\nimport traceback\nfrom concurrent.futures import ThreadPoolExecutor\n\nfrom gga.protocol import Action\nfrom o1_actions import (MAX_OPTIONS, InputState, Plan, default_options, movement_keys, parse_option,\n                        start_candidates)\nfrom o1_perception import MIN_INK, Scene\n\n# Tuning numbers, in one block.\nREFRESH_S = 25.0               # game seconds between orchestrator requests when the screen is steady\nMIN_GAP_S = 4.0                # never ask more often than this, whatever the screen does\nCHANGE_DISTANCE = 0.30         # colour-signature distance from the planned-on frame that counts as a new screen\nSTATIC_DISTANCE = 0.004        # below this between two steps, the screen "did not change"\nSTALL_STEPS = 15               # 3 s without a screen change: ask the orchestrator to look again\nMENU_MATCH = 0.6               # share of a menu screen\'s layout still showing that counts as "on that menu"\nOPENING_WINDOW_S = 3.0         # the opening screen is the first frame with a layout inside this time\nSTART_EVERY = 2                # steps between start candidates (400 ms: time for the game to react)\nSTART_PATIENCE_S = 10.0        # after this long on a menu, the picker plays too and candidates come every 5th step\nMENU_STATIC_STEPS = 3          # a screen the orchestrator calls a menu is kept only if it stood still this long\nMAX_LEARNED_MENUS = 2          # menu screens taken from the orchestrator per game, beside the opening screen\nNOTES_CHARS = 600              # screen text kept for the prompts\n\n\nclass TwoTierAgent:\n    def __init__(self, orchestrator, picker, options=None, start=True):\n        self.orchestrator, self.picker, self.start = orchestrator, picker, start\n        self.fixed_options = options                # a list, a callable(controls) -> list, or None\n        self.pool = ThreadPoolExecutor(1, thread_name_prefix="orchestrator") if orchestrator else None\n        self.trace_path = os.environ.get("O1_TRACE")\n        self.last_elapsed = float("inf")\n        self.step_s = 0.0                           # how long the last step() took\n        self.game = 0\n        self._new_game(None)\n\n    # ---- per-game state ----\n    def _new_game(self, info):\n        self.game += 1\n        self.inputs = InputState()\n        self.previous = "none"\n        self.steps = 0\n        self.static_steps = 0\n        self.last_scene = None\n        self.pending = None                         # (future, game, asked_at_elapsed_s, scene, screen stood still)\n        self.asked_at = None\n        self.retry = False                          # the last request failed: ask again after MIN_GAP_S\n        self.asked_on_menu = None\n        self.plan_scene = None\n        self.plan = None\n        self.menus = []                             # Scenes known to be menu screens; the opening screen first\n        self.learned = 0                            # how many of them came from the orchestrator, ever\n        self.menu_now = None                        # the menu Scene the current frame matches\n        self.opening = None                         # the opening screen\'s Scene\n        self.on_menu = False\n        self.menu_since = 0.0\n        self.start_index = 0\n        self.start_option = None                    # the orchestrator\'s input for a menu or game-over screen\n        self.worked = None                          # the start candidate played last before a menu went away\n        self.last_candidate = None\n        self.notes = ""\n        self.targets = {}\n        self.world = {"keys4": movement_keys(info["controls"] if info else ""), "player": None, "player_at": None}\n        self.candidates = start_candidates(info["controls"]) if info else []\n        if info is not None:\n            if callable(self.fixed_options):\n                options = self.fixed_options(info["controls"])\n            else:\n                options = self.fixed_options or default_options(info["controls"])\n            self.plan = Plan(None, options, "fixed" if self.fixed_options else "default")\n            self._trace({"event": "plan", "t": 0.0, "source": self.plan.source,\n                         "options": [o.label for o in options]})\n        self.picker.new_game()\n\n    def _trace(self, record):\n        if self.trace_path:\n            with open(self.trace_path, "a") as file:\n                file.write(json.dumps({"game": self.game, **record}) + "\\n")\n\n    # ---- the slow tier ----\n    def _take(self, plan, asked_scene, asked_static, t, asked_at):\n        """A new plan: the list, the goal, and what the orchestrator read off the screen."""\n        if plan.screen and plan.screen not in self.notes:\n            self.notes = (self.notes + " / " + plan.screen).strip(" /")[:NOTES_CHARS]\n        if plan.player:\n            self.world["player"] = plan.player\n        self.targets.update(plan.targets)\n        if plan.phase in ("menu", "gameover"):\n            self.start_option = plan.options[0]\n            known = any(asked_scene.ink_match(menu) >= MENU_MATCH for menu in self.menus)\n            # a new menu screen is remembered only if the screen stood still when it was read: a wrong\n            # "menu" on a moving gameplay frame must not make the start step fire during play\n            if not known and asked_static and self.learned < MAX_LEARNED_MENUS \\\n                    and len(asked_scene.ink()) >= MIN_INK * len(asked_scene.buckets):\n                self.menus.append(asked_scene)\n                self.learned += 1\n                self._trace({"event": "menu_learned", "t": t})\n        labels = {option.label for option in plan.options}\n        extra = []                                  # the colour targets as options, right after the first option\n        for colour, role in self.targets.items():\n            option = parse_option(f"{\'away\' if role == \'avoid\' else \'toward\'} {colour} | {role}")\n            if option.label not in labels:\n                extra.append(option)\n        plan.options = (plan.options[:1] + extra + plan.options[1:])[:MAX_OPTIONS]\n        self.plan, self.plan_scene = plan, asked_scene\n        self._trace({"event": "plan", "t": t, "asked_t": round(asked_at, 2), "source": plan.source,\n                     "latency_s": round(plan.latency_s, 2), "phase": plan.phase, "goal": plan.goal,\n                     "screen": plan.screen, "player": plan.player, "targets": plan.targets,\n                     "options": [o.label for o in plan.options], "rejected": plan.rejected})\n\n    def _orchestrate(self, obs, scene):\n        t = round(obs.elapsed_s, 2)\n        if self.pending is not None:\n            future, game, asked_at, asked_scene, asked_static = self.pending\n            if not future.done():\n                return\n            self.pending = None\n            if game == self.game:                   # an answer for a game that is over is dropped\n                try:\n                    self._take(future.result(), asked_scene, asked_static, t, asked_at)\n                except Exception as exc:            # the last list stays; ask again MIN_GAP_S from now\n                    self.plan_scene = asked_scene\n                    self.asked_at, self.retry = obs.elapsed_s, True\n                    self._trace({"event": "plan_failed", "t": t, "asked_t": round(asked_at, 2),\n                                 "error": f"{type(exc).__name__}: {exc}"[:400]})\n        since = float("inf") if self.asked_at is None else obs.elapsed_s - self.asked_at\n        why = None\n        if since >= REFRESH_S:\n            why = "timer"\n        elif since >= MIN_GAP_S:\n            if self.retry:\n                why = "retry after a failure"\n            elif self.asked_on_menu is not None and self.on_menu != self.asked_on_menu:\n                why = "menu appeared" if self.on_menu else "menu left"\n            elif self.plan_scene is not None and scene.distance(self.plan_scene) > CHANGE_DISTANCE:\n                why = "screen changed"\n            elif self.static_steps >= STALL_STEPS:\n                why = "screen stalled"\n        if why:\n            self.retry = False\n            self.asked_at, self.asked_on_menu = obs.elapsed_s, self.on_menu\n            future = self.pool.submit(self.orchestrator.propose, obs.info["description"], obs.info["controls"],\n                                      obs.image, self.plan.goal, self.notes)\n            self.pending = (future, self.game, obs.elapsed_s, scene, self.static_steps >= MENU_STATIC_STEPS)\n            self._trace({"event": "ask", "t": t, "why": why})\n\n    # ---- the start step ----\n    def _menu_state(self, obs, scene):\n        if not self.menus and obs.elapsed_s <= OPENING_WINDOW_S and len(scene.ink()) >= MIN_INK * len(scene.buckets):\n            self.menus.append(scene)\n            self.opening = scene\n        self.menu_now = next((menu for menu in self.menus if scene.ink_match(menu) >= MENU_MATCH), None)\n        if self.menu_now is not None and self.menu_now is not self.opening and self.on_menu \\\n                and obs.elapsed_s - self.menu_since >= START_PATIENCE_S:\n            self.menus.remove(self.menu_now)        # a learned "menu" the start step could not leave: forget it\n            self.menu_now = None\n            self._trace({"event": "menu_forgotten", "t": round(obs.elapsed_s, 2)})\n        on_menu = self.menu_now is not None\n        if on_menu and not self.on_menu:\n            self.menu_since, self.start_index = obs.elapsed_s, 0\n            self._trace({"event": "menu", "t": round(obs.elapsed_s, 2)})\n        if self.on_menu and not on_menu:\n            self.worked = self.last_candidate\n            self._trace({"event": "menu_left", "t": round(obs.elapsed_s, 2), "after_s": round(\n                obs.elapsed_s - self.menu_since, 2), "last_candidate": self.worked.label if self.worked else None})\n        self.on_menu = on_menu\n\n    def _start_candidate(self, obs):\n        """The start candidate due at this step, or None when it is not a candidate\'s turn."""\n        waited = obs.elapsed_s - self.menu_since\n        if self.steps % (START_EVERY if waited < START_PATIENCE_S else 5):\n            return None\n        seen, ordered = set(), []\n        for option in [self.worked, self.start_option, *self.candidates]:\n            if option is not None and option.label not in seen:\n                seen.add(option.label)\n                ordered.append(option)\n        option = ordered[self.start_index % len(ordered)]\n        self.start_index += 1\n        self.last_candidate = option\n        return option\n\n    # ---- one decision ----\n    def step(self, obs, tools):\n        began = time.time()\n        if obs.elapsed_s < self.last_elapsed:       # the clock started again: a new game\n            self._new_game(obs.info)\n        self.last_elapsed = obs.elapsed_s\n        self.steps += 1\n        scene = Scene(obs.image)\n        if self.last_scene is not None and scene.distance(self.last_scene) < STATIC_DISTANCE:\n            self.static_steps += 1\n        else:\n            self.static_steps = 0\n        self.last_scene = scene\n        self._menu_state(obs, scene)\n        if self.orchestrator is not None:\n            self._orchestrate(obs, scene)\n        if self.world["player"]:\n            self.world["player_at"] = scene.player(self.world["player"], self.world["player_at"])\n        options = self.plan.options\n        mode, option = "pick", None\n        if self.start and self.on_menu:\n            option = self._start_candidate(obs)\n            mode = "start" if option else "pick"\n            if option is None and obs.elapsed_s - self.menu_since < START_PATIENCE_S:\n                mode = "hold"                       # between two candidates: let the last one take effect\n        if mode == "pick":\n            try:\n                index = self.picker.pick(options, {\n                    "jpeg": obs.image, "scene": scene, "description": obs.info["description"],\n                    "controls": obs.info["controls"], "goal": self.plan.goal, "notes": self.notes,\n                    "previous": self.previous, "static_steps": self.static_steps, "targets": self.targets,\n                    "player": self.world["player"], "player_at": self.world["player_at"]})\n            except Exception:                       # a picker failure must not cost the step: play the first option\n                print(traceback.format_exc(), file=sys.stderr, flush=True)\n                self._trace({"event": "pick_failed", "t": round(obs.elapsed_s, 2),\n                             "error": traceback.format_exc()[-400:]})\n                index = 0\n            option = options[index]\n        if option is None:\n            action, label = Action("skip"), "skip"\n        else:\n            action = self.inputs.play(option, obs.info["width"], obs.info["height"], scene, self.world)\n            label = self.previous = option.label\n        last = obs.last_action or {}\n        self._trace({"event": "step", "t": round(obs.elapsed_s, 2), "mode": mode, "pick": label, "n": len(options),\n                     "menu": self.on_menu, "ms": round(1000 * (time.time() - began), 1), "last_ok": last.get("ok"),\n                     "last_error": last.get("error"), "lat": last.get("wall_latency_s")})\n        self.step_s = time.time() - began\n        return action\n'}.items():
-    (_OZ_MODULE_ROOT / (_oz_name + '.py')).write_bytes(_oz_src)
-sys.path.insert(0, str(_OZ_MODULE_ROOT))
-
 SERVED_MODEL_NAME = os.environ.get('GGA_SERVED_MODEL_NAME', 'flashnext')
 SERVED_MODEL_PORT = int(os.environ.get('GGA_SERVED_MODEL_PORT', '8001'))
 _LOOPBACK = '127.0.0.1'
 FLASH_URL = os.environ.get('GGA_FLASH_URL', 'http://' + _LOOPBACK + ':' + str(SERVED_MODEL_PORT))
-FLASH_PROC = FLASH_ARGS = FLASH_ENV = None
 NOTEBOOK_START_TIME = time.time()
 
 
@@ -38,27 +31,21 @@ def _flash_healthy(timeout=2.0):
         return False
 
 
-def launch_flash():
-    raise RuntimeError('Standalone ozertuu generic export cannot launch or restart SGLang')
-
-
-def show_log_tail(*args, **kwargs):
-    pass
-
 # From GGA: QwenFN agent by nihilisticneuralnet (Version 4): https://www.kaggle.com/code/nihilisticneuralnet/gga-qwenfn-agent?scriptVersionId=373376666
-# 3. Model backend: Qwen3.8-Flash-Next over SGLang's OpenAI-compatible API, plus a manager that waits for the server
-#    and relaunches it if it dies.
-import base64, contextlib, io, json, os, re, signal, threading, time, urllib.request
+# The standalone agent connects to an externally managed model service.
+import base64, contextlib, io, json, re, threading, urllib.request
 from PIL import Image
 
 
 COACH_THINK = 2000   # tokens of coach reasoning per call (0: thinking off)
-COACH_STATS = {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0}
+# One logical coach call can make several HTTP requests, each with its own usage.
+COACH_STATS = dict(calls=0, http_requests=0, budget_resumes=0, fallbacks=0, errors=0,
+                   prompt_tokens=0, cached_tokens=0, completion_tokens=0, think_chars=0,
+                   seconds=0.0, trims=0, think_in_content=0)
 
 
 CONVO_TRIM_AT = 44000   # tokens (prompt + reply of the coach's last call): past this the conversation is cut
 CONVO_KEEP_PAIRS = 3    # ... back to its last exchanges (older images dropped, brief + journal up front)
-COACH_STATS.update(prompt_tokens=0, cached_tokens=0, trims=0, errors=0, think_in_content=0)
 CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content in earlier assistant turns
 
 
@@ -68,6 +55,8 @@ class CoachConvo:
 
     def __init__(self):
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
+        self.trim_due = False
+        self.abandoned = False  # let the current HTTP request finish, but never start another
 
     def add(self, user, out, thought, size):
         a = {'role': 'assistant', 'content': out}
@@ -77,7 +66,7 @@ class CoachConvo:
             a['reasoning_content'] = thought
         self.messages += [user, a]
         self.turns += 1
-        self.tokens = size
+        self.tokens, self.trim_due = size, False
 
 
 class FlashNextBackend:
@@ -110,33 +99,43 @@ class FlashNextBackend:
         }
         if mode == 'line':
             body['stop'] = ['\n']
-        if mode == 'plan' and COACH_THINK > 0:
-            return self._think_plan(body, prefill, max_new)
-        req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
-                                     headers={'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=15 if mode == 'line' else 60) as r:   # a hung actor call must not freeze a game for a minute
-            msg = json.loads(r.read())['choices'][0]['message']
+        if mode == 'plan':
+            COACH_STATS['calls'] += 1
+            if COACH_THINK > 0:
+                return self._think_plan(body, prefill, max_new)
+            ch, _ = self._coach_post(body, 60)
+        else:
+            ch, _ = self._post_full(body, 15 if mode == 'line' else 60)
+        msg = ch['message']
         out = (msg.get('content') or msg.get('reasoning_content') or '').strip()
         out = re.sub(r'(?s)<think>.*?</think>', '', out).strip()
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         return out
 
-    def _post(self, body, timeout):
-        req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
-                                     headers={'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())['choices'][0]
+    def _coach_post(self, body, timeout):
+        """Accumulate usage per request. Only this response sizes the context window."""
+        COACH_STATS['http_requests'] += 1
+        try:
+            choice, usage = self._post_full(body, timeout)
+        except Exception:
+            COACH_STATS['errors'] += 1
+            raise
+        prompt = int(usage.get('prompt_tokens') or 0)
+        completion = int(usage.get('completion_tokens') or 0)
+        COACH_STATS['prompt_tokens'] += prompt
+        COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
+        COACH_STATS['completion_tokens'] += completion
+        return choice, prompt + completion
 
     def _think_plan(self, body, prefill, max_new):
         t0 = time.time()
         tb = dict(body, temperature=0.6, top_p=0.95, top_k=20, max_tokens=COACH_THINK + int(max_new),
                   chat_template_kwargs={'enable_thinking': True})
-        ch = self._post(tb, 150)
+        ch, _ = self._coach_post(tb, 150)
         msg = ch.get('message') or {}
         out = re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip()
         thought = (msg.get('reasoning_content') or '').strip()
-        COACH_STATS['calls'] += 1
         COACH_STATS['think_chars'] += len(thought)
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
             COACH_STATS['fallbacks'] += 1
@@ -144,7 +143,8 @@ class FlashNextBackend:
             last = fb['messages'][1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nNow reply in exactly the required format.')
-            out = ((self._post(fb, 60).get('message') or {}).get('content') or '').strip()
+            ch, _ = self._coach_post(fb, 60)
+            out = ((ch.get('message') or {}).get('content') or '').strip()
         COACH_STATS['seconds'] += time.time() - t0
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
@@ -167,10 +167,15 @@ class FlashNextBackend:
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
         global CONVO_THINK_IN_CONTENT
+        if convo.abandoned:
+            return ''
+        COACH_STATS['calls'] += 1
         try:
-            ch, usage = self._post_full(body, 150)
+            ch, size = self._coach_post(body, 150)
         except urllib.error.HTTPError as e:
-            COACH_STATS['errors'] += 1
+            if convo.abandoned:
+                COACH_STATS['seconds'] += time.time() - t0
+                return ''
             if e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
                 # the server refused the separate reasoning field: carry the reasoning inside the content
                 CONVO_THINK_IN_CONTENT = True
@@ -180,13 +185,12 @@ class FlashNextBackend:
                     if r:
                         m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = self._post_full(body, 150)
+                ch, size = self._coach_post(body, 150)
             else:
-                convo.tokens = 10 ** 9  # a too-long conversation must not fail every call: trim before the next
+                convo.trim_due = True
                 raise
         except Exception:
-            COACH_STATS['errors'] += 1
-            convo.tokens = 10 ** 9
+            convo.trim_due = True
             raise
         msg = ch.get('message') or {}
         raw = msg.get('content') or ''
@@ -196,29 +200,22 @@ class FlashNextBackend:
             out = out.strip()
         else:
             thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
-        COACH_STATS['calls'] += 1
-        size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
-        if ch.get('finish_reason') == 'length' and raw:
+        if not convo.abandoned and ch.get('finish_reason') == 'length' and raw:
             if not marker:
                 thought = raw.removeprefix('<think>').strip()
             suffix = '' if marker else '\n</think>\n\nSCREEN:'
             resume = dict(body, continue_final_message=True, max_tokens=int(max_new),
                           messages=body['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
             try:
-                ch2, usage2 = self._post_full(resume, 60)
+                ch, size = self._coach_post(resume, 60)
             except (OSError, TimeoutError):
-                COACH_STATS['errors'] += 1
+                pass  # the truncated first reply still triggers fallback below
             else:
-                COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes', 0) + 1
-                thought = (thought if marker else raw.removeprefix('<think>')).strip()
+                COACH_STATS['budget_resumes'] += 1
                 prefix = raw.partition('</think>')[2].lstrip() if marker else 'SCREEN:'
-                out = (prefix + ((ch2.get('message') or {}).get('content') or '')).strip()
-                ch, usage = ch2, usage2
-                size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+                out = (prefix + ((ch.get('message') or {}).get('content') or '')).strip()
         COACH_STATS['think_chars'] += len(thought)
-        COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
-        COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
-        if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+        if not convo.abandoned and (not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper()):
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
             fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=int(max_new),
@@ -226,10 +223,11 @@ class FlashNextBackend:
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nNow reply in exactly the required format.')
-            ch2, usage2 = self._post_full(fb, 60)
-            out = ((ch2.get('message') or {}).get('content') or '').strip()
-            size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
+            ch, size = self._coach_post(fb, 60)
+            out = ((ch.get('message') or {}).get('content') or '').strip()
         COACH_STATS['seconds'] += time.time() - t0
+        if convo.abandoned:
+            return ''
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
@@ -243,27 +241,13 @@ class FlashNextBackend:
 
 
 class BackendManager:
-    """Waits for the SGLang server; relaunches it (once per crash, up to 2 times) if it dies mid-run."""
+    """Poll an external SGLang server and warm it up on first use or reconnection."""
 
     def __init__(self):
         self.flash = FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME)
-        self.backend, self.state, self.errors, self.relaunches = None, 'starting', 0, 0
+        self.backend, self.state, self.errors = None, 'starting', 0
         self._last_poll = 0.0
         self.timing = FlashNextBackend.timing
-
-    def _relaunch(self, why):
-        print(f'SGLang problem: {why}')
-        show_log_tail()
-        if self.relaunches >= 2 or FLASH_ARGS is None:
-            return
-        self.relaunches += 1
-        with contextlib.suppress(Exception):
-            if FLASH_PROC is not None and FLASH_PROC.poll() is None:
-                os.killpg(FLASH_PROC.pid, signal.SIGKILL)
-                FLASH_PROC.wait(timeout=60)
-        time.sleep(5)   # let the driver release GPU memory
-        launch_flash()
-        self.backend, self.state = None, 'starting'
 
     def ready(self):
         if self.state == 'ready':
@@ -280,16 +264,12 @@ class BackendManager:
                 return True
             except Exception as e:
                 print('Flash-Next warm-up failed:', repr(e)[:200])
-        if FLASH_PROC is not None and FLASH_PROC.poll() is not None:
-            self._relaunch(f'server exited with code {FLASH_PROC.returncode}')
         return False
 
     def wait_until(self, deadline_s, poll=2.0):
         while time.time() - NOTEBOOK_START_TIME < deadline_s:
             if self.ready():
                 return True
-            if FLASH_PROC is not None and FLASH_PROC.poll() is not None and self.relaunches >= 2:
-                raise RuntimeError('SGLang keeps exiting; see /kaggle/working/serve.log')
             time.sleep(poll)
         return self.ready()
 
@@ -302,8 +282,6 @@ class BackendManager:
             self.errors += 1
             if self.errors >= 3 and not _flash_healthy(2.0):
                 self.state, self.backend = 'starting', None
-                if FLASH_PROC is not None and FLASH_PROC.poll() is not None:
-                    self._relaunch(f'server exited with code {FLASH_PROC.returncode}')
             raise
 
 
@@ -379,7 +357,7 @@ CTL_SIDE = 256          # long side (px) of the controller's view of the game ar
 CTL_CELL = 4            # blobs: pixels within one 4 px cell of each other belong to one blob
 CTL_TOL = 30            # default colour tolerance (largest |difference| over R, G, B)
 CTL_MAX_S = 75.0        # a controller runs at most this long (game time) without the coach renewing it
-CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dropped
+CTL_MAX_ERR = 3         # failures in the recent controller trace before handing back
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
 CTL_MAX_LINES = 20000   # lines of controller code one call may execute
 CTL_RESEND_S = 1.0      # an unchanged command is re-sent after this long (open-ended holds last 1.6 s)
@@ -1149,17 +1127,14 @@ def ctl_trial(fn, src, samples, tracker):
         return ''
     shadow = Controller(fn, src, samples[0][0])
     prev = None
-    error = ''
     for t, view in samples:
         text, error = shadow.call(view, prev, t, tracker)
-        if text and not text.upper().startswith('DONE') and not parse_program(text):
-            error = 'unreadable command ' + text[:60]
         if error:
-            shadow = Controller(fn, src, t)
-        elif text:
+            return error
+        if text:
             shadow.last = text
         prev = view
-    return error
+    return ''
 
 class Controller:
     """A compiled controller and its run state."""
@@ -1168,7 +1143,7 @@ class Controller:
         self.fn, self.src = fn, src
         self.t0 = self.renewed = el
         self.feedback_from = (el, 0)
-        self.mem, self.n, self.errors, self.still = {}, 0, 0, 0
+        self.mem, self.n, self.still = {}, 0, 0
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
@@ -1190,16 +1165,14 @@ class Controller:
         if not why and out is not None and not isinstance(out, str):
             why = f'returned {type(out).__name__}, not a command line'
         self.last_seen = s.seen
-        if why:
-            self.errors += 1
-            self.err = why
-            self.trace.append(('(error)', {q: len(b) for q, b in s.seen.items()}))
-            return None, why
-        out = (out or '').strip()
+        out = '' if why else (out or '').strip()
         line = out.splitlines()[0].strip() if out else ''
-        if not line or line.upper().startswith('DONE') or parse_program(line):
-            self.errors = 0
-        self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
+        if line and not line.upper().startswith('DONE') and not parse_program(line):
+            why = 'unreadable command ' + repr(line[:60])
+        self.trace.append(('(error)' if why else line, {q: len(b) for q, b in s.seen.items()}))
+        if why:
+            self.err = why
+            return None, why
         return line, ''
 
     def status(self, el):
@@ -1225,7 +1198,13 @@ class Controller:
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
                          if last else 'nothing')
                 out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
-            cmds = _collections.Counter(c for c, _ in self.trace)
+            recent = [cmd for cmd, _ in self.trace]
+            cmds = _collections.Counter(recent)
+            for period in range(1, min(6, len(recent) // 3) + 1):
+                pattern = recent[-period:]
+                if recent[-3 * period:] == pattern * 3 and any(pattern):
+                    out.append(f'  Last {period} command(s) repeated 3 times. Check for visible progress before keeping.')
+                    break
             out.append(f'  commands (last {len(self.trace)} calls): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
         if self.err:
@@ -1234,7 +1213,6 @@ class Controller:
 
 
 CTL_PLAN_EVERY_S = 6.0   # coach period while a controller plays
-PROBE_OPEN_S = 15.0     # start-step candidates play freely this long into a game
 MENU_SCREEN_RE = re.compile(r'title|main menu|start menu|pause menu|game menu|menu screen|on the menu|'
                             r'start screen|splash|press (any key|a key|space|enter|start)|'
                             r'click (to |on )?(start|play|begin|continue)|tap to (start|play)|'
@@ -1302,14 +1280,14 @@ SYSTEM_PLAN = f'''You are an expert video-game player and coach for a real-time 
 
 {COMMANDS}
 
-Tactics by kind of game (the score is the best value reached in the 10 minutes: after a game over start again at once and try to beat it):
+Tactics by kind of game (the score is the best value reached during the episode: after a game over start again at once and try to beat it):
 - Clicker / idle / incremental / tycoon / management: click the main resource button fast (clicks), buy every upgrade, producer or better job as soon as it is affordable, look through every tab and panel for new actions; never press reset, restart, new game or prestige.
 - Tower defence: build towers on free tiles right beside the path (near its start and at bends), upgrade the best ones with spare money, and call the next wave early (Send Next / Next Wave / Start Wave) whenever your towers stand: the wave reached is usually the score.
-- Merge / slide puzzles (2048-like): move fast with a corner strategy: alternate two directions (e.g. Down and Left), use a third when nothing moves, the fourth only when forced; a controller cycling these keys plays it well.
+- Merge / slide puzzles (2048-like): move fast with a corner strategy: alternate two directions (e.g. Down and Left), use a third when nothing moves, the fourth only when forced; check the board after each move and break a cycle if the board stops improving.
 - Platformer / runner: move toward the goal (usually right or up), jump over gaps, hazards and enemies, collect items; in endless runners jump or duck as each obstacle comes close.
 - Shooter / arena / space: keep firing at the nearest enemy, keep moving but stay away from walls and corners, dodge bullets, pick up power-ups.
 - Racing / driving: hold accelerate and follow the road. In top-down racers Left/Right usually ROTATE the car instead of moving it sideways: steer by the angle between the car's heading and the road ahead; when stuck off the road, reverse briefly, then turn toward it.
-- Puzzle / board / logic / grid movement: work out the rule, make deliberate moves that make progress, never repeat moves that did nothing, restart or skip a level you cannot solve; one tap = one move (tap KEY N), holding a key moves once.
+- Puzzle / board / logic / grid movement: work out the rule, make deliberate moves that make progress, never repeat moves that did nothing, look for another route before restarting and check whether skipping earns progress; one tap = one move (tap KEY N), holding a key moves once.
 - Card games (solitaire): move aces and low cards to the foundations first, uncover face-down cards, build down in alternating colours, draw from the stock when nothing else moves.
 - Roguelike / adventure / exploration: explore, fight, pick up items, take exits or stairs to progress, avoid dying.
 - Sports / physics / golf: aim with care and adjust direction and power from what the last shot did. Rhythm: press each lane's key as its note reaches the line.
@@ -1318,17 +1296,17 @@ Tactics by kind of game (the score is the best value reached in the 10 minutes: 
 
 Reflect like a coach reviewing a replay: if the score stopped rising, a life was lost or the game ended, say in LEARNED what caused it and how to avoid it; keep what worked, drop what did not. Ignore the magenta grid lines, they are not part of the game.
 
-MODE says who plays between your replies. live: the game moves on its own (action, shooters, racing, platformers, rhythm, idle and clicker games, tower defence while a wave runs), or many quick moves beat a few careful ones (2048 and other sliding-tile merge games are always live: their score grows with the number of moves): a fast player follows your PLAN several times a second until your next reply. turns: nothing on screen changes until an input is made, each move counts, and moves are made with the mouse (puzzles with few or limited moves, board and card games, turn-based strategy, golf or aiming between shots): then ONLY your ACT runs, once, exactly as written, and nothing else touches the game until your next reply, which comes as soon as the screen settles. An ACT with no click or drag always plays live. In turns mode think each move through, take positions from the NOW screenshot, chain several moves with ; only when you are sure of them, and check in LEARNED what your last ACT did. When unsure, say live.
+MODE says who plays between your replies. live: the game moves on its own (action, shooters, racing, platformers, rhythm, idle and clicker games, tower defence while a wave runs), or many quick moves beat a few careful ones (2048 and other sliding-tile merge games are always live: their score grows with the number of moves): a fast player follows your PLAN several times a second until your next reply. turns: nothing on screen changes until an input is made, each move counts, and moves are made with the mouse (puzzles with few or limited moves, board and card games, turn-based strategy, golf or aiming between shots): then the fast player pauses while the game executes your move and settles. Start turns with a mouse move such as a click or drag. A wait or single key tap can continue turns. Stale targets and unsupported inputs may be withheld. Check the actual input log before attributing progress to a plan. In turns mode think each move through, take positions from the NOW screenshot, chain several moves with ; only when you are sure of them, and check in LEARNED what your last ACT did. When unsure, say live.
 
 This is one conversation for the whole game: your earlier replies and your reasoning are above, and each new message shows what happened since. Build on what you established; change it where the new screenshots contradict it.
 
 Reply in exactly this format, one short line each:
 SCREEN: what is on screen now
-SCORE: the score, money or level shown, or ?
+SCORE: read the current HUD, or write ? if unclear. All SCORE entries are unverified model estimates.
 LEARNED: the rules and facts established so far in this game (carry earlier ones forward while they hold) and what your last inputs did
 PLAN: the best concrete tactic for the next 30 seconds (where to click, which keys, what to avoid)
 MODE: live or turns
-ACT: one line of commands to run now (turns: your move, played once as written)'''
+ACT: one proposed move in turns mode, or a suggestion for live play'''
 SYSTEM_PLAN = (SYSTEM_PLAN.replace('\nReply in exactly this format', CTL_COACH + '\nReply in exactly this format')
                + '\nCODE: none, keep, or a controller in a ```python block (fast real-time games only)')
 _TB_TIP = '''
@@ -1601,7 +1579,7 @@ class Compiler:
         self.box = box or (0, 0, W, H)      # the 0-999 grid covers this box (the game area the model sees)
         px, py = pointer if pointer else (W // 2, H // 2)
         self.px, self.py = int(_clamp(px, 0, max(0, W - 1))), int(_clamp(py, 0, max(0, H - 1)))
-        self.committed_ms = 0               # timed part of the last compiled program (not its open-ended hold)
+        self.sent, self.tail = [], []       # one SDK request, then any remaining wheel-separated operations
 
     def pix(self, xy):
         x0, y0, x1, y1 = self.box
@@ -1631,6 +1609,9 @@ class Compiler:
         if o['op'] == 'drag' and t.has('drag'):
             props = t.props('drag')
             (x1, y1), (x2, y2) = self.pix(o['xy']), self.pix(o['xy2'])
+            if not props or {'x', 'y', 'x2', 'y2'} <= props:
+                self.px, self.py = x2, y2
+                return Action('drag', {'x': x1, 'y': y1, 'x2': x2, 'y2': y2})
             if {'x1', 'y1', 'x2', 'y2'} <= props:
                 self.px, self.py = x2, y2
                 return Action('drag', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2})
@@ -1641,10 +1622,12 @@ class Compiler:
             p = {}
             if not props or 'x' in props:
                 p['x'], p['y'] = x, y
-            if not props or 'delta_y' in props:
+            if 'delta_y' in props:
                 p['delta_y'] = int(o['dy'])
-            elif 'dy' in props:
+            elif not props or 'dy' in props:
                 p['dy'] = int(o['dy'])
+            else:
+                return None
             if 'delta_x' in req:
                 p['delta_x'] = 0
             elif 'dx' in req:
@@ -1656,12 +1639,10 @@ class Compiler:
 
     def sequence(self, ops):
         steps, total, open_ms = [], 0, 0
-        cap = max(4, self.t.max_steps) - 1
+        cap = self.t.max_steps - 1       # reserve the release and never split a drag or tap in half
 
         def add(keys, buttons, ms, pos=None):
             nonlocal total
-            if len(steps) >= cap:
-                return
             if pos is not None:
                 self.px, self.py = pos
             ms = int(_clamp(ms, 0, self.t.max_dur))
@@ -1670,8 +1651,7 @@ class Compiler:
             total += ms
 
         for i, o in enumerate(ops):
-            if total >= MAX_PROGRAM_MS or len(steps) >= cap:
-                break
+            before = len(steps), total, self.px, self.py
             last = i == len(ops) - 1
             k = o['op']
             if k == 'click':
@@ -1698,11 +1678,6 @@ class Compiler:
                 add(o['keys'], o['buttons'], ms, self.pix(o['xy']) if o['xy'] else None)
             elif k == 'wait':
                 add([], [], o['ms'])
-            elif k == 'scroll':
-                add([], [], 30, self.pix(o['xy']))
-                skey = 'PageDown' if o['dy'] >= 0 else 'PageUp'
-                if not NAMED_KEYS or skey in NAMED_KEYS:
-                    add([skey], [], 60); add([], [], 30)
             elif k == 'clear':
                 ctrl = 'Control' if (not NAMED_KEYS or 'Control' in NAMED_KEYS) else None
                 bs = 'Backspace' if (not NAMED_KEYS or 'Backspace' in NAMED_KEYS) else None
@@ -1715,50 +1690,69 @@ class Compiler:
                 for ch in o['text']:
                     key = 'Space' if ch == ' ' else (ch.lower() if ch.isalpha() else ch)
                     add([key], [], 50); add([], [], 30)
+            if len(steps) == before[0] or len(steps) > cap or total - open_ms > MAX_PROGRAM_MS:
+                n, total, self.px, self.py = before
+                del steps[n:]
+                open_ms = 0
+                break
+            self.sent.append(o)
+        if not steps:
+            return Action('skip')
         steps.append({'keys': [], 'buttons': [], 'x': self.px, 'y': self.py, 'duration_ms': 0})  # release all
-        self.committed_ms = max(0, total - open_ms)
         if self.t.step_fields:
             steps = [{k: v for k, v in s.items() if k in self.t.step_fields} for s in steps]
         return Action('sequence', {'steps': steps})
 
     def fallback(self, o):
-        """Without `sequence`: the first op as the closest single tool."""
-        a = self.single(o)
-        if a is not None:
-            return a
+        """Without `sequence`, record the actual single tool, including any reduction to a tap."""
         t = self.t
-        if o['op'] in ('click', 'clicks') and t.has('click'):
-            x, y = self.pix(o['xy'])
-            self.px, self.py = x, y
-            return Action('click', {'x': x, 'y': y})
-        if o['op'] == 'tap' and t.has('press_key'):
-            return Action('press_key', {'key': o['key']})
-        if o['op'] == 'hold' and o['keys']:
+        if o['op'] == 'clicks':
+            o = {'op': 'click', 'xy': o['xy'], 'b': 'left'}
+        elif o['op'] == 'tap':
+            o = dict(o, n=1)
+        elif o['op'] == 'hold' and o['keys']:
             props = t.props('hold_keys')
             if 'hold_keys' in t.schemas and 'keys' in props:
+                self.sent = [dict(o, buttons=[], xy=None)]
                 p = {'keys': o['keys']}
                 for name in ('duration_ms', 'ms', 'duration'):
                     if name in props:
-                        p[name] = o['ms'] if o['ms'] is not None else TRAIL_HOLD_MS
+                        p[name] = max(1, o['ms']) if o['ms'] is not None else TRAIL_HOLD_MS
                 return Action('hold_keys', p)
-            if t.has('press_key'):
-                return Action('press_key', {'key': o['keys'][0]})
-        if o['op'] == 'hold' and o['xy'] and t.has('click'):
-            x, y = self.pix(o['xy'])
-            return Action('click', {'x': x, 'y': y})
+            o = {'op': 'tap', 'key': o['keys'][0], 'n': 1}
+        elif o['op'] == 'hold' and o['xy'] and o['buttons']:
+            o = {'op': 'click', 'xy': o['xy'], 'b': o['buttons'][0]}
+        elif o['op'] == 'wait' and t.has('wait'):
+            self.sent = [dict(o, ms=max(1, o['ms']))]
+            return Action('wait', {'duration_ms': self.sent[0]['ms']})
+        a = self.single(o)
+        if a is not None:
+            self.sent = [o]
+            return a
         return Action('skip')
 
     def compile(self, ops, use_sequence):
+        self.sent, self.tail = [], []
         if not ops:
             return Action('skip')
-        if len(ops) == 1 or any(o['op'] == 'scroll' for o in ops):
-            target_op = next((o for o in ops if o['op'] == 'scroll'), ops[0])
-            a = self.single(target_op)
-            if a is not None:
-                return a
-        if use_sequence and self.t.has('sequence'):
-            return self.sequence(ops)
-        return self.fallback(ops[0])
+        # The SDK wheel is a standalone tool. Emit the prefix first, then one wheel per request.
+        stop = next((i for i, o in enumerate(ops) if o['op'] == 'scroll'), len(ops)) or 1
+        sequence = use_sequence and self.t.has('sequence')
+        if not sequence:
+            stop = 1
+        part = ops[:stop]
+        if stop < len(ops) and part[-1]['op'] == 'hold' and part[-1]['ms'] is None:
+            part[-1] = dict(part[-1], ms=300)  # an internal hold is timed, even at a request boundary
+        a = self.single(part[0]) if len(part) == 1 else None
+        if a is not None:
+            self.sent = part
+        elif sequence:
+            a = self.sequence(part)
+        else:
+            a = self.fallback(part[0])
+        if len(self.sent) == stop:
+            self.tail = ops[stop:]
+        return a
 
 
 # ---- perception scaffolds ------------------------------------------------------------------------------
@@ -1866,8 +1860,7 @@ class BackgroundCoach:
 BACKGROUND_COACH = BackgroundCoach(FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME))
 
 
-# ---- v2 additions: game-area crop, program commit window, correct effect attribution -------------------
-COMMIT_MAX_S = 1.5       # the timed part of a program (taps, clicks, waits, timed holds) runs to its end, up to this
+# ---- Game-area crop, SDK input timeline, and effect attribution -------------------
 CROP = True              # send the model only the game area when the page around it is a flat colour
 CROP_TOL = 20            # colour distance (max over RGB, 0-255) still counted as the page colour
 CROP_MIN_CUT = 0.15      # crop only when that removes at least this share of the frame
@@ -1931,19 +1924,21 @@ class QwenAgent:
         self.steps = 0
         self.notes = ''
         self.big_before = None
+        if hasattr(self, 'convo'):
+            self.convo.abandoned = True
         self.convo = CoachConvo()
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
-        self.last_prog_s = 0.0
         self.plan_t = None
         self.pending_plan = None
         self.coach_reply_can_act = False
-        self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
+        self.plan_view = None
+        self.plan_feedback = ''
+        self.log = deque(maxlen=8)          # compiled input requests, excluding passive waits
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
         self.prev_small = None
         self.frozen = 0
-        self.scores = deque(maxlen=6)
         self.pointer = None
         self.use_sequence = True
         self.seq_refusals = 0
@@ -1955,8 +1950,7 @@ class QwenAgent:
         self.mode = ''
         self.run_entry = None               # log entry whose program ran during the last interval
         self.next_entry = None              # sent last step; it starts at the next observation
-        self.commit_until = -1.0
-        self.lat_est = 0.4                  # game seconds from a model step to its program's start
+        self.input_end = -1.0              # end of the last accepted program, in SDK game time
         self.win_active = 0.0               # largest change since the last model step
         self.union, self.full = None, False
         self.box = self.fbox = None         # crop box in screen px / frame px, None = whole frame
@@ -1989,7 +1983,8 @@ class QwenAgent:
         desc = str(info.get('description', ''))
         receipt = getattr(obs, 'last_action', None) or {}
         restarted = any(d.get('code') in ('reload', 'relaunch') for d in (receipt.get('dropped') or []))
-        if restarted or el < self.last_elapsed - 0.5 or (self.desc is not None and desc != self.desc):
+        if self.steps and (restarted or el < self.last_elapsed or (el == self.last_elapsed and not receipt)
+                           or desc != self.desc):
             self._new_game()
         self.desc = desc
         self.last_elapsed = el
@@ -2017,11 +2012,10 @@ class QwenAgent:
             e['change'] = max(e['change'] or 0.0, delta)
             e['active'] = max(e['active'], active)
         ran = self.run_entry
-        if self.next_entry is not None:
-            self._finish(self.run_entry)
-            self.run_entry, self.next_entry = self.next_entry, None
-            self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
-            self.commit_until = el + self.run_entry['commit']
+        self._settle_input(receipt, el, getattr(obs, 'program_left_s', 0) or 0)
+        held = getattr(obs, 'held', None) or {}
+        if 'pointer' in held:
+            self.pointer = tuple(held['pointer']) if held['pointer'] is not None else None
         self.win_active = max(self.win_active, active)
         self.turn_still = self.turn_still + 1 if active < FROZEN_EPS else 0
         self.prev_small = small
@@ -2036,6 +2030,9 @@ class QwenAgent:
             self.seq_refusals = 0
 
         self._update_crop(frame, W, H)
+        if self.plan_view is not None and self.plan_view[0] != self.box:
+            # New controller code may contain literal coordinates too.
+            self.coach_reply_can_act = False
         if delta > BIG_CHANGE:
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
@@ -2051,11 +2048,7 @@ class QwenAgent:
             self.ctl_vnow = None
         self.steps += 1
 
-        if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
-            self.mode = 'no-model'
-            ops = parse_program(UNSTICK[self.unstick_i % len(UNSTICK)])
-            self.unstick_i += 1
-            return self._send(ops, W, H, el, None), 1.0
+        model_ready = MANAGER.ready()
 
         since = None if self.plan_t is None else el - self.plan_t
         need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
@@ -2077,19 +2070,59 @@ class QwenAgent:
                     self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
                     if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
                         self.ctl.feedback_from = (el, self.ctl.n)
+                else:
+                    self.plan_feedback = 'No usable plan arrived in time. No move from it was issued.'
+        if self.ctl is not None and self.ctl.on and el - self.ctl.renewed > CTL_MAX_S:
+            self._ctl_stop('not renewed by the coach', el)
+        running = self.run_entry
+        changed = self.steps > 1 and delta > BIG_CHANGE
+        if running and running.get('tail'):
+            # Only the originating policy may continue an unsent fragment.
+            owner = self.ctl if self.ctl is not None and self.ctl.on else 'turn' if self.turn_hold else 'actor'
+            if changed or refused or receipt.get('notice') or running['owner'] != owner:
+                running.pop('tail')
+                self.plan_feedback = 'Input, scene or control changed. Remaining inputs cancelled.'
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
-            # turns: ask again once the coach's move has played and the screen has settled
-            need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
+            # Start the settle clock from the SDK receipt of the final fragment.
+            need_plan = (not (running and running.get('tail')) and self.turn_ops is None
+                         and self.turn_until is not None and el >= self.turn_until
                          and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
         if self.ctl is not None and self.ctl.on:
             observed_from, calls_at_reply = self.ctl.feedback_from
             # A plan made at the old cadence can still be due on the same frame as a new controller.
             if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
                 need_plan = False
-        if need_plan and self.pending_plan is None and BACKGROUND_COACH.available():
+        if need_plan and model_ready and self.pending_plan is None and BACKGROUND_COACH.available():
             self.coach_reply_can_act = True
+            self.plan_view = (self.box, self.ctl_vnow)
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
             self.plan_t = el
+
+        # All sources share the SDK timeline. A change of scene invalidates unsent coordinates.
+        if not changed and self._busy(obs):
+            self.mode = 'commit'
+            return Action('skip'), 0.0
+        if running and running.get('tail'):
+            ops, box, size = running.pop('tail')
+            mode = running['mode']
+            if mode == 'turn':
+                ops = self._check_turn(ops)
+            if (W, H) != size:
+                self.plan_feedback = 'Viewport changed. Remaining inputs cancelled.'
+            elif ops:
+                self.mode = mode
+                return self._send(ops, W, H, el, skey, box=box), 0.0
+        if not model_ready:
+            # An opening image alone does not imply a menu. Allow one documented start key.
+            if self.steps == 1:
+                start = re.search(r'\b(?:press|hit|tap) (?:the )?(space(?:bar)?|enter|return|any key) '
+                                  r'(?:key )?to (?:begin|start|play)\b', info.get('controls') or '', re.I)
+                if start:
+                    key = 'Enter' if start[1].lower() in ('enter', 'return') else 'Space'
+                    self.mode = 'start'
+                    return self._send(parse_program('tap ' + key), W, H, el, skey), 0.0
+            self.mode = 'no-model'
+            return Action('skip'), 0.2
 
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
@@ -2102,24 +2135,20 @@ class QwenAgent:
             if el - self.turn_t > COACH_STALE_S + 15.0:
                 self.turn_hold, self.turn_ops = False, None     # no reply for too long: the actor plays
             elif self.turn_ops:
-                ops, self.turn_ops = self.turn_ops, None
+                ops, self.turn_ops = self._check_turn(self.turn_ops), None
+                if not ops:
+                    self.mode = 'turn-wait'
+                    self.turn_until = el
+                    self.last_action = '[turn] ' + self.plan_feedback
+                    return Action('skip'), 0.0
                 self.mode = 'turn'
                 self.turn_moves += 1
-                act = self._send(ops, W, H, el, skey)
-                self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
-                return act, 0.0
+                return self._send(ops, W, H, el, skey), 0.0
             else:
                 if self.turn_until is not None and el >= self.turn_until + TURN_QUIET_S:
                     self.turn_live = max(self.turn_live, active)
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
-
-        # Let the timed part of the running program finish: a reply now would cut it (the model plans
-        # "move, then jump"; without this only the first ~0.4 s of every program ever ran).
-        if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
-                and delta <= BIG_CHANGE and not refused):
-            self.mode = 'commit'
-            return Action('skip'), 0.0
 
         self.frozen = self.frozen + 1 if self.win_active < FROZEN_EPS else 0
         self.win_active = 0.0
@@ -2146,20 +2175,77 @@ class QwenAgent:
                 ops, self.mode = good, 'repeat'   # no dead turn: keep playing what last moved the screen
         return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
 
-    def _send(self, ops, W, H, el, skey):
-        comp = Compiler(W, H, self.table, self.pointer, self.box)
+    def _busy(self, obs):
+        """Would replacing the current program at the earliest possible grid point cut it short?"""
+        info = obs.info or {}
+        fps = info.get('fps') or 20
+        grid = info.get('grid_frames') or 4
+        frame = getattr(obs, 'frame', None)
+        if frame is None:
+            frame = round(obs.elapsed_s * fps)
+        program = getattr(obs, 'program', None) or []
+        left = float(getattr(obs, 'program_left_s', 0) or 0) * fps
+        if self.run_entry and self.run_entry.get('open_hold'):
+            # The penultimate step starts the open hold. It must get a frame before a reversal.
+            if len(program) >= 2:
+                return program[-2]['start_frame'] >= frame + grid
+            return left - TRAIL_HOLD_MS * fps / 1000 >= grid
+        if left > grid:
+            return True
+        # The final end_frame includes the watchdog. Only an outstanding move or press on the
+        # boundary needs a skip there: the SDK releases the previous state on replacement.
+        if len(program) >= 2:
+            last, prev = program[-1], program[-2]
+            due = last['start_frame'] - frame
+            return due > grid or (due == grid and bool(last.get('keys') or last.get('buttons') or
+                    (last.get('x') is not None and (last['x'], last['y']) != (prev.get('x'), prev.get('y')))))
+        return False
+
+    def _send(self, ops, W, H, el, skey, *, box=None):
+        comp = Compiler(W, H, self.table, self.pointer, box if box is not None else self.box)
         action = comp.compile(ops, self.use_sequence)
-        self.last_prog_s = comp.committed_ms / 1000.0
         self.pointer = (comp.px, comp.py)
         self.last_tool = action.tool
-        cmd = fmt_program(ops) or 'skip'
+        sent = comp.sent
+        cmd = fmt_program(sent) or 'skip'
+        omitted = len(ops) - len(sent) - len(comp.tail)
+        if omitted:
+            cmd += f' ({omitted} omitted)'
         self.last_action = f'[{self.mode}] {cmd}'
-        entry = {'t': el, 'cmd': cmd, 'change': None, 'active': 0.0, 'key': skey if ops else None,
-                 'ops': ops if self.mode in ('act', 'repeat') and ops else None,
-                 'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
+        entry = {'t': el, 'cmd': cmd, 'mode': self.mode, 'change': None, 'active': 0.0,
+                 'key': skey if sent else None,
+                 'ops': sent if self.mode in ('act', 'repeat') and sent else None,
+                 'open_hold': bool(sent and sent[-1]['op'] == 'hold' and sent[-1]['ms'] is None)}
+        if comp.tail:
+            entry['owner'] = self.ctl if self.mode == 'ctl' else 'turn' if self.mode == 'turn' else 'actor'
+            entry['tail'] = comp.tail, comp.box, (W, H)
         self.log.append(entry)
         self.next_entry = entry
         return action
+
+    def _settle_input(self, receipt, el, left=0.0):
+        """A refused input leaves the old program running. A skip does too."""
+        sent, self.next_entry = self.next_entry, None
+        if receipt.get('dropped') or receipt.get('replaced'):
+            if self.run_entry:
+                self.run_entry.update(outcome='dropped' if receipt.get('dropped') else 'interrupted',
+                                      ops=None, key=None)
+            self.run_entry = None
+        if sent is None:
+            return
+        if sent['mode'] == 'turn':
+            self.turn_until = el + left + TURN_SETTLE_S
+        lost = any(d.get('tool') == self.last_tool for d in receipt.get('dropped') or ())
+        if receipt.get('notice') or receipt.get('ok') is not True or lost:
+            sent.update(outcome='not confirmed', ops=None, key=None)
+            return
+        if receipt.get('tool', self.last_tool) == 'skip':
+            sent.update(outcome='skip', ops=None, key=None)
+            return
+        self._finish(self.run_entry)
+        self.run_entry = sent
+        sent['started'] = el
+        self.input_end = el + left
 
     def _finish(self, e):
         """A program was replaced: if the screen never moved while it ran, remember it did nothing here."""
@@ -2168,7 +2254,9 @@ class QwenAgent:
 
     def _last_good(self):
         for e in reversed(list(self.log)[-5:]):
-            if e['ops'] and e['change'] is not None and e['active'] >= FROZEN_EPS:
+            if (e['ops'] and e['change'] is not None and e['active'] >= FROZEN_EPS
+                    and all(o['op'] in ('tap', 'hold') and not o.get('xy') and not o.get('buttons')
+                            for o in e['ops'])):
                 return e['ops']
         return None
 
@@ -2228,7 +2316,9 @@ class QwenAgent:
         rows = []
         for e in list(self.log)[-n:]:
             ch = 'not seen yet' if e['change'] is None else f"{100 * e['change']:.1f}%"
-            rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
+            result = e.get('outcome') or f'screen change: {ch}'
+            start = f", started {e['started']:.1f}s" if 'started' in e else ''
+            rows.append(f"  t={e['t']:.1f}s [{e['mode']}{start}]: {e['cmd'][:90]} -> {result}")
         return '\n'.join(rows) if rows else '  (none yet)'
 
     def _warnings(self, refused, skey):
@@ -2265,21 +2355,20 @@ class QwenAgent:
         if self.convo.turns:
             imgs = imgs[-2:]      # earlier screenshots are already in the conversation
         text = ([] if self.convo.turns else [self._brief(info)]) + [self._time(info, el)]
-        if self.convo.turns:
-            pass                  # the conversation holds the coach's earlier replies
-        elif self.journal:
-            text.append(self._journal_text(el))
-        elif self.notes:
-            text.append('Your previous notes:\n' + self.notes)
-        if self.scores:
-            text.append('Score readings so far: ' + ', '.join(f'{t:.0f}s: {s}' for t, s in self.scores))
+        if not self.convo.turns:
+            if self.journal:
+                text.append(self._journal_text(el))
+            elif self.notes:
+                text.append('Your previous notes:\n' + self.notes)
         text.append('Recent inputs (oldest first):\n' + self._log_text(8))
+        if self.plan_feedback:
+            text.append('Execution feedback: ' + self.plan_feedback)
+            self.plan_feedback = ''
         w = self._warnings(refused, _screen_key(self.prev_small))
         if w:
             text.append('WARNING: ' + w)
         if self.turn_hold:
-            t = (f'MODE turns: only your ACT lines play ({self.turn_moves} moves so far); nothing else touched '
-                 'the game since your last reply.')
+            t = f'MODE turns: {self.turn_moves} moves requested. Check the actual inputs and current screen.'
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
@@ -2310,6 +2399,45 @@ class QwenAgent:
         return (SYSTEM_PLAN, [im for _, im in imgs], '\n'.join(text), 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
+    def _check_turn(self, ops):
+        """Recheck the coach's pictured targets at dispatch, including time spent behind an input."""
+        if self.plan_view is None:
+            return ops
+        box, before = self.plan_view
+        now = self.ctl_vnow
+        if (not self.coach_reply_can_act or self.last_elapsed - self.plan_t > COACH_STALE_S
+                or box != self.box or before is None or now is None or before.shape != now.shape):
+            self.plan_feedback = 'Scene, crop or time changed. No turn sent. Replan from this screen.'
+            self.notes = ''
+            return []
+
+        # With no input in flight since capture, a blink or animation alone is
+        # insufficient evidence that a target was consumed by another move.
+        if self.input_end < self.plan_t:
+            return ops
+        h, w = now.shape[:2]
+        radius = max(2, min(h, w) // 32)
+
+        def changed(xy):
+            x, y = (round(p * (size - 1) / 999) for p, size in zip(xy, (w, h)))
+            area = np.s_[max(0, y-radius):y+radius+1, max(0, x-radius):x+radius+1]
+            return (np.abs(now[area] - before[area]).max(-1) > CTL_TOL).mean() > 0.25
+
+        # A drag names both endpoints. A click or key following a missed step may
+        # depend on it. Only resume at a fresh drag, never at a loose confirmation.
+        kept = []
+        blocked = False
+        for op in ops:
+            if any(changed(op[k]) for k in ('xy', 'xy2') if op.get(k)):
+                blocked = True
+            elif not blocked or op['op'] == 'drag':
+                kept.append(op)
+                blocked = False
+        if len(kept) < len(ops):
+            self.plan_feedback = (f'Target changed. Withheld {len(ops) - len(kept)} of {len(ops)} actions. '
+                                  'Check recent inputs before continuing.')
+        return kept
+
     def _turn_advice(self, fields):
         """MODE: turns -> the coach's ACT is the only input until its next reply (turn-based games)."""
         mode = re.sub(r'[^a-z]', ' ', fields.get('MODE', '').lower()).split()
@@ -2334,23 +2462,24 @@ class QwenAgent:
     def _convo_trim(self, info, el):
         """Cut a long conversation back to its last exchanges (one prefill, then appends are cached again)."""
         c = self.convo
-        if c.tokens < CONVO_TRIM_AT or len(c.messages) < 2 * (CONVO_KEEP_PAIRS + 1):
+        if (c.tokens < CONVO_TRIM_AT and not c.trim_due) or len(c.messages) <= 2 * CONVO_KEEP_PAIRS:
             return
-        kept = [json.loads(json.dumps(m)) for m in c.messages[-2 * CONVO_KEEP_PAIRS:]]
-        for m in kept[:-2]:
-            if m['role'] == 'user' and isinstance(m['content'], list):
-                m['content'] = [p for p in m['content'] if p.get('type') == 'text']
-        head = (self._brief(info) + '\n' + self._journal_text(el) + '\n(The earlier turns of this game were '
-                'dropped to save memory; the replies listed above are yours from them.)\n\n')
-        first = kept[0]
-        if isinstance(first['content'], list):
-            for p in first['content']:
-                if p.get('type') == 'text':
-                    p['text'] = head + p['text']
-                    break
-        else:
-            first['content'] = head + str(first['content'])
-        c.messages, c.tokens = kept, 0
+        kept = c.messages[-2 * CONVO_KEEP_PAIRS:]
+        summary = self._journal_text(el, through=c.turns - CONVO_KEEP_PAIRS)
+        head = self._brief(info) + '\n' + summary + '\n'
+        for i in range(0, len(kept), 2):
+            content = kept[i]['content']
+            if isinstance(content, str):
+                content = [{'type': 'text', 'text': content}]
+            if i < len(kept) - 2:  # drop older images together with their captions
+                lines = (line for p in content if p['type'] == 'text' for line in p['text'].splitlines())
+                text = '\n'.join(line for line in lines if not line.startswith(
+                    ('Screenshots:', 'The screen changed completely at t=')))
+                content = [{'type': 'text', 'text': text}]
+            if i == 0:
+                content = [*content[:-1], {'type': 'text', 'text': head + content[-1]['text']}]
+            kept[i] = {'role': 'user', 'content': content}
+        c.messages, c.tokens, c.trim_due = kept, 0, False
         c.trims += 1
         COACH_STATS['trims'] += 1
 
@@ -2371,19 +2500,22 @@ class QwenAgent:
             print('diff image error:', repr(e)[:120])
             return None
 
-    def _journal_text(self, el):
-        """The coach's memory of this game: its last replies, oldest first, with their age."""
+    def _journal_text(self, el, through=None):
+        """Only summarize replies no longer present in the conversation."""
         rows = []
-        for t, f in self.journal:
-            parts = [f'{k}: {f[k]}' for k in ('SCREEN', 'SCORE', 'LEARNED', 'PLAN', 'MODE', 'ACT') if f.get(k)]
+        for turn, t, fields in self.journal:
+            if through is not None and turn > through:
+                continue
+            parts = [f'{k}: {value}' for k, value in fields.items()]
             rows.append(f'[{max(0.0, el - t):.0f} s ago] ' + ' | '.join(parts))
         while len(rows) > 1 and sum(len(r) + 1 for r in rows) > JOURNAL_MAX_CHARS:
             rows.pop(0)
-        return ('Your replies so far in this game (oldest first; this is your memory of the game: build on '
-                'what you established, and change it where the screenshots now contradict it):\n' + '\n'.join(rows))
+        return 'Earlier coach replies (oldest first):\n' + '\n'.join(rows) if rows else ''
 
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
+            self.notes = ''
+            self.plan_feedback = 'Scene or crop changed while planning. Your last reply was not executed.'
             return
         fields = {}
         for line in out.splitlines():
@@ -2391,26 +2523,22 @@ class QwenAgent:
             if m:
                 fields[m.group(1)] = m.group(2).strip()
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
-        kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'SCORE', 'LEARNED', 'PLAN', 'MODE', 'ACT')
+        kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
         if kept:
-            self.journal.append((el, kept))
+            self.journal.append((self.convo.turns, el, kept))
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
         self._ctl_advice(out)
         self._turn_advice(fields)
-        sc = fields.get('SCORE', '').strip()
-        if sc and sc != '?':
-            self.scores.append((el, sc[:24]))
 
     # -- coach-written controllers (variant C) ---------------------------------------------------------
     def _ctl_step(self, frame, el, delta, refused, W, H, skey):
         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
         c = self.ctl
         why = ('scene change' if delta > BIG_CHANGE else
-               'input refused: ' + refused[:60] if refused else
-               'not renewed by the coach' if el - c.renewed > CTL_MAX_S else '')
+               'input refused: ' + refused[:60] if refused else '')
         if not why:
             self.ctl_prev, self.ctl_cur = self.ctl_cur, (self.ctl_vnow if self.ctl_vnow is not None
                                                         else ctl_view(frame, self.fbox))
@@ -2422,7 +2550,9 @@ class QwenAgent:
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
             self.mode = 'ctl'
             if fail:
-                if c.errors < CTL_MAX_ERR:
+                # Intermittent invalid branches must not evade the limit by
+                # returning a valid command on the very next frame.
+                if sum(cmd == '(error)' for cmd, _ in c.trace) < CTL_MAX_ERR:
                     self.last_action = '[ctl] error: ' + fail[:100]
                     return Action('skip'), 0.0
                 why = 'error: ' + fail
@@ -2437,19 +2567,8 @@ class QwenAgent:
                 self.last_action = '[ctl] (keep) ' + c.last
                 return Action('skip'), 0.0
             else:
-                ops = parse_program(text)
-                if ops:
-                    if text == c.last and self.run_entry and el + 0.20 < self.commit_until - 0.05:
-                        self.last_action = '[ctl] (commit) ' + c.last
-                        return Action('skip'), 0.0
-                    c.last, c.last_t = text, el
-                    return self._send(ops, W, H, el, skey), 0.0
-                c.errors += 1
-                c.err = 'unreadable command ' + repr(text[:60])
-                if c.errors < CTL_MAX_ERR:
-                    self.last_action = '[ctl] ' + c.err
-                    return Action('skip'), 0.0
-                why = 'error: ' + c.err
+                c.last, c.last_t = text, el
+                return self._send(parse_program(text), W, H, el, skey), 0.0
         self._ctl_stop(why, el, drop=why.startswith('error'))
         return None
 
@@ -2479,7 +2598,7 @@ class QwenAgent:
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
             c.frozen_frame = None
-        c.on, c.renewed, c.errors = True, el, 0
+        c.on, c.renewed = True, el
 
     def _ctl_advice(self, out):
         """The coach's CODE field: none / keep / a new controller."""
@@ -2548,76 +2667,21 @@ class QwenAgent:
                 chosen.append(older[-1])
         return [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen + [now]]
 
-MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s
+class Agent(QwenAgent):
+    """Keep the notebook's logging interface while using one input and reset path."""
+    on_menu = None
+    gemma = property(lambda self: self)
+    previous = property(lambda self: self.last_action)
 
-import time
-from o1_actions import starter_options
-from o1_agent import START_PATIENCE_S, STATIC_DISTANCE, TwoTierAgent
-from o1_perception import Scene
-
-
-class _NoPicker:   # TwoTierAgent calls new_game() on its picker; Gemma decides in step() instead
-    def new_game(self):
-        pass
-
-
-class Agent(TwoTierAgent):
-    """The start step from o1_agent in front of the starter's Gemma agent (GemmaAgent above)."""
-    def __init__(self):
-        super().__init__(None, _NoPicker(), options=starter_options())
-        self.gemma = MODEL_AGENT()   # the model slot
-
-    def reset_game(self):
-        self.last_elapsed = float('inf')
-        self._new_game(None)
-
-    def _new_game(self, info):
-        super()._new_game(info)
-        if getattr(self, 'gemma', None) is not None:
-            if hasattr(self.gemma, 'reset_game'):
-                self.gemma.reset_game()
-            else:
-                self.gemma.last_action = 'none'
-
-    def step(self, obs, tools):
-        began = time.time()
-        la = getattr(obs, 'last_action', None) or {}
-        restarted = any(d.get('code') in ('reload', 'relaunch') for d in (la.get('dropped') or []))
-        if restarted or obs.elapsed_s < self.last_elapsed or (obs.elapsed_s == self.last_elapsed and not la and self.steps > 0):
-            self._new_game(obs.info)
-        self.last_elapsed = obs.elapsed_s
-        self.steps += 1
-        scene = Scene(obs.image)
-        self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
-                                                      scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
-        self.last_scene = scene
-        self._menu_state(obs, scene)
-        ctl = getattr(self.gemma, 'ctl', None)
-        if (self.on_menu and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
-                and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
-            option = self._start_candidate(obs)
-            if option is not None:
-                self.previous = option.label
-                self.step_s = time.time() - began
-                return self.inputs.play(option, int((obs.info or {}).get('width') or 640), int((obs.info or {}).get('height') or 640), scene, self.world)
-            if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
-                self.step_s = time.time() - began
-                return Action('skip')            # between two candidates: let the last one take effect
-        action = self.gemma.step(obs, tools)
-        self.previous = self.gemma.last_action
-        self.step_s = time.time() - began
-        return action
-
-    # what the Play cell prints
-    last_action = property(lambda self: self.previous)
-    thought_s = property(lambda self: self.step_s)
 
 if SAMPLE_ROUTES:
     _raw = _NB_SOLVERS.read_bytes()
     if hashlib.sha256(_raw).hexdigest() != _NB_SOLVERS_SHA:
         raise RuntimeError('reference notebook sha mismatch')
-    _dest = _OZ_MODULE_ROOT / 'solvers'
-    _dest.mkdir(parents=True, exist_ok=True)
+    _oz_modules_dir = _oz_tempfile.TemporaryDirectory(prefix='gga-samples-')
+    _dest = Path(_oz_modules_dir.name) / 'solvers'
+    _dest.mkdir()
+    sys.path.insert(0, _oz_modules_dir.name)
     for _cell in json.loads(_raw.decode('utf-8'))['cells']:
         _src = ''.join(_cell.get('source', []))
         _first, _, _body = _src.partition('\n')
