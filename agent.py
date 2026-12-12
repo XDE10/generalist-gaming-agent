@@ -1435,6 +1435,17 @@ def parse_program(text):
             continue
         verb = toks[0].lower().rstrip(':')
         args = toks[1:]
+        if keyboard:
+            # A chord is one token. Only immediately following numbers are parameters.
+            if not args:
+                continue
+            if (args[0].lower() == 'a' and len(args) > 1 and not _NUM.match(args[1])
+                    and args[1].lower() != 'to'):
+                continue  # "press a button" does not name the A key
+            for i in range(1, len(args)):
+                if not _NUM.match(args[i]):
+                    args = args[:i]
+                    break
         nums = [float(a) for a in args if _NUM.match(a)]
         words = [a for a in args if not _NUM.match(a)]
         xy = lambda i=0: (_clamp(int(nums[i]), 0, 999), _clamp(int(nums[i + 1]), 0, 999))
@@ -1463,7 +1474,8 @@ def parse_program(text):
                     counts = nums[1:]
                 else:
                     keys = [norm_key(k) for w in words for k in w.split('+')]
-                    keys = [k for k in keys if k]
+                    if not all(keys):
+                        continue
                     counts = nums
                 if len(keys) == 1:
                     n = _clamp(int(counts[0]), 1, 20) if counts else 1
@@ -1472,7 +1484,9 @@ def parse_program(text):
                     ops.append({'op': 'hold', 'keys': keys, 'buttons': [], 'xy': None, 'ms': 120})
             elif verb in ('hold', 'keys') or (verb not in _VERBS and norm_key(toks[0]) and len(toks[0]) > 1):
                 if verb not in ('hold', 'keys'):
-                    words = [toks[0]] + words
+                    if words:
+                        continue  # bare key shorthand accepts numbers only
+                    words = [toks[0]]
                 keys, buttons = [], []
                 for w in words:
                     for k in w.split('+'):
@@ -1483,7 +1497,9 @@ def parse_program(text):
                             buttons.append('right')
                         else:
                             nk = norm_key(k)
-                            if nk and nk not in keys:
+                            if not nk:
+                                raise ValueError('invalid key in chord')
+                            if nk not in keys:
                                 keys.append(nk)
                 pos, ms = None, None
                 if len(nums) >= 3:
@@ -2304,9 +2320,11 @@ class QwenAgent:
         # the actor's harm in turn games came from blind clicks and drags, so turns needs a mouse move
         mouse = any(o.get('op') in ('click', 'clicks', 'drag') or (o.get('op') == 'hold' and o.get('buttons'))
                     for o in ops)
-        # An explicit wait can continue an existing hold, but cannot start one.
+        # Only a mouse action starts or renews turns. One explicit tap may use the existing lease.
         waiting = self.turn_hold and ops and all(o['op'] == 'wait' for o in ops)
-        if mode and mode[0].startswith('turn') and (mouse or waiting) and not busy:
+        single = (self.turn_hold and len(ops) == 1 and ops[0]['op'] == 'tap' and ops[0]['n'] == 1
+                  and re.fullmatch(r'tap\s+(?:[^\s;|]+|[;|])(?:\s+1)?', _command_line(fields['ACT']), re.I))
+        if mode and mode[0].startswith('turn') and (mouse or waiting or single) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             if mouse:
                 self.turn_t = self.last_elapsed
