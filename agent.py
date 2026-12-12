@@ -379,7 +379,7 @@ CTL_SIDE = 256          # long side (px) of the controller's view of the game ar
 CTL_CELL = 4            # blobs: pixels within one 4 px cell of each other belong to one blob
 CTL_TOL = 30            # default colour tolerance (largest |difference| over R, G, B)
 CTL_MAX_S = 75.0        # a controller runs at most this long (game time) without the coach renewing it
-CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dropped
+CTL_MAX_ERR = 3         # failures in the last CTL_TRACE calls before dropping
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
 CTL_MAX_LINES = 20000   # lines of controller code one call may execute
 CTL_RESEND_S = 1.0      # an unchanged command is re-sent after this long (open-ended holds last 1.6 s)
@@ -1190,16 +1190,14 @@ class Controller:
         if not why and out is not None and not isinstance(out, str):
             why = f'returned {type(out).__name__}, not a command line'
         self.last_seen = s.seen
+        line = out.strip().splitlines()[0].strip() if not why and out and out.strip() else ''
+        if not why and line and not line.upper().startswith('DONE') and not parse_program(line):
+            why = 'unreadable command ' + repr(line[:60])
+        self.trace.append((None if why else line, {q: len(b) for q, b in s.seen.items()}))
+        self.errors = sum(command is None for command, _ in self.trace)
         if why:
-            self.errors += 1
             self.err = why
-            self.trace.append(('(error)', {q: len(b) for q, b in s.seen.items()}))
             return None, why
-        out = (out or '').strip()
-        line = out.splitlines()[0].strip() if out else ''
-        if not line or line.upper().startswith('DONE') or parse_program(line):
-            self.errors = 0
-        self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
 
     def status(self, el):
@@ -1225,8 +1223,10 @@ class Controller:
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
                          if last else 'nothing')
                 out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
-            cmds = _collections.Counter(c for c, _ in self.trace)
-            out.append(f'  commands (last {len(self.trace)} calls): '
+            cmds = _collections.Counter(c for c, _ in self.trace if c is not None)
+            if self.errors:
+                out.append(f'  rejected: {self.errors}/{len(self.trace)}')
+            out.append(f'  parsed (last {len(self.trace)} calls): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
         if self.err:
             out.append(f'  last error: {self.err}')
@@ -1631,6 +1631,9 @@ class Compiler:
         if o['op'] == 'drag' and t.has('drag'):
             props = t.props('drag')
             (x1, y1), (x2, y2) = self.pix(o['xy']), self.pix(o['xy2'])
+            if not props or {'x', 'y', 'x2', 'y2'} <= props:
+                self.px, self.py = x2, y2
+                return Action('drag', {'x': x1, 'y': y1, 'x2': x2, 'y2': y2})
             if {'x1', 'y1', 'x2', 'y2'} <= props:
                 self.px, self.py = x2, y2
                 return Action('drag', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2})
@@ -1936,6 +1939,9 @@ class QwenAgent:
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
         self.last_prog_s = 0.0
+        self.release_ctl = False
+        self.plan_view, self.input_end, self.turn_cold = None, -1.0, False
+        self.drag_owner = None
         self.plan_t = None
         self.pending_plan = None
         self.coach_reply_can_act = False
@@ -2004,11 +2010,13 @@ class QwenAgent:
         small = _small(frame)
         delta = 1.0 if self.prev_small is None else float(np.abs(small - self.prev_small).mean())
         motion = 0.0
+        subdiff = None
         recent = list(getattr(obs, 'frames', None) or [])
         if len(recent) >= 2:
             a, b = _jpeg_of(recent[0]), _jpeg_of(recent[-1])
             if a and b:
-                motion = float(np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a)))).mean())
+                subdiff = np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a))))
+                motion = float(subdiff.mean())
         active = max(delta, motion) if self.prev_small is not None else 1.0
         # A reply takes effect at the grid point of the NEXT observation, so the change seen now belongs to the
         # program that was running before this point, not to the one sent last step (that one starts now).
@@ -2022,8 +2030,14 @@ class QwenAgent:
             self.run_entry, self.next_entry = self.next_entry, None
             self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
             self.commit_until = el + self.run_entry['commit']
+        if receipt.get('ok') and receipt.get('tool') not in (None, 'skip') and not receipt.get('notice'):
+            self.input_end = el + (getattr(obs, 'program_left_s', 0) or 0)
         self.win_active = max(self.win_active, active)
-        self.turn_still = self.turn_still + 1 if active < FROZEN_EPS else 0
+        if self.turn_hold:
+            moving = (active >= FROZEN_EPS or self.prev_small is None
+                      or np.count_nonzero(np.abs(small - self.prev_small) > 0.02) >= 2
+                      or (subdiff is not None and np.count_nonzero(subdiff > 0.02) >= 2))
+            self.turn_still = 0 if moving else self.turn_still + 1
         self.prev_small = small
         skey = _screen_key(small)
 
@@ -2050,6 +2064,18 @@ class QwenAgent:
             print('ctl tracker error:', repr(e)[:160])
             self.ctl_vnow = None
         self.steps += 1
+
+        # The SDK reports remaining time on the applied program, including interpolation.
+        if self.drag_owner:
+            aborted = refused or receipt.get('notice') or receipt.get('dropped') or receipt.get('ok') is False
+            if not aborted and (getattr(obs, 'program_left_s', 0) or
+                                'left' in (getattr(obs, 'held', None) or {}).get('buttons', ())):
+                self.mode = 'drag-wait'
+                return Action('skip'), 0.0
+            if self.drag_owner == 'turn' and self.turn_hold:
+                self.turn_until = el + TURN_SETTLE_S
+                self.turn_still = 0
+            self.drag_owner = None
 
         if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
             self.mode = 'no-model'
@@ -2090,6 +2116,7 @@ class QwenAgent:
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
             self.plan_t = el
+            self.plan_view = self.box, self.ctl_vnow
 
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
@@ -2097,12 +2124,35 @@ class QwenAgent:
             if res is not None:
                 return res
 
+        if self.release_ctl:
+            held = getattr(obs, 'held', None) or {}
+            self.release_ctl = False
+            self.run_entry, self.commit_until = None, -1.0
+            if held.get('keys') or held.get('buttons') or getattr(obs, 'program_left_s', 0):
+                self.mode, self.last_action = 'ctl-release', '[ctl] release'
+                return Action('wait', {'duration_ms': 50, 'release_inputs': True}), 0.0
+
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             if el - self.turn_t > COACH_STALE_S + 15.0:
                 self.turn_hold, self.turn_ops = False, None     # no reply for too long: the actor plays
             elif self.turn_ops:
                 ops, self.turn_ops = self.turn_ops, None
+                checked = self._check_turn(ops)
+                if len(checked) != len(ops):
+                    self.notes = ''
+                    for entry in self.log:
+                        entry['ops'] = None   # no replay of a superseded target
+                if not checked:
+                    self.mode, self.last_action = 'turn-blocked', '[turn] withheld: stale target'
+                    if self.turn_cold:
+                        self.turn_hold, self.turn_until, self.turn_t = False, None, 0.0
+                        self.turn_live = self.turn_live_prev = 0.0
+                        self.plan_view, self.turn_cold = None, False
+                    else:
+                        self.turn_until = el
+                    return Action('skip'), 0.0
+                ops, self.turn_cold = checked, False
                 self.mode = 'turn'
                 self.turn_moves += 1
                 act = self._send(ops, W, H, el, skey)
@@ -2152,6 +2202,8 @@ class QwenAgent:
         self.last_prog_s = comp.committed_ms / 1000.0
         self.pointer = (comp.px, comp.py)
         self.last_tool = action.tool
+        if action.tool == 'drag' or (action.tool == 'sequence' and any(o['op'] == 'drag' for o in ops)):
+            self.drag_owner = self.mode
         cmd = fmt_program(ops) or 'skip'
         self.last_action = f'[{self.mode}] {cmd}'
         entry = {'t': el, 'cmd': cmd, 'change': None, 'active': 0.0, 'key': skey if ops else None,
@@ -2310,6 +2362,40 @@ class QwenAgent:
         return (SYSTEM_PLAN, [im for _, im in imgs], '\n'.join(text), 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
+    def _check_turn(self, ops):
+        """Recheck the coach's pictured targets at dispatch, including time spent behind an input."""
+        if self.plan_view is None:
+            return ops
+        box, before = self.plan_view
+        now = self.ctl_vnow
+        if (not self.coach_reply_can_act or self.last_elapsed - self.plan_t > COACH_STALE_S
+                or box != self.box or before is None or now is None or before.shape != now.shape):
+            return []
+
+        # With no input in flight since capture, a blink or animation alone is
+        # insufficient evidence that a target was consumed by another move.
+        if self.input_end < self.plan_t:
+            return ops
+        h, w = now.shape[:2]
+        radius = max(2, min(h, w) // 32)
+
+        def changed(xy):
+            x, y = (round(p * (size - 1) / 999) for p, size in zip(xy, (w, h)))
+            area = np.s_[max(0, y-radius):y+radius+1, max(0, x-radius):x+radius+1]
+            return (np.abs(now[area] - before[area]).max(-1) > CTL_TOL).mean() > 0.25
+
+        # A drag names both endpoints. A click or key following a missed step may
+        # depend on it. Only resume at a fresh drag, never at a loose confirmation.
+        kept = []
+        blocked = False
+        for op in ops:
+            if any(changed(op[k]) for k in ('xy', 'xy2') if op.get(k)):
+                blocked = True
+            elif not blocked or op['op'] == 'drag':
+                kept.append(op)
+                blocked = False
+        return kept
+
     def _turn_advice(self, fields):
         """MODE: turns -> the coach's ACT is the only input until its next reply (turn-based games)."""
         mode = re.sub(r'[^a-z]', ' ', fields.get('MODE', '').lower()).split()
@@ -2325,6 +2411,7 @@ class QwenAgent:
         single = (self.turn_hold and len(ops) == 1 and ops[0]['op'] == 'tap' and ops[0]['n'] == 1
                   and re.fullmatch(r'tap\s+(?:[^\s;|]+|[;|])(?:\s+1)?', _command_line(fields['ACT']), re.I))
         if mode and mode[0].startswith('turn') and (mouse or waiting or single) and not busy:
+            self.turn_cold = not self.turn_hold
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             if mouse:
                 self.turn_t = self.last_elapsed
@@ -2438,18 +2525,11 @@ class QwenAgent:
                 return Action('skip'), 0.0
             else:
                 ops = parse_program(text)
-                if ops:
-                    if text == c.last and self.run_entry and el + 0.20 < self.commit_until - 0.05:
-                        self.last_action = '[ctl] (commit) ' + c.last
-                        return Action('skip'), 0.0
-                    c.last, c.last_t = text, el
-                    return self._send(ops, W, H, el, skey), 0.0
-                c.errors += 1
-                c.err = 'unreadable command ' + repr(text[:60])
-                if c.errors < CTL_MAX_ERR:
-                    self.last_action = '[ctl] ' + c.err
+                if text == c.last and self.run_entry and el + 0.20 < self.commit_until - 0.05:
+                    self.last_action = '[ctl] (commit) ' + c.last
                     return Action('skip'), 0.0
-                why = 'error: ' + c.err
+                c.last, c.last_t = text, el
+                return self._send(ops, W, H, el, skey), 0.0
         self._ctl_stop(why, el, drop=why.startswith('error'))
         return None
 
@@ -2459,6 +2539,7 @@ class QwenAgent:
             return
         if c.on:
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
+            self.release_ctl = True
         c.on, c.stopped, c.stop_t = False, why, el
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
@@ -2479,7 +2560,7 @@ class QwenAgent:
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
             c.frozen_frame = None
-        c.on, c.renewed, c.errors = True, el, 0
+        c.on, c.renewed = True, el
 
     def _ctl_advice(self, out):
         """The coach's CODE field: none / keep / a new controller."""
@@ -2593,7 +2674,7 @@ class Agent(TwoTierAgent):
         self.last_scene = scene
         self._menu_state(obs, scene)
         ctl = getattr(self.gemma, 'ctl', None)
-        if (self.on_menu and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
+        if (self.on_menu and not self.gemma.drag_owner and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
                 and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
             option = self._start_candidate(obs)
             if option is not None:
