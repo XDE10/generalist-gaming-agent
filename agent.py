@@ -418,13 +418,14 @@ def _make_point(x, y, w=1, h=1):
 
 class Blob:
     """A connected patch of pixels; x, y = centre, w, h = size, x0..y1 = box, all on the 0-999 grid; n = pixels."""
-    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static')
+    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill')
 
-    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False):
+    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None):
         self.x, self.y, self.w, self.h, self.n = x, y, w, h, n
         self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
         self.r, self.g, self.b = r, g, b                # mean colour
         self.static = static                            # unchanged for CTL_STATIC_S (HUD, text, walls)
+        self.fill = fill                                # fraction of pixel bounding box occupied
 
     @property
     def rgb(self):
@@ -540,7 +541,8 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None):
         out.append(Blob(int((sx[i] / c + 0.5) * gx), int((sy[i] / c + 0.5) * gy),
                         max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
                         int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,
-                        *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c)))
+                        *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
+                        fill=float(c) / ((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
     return out
 
 
@@ -1094,12 +1096,19 @@ def ctl_compile(src):
         tree = _ast.parse(src)
     except SyntaxError as e:
         return None, f'syntax error line {e.lineno}: {e.msg}'
+    # A bound direction variable is ordinary data. The builtin is not exposed.
+    binds_dir = any(isinstance(n, _ast.Name) and n.id == 'dir' and isinstance(n.ctx, _ast.Store)
+                    for n in _ast.walk(tree))
     for node in _ast.walk(tree):
+        if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
+            return None, 'dir is not allowed'
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
             return None, f'attribute {node.attr} is not allowed'
         if isinstance(node, _ast.Name) and (node.id in _BAD_NAMES or node.id.startswith('__')):
+            if node.id == 'dir' and binds_dir:
+                continue
             return None, f'{node.id} is not allowed'
     g = dict(_MATH_NAMES)
     g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
@@ -1249,7 +1258,7 @@ def coach_reads_menu(notes):
     return bool(MENU_SCREEN_RE.search(screen))
 
 
-CTL_COACH = "\nFast real-time games (shooters, dodging, racing / steering, paddle and ball, runners, flyers): your replies come every few seconds and the player's every half second, too slow to react. There, write CODE: a Python controller that runs every 0.2 s between replies and plays from the pixels. control(s) returns one line of commands (as above, 0-999 grid), '' to keep the current input, or 'DONE' to hand back. Return the whole input state every call, keys, pointer and fire together (hold ArrowLeft+Space; hold w+Mouse 610 340; wait 100 releases everything).\n  s.me() -> the player once its motion has followed your movement keys (COLOURS says so); None while unsure (often): then find it by colour\n  s.find((r, g, b), tol=30) -> blobs of that colour, largest first; blob.x, blob.y = centre, blob.w, blob.h = size, blob.n = pixels, blob.rgb = mean colour, blob.static = unchanged for 5 s (HUD text, labels, walls)\n  s.moving() -> blobs that changed since the last call;  s.nearest(blobs, x, y) -> the closest blob or None;  s.lead(blob, 0.2) -> predicted (x, y) ahead of moving blob\n  s.dist(a, b) -> distance of blobs or (x, y) points;  s.mem -> dict kept between calls;  s.t -> seconds running;  math, random\nUse s.me() when COLOURS names the player, else its colour; if you cannot find it, fire or keep still rather than hold one direction (that pins it in a corner). Skip static blobs when looking for enemies or targets. Take colours from COLOURS (approximate: tol 30-60). No imports, no while loops, no comments; keep it short. CONTROLLER shows what each s.find / s.moving found in the recent calls and the commands sent: fix a colour that finds nothing or the wrong objects. Example (aim at the nearest red enemy and fire, keep a distance):\ndef control(s):\n    p = s.me() or s.nearest(s.find((240, 240, 240)), 500, 500)\n    foes = [f for f in s.find((200, 40, 40), tol=50) if not f.static]\n    if not p or not foes:\n        return 'hold Mouse 500 500'\n    f = s.nearest(foes, p.x, p.y)\n    away = 'a' if f.x > p.x else 'd'\n    return f'hold {away}+Mouse {f.x} {f.y}'\nPaddle / catcher / steering: move toward the target's x (or the track's centre): 'hold ArrowLeft' when it is left of you, 'hold ArrowRight' when right, '' when close.\nCODE: keep keeps the running controller (and resumes it after a pause), CODE: none stops it. Menus, puzzles that need thought, idle / clicker and management games: CODE: none (2048-like merge puzzles are the exception: a controller cycling the keys plays them fast).\n"
+CTL_COACH = "\nFast real-time games (shooters, dodging, racing / steering, paddle and ball, runners, flyers): your replies come every few seconds and the player's every half second, too slow to react. There, write CODE: a Python controller that runs every 0.2 s between replies and plays from the pixels. control(s) returns one line of commands (as above, 0-999 grid), '' to keep the current input, or 'DONE' to hand back. Return the whole input state every call, keys, pointer and fire together (hold ArrowLeft+Space; hold w+Mouse 610 340; wait 100 releases everything).\n  s.me() -> the player once its motion has followed your movement keys (COLOURS says so); None while unsure (often): then find it by colour\n  s.find((r, g, b), tol=30) -> blobs of that colour, largest first; blob.x, blob.y = centre, blob.w, blob.h = size on 0-999 grid, blob.n = pixels in the controller view, blob.fill = fraction of its pixel bounding box occupied (0-1), blob.rgb = mean colour, blob.static = unchanged for 5 s (HUD text, labels, walls)\n  s.moving() -> blobs that changed since the last call;  s.nearest(blobs, x, y) -> the closest blob or None;  s.lead(blob, 0.2) -> predicted (x, y) ahead of moving blob\n  s.dist(a, b) -> distance of blobs or (x, y) points;  s.mem -> dict kept between calls;  s.t -> seconds running;  math, random\nUse s.me() when COLOURS names the player, else its colour; if you cannot find it, fire or keep still rather than hold one direction (that pins it in a corner). Skip static blobs when looking for enemies or targets. Take colours from COLOURS (approximate: tol 30-60). No imports, no while loops, no comments; keep it short. CONTROLLER shows what each s.find / s.moving found in the recent calls and the commands sent: fix a colour that finds nothing or the wrong objects. Example (aim at the nearest red enemy and fire, keep a distance):\ndef control(s):\n    p = s.nearest(s.find((240, 240, 240)), 500, 500)\n    foes = [f for f in s.find((200, 40, 40), tol=50) if not f.static]\n    if not p or not foes:\n        return 'hold Mouse 500 500'\n    f = s.nearest(foes, p.x, p.y)\n    away = 'a' if f.x > p.x else 'd'\n    return f'hold {away}+Mouse {f.x} {f.y}'\nPaddle / catcher / steering: move toward the target's x (or the track's centre): 'hold ArrowLeft' when it is left of you, 'hold ArrowRight' when right, '' when close.\nCODE: keep keeps the running controller (and resumes it after a pause), CODE: none stops it. Menus, puzzles that need thought, idle / clicker and management games: CODE: none (2048-like merge puzzles are the exception: a controller cycling the keys plays them fast).\n"
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -1489,6 +1498,8 @@ def parse_program(text):
                     words = [toks[0]]
                 keys, buttons = [], []
                 for w in words:
+                    if w.startswith('+') and w[1:].lower() in _LMB | _RMB and len(nums) >= 2:
+                        w = w[1:]  # Empty movement prefix, mouse button only.
                     for k in w.split('+'):
                         lk = k.lower().strip()
                         if lk in _LMB:
@@ -1675,7 +1686,12 @@ class Compiler:
             last = i == len(ops) - 1
             k = o['op']
             if k == 'click':
-                add([], [], 20, self.pix(o['xy'])); add([], [o['b']], 50); add([], [], 40)
+                xy = self.pix(o['xy'])
+                # At 20 Hz, separate release from the next pointer move without extending the click.
+                apart = not last and ops[i+1]['op'] == 'click' and self.pix(ops[i+1]['xy']) != xy
+                add([], [], 10 if apart else 20, xy)
+                add([], [o['b']], 50)
+                add([], [], 50 if apart else 40)
             elif k == 'clicks':
                 add([], [], 20, self.pix(o['xy']))
                 for _ in range(o['n']):
@@ -1931,6 +1947,7 @@ class QwenAgent:
         self.steps = 0
         self.notes = ''
         self.big_before = None
+        self.turn_before = self.turn_window = self.plan_box = None
         self.convo = CoachConvo()
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -1943,7 +1960,6 @@ class QwenAgent:
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
         self.prev_small = None
         self.frozen = 0
-        self.scores = deque(maxlen=6)
         self.pointer = None
         self.use_sequence = True
         self.seq_refusals = 0
@@ -2002,13 +2018,19 @@ class QwenAgent:
 
         # screen change in the interval that just ended
         small = _small(frame)
-        delta = 1.0 if self.prev_small is None else float(np.abs(small - self.prev_small).mean())
+        diff = None if self.prev_small is None else np.abs(small - self.prev_small)
+        delta = 1.0 if diff is None else float(diff.mean())
+        window = self.turn_window if self.turn_hold else None
+        local_motion = window is not None and diff is not None and np.count_nonzero(diff[window] > 0.02) >= 2
         motion = 0.0
         recent = list(getattr(obs, 'frames', None) or [])
         if len(recent) >= 2:
             a, b = _jpeg_of(recent[0]), _jpeg_of(recent[-1])
             if a and b:
-                motion = float(np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a)))).mean())
+                span = np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a))))
+                motion = float(span.mean())
+                if window is not None:
+                    local_motion |= np.count_nonzero(span[window] > 0.02) >= 2
         active = max(delta, motion) if self.prev_small is not None else 1.0
         # A reply takes effect at the grid point of the NEXT observation, so the change seen now belongs to the
         # program that was running before this point, not to the one sent last step (that one starts now).
@@ -2022,8 +2044,12 @@ class QwenAgent:
             self.run_entry, self.next_entry = self.next_entry, None
             self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
             self.commit_until = el + self.run_entry['commit']
+        prog = getattr(obs, 'program', None) or []
+        self.ctl_tail_pending = (len(prog) > 2 and prog[-2]['keys'] and not any(p['buttons'] for p in prog)
+                                 and prog[-2]['start_frame'] > (getattr(obs, 'frame', None) or receipt.get('frame') or 0))
         self.win_active = max(self.win_active, active)
-        self.turn_still = self.turn_still + 1 if active < FROZEN_EPS else 0
+        # Small moving pieces can be invisible to the whole-frame mean.
+        self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
         self.prev_small = small
         skey = _screen_key(small)
 
@@ -2100,11 +2126,14 @@ class QwenAgent:
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             if el - self.turn_t > COACH_STALE_S + 15.0:
+                self.turn_before = self.turn_window = None
                 self.turn_hold, self.turn_ops = False, None     # no reply for too long: the actor plays
             elif self.turn_ops:
                 ops, self.turn_ops = self.turn_ops, None
                 self.mode = 'turn'
                 self.turn_moves += 1
+                self.turn_before = self.frames[-1]
+                self.turn_still = 0
                 act = self._send(ops, W, H, el, skey)
                 self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
                 return act, 0.0
@@ -2147,7 +2176,18 @@ class QwenAgent:
         return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
 
     def _send(self, ops, W, H, el, skey):
-        comp = Compiler(W, H, self.table, self.pointer, self.box)
+        turn = self.mode == 'turn'
+        comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn else self.box)
+        if turn:
+            self.turn_window = None
+            for op in ops:
+                if op['op'] == 'drag':
+                    self.turn_window = np.s_[:, :]
+                    break
+                if op['op'] in ('click', 'clicks'):
+                    x, y = comp.pix(op['xy'])
+                    u, v = x * 96 // W, y * 54 // H
+                    self.turn_window = np.s_[max(0, v-3):v+4, max(0, u-3):u+4]
         action = comp.compile(ops, self.use_sequence)
         self.last_prog_s = comp.committed_ms / 1000.0
         self.pointer = (comp.px, comp.py)
@@ -2262,6 +2302,7 @@ class QwenAgent:
 
     def _plan_request(self, info, el, refused):
         imgs = self._plan_images(el)
+        self.plan_box = self.view_box
         if self.convo.turns:
             imgs = imgs[-2:]      # earlier screenshots are already in the conversation
         text = ([] if self.convo.turns else [self._brief(info)]) + [self._time(info, el)]
@@ -2271,8 +2312,6 @@ class QwenAgent:
             text.append(self._journal_text(el))
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
-        if self.scores:
-            text.append('Score readings so far: ' + ', '.join(f'{t:.0f}s: {s}' for t, s in self.scores))
         text.append('Recent inputs (oldest first):\n' + self._log_text(8))
         w = self._warnings(refused, _screen_key(self.prev_small))
         if w:
@@ -2324,12 +2363,17 @@ class QwenAgent:
         waiting = self.turn_hold and ops and all(o['op'] == 'wait' for o in ops)
         single = (self.turn_hold and len(ops) == 1 and ops[0]['op'] == 'tap' and ops[0]['n'] == 1
                   and re.fullmatch(r'tap\s+(?:[^\s;|]+|[;|])(?:\s+1)?', _command_line(fields['ACT']), re.I))
+        if (self.turn_hold and fields.get('_passive') and mode == ['turns']
+                and [o['op'] for o in ops] == ['wait', 'tap'] and ops[1]['n'] == 1):
+            canonical = fmt_program(ops).lower()
+            single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
         if mode and mode[0].startswith('turn') and (mouse or waiting or single) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             if mouse:
                 self.turn_t = self.last_elapsed
         else:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
+            self.turn_before = self.turn_window = None
 
     def _convo_trim(self, info, el):
         """Cut a long conversation back to its last exchanges (one prefill, then appends are cached again)."""
@@ -2375,7 +2419,7 @@ class QwenAgent:
         """The coach's memory of this game: its last replies, oldest first, with their age."""
         rows = []
         for t, f in self.journal:
-            parts = [f'{k}: {f[k]}' for k in ('SCREEN', 'SCORE', 'LEARNED', 'PLAN', 'MODE', 'ACT') if f.get(k)]
+            parts = [f'{k}: {f[k]}' for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT') if f.get(k)]
             rows.append(f'[{max(0.0, el - t):.0f} s ago] ' + ' | '.join(parts))
         while len(rows) > 1 and sum(len(r) + 1 for r in rows) > JOURNAL_MAX_CHARS:
             rows.pop(0)
@@ -2391,18 +2435,18 @@ class QwenAgent:
             if m:
                 fields[m.group(1)] = m.group(2).strip()
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
-        kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'SCORE', 'LEARNED', 'PLAN', 'MODE', 'ACT')
+        kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
         if kept:
             self.journal.append((el, kept))
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
-        self._ctl_advice(out)
+        code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
+        fields['_passive'] = not code or out[code.end():].strip().lower() == 'none'
+        if code or not fields.get('MODE', '').lower().startswith('turn'):
+            self._ctl_advice(out)
         self._turn_advice(fields)
-        sc = fields.get('SCORE', '').strip()
-        if sc and sc != '?':
-            self.scores.append((el, sc[:24]))
 
     # -- coach-written controllers (variant C) ---------------------------------------------------------
     def _ctl_step(self, frame, el, delta, refused, W, H, skey):
@@ -2427,7 +2471,7 @@ class QwenAgent:
                     return Action('skip'), 0.0
                 why = 'error: ' + fail
             elif text.upper().startswith('DONE'):
-                why = 'it returned DONE'
+                why = 'it returned ' + text[:200]
             elif not text and el - max(c.t0, c.last_t) > 5.0:
                 why = 'no command for five seconds'
             elif not text or (text == c.last and el - c.last_t < CTL_RESEND_S
@@ -2439,7 +2483,10 @@ class QwenAgent:
             else:
                 ops = parse_program(text)
                 if ops:
-                    if text == c.last and self.run_entry and el + 0.20 < self.commit_until - 0.05:
+                    if text == c.last and self.run_entry and (el + 0.20 < self.commit_until - 0.05
+                            or (getattr(self, 'ctl_tail_pending', False) and c.last_t == self.run_entry['t']
+                                and any(o['op'] == 'tap' or o.get('keys') for o in ops[:-1])
+                                and ops[-1]['op'] == 'hold' and ops[-1]['ms'] is None)):
                         self.last_action = '[ctl] (commit) ' + c.last
                         return Action('skip'), 0.0
                     c.last, c.last_t = text, el
@@ -2542,10 +2589,13 @@ class QwenAgent:
         frames = list(self.frames)
         now = frames[-1]
         chosen = []
-        for age in (8.0, 3.0):
+        before = self.turn_before if self.turn_hold else None
+        for age in ((8.0,) if before else (8.0, 3.0)):
             older = [f for f in frames[:-1] if f[0] <= el - age + 0.6]
             if older and all(older[-1][0] != c[0] for c in chosen):
                 chosen.append(older[-1])
+        if before and before[0] < now[0]:
+            chosen = [f for f in chosen if f[0] < before[0]] + [before]
         return [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen + [now]]
 
 MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s

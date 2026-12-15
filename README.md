@@ -11,7 +11,7 @@
 ## 复现一局
 
 1. 在 Kaggle Linux 环境中，按 `reference/kernel-metadata.json` 挂载比赛数据、Pennyroyal v2.5.3、缓存、Qwen3.8-Flash-Next W4A16 和 MTP 草稿模型。另挂载 14 游戏练习包 `teddybrown414/gga-practice-pack`，包内有 `gga_practice/` 和 `games.json`。
-2. 按原版 Notebook 的 **Config and common setup** 和 **Launch Qwen3.8-Flash-Next** 两节准备环境、启动服务。准备好官方 SDK 对应的 Playwright Chromium 和录像用 FFmpeg。保留 `CHUNK=8192`、`MAMBA_CACHE=16`，等 `http://127.0.0.1:8001/health` 返回 200。Agent 默认请求模型 `flashnext`，复用已启动的服务。
+2. 按原版 Notebook 的 **Config and common setup** 和 **Launch Qwen3.8-Flash-Next** 两节准备环境、启动服务。准备好官方 SDK 对应的 Playwright Chromium 和录像用 FFmpeg。保留 `CHUNK=8192`、`MAMBA_CACHE=32`，等 `http://127.0.0.1:8001/health` 返回 200。Agent 默认请求模型 `flashnext`，复用已启动的服务。
 3. 在仓库根目录执行以下命令。把 `PACK` 设为练习包的实际挂载目录，每局使用一个新的仓库外输出目录。本机运行记录统一放在 `D:/Codex/Artifacts/` 的任务子目录。
 
 ```bash
