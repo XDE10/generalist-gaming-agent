@@ -115,7 +115,10 @@ class FlashNextBackend:
         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json'})
         with urllib.request.urlopen(req, timeout=15 if mode == 'line' else 60) as r:   # a hung actor call must not freeze a game for a minute
-            msg = json.loads(r.read())['choices'][0]['message']
+            choice = json.loads(r.read())['choices'][0]
+            if mode == 'repair' and choice.get('finish_reason') == 'length':
+                raise ValueError('repair truncated')
+            msg = choice['message']
         out = (msg.get('content') or msg.get('reasoning_content') or '').strip()
         out = re.sub(r'(?s)<think>.*?</think>', '', out).strip()
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
@@ -1863,6 +1866,8 @@ from concurrent.futures import ThreadPoolExecutor
 COACH_STALE_S = 75.0   # coach replies older than this (game time since the request started) are dropped
 
 
+_REPAIRS = ThreadPoolExecutor(max_workers=1)
+
 class BackgroundCoach:
     """One outstanding planner request across games (after lightningv08); the second server slot stays for the actor."""
 
@@ -1980,6 +1985,8 @@ class QwenAgent:
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
+        self.fix = self.snapshot = None
+        self.moments = deque(maxlen=3)
         self.ctl_handoff = None
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
         self.ctl_track = CtlTracker()       # objects of the game area: the player (s.me()), static pixels
@@ -2008,6 +2015,12 @@ class QwenAgent:
         restarted = any(d.get('code') in ('reload', 'relaunch') for d in (receipt.get('dropped') or []))
         if restarted or el < self.last_elapsed - 0.5 or (self.desc is not None and desc != self.desc):
             self._new_game()
+        if self.snapshot:
+            held = getattr(obs, 'held', {}) or {}
+            keys = '+'.join(held.get('keys', []) + held.get('buttons', [])) or '-'
+            ok = receipt.get('ok', '?')
+            self.moments.append(f"{self.snapshot} ok={ok} held={keys}@{held.get('pointer')}"[:130])
+            self.snapshot = None
         self.desc = desc
         self.last_elapsed = el
         if id(tools) != self._tools_id:
@@ -2113,6 +2126,7 @@ class QwenAgent:
             # A plan made at the old cadence can still be due on the same frame as a new controller.
             if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
                 need_plan = False
+        self._repair(info, frame)
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused)
 
@@ -2121,6 +2135,7 @@ class QwenAgent:
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
             if res is not None:
                 return res
+            self._repair(info, frame)
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
             self._request_coach(info, el, refused)
 
@@ -2306,6 +2321,7 @@ class QwenAgent:
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
             self.plan_t = el
+            self.ctl_note = ''
             self.ctl_handoff = None
 
     def _plan_request(self, info, el, refused):
@@ -2478,6 +2494,10 @@ class QwenAgent:
         if not why:
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
             self.mode = 'ctl'
+            hits = ' '.join(('me' if q[0]=='me' else 'f') + str(len(bs)) +
+                            (f'@{bs[0].x:.0f},{bs[0].y:.0f}' if bs else '')
+                            for q,bs in c.last_seen.items() if q[0] in ('find','me'))
+            self.snapshot = f'{el:.1f}s {hits[:40]} cmd={str(text or fail or "keep")[:30]}'
             if fail:
                 if c.errors < CTL_MAX_ERR:
                     self.last_action = '[ctl] error: ' + fail[:100]
@@ -2510,6 +2530,9 @@ class QwenAgent:
                     self.last_action = '[ctl] ' + c.err
                     return Action('skip'), 0.0
                 why = 'error: ' + c.err
+        if self.snapshot:  # no SDK action for this final return
+            self.moments.append(self.snapshot + ' not sent')
+            self.snapshot = None
         self._ctl_stop(why, el, drop=why.startswith('error'))
         self.ctl_handoff = (el, c.n, why)
         return None
@@ -2524,7 +2547,9 @@ class QwenAgent:
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
         if drop:
-            self.ctl_note = f'your last controller was dropped: {why}'
+            self.ctl_note += f' Dropped: {why}'
+            if not getattr(c, 'repaired', False):
+                self.fix = (c.src, why)
             self.ctl = None
 
     def _ctl_resume(self, same_code=False):
@@ -2557,23 +2582,59 @@ class QwenAgent:
                 self._ctl_stop('the coach said none', el)
                 self.ctl = None
             return
-        code = ctl_source(rest)
+        self._install(ctl_source(rest))
+
+    def _repair(self, info, frame):
+        if not self.fix: return
+        if isinstance(self.fix[0], str):
+            code, err = self.fix
+            old = self.ctl.src if self.ctl is not None else 'none'
+            prompt = f'{self._brief(info)}\nInstalled:\n{old}\nFailed:\n{code}\nError: {err}'
+            task = 'Fix the error. Output only complete Python def control(s): up to 35 lines, no prose.'
+            self.fix = (_REPAIRS.submit(BACKGROUND_COACH.client.generate, task, [frame], prompt, '', 880, 'repair', convo=None),
+                        self.ctl, time.monotonic())
+            self.ctl_events.append(f'repair request {self.last_elapsed:.1f}s')
+            return
+        future, old, start = self.fix
+        if not future.done(): return
+        self.fix = None
+        result = 'stale'
+        if old is self.ctl and not self.turn_hold:
+            try:
+                src = future.result().strip()
+                src = re.sub(r'^\x60\x60\x60(?:python|py)?\s*|\s*\x60\x60\x60$', '', src).strip()
+                result = self._install(src, repair=True)
+                if result == 'installed':
+                    self.ctl_note += ' Repair installed.'
+            except Exception as e:
+                result = str(e)[:100]
+        self.ctl_events.append(f'repair result {self.last_elapsed:.1f}s {time.monotonic()-start:.3f}s {result}')
+
+    def _install(self, code, repair=False):
+        el = self.last_elapsed
         fn, err = ctl_compile(code)
-        if fn is not None and (self.ctl is None or self.ctl.src != code):
+        if fn is not None and (repair or self.ctl is None or self.ctl.src != code):
             t_err = ctl_trial(fn, code, list(self.ctl_samples), self.ctl_track)
             if t_err:
                 fn, err = None, t_err
         if fn is None:
-            self.ctl_note = f'your last controller was rejected: {err}'
+            if repair:
+                self.ctl_note += f' Repair failed: {err}'
+                return err
+            self.ctl_note = f'Proposal rejected (NEVER PLAYED): {err}'
+            self.ctl_note += '; previous controller kept running.' if self.ctl and self.ctl.on else ''
+            self.fix = (code, err)
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
         if self.ctl is not None and self.ctl.src == code:
             self._ctl_resume(same_code=True)
-            return
+            return 'unchanged'
         self.ctl = Controller(fn, code, el)
-        self.ctl_note = ''
+        self.ctl.repaired = repair
+        self.moments.clear()
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
+        return 'installed'
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
@@ -2594,7 +2655,9 @@ class QwenAgent:
         if self.ctl is not None:
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
-            parts.append('CONTROLLER: none' + (f' ({self.ctl_note})' if self.ctl_note else ''))
+            parts.append('CONTROLLER: none')
+        if self.ctl_note: parts.append(self.ctl_note)
+        parts.extend(self.moments)
         return '\n'.join(parts)
 
     def _plan_images(self, el):
