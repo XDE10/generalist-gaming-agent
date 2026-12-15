@@ -2306,6 +2306,7 @@ class QwenAgent:
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
             self.plan_t = el
+            self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
 
     def _plan_request(self, info, el, refused):
@@ -2524,7 +2525,7 @@ class QwenAgent:
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
         if drop:
-            self.ctl_note = f'your last controller was dropped: {why}'
+            self.ctl_note = self.ctl_note or f'your last controller was dropped: {why}'
             self.ctl = None
 
     def _ctl_resume(self, same_code=False):
@@ -2564,7 +2565,7 @@ class QwenAgent:
             if t_err:
                 fn, err = None, t_err
         if fn is None:
-            self.ctl_note = f'your last controller was rejected: {err}'
+            self.ctl_note = f'Proposed controller rejected, never installed: {err}'
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
         if self.ctl is not None and self.ctl.src == code:
@@ -2594,7 +2595,9 @@ class QwenAgent:
         if self.ctl is not None:
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
-            parts.append('CONTROLLER: none' + (f' ({self.ctl_note})' if self.ctl_note else ''))
+            parts.append('CONTROLLER: none')
+        if self.ctl_note:
+            parts.append(self.ctl_note)
         return '\n'.join(parts)
 
     def _plan_images(self, el):
