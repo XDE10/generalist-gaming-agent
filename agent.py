@@ -1243,7 +1243,7 @@ class Controller:
 
 
 CTL_PLAN_EVERY_S = 6.0   # coach period while a controller plays
-PROBE_OPEN_S = 15.0     # start-step candidates play freely this long into a game
+PROBE_OPEN_S = 3.2      # start-step candidates play freely this long into a game
 MENU_SCREEN_RE = re.compile(r'title|main menu|start menu|pause menu|game menu|menu screen|on the menu|'
                             r'start screen|splash|press (any key|a key|space|enter|start)|'
                             r'click (to |on )?(start|play|begin|continue)|tap to (start|play)|'
