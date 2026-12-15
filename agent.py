@@ -1161,11 +1161,11 @@ def ctl_trial(fn, src, samples, tracker):
     error = ''
     for t, view in samples:
         text, error = shadow.call(view, prev, t, tracker)
-        if text and not text.upper().startswith('DONE') and not parse_program(text):
+        if text and text.upper() != 'ACT' and not text.upper().startswith('DONE') and not parse_program(text):
             error = 'unreadable command ' + text[:60]
         if error:
             shadow = Controller(fn, src, t)
-        elif text:
+        elif text and text.upper() != 'ACT':
             shadow.last = text
         prev = view
     return error
@@ -1181,6 +1181,7 @@ class Controller:
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
+        self.receipts = deque(maxlen=2)
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -1206,7 +1207,7 @@ class Controller:
             return None, why
         out = (out or '').strip()
         line = out.splitlines()[0].strip() if out else ''
-        if not line or line.upper().startswith('DONE') or parse_program(line):
+        if not line or line.upper() == 'ACT' or line.upper().startswith('DONE') or parse_program(line):
             self.errors = 0
         self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
@@ -1235,8 +1236,10 @@ class Controller:
                          if last else 'nothing')
                 out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
             cmds = _collections.Counter(c for c, _ in self.trace)
-            out.append(f'  commands (last {len(self.trace)} calls): '
+            out.append(f'  returns (last {len(self.trace)} calls): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
+        if self.receipts:
+            out.append('  Last submissions (SDK): ' + ' | '.join(self.receipts))
         if self.err:
             out.append(f'  last error: {self.err}')
         return '\n'.join(out)
@@ -1258,7 +1261,7 @@ def coach_reads_menu(notes):
     return bool(MENU_SCREEN_RE.search(screen))
 
 
-CTL_COACH = "\nFast real-time games (shooters, dodging, racing / steering, paddle and ball, runners, flyers): your replies come every few seconds and the player's every half second, too slow to react. There, write CODE: a Python controller that runs every 0.2 s between replies and plays from the pixels. control(s) returns one line of commands (as above, 0-999 grid), '' to keep the current input, or 'DONE' to hand back. Return the whole input state every call, keys, pointer and fire together (hold ArrowLeft+Space; hold w+Mouse 610 340; wait 100 releases everything).\n  s.me() -> the player once its motion has followed your movement keys (COLOURS says so); None while unsure (often): then find it by colour\n  s.find((r, g, b), tol=30) -> blobs of that colour, largest first; blob.x, blob.y = centre, blob.w, blob.h = size on 0-999 grid, blob.n = pixels in the controller view, blob.fill = fraction of its pixel bounding box occupied (0-1), blob.rgb = mean colour, blob.static = unchanged for 5 s (HUD text, labels, walls)\n  s.moving() -> blobs that changed since the last call;  s.nearest(blobs, x, y) -> the closest blob or None;  s.lead(blob, 0.2) -> predicted (x, y) ahead of moving blob\n  s.dist(a, b) -> distance of blobs or (x, y) points;  s.mem -> dict kept between calls;  s.t -> seconds running;  math, random\nUse s.me() when COLOURS names the player, else its colour; if you cannot find it, fire or keep still rather than hold one direction (that pins it in a corner). Skip static blobs when looking for enemies or targets. Take colours from COLOURS (approximate: tol 30-60). No imports, no while loops, no comments; keep it short. CONTROLLER shows what each s.find / s.moving found in the recent calls and the commands sent: fix a colour that finds nothing or the wrong objects. Example (aim at the nearest red enemy and fire, keep a distance):\ndef control(s):\n    p = s.nearest(s.find((240, 240, 240)), 500, 500)\n    foes = [f for f in s.find((200, 40, 40), tol=50) if not f.static]\n    if not p or not foes:\n        return 'hold Mouse 500 500'\n    f = s.nearest(foes, p.x, p.y)\n    away = 'a' if f.x > p.x else 'd'\n    return f'hold {away}+Mouse {f.x} {f.y}'\nPaddle / catcher / steering: move toward the target's x (or the track's centre): 'hold ArrowLeft' when it is left of you, 'hold ArrowRight' when right, '' when close.\nCODE: keep keeps the running controller (and resumes it after a pause), CODE: none stops it. Menus, puzzles that need thought, idle / clicker and management games: CODE: none (2048-like merge puzzles are the exception: a controller cycling the keys plays them fast).\n"
+CTL_COACH = "\nFast real-time games (shooters, dodging, racing / steering, paddle and ball, runners, flyers): your replies come every few seconds and the player's every half second, too slow to react. There, write CODE: a Python controller that runs every 0.2 s between replies and plays from the pixels. control(s) returns one line of commands (as above, 0-999 grid), '' to keep the current input, 'ACT' for one visual player decision when tracking fails (then your code resumes), or 'DONE' to stop and ask for revision. Return the whole input state every call, keys, pointer and fire together (hold ArrowLeft+Space; hold w+Mouse 610 340; wait 100 releases everything).\n  s.me() -> the player once its motion has followed your movement keys (COLOURS says so); None while unsure (often): then find it by colour\n  s.find((r, g, b), tol=30) -> blobs of that colour, largest first; blob.x, blob.y = centre, blob.w, blob.h = size on 0-999 grid, blob.n = pixels in the controller view, blob.fill = fraction of its pixel bounding box occupied (0-1), blob.rgb = mean colour, blob.static = unchanged for 5 s (HUD text, labels, walls)\n  s.moving() -> blobs that changed since the last call;  s.nearest(blobs, x, y) -> the closest blob or None;  s.lead(blob, 0.2) -> predicted (x, y) ahead of moving blob\n  s.dist(a, b) -> distance of blobs or (x, y) points;  s.mem -> dict kept between calls;  s.t -> seconds running;  math, random\nUse s.me() when COLOURS names the player, else its colour; if you cannot find it, fire or keep still rather than hold one direction (that pins it in a corner). Skip static blobs when looking for enemies or targets. Take colours from COLOURS (approximate: tol 30-60). No imports, no while loops, no comments; keep it short. CONTROLLER shows what each s.find / s.moving found in the recent calls and the commands sent: fix a colour that finds nothing or the wrong objects. Example (aim at the nearest red enemy and fire, keep a distance):\ndef control(s):\n    p = s.nearest(s.find((240, 240, 240)), 500, 500)\n    foes = [f for f in s.find((200, 40, 40), tol=50) if not f.static]\n    if not p or not foes:\n        return 'hold Mouse 500 500'\n    f = s.nearest(foes, p.x, p.y)\n    away = 'a' if f.x > p.x else 'd'\n    return f'hold {away}+Mouse {f.x} {f.y}'\nPaddle / catcher / steering: move toward the target's x (or the track's centre): 'hold ArrowLeft' when it is left of you, 'hold ArrowRight' when right, '' when close.\nCODE: keep keeps the running controller (and resumes it after a pause), CODE: none stops it. Menus, puzzles that need thought, idle / clicker and management games: CODE: none (2048-like merge puzzles are the exception: a controller cycling the keys plays them fast).\n"
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -1980,6 +1983,7 @@ class QwenAgent:
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
+        self.ctl_handoff = ''
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
         self.ctl_track = CtlTracker()       # objects of the game area: the player (s.me()), static pixels
         self.ctl_vnow = None                # controller view of this observation (the tracker's)
@@ -2040,6 +2044,10 @@ class QwenAgent:
             e['active'] = max(e['active'], active)
         ran = self.run_entry
         if self.next_entry is not None:
+            if self.ctl is not None and self.next_entry.get('owner') == self.ctl.t0:
+                status = ('dropped' if receipt.get('dropped') else 'accepted' if receipt.get('ok') is True
+                          else 'rejected' if receipt.get('ok') is False else 'unknown')
+                self.ctl.receipts.append(self.next_entry['cmd'][:65] + ' ' + status)
             self._finish(self.run_entry)
             self.run_entry, self.next_entry = self.next_entry, None
             self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
@@ -2112,16 +2120,16 @@ class QwenAgent:
             # A plan made at the old cadence can still be due on the same frame as a new controller.
             if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
                 need_plan = False
-        if need_plan and self.pending_plan is None and BACKGROUND_COACH.available():
+        result = None
+        if self.ctl is not None and self.ctl.on:
+            result = self._ctl_step(frame, el, delta, refused, W, H, skey, info)
+        if (need_plan or self.ctl_handoff) and self.pending_plan is None and BACKGROUND_COACH.available():
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
+            self.ctl_handoff = ''
             self.plan_t = el
-
-        # The coach's controller plays every grid point between model replies (variant C).
-        if self.ctl is not None and self.ctl.on:
-            res = self._ctl_step(frame, el, delta, refused, W, H, skey)
-            if res is not None:
-                return res
+        if result is not None:
+            return result
 
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -2160,13 +2168,7 @@ class QwenAgent:
             self.unstick_i += 1
         else:
             self.mode = 'act'
-            img = self._view(frame)
-            try:
-                text = MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info, el, refused, skey), '',
-                                        T('ACT_MAX_TOKENS'), 'line')
-            except Exception as e:
-                print('actor error:', repr(e)[:160])
-                text = ''
+            text = self._actor_line(frame, info, el, refused, skey)
 
         ops = parse_program(text)
         if self.mode == 'act' and not ops and self.frozen < 3:
@@ -2174,6 +2176,15 @@ class QwenAgent:
             if good:
                 ops, self.mode = good, 'repeat'   # no dead turn: keep playing what last moved the screen
         return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
+
+    def _actor_line(self, frame, info, el, refused, skey):
+        img = self._view(frame)
+        try:
+            return MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info or {}, el, refused, skey), '',
+                                    T('ACT_MAX_TOKENS'), 'line')
+        except Exception as e:
+            print('actor error:', repr(e)[:160])
+            return ''
 
     def _send(self, ops, W, H, el, skey):
         turn = self.mode == 'turn'
@@ -2197,6 +2208,8 @@ class QwenAgent:
         entry = {'t': el, 'cmd': cmd, 'change': None, 'active': 0.0, 'key': skey if ops else None,
                  'ops': ops if self.mode in ('act', 'repeat') and ops else None,
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
+        if self.mode in ('ctl', 'ctl-actor') and self.ctl is not None:
+            entry['owner'] = self.ctl.t0
         self.log.append(entry)
         self.next_entry = entry
         return action
@@ -2449,7 +2462,7 @@ class QwenAgent:
         self._turn_advice(fields)
 
     # -- coach-written controllers (variant C) ---------------------------------------------------------
-    def _ctl_step(self, frame, el, delta, refused, W, H, skey):
+    def _ctl_step(self, frame, el, delta, refused, W, H, skey, info=None):
         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
         c = self.ctl
         why = ('scene change' if delta > BIG_CHANGE else
@@ -2470,6 +2483,15 @@ class QwenAgent:
                     self.last_action = '[ctl] error: ' + fail[:100]
                     return Action('skip'), 0.0
                 why = 'error: ' + fail
+            elif text.upper() == 'ACT':
+                self.mode = 'ctl-actor'
+                text = self._actor_line(frame, info, el, refused, skey)
+                ops = parse_program(text)
+                if not ops:
+                    c.err = 'actor returned no usable input'
+                    return Action('skip'), 0.0
+                c.last, c.last_t = '', el
+                return self._send(ops, W, H, el, skey), 0.0
             elif text.upper().startswith('DONE'):
                 why = 'it returned ' + text[:200]
             elif not text and el - max(c.t0, c.last_t) > 5.0:
@@ -2498,6 +2520,8 @@ class QwenAgent:
                     return Action('skip'), 0.0
                 why = 'error: ' + c.err
         self._ctl_stop(why, el, drop=why.startswith('error'))
+        # If a request is still in flight, keep this evidence until the next free slot.
+        self.ctl_handoff = f'Stopped at {el:.1f}s after {c.n} calls: {why}' + '\n' + '\n'.join(c.status(el).splitlines()[1:])
         return None
 
     def _ctl_stop(self, why, el, drop=False):
@@ -2581,6 +2605,8 @@ class QwenAgent:
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
             parts.append('CONTROLLER: none' + (f' ({self.ctl_note})' if self.ctl_note else ''))
+        if self.ctl_handoff and (self.ctl is None or self.ctl.on):
+            parts.append(self.ctl_handoff)
         return '\n'.join(parts)
 
     def _plan_images(self, el):
