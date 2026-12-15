@@ -1980,6 +1980,7 @@ class QwenAgent:
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
+        self.ctl_handoff = None
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
         self.ctl_track = CtlTracker()       # objects of the game area: the player (s.me()), static pixels
         self.ctl_vnow = None                # controller view of this observation (the tracker's)
@@ -2112,16 +2113,16 @@ class QwenAgent:
             # A plan made at the old cadence can still be due on the same frame as a new controller.
             if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
                 need_plan = False
-        if need_plan and self.pending_plan is None and BACKGROUND_COACH.available():
-            self.coach_reply_can_act = True
-            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
-            self.plan_t = el
+        if need_plan or self.ctl_handoff:
+            self._request_coach(info, el, refused)
 
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
             if res is not None:
                 return res
+            # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
+            self._request_coach(info, el, refused)
 
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -2300,6 +2301,13 @@ class QwenAgent:
         text.append('The screenshot is NOW. Your commands:')
         return '\n'.join(text)
 
+    def _request_coach(self, info, el, refused):
+        if self.pending_plan is None and BACKGROUND_COACH.available():
+            self.coach_reply_can_act = True
+            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
+            self.plan_t = el
+            self.ctl_handoff = None
+
     def _plan_request(self, info, el, refused):
         imgs = self._plan_images(el)
         self.plan_box = self.view_box
@@ -2323,7 +2331,12 @@ class QwenAgent:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
             text.append(t)
-        text.append(self._ctl_brief(el))
+        brief = self._ctl_brief(el)
+        text.append(brief)
+        if self.ctl_handoff:
+            stopped_at, calls, reason = self.ctl_handoff
+            if reason not in brief:
+                text.append(f'Controller stopped at {stopped_at:.1f}s after {calls} calls: {reason}')
         bb = self.big_before
         if bb is not None and (self.plan_t is None or bb[2] > self.plan_t):
             if all(abs(t - bb[0]) > 0.5 for t, _ in imgs):
@@ -2498,6 +2511,7 @@ class QwenAgent:
                     return Action('skip'), 0.0
                 why = 'error: ' + c.err
         self._ctl_stop(why, el, drop=why.startswith('error'))
+        self.ctl_handoff = (el, c.n, why)
         return None
 
     def _ctl_stop(self, why, el, drop=False):
