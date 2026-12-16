@@ -119,7 +119,78 @@ def changes(index=-1):
     if not payload['history']: return []
     _,before,after = payload['history'][index]
     return [(x,y,t,after[y][x]) for y,r in enumerate(before) for x,t in enumerate(r) if t!=after[y][x]]
-ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),diff_regions=lambda:payload['diff'],
+moves = [tuple(a) if isinstance(a,list) else a for a in payload['moves']]
+def freeze(state):
+    if not isinstance(state,(tuple,list)) or not state or not all(
+        isinstance(r,(tuple,list)) and len(r)==len(state[0]) and all(type(v) is int for v in r)
+        for r in state):
+        raise ValueError('expected rectangular board of integer visual IDs')
+    return tuple(map(tuple,state))
+
+def advance(transition,state,action):
+    predicted = transition(list(map(list,state)),action)
+    if predicted is None:
+        return None
+    predicted = freeze(predicted)
+    if len(predicted)!=len(state) or len(predicted[0])!=len(state[0]):
+        raise ValueError('transition changed board dimensions')
+    return predicted
+
+def check_history(transition):
+    errors = []
+    tested = 0
+    for i,((cmd,before,after),a) in enumerate(zip(payload['history'],moves)):
+        if a is None:
+            continue
+        tested += 1
+        try:
+            guess = advance(transition,before,a)
+            delta = [(x,y,guess[y][x] if guess else None,v) for y,r in enumerate(after)
+                     for x,v in enumerate(r) if not guess or guess[y][x]!=v][:5]
+            if delta:
+                errors.append((i,a,delta if guess else 'returned None on observed action'))
+        except Exception as exc:
+            errors.append((i,a,type(exc).__name__+': '+str(exc)[:120]))
+    emit('history checked',tested,'of',len(moves),'mismatches',len(errors),
+         'first (index,move,col/row/predicted/seen):',errors[:1] if tested else 'no evidence')
+    return errors
+
+def search(start,actions,transition,goal):
+    # Parent links avoid copying whole paths. Only play() can submit a proposal.
+    start = freeze(start)
+    parent = {start:None}
+    queue = collections.deque([(start,0)])
+    fixed = None if callable(actions) else tuple(actions)
+    trials = 0
+    while queue:
+        state,depth = queue.popleft()
+        if goal(list(map(list,state))):
+            path,boards = [],[]
+            while parent[state] is not None:
+                boards.append(list(map(list,state)))
+                state,a = parent[state]
+                path.append(a)
+            return path[::-1],boards[::-1]
+        if depth>=12:
+            continue
+        for a in (actions(list(map(list,state))) if fixed is None else fixed):
+            trials += 1
+            if trials>30000 or len(parent)>=6000:
+                emit('Search budget reached; reduce branching. No impossibility proved.')
+                return None
+            if not (isinstance(a,str) or isinstance(a,(tuple,list)) and len(a)==2 and
+                    all(type(v) is int and 0<=v<n for v,n in zip(a,(len(state[0]),len(state))))):
+                raise ValueError('use (col,row) or key name')
+            a = tuple(a) if isinstance(a,list) else a
+            nxt = advance(transition,state,a)
+            if nxt is not None and nxt not in parent:
+                parent[nxt] = state,a
+                queue.append((nxt,depth+1))
+    emit('No path found within 12 steps under this model. Recheck rules or try a subgoal.')
+    return None
+
+ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
+          moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
 reserved = set(ns)
@@ -250,12 +321,13 @@ def _compute(convo, out):
             first = convo.reader.read(raw(before),old_grid)
             last = convo.reader.read(raw(after),new_grid)
             if first and last:
-                convo.reader.history.append((command,first,last))
+                convo.reader.record(command,first,last,old_grid)
     convo.reader.pending.clear()
     board = convo.reader.read(frame,grid) if grid else None
     data = dict(size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
+                moves=list(convo.reader.moves) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
     try:
@@ -2549,6 +2621,22 @@ class BoardReader:
         self.shape = None
         self.history = deque(maxlen=8)
         self.pending = deque(maxlen=3)
+        self.moves = deque(maxlen=self.history.maxlen)
+
+    def record(self,cmd,before,after,grid):
+        # Resolve in the original input grid. Never assign a macro to a single cell.
+        move = None
+        tap = re.fullmatch(r'tap (\S+)',cmd)
+        click = re.fullmatch(r'click (\d+) (\d+)',cmd)
+        if tap:
+            move = tap[1]
+        elif click and grid:
+            xy = tuple(int(np.searchsorted(axis,int(p)/999,side='right'))-1
+                       for axis,p in zip(grid,click.groups()))
+            if all(0<=i<len(axis)-1 for i,axis in zip(xy,grid)):
+                move = xy
+        self.history.append((cmd,before,after))
+        self.moves.append(move)
 
     def describe(self, board):
         """Group like-looking tiles, not necessarily the same physical object."""
@@ -2585,6 +2673,7 @@ class BoardReader:
         if self.shape != shape:
             self.tiles.clear()
             self.history.clear()
+            self.moves.clear()
             self.shape = shape
         h,w = shape
         bounds = tuple(round(p*n) for p,n in zip((xs[0],ys[0],xs[-1],ys[-1]),image.size*2))
@@ -3861,15 +3950,20 @@ class QwenAgent:
                      'heapq, itertools, math. Limit 1s.')
             if self.plan_grid or self.turn_hold:
                 text += (' For multi-step puzzles use a short probe to distinguish rules. Once effects are known, '
-                         'write a reusable transition function and search in Python (BFS with seen states, '
-                         'depth-limited DFS or beam search for large spaces). Keep outputs short. '
+                         'write a reusable transition function. For large spaces use depth-limited DFS or beam search. '
+                         'Keep outputs short. '
                          'After a mismatch check IDs and the first wrong prediction; repair the rule and '
                          'replan from NOW. Reuse functions across levels; test new elements separately.')
             if self.plan_grid and not (self.ctl and self.ctl.on):
                 text += (' board[row][col] is a visual ID, not a number on the tile. history contains '
                          '(command,before,after) from accepted turns. changes() lists (col,row,old,new) for the last. '
                          "objects[id] has keys cells (col,row pairs), rgb, shape and rotation (relative CW degrees). "
-                         'IDs reflect appearance, not persistent identity. For turn puzzles only, '
+                         'IDs reflect appearance, not persistent identity. moves[i] maps history[i] to (col,row), '
+                         'key or None (skipped). Learn transition(b,a)->new board or None if illegal. '
+                         'bad=check_history(transition) reports observed counterexamples. Repair or probe before relying on it. '
+                         'For turn puzzles, define actions(b)->moves and goal(b)->bool. Built-in BFS up to 12 steps:\n'
+                         'p=search(board,actions,transition,goal)\nif p and p[0]: play(*p)\n'
+                         'Search returns (actions,predictions) or None. '
                          'play(actions,predictions) submits directly instead of a final reply. Use a list of '
                          '(col,row) clicks or key names, up to 12. Predict the entire ID matrix after each '
                          'step except optionally the last. Stops on mismatch. Probe with play([action]).')
@@ -4009,7 +4103,7 @@ class QwenAgent:
                     if cur != plan.start:
                         reason = 'board changed while computing'
                 else:
-                    self.convo.reader.history.append((e['cmd'],plan.start,cur))
+                    self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid)
                     expected = plan.steps[plan.index][1]
                     diff = [(x,y,a,b) for y,row in enumerate(cur)
                             for x,b in enumerate(row) if (a:=plan.start[y][x])!=b]
