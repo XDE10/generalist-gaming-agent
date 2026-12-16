@@ -2071,7 +2071,13 @@ class PlayHistory:
     """Observed transitions, never inferred engine flags. Timestamps are game seconds."""
     def __init__(self):
         self.recent = deque(maxlen=48)
-        self.anchors = deque(maxlen=600)
+        self.anchors = []
+        self.jumps = deque(maxlen=47)
+        # Same interior grid as event(), kept in planar byte order for fast comparisons.
+        self.refs = np.empty((600, 3, 24*43), np.uint8)
+        # Interleave spatial samples so the leading slice covers the whole view.
+        self.order = np.arange(24*43).reshape(-1,8).T.ravel()
+        self.sampled = -1.0
         self.reported = -1.0
         self.last_event = None
 
@@ -2079,6 +2085,8 @@ class PlayHistory:
         if self.recent and self.recent[-1][4] != box:
             self.recent.clear()
             self.anchors.clear()
+            self.jumps.clear()
+            self.sampled, self.last_event = -1.0, None
         # Keep full pictures only in the short observation ring. Store sparse
         # fingerprints for older layouts, including the beginning of the game.
         view = frame.crop(box) if box else frame
@@ -2089,20 +2097,72 @@ class PlayHistory:
         ack = f"{receipt.get('tool','?')} {status} run_frame={receipt.get('run_frame','?')}"
         if held.get('pointer') and held.get('buttons'):
             ack += f" pointer_px={held['pointer']}"
+        if self.recent:
+            delta = np.abs(small[3:-3,5:-5].astype(np.int16)-self.recent[-1][1][3:-3,5:-5])
+            self.jumps.append(((delta[...,0]>32) | (delta[...,1]>32) | (delta[...,2]>32)).mean())
         self.recent.append((t, small, jpeg, (down, ack), box))
-        if not self.anchors or t-self.anchors[-1][0] >= 1:
-            self.anchors.append((t, small))
+        if t-self.sampled >= 1:
+            self.remember(t, small)
+
+    def remember(self, t, small):
+        self.sampled = t
+        if self.anchors:
+            delta = np.abs(self.anchors[-1][1].astype(np.int16)-small)
+            if delta.max() <= 2:
+                return
+        if len(self.anchors) == len(self.refs):
+            self.anchors.pop(1)  # retain the opening
+            self.refs[1:-1] = self.refs[2:]
+        self.refs[len(self.anchors)] = small[3:-3:2,5:-5:2].reshape(-1,3)[self.order].T
+        self.anchors.append((t, small))
+
+    def _nearest(self, refs, target, limit):
+        # A subset gives an exact lower bound on differing pixels. Discard only
+        # frames which cannot beat the limit, then verify every remaining pixel.
+        q = target[::2,::2].reshape(-1,3)[self.order].T.astype(np.int16, order='C')
+        lo, hi = np.maximum(q-32,0).astype(np.uint8), np.minimum(q+32,255).astype(np.uint8)
+        def counts(x, l, h):
+            bad = (x < l) | (x > h)
+            return (bad[:,0] | bad[:,1] | bad[:,2]).sum(axis=1, dtype=np.int32)
+        n = q.shape[1]
+        lower = counts(refs[:,:,:129],lo[:,:129],hi[:,:129])
+        if not len(lower) or lower.min() >= limit*n:
+            return None
+        best = int(lower.argmin())
+        bound = counts(refs[best:best+1], lo, hi)[0]
+        if bound == 0:
+            return 0., best
+        keep = np.flatnonzero((lower <= bound) & (lower < limit*n))
+        errors = counts(refs[keep], lo, hi)
+        i = int(errors.argmin())
+        if errors[i]/n < limit:
+            return float(errors[i]/n), int(keep[i])
+
+    def followup(self):
+        if not self.last_event or not self.recent:
+            return ''
+        stamp, panel = self.last_event
+        self.last_event = None
+        old = sum(t < stamp-1 for t, _ in self.anchors)
+        now = self.recent[-1][1]
+        if np.mean(np.abs(now.astype(np.int16)-panel).max(-1)>32) < .005:
+            return f'View from {stamp:.1f}s persists. No new outcome established.'
+        match = self._nearest(self.refs[:old], now[3:-3,5:-5], .04)
+        state = (f'resembles pre-event layout at {self.anchors[match[1]][0]:.1f}s'
+                 if match else 'has no verified pre-event match')
+        return (f'Recheck previous NOW at {stamp:.1f}s against subsequent inputs. Current view {state}. '
+                'If the attempt ended, check whether your revised action got farther. Use current controls.')
 
     @staticmethod
     def _return_patch(old, during, after):
         # Match a compact, contrasting patch at a previous location. No semantic identity claim.
-        first, mid, last = [im.astype(np.int16) for im in (old, during, after)]
-        changed = np.abs(mid - first).max(-1) > 55
-        same = np.abs(last - first).max(-1) < DIFF_EPS
-        contrast = np.abs(first - np.asarray(Image.fromarray(old).resize((16,9)).resize((old.shape[1],old.shape[0])))).max(-1)
+        first, mid, last = [im.transpose(2,0,1).astype(np.int16, order='C') for im in (old, during, after)]
+        changed = np.abs(mid - first).max(0) > 55
+        same = np.abs(last - first).max(0) < DIFF_EPS
+        contrast = np.abs(first - np.asarray(Image.fromarray(old).resize((16,9)).resize((old.shape[1],old.shape[0]))).transpose(2,0,1)).max(0)
         # Reject long terrain edges: an isolated feature contrasts on both axes.
         def local(axis):
-            return np.minimum(*(np.abs(first-np.roll(first,k,axis)).max(-1) for k in (-3, 3)))
+            return np.minimum(*(np.abs(first-np.roll(first,k,axis+1)).max(0) for k in (-3, 3)))
         mask = changed & same & (contrast > 45) & (local(0) > 35) & (local(1) > 35)
         mask[:3] = mask[-3:] = False
         mask[:,:3] = mask[:,-3:] = False
@@ -2116,10 +2176,11 @@ class PlayHistory:
         rows = list(self.recent)
         if len(rows) < 3 or rows[-1][0] <= since:
             return
-        a = np.stack([r[1][3:-3,5:-5] for r in rows]).astype(np.int16)
+        a = [r[1][3:-3,5:-5] for r in rows]
         def distance(x,y):
-            return (np.abs(x-y).max(-1)>32).mean(axis=(-1,-2))
-        jumps = distance(a[1:], a[:-1])
+            d = np.abs(np.asarray(x, dtype=np.int16)-y)
+            return ((d[...,0]>32) | (d[...,1]>32) | (d[...,2]>32)).mean(axis=(-1,-2))
+        jumps = np.asarray(self.jumps)
         # Only compare boundaries within new observations. A large change can
         # be a flash, so keep both its approach and its aftermath.
         lower = max(since, self.reported)
@@ -2148,21 +2209,31 @@ class PlayHistory:
                 return
         # Compare the aftermath with older anchors, including past starts.
         old = [(t,f) for t,f in self.anchors if t < rows[k][0]-1]
-        old.extend((r[0],r[1]) for r in rows[:k] if r[0]<rows[k][0]-1)
+        refs = self.refs[:len(old)]
+        extra = [(r[0],r[1]) for r in rows[:k] if r[0]<rows[k][0]-1]
+        banks = [(refs, 0)]
+        if extra:
+            tail = np.stack([f[3:-3:2,5:-5:2].reshape(-1,3)[self.order].T for _, f in extra])
+            banks.append((tail, len(refs)))
+            old.extend(extra)
         match = None
         if old:
-            refs = np.stack([f[3:-3:2,5:-5:2] for t,f in old]).astype(np.int16)
+            limit = min(0.04,peak/3)
             for post in range(j,min(j+4,len(rows))):
-                errs = distance(refs,a[post,::2,::2])
-                idx = int(errs.argmin())
-                if errs[idx] < min(0.04,peak/3) and (match is None or errs[idx]<match[0]):
-                    match = float(errs[idx]), old[idx][0], post,idx
+                for bank, offset in banks:
+                    found = self._nearest(bank, a[post], limit)
+                    if found:
+                        limit, pos = found
+                        idx = offset+pos
+                        match = limit, old[idx][0], post, idx
+                if limit == 0:
+                    break
         if match:
             err,stamp,post,idx = match
             patch = self._return_patch(old[idx][1],rows[i][1],rows[post][1])
             result = (f'Layout at {rows[post][0]:.1f}s resembles earlier t={stamp:.1f}s '
                       f'({err:.1%} differing interior samples). {patch}')
-            if abrupt and patch.startswith("Contrasting"):
+            if abrupt and patch.startswith('Contrasting'):
                 result += ' Possible restart or recurrent scene. Check failure/respawn FIRST.'
         else:
             result = 'No earlier match verified. ' + self._return_patch(rows[k][1],rows[i][1],rows[j][1])
@@ -2172,18 +2243,14 @@ class PlayHistory:
 
     def describe(self, event, now):
         before, transient, after, evidence = event
-        # Keep the transition separate from the eventual NOW frame.
         lines = [f'New visual event at {transient[0]:.2f}s, NOW {now:.2f}s. {evidence}',
                  'SDK samples (keys/buttons down at that instant, not proof of cause):']
         for t, _, _, (down, ack), _ in (before, transient, after):
             lines.append(f'{t:.2f}s {ack} held={",".join(down) or "none"}')
-        lines.append('First compare NOW with earlier layouts, actor position and counters. '
-                     'A burst, timer rewind or restart alone cannot prove success. '
-                     'Require a completion message or sustained new progress before counting a level. '
-                     'If the same opening repeats, suspect a FAILED attempt. Correct prior claims in LEARNED. '
-                     'Check hazard vs exhausted budget, '
-                     'keep the working prefix and change the decision BEFORE the loss. '
-                     'On genuine advance recheck the goal and reuse supported mechanics.')
+        lines.append('Check if the attempt ended or restarted. Effects alone do not establish an end. '
+                     'Treat every ended attempt as a failure for learning. Skip win/loss classification. '
+                     'Keep the working prefix, identify the last decision to improve and try a concrete change '
+                     'before that point next time. If the scene changed, follow the current objective.')
         return '\n'.join(lines)
 
 
@@ -2746,6 +2813,9 @@ class QwenAgent:
         bb, self.big_before = self.big_before, None
         since = self.plan_t if self.plan_t is not None else -1
         action = self.turn_before[0] if self.turn_hold and self.turn_before else None
+        review = self.play.followup()
+        if review:
+            text.append(review)
         event = self.play.event(max(since, action) if action is not None else since, action)
         if event:
             before, transient, after, evidence = event
@@ -2756,11 +2826,11 @@ class QwenAgent:
             text.append(self.play.describe(event, el))
             text.append('Approach to transient only. ' + change_report(imgs[0][1], imgs[1][1]))
             self.play.reported = after[0]
-            self.play.last_event = (transient[0], evidence)
+            self.play.last_event = (el, self.play.recent[-1][1])
         elif bb and bb[2] > since:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'))), imgs[-1]]
-            text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. Verify restart vs new level. '
-                        'Do not infer completion from an effect or a return to an earlier layout.')
+            text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. If the attempt ended, '
+                        'review it as a failure and improve the preceding action. Use current controls.')
         else:
             ages = ', '.join(f'{el-t:.1f} s ago' for t, _ in imgs[:-1])
             diff = self._diff_image(imgs[-2][1], imgs[-1][1]) if len(imgs) >= 2 else None
@@ -2770,10 +2840,8 @@ class QwenAgent:
                 if self.turn_hold:
                     text.append(change_report(imgs[-2][1], imgs[-1][1]))
                 imgs.append((el, diff))
-            if self.play.last_event:
-                t, _ = self.play.last_event
-                text.append(f'Event at {t:.2f}s is OLD. No new transient reported. Do not count it again.')
-                self.play.last_event = None
+        if not event and bb and bb[2] > since and self.play.recent:
+            self.play.last_event = (el, self.play.recent[-1][1])
         detail = self._inspect_target()
         if detail is not None:
             zoom, bounds = detail
