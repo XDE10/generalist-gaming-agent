@@ -950,6 +950,7 @@ class CtlState:
         self.mem, self.t, self.n, self.last = mem, t, n, last
         self.W = self.H = 1000
         self.seen = {}                                # query -> blobs it found in this call (trace)
+        self.samples = []
         self._tracker = tracker if tracker is not None and tracker.view is cur else None
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
@@ -1002,6 +1003,8 @@ class CtlState:
         return lead(self, blob, seconds)
 
     def pixel(self, x, y):
+        if len(self.samples) < 24:
+            self.samples.append((int(_clamp(x, 0, 999)), int(_clamp(y, 0, 999))))
         # Inspect the unmarked observation, never the max-contrast block used by find().
         if self._pixels is not None:
             im, box = self._pixels
@@ -1196,6 +1199,7 @@ class Controller:
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
+        self.observation = self.inspection = None
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -1223,6 +1227,7 @@ class Controller:
         if not why and out is not None and not isinstance(out, str):
             why = f'returned {type(out).__name__}, not a command line'
         self.last_seen = s.seen
+        self.samples = s.samples
         if why:
             self.errors += 1
             self.err = why
@@ -1234,6 +1239,55 @@ class Controller:
             self.errors = 0
         self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
+
+    def measure(self, frame, box, el, held, command):
+        # Only compare consecutive live decisions by this controller in the same viewport.
+        old = self.observation
+        self.observation = frame, box, el, self.last_seen, self.samples, command
+        if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
+            return
+        before, _, t, seen, points, prior = old
+        l, u, r, b = box or (0, 0, *frame.size)
+        def pos(x, y):
+            return round(l + x*(r-l-1)/999), round(u + y*(b-u-1)/999)
+        reason = ''
+        for q, blobs in seen.items():
+            if q[0] not in ('find', 'me') or q not in self.last_seen:
+                continue
+            for obj in blobs[:3]:
+                if obj.static or any(abs(o.x-obj.x) <= max(o.w,obj.w) and abs(o.y-obj.y) <= max(o.h,obj.h)
+                                     for o in self.last_seen[q][:12]):
+                    continue
+                x, y = _clamp(obj.x, 0, 999), _clamp(obj.y, 0, 999)
+                reason = f'{q} lost nearby {obj.w}x{obj.h} match (top 12)'
+                break
+            if reason:
+                break
+        if not reason:
+            if not points or not self.samples or self.inspection:
+                return
+            changed = [(x,y) for x,y in points if max(abs(a-b) for a,b in zip(
+                before.getpixel(pos(x,y)), frame.getpixel(pos(x,y)))) > CTL_TOL]
+            if len(changed)*2 <= len(points):
+                return
+            x, y = changed[0]
+            reason = f'RGB changed at {len(changed)}/{len(points)} previous sample sites'
+        cx, cy = pos(x, y)
+        size = min(256, r-l, b-u)
+        left, top = max(l,min(cx-size//2,r-size)), max(u,min(cy-size//2,b-size))
+        rect = left, top, left+size, top+size
+        grid = [frame.getpixel((left + (2*i+1)*size//6, top + (2*j+1)*size//6))
+                for j in range(3) for i in range(3)]
+        pair = Image.new('RGB', (size*2, size))
+        for i, im in enumerate((before, frame)):
+            pair.paste(im.crop(rect), (size*i, 0))
+        note = (f'Controller check {t:.1f}->{el:.1f}s: {reason} at {x},{y}. '
+                f'Fixed-site RGB {before.getpixel((cx,cy))}->{frame.getpixel((cx,cy))}. '
+                f'Returns {prior[:55]!r}->{command[:55]!r}; SDK held at second frame {str(held)[:130]}. '
+                f'Last image: same patch before | after. After RGB 3x3 bin centres row-major {grid}. '
+                'Check motion, occlusion or colour change. '
+                'If tracking failed, revise the detector from this evidence and keep working logic.')
+        self.inspection = note, pair.resize((640,320), Image.NEAREST)
 
     def status(self, el):
         """For the coach: running / paused, what each query found in the recent calls, what was sent."""
@@ -2193,6 +2247,9 @@ class QwenAgent:
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
+            if res and self.ctl and self.ctl.on and not self.ctl.errors:
+                c = self.ctl
+                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0])
             if res is not None:
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
@@ -2516,6 +2573,12 @@ class QwenAgent:
             text.append(f'Extra detail of NOW near last input, bounds x1,y1,x2,y2={bounds}. '
                         'Use the full NOW grid for all actions.')
             imgs.append((el, zoom))
+        elif not self.turn_hold and self.ctl and self.ctl.inspection:
+            note, pair = self.ctl.inspection
+            self.ctl.inspection = None
+            text[-1] = text[-1].replace("NOW (last)", "NOW")
+            text.append(note)
+            imgs.append((el, pair))
         self._convo_trim(info, el)
         return (SYSTEM_PLAN, [im for _, im in imgs], '\n'.join(text), 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
