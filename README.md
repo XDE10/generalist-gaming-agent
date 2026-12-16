@@ -11,7 +11,7 @@
 ## 复现一局
 
 1. 在 Kaggle Linux 环境中，按 `reference/kernel-metadata.json` 挂载比赛数据、Pennyroyal v2.5.3、缓存、Qwen3.8-Flash-Next W4A16 和 MTP 草稿模型。另挂载 14 游戏练习包 `teddybrown414/gga-practice-pack`，包内有 `gga_practice/` 和 `games.json`。
-2. 按原版 Notebook 的 **Config and common setup** 和 **Launch Qwen3.8-Flash-Next** 两节准备环境、启动服务。准备好官方 SDK 对应的 Playwright Chromium 和录像用 FFmpeg。保留 `CHUNK=8192`、`MAMBA_CACHE=32`，等 `http://127.0.0.1:8001/health` 返回 200。Agent 默认请求模型 `flashnext`，复用已启动的服务。
+2. 在 Kaggle 环境的仓库根目录运行 `python launch_sglang.py`，并准备好录像用 FFmpeg。脚本校验原版 Notebook 后只执行环境准备和模型服务两节，以 `--context-length 98304`、`MAMBA_CACHE=32`、`CHUNK=8192`、`MAXREQ=2` 启动或核验服务。看到 `SGLang ready` 后再评测。直接运行原版 Notebook 会使用它自己的旧配置。
 3. 在仓库根目录执行以下命令。把 `PACK` 设为练习包的实际挂载目录，每局使用一个新的仓库外输出目录。本机运行记录统一放在 `D:/Codex/Artifacts/` 的任务子目录。
 
 ```bash
@@ -19,6 +19,8 @@ python evaluate.py --game canvas_cruiser --seed 42 --minutes 5 \
   --harness-dir /kaggle/input/competitions/generalist-gaming-agent \
   --pack-dir "$PACK" --out /kaggle/working/gga-runs/canvas-s42-01
 ```
+
+Agent 默认请求本机 8001 端口的 `flashnext`。Coach 使用 96K 窗口，预留本轮图片、输入与续答空间，裁剪时保留约 36K 的最近完整对话。已有服务配置不符时，启动脚本会报错并保留原进程。
 
 比较时固定 SDK、模型服务、游戏、seed 和时长。先看归一化分，再看原始最高分、动作回执、模型回复和录像。练习包的归一化参考值是暂定值，尚无人类实测基线。
 

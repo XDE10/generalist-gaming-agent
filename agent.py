@@ -56,8 +56,8 @@ COACH_THINK = 2000   # tokens of coach reasoning per call (0: thinking off)
 COACH_STATS = {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0}
 
 
-CONVO_WINDOW = 65536     # server context, including this request and its continuation
-CONVO_KEEP_TOKENS = 20000  # low-water mark for recent complete exchanges after eviction
+CONVO_WINDOW = 98304     # server context, including this request and its continuation
+CONVO_KEEP_TOKENS = 36864  # low-water mark for recent complete exchanges after eviction
 COACH_STATS.update(prompt_tokens=0, cached_tokens=0, trims=0, errors=0, think_in_content=0)
 CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content in earlier assistant turns
 
