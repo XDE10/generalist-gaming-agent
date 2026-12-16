@@ -946,6 +946,7 @@ class CtlState:
 
     def __init__(self, cur, prev, mem, t, n, last, tracker=None):
         self._cur, self._prev, self._cache = cur, prev, {}
+        self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
         self.mem, self.t, self.n, self.last = mem, t, n, last
         self.W = self.H = 1000
         self.seen = {}                                # query -> blobs it found in this call (trace)
@@ -1001,6 +1002,12 @@ class CtlState:
         return lead(self, blob, seconds)
 
     def pixel(self, x, y):
+        # Inspect the unmarked observation, never the max-contrast block used by find().
+        if self._pixels is not None:
+            im, box = self._pixels
+            l, t, r, b = box or (0, 0, im.width, im.height)
+            return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
+                                round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
         h, w, _ = self._cur.shape
         px = int(min(w - 1, max(0, x * w / 1000.0)))
         py = int(min(h - 1, max(0, y * h / 1000.0)))
@@ -2001,6 +2008,7 @@ class QwenAgent:
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
         self.ctl_track = CtlTracker()       # objects of the game area: the player (s.me()), static pixels
         self.ctl_vnow = None                # controller view of this observation (the tracker's)
+        self.ctl_track.sources = deque(maxlen=3)
         self.ctl_samples = deque(maxlen=3)  # recent views for compile-time controller dry-run
 
     # -- public interface ------------------------------------------------------------------------------
@@ -2095,6 +2103,7 @@ class QwenAgent:
             held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
             self.ctl_vnow = ctl_view(frame, self.fbox)
             self.ctl_samples.append((el, self.ctl_vnow))
+            self.ctl_track.sources.append((self.ctl_vnow, frame, self.fbox))
             self.ctl_track.update(self.ctl_vnow, el, held, scene_change=delta > BIG_CHANGE)
         except Exception as e:
             print('ctl tracker error:', repr(e)[:160])
@@ -2624,7 +2633,7 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = []
+        parts = ['s.pixel(x,y) reads the original RGB tuple at a 0-999 game coordinate, without the grid.']
         try:
             tr = self.ctl_track
             if tr.view is not None:
