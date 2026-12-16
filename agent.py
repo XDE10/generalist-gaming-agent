@@ -1623,6 +1623,47 @@ class ToolTable:
 
 
 # ---- compile ops -> Action -----------------------------------------------------------------------------
+def _target_vacated(before, now, xy):
+    def patch(im, x, y):
+        a, b = round(x*im.width/999), round(y*im.height/999)
+        return np.asarray(im.crop((a-16,b-16,a+16,b+16)).convert("L"), np.int16)
+    # Only question a formerly distinct target that faded into a flat patch.
+    # A new object arriving at a planned destination is a reason to continue.
+    a, b = (patch(im, *xy) for im in (before, now))
+    return a.std() > 12 and b.std() <= 12 and np.abs(a-b).mean() > 16
+
+
+def _turn_batch(ops, table, seq):
+    """Bound by BOTH step slots and duration, never split an input gesture."""
+    if not seq or not table.has('sequence') or ops[0]['op'] == 'scroll':
+        return ops[:1], ops[1:] or None
+    nsteps = 1  # reserve final release
+    ms = 0
+    batch = []
+    contact = False
+    for i, op in enumerate(ops):
+        if op['op'] in ('click', 'clicks', 'drag'):
+            if contact:
+                break  # inspect the next target after release, never split a gesture
+            contact = True
+        if op['op'] == 'scroll':
+            break
+        if op['op'] == 'hold' and op['ms'] is None and i+1 < len(ops):
+            op = dict(op, ms=300)
+        # Use the existing compiler on one op, independent of the SDK cap.
+        probe = Compiler(1000, 1000, _TURN_COST, None)
+        steps = probe.sequence([op]).params['steps'][:-1]
+        cost = sum(s['duration_ms'] for s in steps)
+        if nsteps+len(steps)>table.max_steps or ms+cost>MAX_PROGRAM_MS:
+            break
+        batch.append(op)
+        nsteps += len(steps)
+        ms += cost
+    return batch, ops[len(batch):] or None
+
+_TURN_COST = ToolTable([])
+
+
 class Compiler:
     def __init__(self, W, H, table, pointer, box=None):
         self.W, self.H, self.t = W, H, table
@@ -1965,6 +2006,7 @@ class QwenAgent:
         self.notes = ''
         self.big_before = None
         self.turn_before = self.turn_window = self.plan_box = None
+        self.unsent = self.turn_reference = None
         self.convo = CoachConvo()
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -2151,12 +2193,42 @@ class QwenAgent:
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             if el - self.turn_t > COACH_STALE_S + 15.0:
                 self.turn_before = self.turn_window = None
+                if self.turn_ops:
+                    self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
                 self.turn_hold, self.turn_ops = False, None     # no reply for too long: the actor plays
             elif self.turn_ops:
-                ops, self.turn_ops = self.turn_ops, None
+                first = self.turn_until is None
+                reason = ''
+                if not first:
+                    held = getattr(obs, 'held', None) or {}
+                    if refused or receipt.get('dropped') or receipt.get('ok') is False:
+                        reason = 'previous input refused or dropped'
+                    elif (held.get('keys') or held.get('buttons') or getattr(obs, 'program_left_s', 0)
+                          or el < self.turn_until - TURN_SETTLE_S or receipt.get('run_frame') == getattr(obs, 'frame', -1)):
+                        self.mode = 'turn-wait'
+                        return Action('skip'), 0.0
+                    elif self.box != self.plan_box:
+                        reason = 'viewport changed'
+                    elif self.turn_reference and self.turn_ops[0]['op'] in ('click', 'clicks', 'drag'):
+                        data, crop = self.turn_reference
+                        before = Image.open(io.BytesIO(data)).convert('RGB')
+                        if _target_vacated(before.crop(crop) if crop else before,
+                                           frame.crop(self.fbox) if self.fbox else frame, self.turn_ops[0]['xy']):
+                            if self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S:
+                                self.mode = 'turn-wait'
+                                return Action('skip'), 0.0
+                            reason = 'next target appears to have disappeared'
+                ops, rest = _turn_batch(self.turn_ops, self.table, self.use_sequence)
+                if reason or not ops:
+                    self.unsent = 'Not sent (' + (reason or 'SDK limit') + '): ' + fmt_program(self.turn_ops)
+                    self.turn_ops, self.turn_until = None, el
+                    self.mode = 'turn-wait'
+                    return Action('skip'), 0.0
+                self.turn_ops = rest
                 self.mode = 'turn'
                 self.turn_moves += 1
-                self.turn_before = self.frames[-1]
+                if first:
+                    self.turn_before = self.frames[-1]
                 self.turn_still = 0
                 act = self._send(ops, W, H, el, skey)
                 self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
@@ -2352,6 +2424,7 @@ class QwenAgent:
     def _plan_request(self, info, el, refused):
         imgs = self._plan_images(el)
         self.plan_box = self.view_box
+        self.turn_reference = self.frames[-1][1], self.fbox
         if self.convo.turns:
             imgs = imgs[-2:]      # earlier screenshots are already in the conversation
         text = ([] if self.convo.turns else [self._brief(info)]) + [self._time(info, el)]
@@ -2375,6 +2448,9 @@ class QwenAgent:
             history = self._turn_attempts()
             if history:
                 text.append(history)
+        if self.unsent:
+            text.append(self.unsent)
+            self.unsent = None
         brief = self._ctl_brief(el)
         text.append(brief)
         if self.ctl_handoff:
