@@ -114,9 +114,15 @@ def play(actions, predictions=()):
         if after is None and i+1<len(actions):
             raise ValueError('missing intermediate prediction')
         plan.append([a,after])
-ns = dict(__builtins__=safe,rgb=rgb,cell=cell,grid=tuple(payload['shape']),diff_regions=lambda:payload['diff'],
+objects = {int(k):v for k,v in payload['objects'].items()}
+def changes(index=-1):
+    if not payload['history']: return []
+    _,before,after = payload['history'][index]
+    return [(x,y,t,after[y][x]) for y,r in enumerate(before) for x,t in enumerate(r) if t!=after[y][x]]
+ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+reserved = set(ns)
 allowed = set('append appendleft pop popleft extend add discard remove clear count index copy get setdefault '
               'items keys values update sort reverse split join strip'.split())
 for attrs in modules.values():
@@ -159,7 +165,7 @@ try:
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
-        if fn.name in safe or fn.name in ('rgb','cell','grid','diff_regions','source','board','history','play') or len(fn.name)>48:
+        if fn.name in safe or fn.name in reserved or len(fn.name)>48:
             emit('Not retained: reserved or long name',fn.name)
             continue
         used = globals_used(symtable.symtable(ast.unparse(fn),'fn','exec'))
@@ -172,12 +178,16 @@ try:
         for name,src in library.items():
             table = symtable.symtable(src,'fn','exec')
             local = {a.get_name() for a in table.get_symbols() if a.is_imported()}
-            missing = globals_used(table)-local-library.keys()-safe.keys()-{'rgb','cell','grid','diff_regions','source','board','history','play'}
+            missing = globals_used(table)-local-library.keys()-safe.keys()-reserved
             if missing:
                 invalid[name] = sorted(missing)
         if not invalid: break
         for name,missing in invalid.items():
-            del library[name]
+            if name in old and library[name]!=old[name]:
+                library[name] = old[name]
+                emit('Keeping prior definition of',name)
+            else:
+                del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
     if len(library)>8 or sum(map(len,library.values()))>12000:
         raise ValueError('helper budget exceeded; previous helpers unchanged')
@@ -244,6 +254,7 @@ def _compute(convo, out):
     convo.reader.pending.clear()
     board = convo.reader.read(frame,grid) if grid else None
     data = dict(size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+                objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
@@ -275,6 +286,10 @@ class CoachConvo:
         self.pair_tokens = []
         self.helpers, self.snapshot = {}, None
         self.reader = BoardReader()
+        self.tool_error = ''
+        self.coding = False
+        self.remaining = None
+        self.rate = None
 
     @staticmethod
     def assistant(out, thought):
@@ -384,6 +399,16 @@ class FlashNextBackend:
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
+        # Preserve the first-turn cap. Spend extra time on executable code,
+        # inside the existing reply lifetime, only when the grid tool is available.
+        horizon = min(COACH_STALE_S, float(convo.remaining) if convo.remaining is not None else COACH_STALE_S)
+        def allowance(cap):
+            if not convo.coding:
+                return int(max_new)
+            seconds = horizon - (time.time()-t0) - 3
+            return max(0,min(cap,int(seconds * (convo.rate or 65)*.8)))
+        if convo.coding:
+            body['max_tokens'] = max(128,min(2800,3*allowance(4000)//4))
         global CONVO_THINK_IN_CONTENT
         try:
             ch, usage = self._post_full(body, 150)
@@ -408,6 +433,14 @@ class FlashNextBackend:
             raise
         msg = ch.get('message') or {}
         raw = msg.get('content') or ''
+        split = msg.get('reasoning_content') or ''
+        if convo.coding and ch.get('finish_reason')=='length' and split and '</think>' not in raw:
+            raw = '<think>'+split+('</think>'+raw if raw else '')
+        generated = int(usage.get('completion_tokens') or 0)
+        elapsed = time.time()-t0
+        if convo.coding and generated>=512 and elapsed>=1:
+            rate = generated/elapsed
+            convo.rate = rate if convo.rate is None else (convo.rate+rate)/2
         thought, marker, out = raw.partition('</think>')
         if marker:
             thought = thought.removeprefix('<think>').strip()
@@ -416,11 +449,12 @@ class FlashNextBackend:
             thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
         COACH_STATS['calls'] += 1
         size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
-        if ch.get('finish_reason') == 'length' and raw:
+        resume_cap = allowance(2200 if not marker or _compute_request(out) else int(max_new))
+        if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
             if not marker:
                 thought = raw.removeprefix('<think>').strip()
             suffix = '' if marker else '\n</think>\n\nSCREEN:'
-            resume = dict(body, continue_final_message=True, max_tokens=int(max_new),
+            resume = dict(body, continue_final_message=True, max_tokens=resume_cap,
                           messages=body['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
             try:
                 ch2, usage2 = self._post_full(resume, 60)
@@ -444,32 +478,45 @@ class FlashNextBackend:
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
-            follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer +
-                      '\nNow give the final SCREEN through ACT/CODE reply. No further tools. '
-                      'Check predictions against the next observed result; use only verified steps.'}
+            follow_cap = allowance(1800)
+            retry = convo.coding and follow_cap>=384
+            instruction = ('Submit a corrected TOOL: python ending with play(...) now, or give final SCREEN through ACT/CODE. '
+                           'One call left. Reuse valid functions. No action has run.' if retry else
+                           'Now give the final SCREEN through ACT/CODE reply. No further tools. '
+                           'Check predictions against the next observed result; use only verified steps.')
+            follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer + '\n'+instruction}
             request = dict(body, messages=body['messages'] + [
                 convo.assistant(out, thought), follow],
-                temperature=0.0, top_k=1, top_p=1.0, max_tokens=int(max_new),
+                temperature=0.0, top_k=1, top_p=1.0, max_tokens=follow_cap,
                 chat_template_kwargs={'enable_thinking':False, 'preserve_thinking':True})
             try:
-                ch2, u = self._post_full(request, 60)
+                ch2, u = self._post_full(request, 60) if follow_cap>=128 else ({},{})
             except (OSError, TimeoutError):
                 COACH_STATS['errors'] += 1
                 ch2, u = {}, {}
             final = (ch2.get('message', {}).get('content') or '').rpartition('</think>')[2].strip()
-            if ch2.get('finish_reason') == 'length' or not final or _compute_request(final):
+            delivered = None
+            if ch2.get('finish_reason') == 'length' or not final or (_compute_request(final) and not retry):
                 final = 'SCREEN: Incomplete post-tool reply; no action sent.\nPLAN: Retry with a shorter final answer.'
+            elif retry and _compute_request(final):
+                delivered = _compute(convo,final)
+                if not isinstance(delivered,_GridPlan):
+                    convo.tool_error = 'Python retry, nothing sent: '+delivered[:500]
+                    delivered = 'SCREEN: Python did not submit a plan.'
             convo.add(user, out, thought, size)
             convo.add(follow, final, '', u.get('prompt_tokens',0)+u.get('completion_tokens',0))
             COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
             COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
             COACH_STATS['seconds'] += time.time()-t0
             COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
-            return final
+            return delivered or final
+        if convo.coding and (not out or ch.get('finish_reason')=='length') and allowance(int(max_new))<128:
+            convo.add(user,'SCREEN: Time budget exhausted; nothing sent.',thought,size)
+            return 'SCREEN: Time budget exhausted; nothing sent.'
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
-            fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=int(max_new),
+            fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
@@ -2490,6 +2537,35 @@ class BoardReader:
         self.history = deque(maxlen=8)
         self.pending = deque(maxlen=3)
 
+    def describe(self, board):
+        """Group like-looking tiles, not necessarily the same physical object."""
+        groups = {}
+        for y,row in enumerate(board):
+            for x,k in enumerate(row):
+                groups.setdefault(k,[]).append((x,y))
+        poses = {}
+        objects = {}
+        for k,xy in sorted(groups.items()):
+            tile = self.tiles[k]
+            shape = tile[:-3].reshape(18,18)
+            family,rot = k,0
+            if shape.std()>10 and len(groups)<=32:
+                # Align the ink, ignoring the position of the glyph in its tile.
+                ink = np.abs(shape-np.median(shape))
+                yy,xx = np.where(ink>ink.max()*.5)
+                glyph = ink[yy.min():yy.max()+1,xx.min():xx.max()+1]
+                norm = np.asarray(Image.fromarray(glyph).resize((12,12),Image.BILINEAR))
+                norm = norm / max(1,float(np.sqrt(np.mean(norm**2))))
+                for other,template in poses.items():
+                    errors = [np.mean((np.rot90(template,-i)-norm)**2) for i in range(4)]
+                    if min(errors)<.16:
+                        family,rot = other,90*int(np.argmin(errors))
+                        break
+                if family==k:
+                    poses[k] = norm
+            objects[k] = dict(cells=xy,rgb=tuple(map(round,tile[-3:])),shape=family,rotation=rot)
+        return objects
+
     def read(self, image, grid):
         xs,ys = grid
         shape = (len(ys)-1,len(xs)-1)
@@ -2501,6 +2577,25 @@ class BoardReader:
         bounds = tuple(round(p*n) for p,n in zip((xs[0],ys[0],xs[-1],ys[-1]),image.size*2))
         im = image.crop(bounds).resize((w*24,h*24),Image.BILINEAR)
         cells = np.asarray(im,dtype=np.float32).reshape(h,24,w,24,3).transpose(0,2,1,3,4)
+        # Recenter isolated sprites on uniform boards before comparing them. A
+        # subcell grid fit can move by a few pixels as edge sprites disappear.
+        if h*w<=144:
+            bg = np.median(cells[:,:,::4,::4].reshape(-1,3),axis=0)
+            if (np.abs(cells-bg).max(-1)<12).mean()>.35:
+                cells = cells.copy()
+                for j,i in np.argwhere((np.abs(cells-bg).max(-1)>18).mean((2,3))>.2):
+                    bounds = (xs[i],ys[j],xs[i+1],ys[j+1])
+                    l,t,r,b = (round(p*n) for p,n in zip(bounds,image.size*2))
+                    dx,dy = (r-l)//8,(b-t)//8
+                    tile = image.crop((l-dx,t-dy,r+dx,b+dy))
+                    mask = np.abs(np.asarray(tile)-bg).max(2)>18
+                    def central(axis):
+                        indices = np.flatnonzero(mask.mean(axis)>.35)
+                        return max(np.split(indices,np.flatnonzero(np.diff(indices)>1)+1),key=len)
+                    x,y = central(0),central(1)
+                    if len(x)>.4*tile.width and len(y)>.4*tile.height:
+                        obj = tile.crop((x[0],y[0],x[-1]+1,y[-1]+1))
+                        cells[j,i] = np.asarray(obj.resize((24,24),Image.BILINEAR))
         cores = cells[:,:,3:-3,3:-3].reshape(h*w,-1,3)
         patches = cores.mean(2)
         patches -= patches.mean(1,keepdims=True)
@@ -3590,6 +3685,9 @@ class QwenAgent:
         if self.unsent:
             text.append(self.unsent)
             self.unsent = None
+        if self.convo.tool_error:
+            text.append(self.convo.tool_error)
+            self.convo.tool_error = ''
         if self.search_report:
             text.append('Python execution (check your predictions and repair the model):\n' +
                         '\n'.join(self.search_report))
@@ -3665,24 +3763,46 @@ class QwenAgent:
             if self.turn_hold:
                 text += (' Compare the last prediction with observed changes. Correct LEARNED from actual inputs, '
                          'keep useful prefixes and recheck what moves together before chaining.')
+        c = self.convo
+        c.coding = bool(self.plan_grid and not (self.ctl and self.ctl.on))
+        c.remaining = info.get('remaining_s')
+        if c.coding:
+            xs,ys = self.plan_grid
+            if (len(xs)-1)*(len(ys)-1)<=144:
+                data,crop = self.turn_reference
+                raw = Image.open(io.BytesIO(data)).convert('RGB')
+                board = c.reader.read(raw.crop(crop) if crop else raw,self.plan_grid)
+                if board:
+                    text += '\nNOW visual IDs (rows top down; match to image):\n' + '\n'.join(
+                        ' '.join(map(str,r)) for r in board)
+                    matches = [f"{i}~{v['shape']}+{v['rotation']}" for i,v in c.reader.describe(board).items()
+                               if i!=v['shape']]
+                    if matches:
+                        text += '\nPossible same shape (ID~other+clockwise degrees): '+', '.join(matches[:12])
         if self.convo.snapshot:
             text += ('\nOptional instead of the normal answer: start with TOOL: python on its own line, '
-                     'then Python only. One read-only computation, then give final answer. '
+                     'then Python only. ' + ('Inspect before deciding, or submit with play when offered. '
+                     if c.coding else 'One read-only computation, then give final answer. ') +
                      'print or set result. rgb(x,y) reads raw NOW (0..999); diff_regions() reports prior vs NOW. '
                      'grid=(cols,rows), cell(c,r) returns center xy. Plain def helpers persist this game; '
                      'pass changing data as arguments. Imports: collections (deque, Counter, defaultdict), '
                      'heapq, itertools, math. Limit 1s.')
             if self.plan_grid or self.turn_hold:
-                text += (' For multi-step puzzles infer rules from observed moves, simulate/search in Python. '
-                         'Predict the next board, test a short prefix and revise the function on mismatch.')
+                text += (' For multi-step puzzles use a short probe to distinguish rules. Once effects are known, '
+                         'write a reusable transition function and search in Python (BFS with seen states, '
+                         'depth-limited DFS or beam search for large spaces). Keep outputs short. '
+                         'After a mismatch check IDs and the first wrong prediction; repair the rule and '
+                         'replan from NOW. Reuse functions across levels; test new elements separately.')
             if self.plan_grid and not (self.ctl and self.ctl.on):
                 text += (' board[row][col] is a visual ID, not a number on the tile. history contains '
-                         '(command,before,after) from accepted turns. For turn puzzles only, '
+                         '(command,before,after) from accepted turns. changes() lists (col,row,old,new) for the last. '
+                         "objects[id] has keys cells (col,row pairs), rgb, shape and rotation (relative CW degrees). "
+                         'IDs reflect appearance, not persistent identity. For turn puzzles only, '
                          'play(actions,predictions) submits directly instead of a final reply. Use a list of '
                          '(col,row) clicks or key names, up to 12. Predict the entire ID matrix after each '
                          'step except optionally the last. Stops on mismatch. Probe with play([action]).')
             if self.convo.helpers:
-                text += '\nInspect with source(name). Reusable: ' + ', '.join(src.split('def ')[-1].split(':')[0][:100]
+                text += '\nInspect with source(name). Reusable: ' + ', '.join(src.split('def ',1)[-1].split(':')[0][:100]
                                                     for src in self.convo.helpers.values())
         self._convo_trim(info, el, imgs, text)
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
@@ -3726,6 +3846,8 @@ class QwenAgent:
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
+        if c.coding:
+            reserve += 2200 + 1800 - 2*int(T("PLAN_MAX_TOKENS"))
         if c.snapshot:
             reserve += 2048 + int(T('PLAN_MAX_TOKENS'))
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
