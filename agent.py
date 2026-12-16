@@ -1928,6 +1928,395 @@ def _font(size):
 _GRID_CACHE = {}
 
 
+def _line_board(im):
+    """Fit a shared square pitch; require repeated support on both axes."""
+    a=im
+    if min(a.shape[:2])<120:return
+    axes=[]
+    for b in (a,a.transpose(1,0,2)):
+        gray=b[::max(1,len(b)//96),:,1].astype(np.int16)
+        sig=np.r_[0.,(np.abs(np.diff(gray,axis=1))>10).mean(0)]
+        v=np.maximum(0,sig-np.convolve(sig,np.ones(9)/9,'same'))
+        power=v@v
+        if power<.05:return
+        ac=np.correlate(v,v,'full')[len(v)-1:]/power
+        axes.append((sig,v,ac))
+    n=min(240,min(a.shape[:2])//4)
+    ac=axes[0][2][:n]*axes[1][2][:n]
+    k=20+int(np.argmax(ac[20:]))
+    if ac[k]<.045:return
+    def fit(sig,v,p):
+        offsets=np.arange(round(p))[:,None]
+        seq=np.arange(int(len(v)/p)+1)
+        loc=np.rint(offsets+p*seq).astype(int)
+        vals=np.where(loc<len(v),v[loc.clip(max=len(v)-1)],0)
+        cost=vals.sum(1)
+        j=cost.argmax()
+        return cost[j],j,vals[j]
+    candidates=[k/i+d/20 for i in (1,2,3) if k/i>=19 for d in range(-10,11)]
+    def merit(p):
+        return p*fit(*axes[0][:2],p)[0]*fit(*axes[1][:2],p)[0]
+    p=max(candidates,key=merit)
+    result=[]
+    for sig,v,_ in axes:
+        score,j,z=fit(sig,v,p)
+        good=np.flatnonzero(z>max(.035,.25*np.quantile(z,.9)))
+        if len(good)<5 or len(good)<.6*(good[-1]-good[0]+1):return
+        lo,hi=good[0],good[-1]
+        lines=j+p*np.arange(lo,hi+1)
+        inner=np.array([np.mean(sig[round(x)+3:round(y)-2]) for x,y in zip(lines,lines[1:])])
+        lim=max(.03,3*np.median(inner))
+        lines=lines[int(inner[0]>lim):len(lines)-int(inner[-1]>lim)]
+        if len(lines)<5:return
+        # Snap to the outside borders, including the dark part of a textured edge cell.
+        if np.median(inner) > .05:
+            edges=np.flatnonzero(sig > .6)
+            if len(edges)<2:return
+            bounds=edges[0],edges[-1]
+            if max(abs(x-y) for x,y in zip(bounds, (lines[0],lines[-1])))>p*1.25:return
+            n=round((bounds[1]-bounds[0])/p)
+            if abs(bounds[1]-bounds[0]-n*p)>p*.15:return
+            lines=np.linspace(*bounds,n+1)
+        def strength(x):
+            return max(sig[max(0,round(x)-3):round(x)+4])
+        if min(strength(lines[0]), strength(lines[-1])) < .25:return
+        # A panel separator as strong as the outer frame makes the origin ambiguous.
+        if any(strength(lines[i]) >= .95 * strength(lines[j]) for i,j in ((1,0),(-2,-1))):
+            return
+        result.append(tuple(lines))
+    return tuple(result)
+
+
+def _find_flat_board(arr: np.ndarray) -> tuple[tuple[int, int, int, int] | None, np.ndarray | None]:
+    h, w, _ = arr.shape
+    s = 4
+    small = arr[::s, ::s, :]
+    sh, sw, _ = small.shape
+    border = np.concatenate([small[0], small[-1], small[:, 0], small[:, -1]], axis=0)
+    bg = np.median(border, axis=0)
+    q = (small // 16).astype(np.int32)
+    keys = q[:, :, 0] * 256 + q[:, :, 1] * 16 + q[:, :, 2]
+    vals, cnts = np.unique(keys, return_counts=True)
+    for idx in np.argsort(-cnts)[:8]:
+        if cnts[idx] < sh * sw * 0.12 or cnts[idx] > sh * sw * 0.85:
+            continue
+        k = int(vals[idx])
+        c_est = np.array([(k // 256) * 16 + 8, ((k // 16) % 16) * 16 + 8, (k % 16) * 16 + 8], dtype=np.float32)
+        if np.abs(c_est - bg).max() < 16:
+            continue
+        mask = np.abs(small.astype(np.float32) - c_est).max(axis=2) <= 18
+        ys, xs = np.where(mask)
+        if len(xs) < 100:
+            continue
+        x0, x1 = int(np.percentile(xs, 1)), int(np.percentile(xs, 99))
+        y0, y1 = int(np.percentile(ys, 1)), int(np.percentile(ys, 99))
+        if (x1 - x0 + 1) < sw * 0.25 or (y1 - y0 + 1) < sh * 0.25:
+            continue
+        sub_m = mask[y0:y1 + 1, x0:x1 + 1]
+        ry = np.where(sub_m.mean(axis=1) >= 0.40)[0]
+        rx = np.where(sub_m.mean(axis=0) >= 0.40)[0]
+        if len(rx) < 20 or len(ry) < 20:
+            continue
+        bx0, bx1 = (x0 + int(rx[0])) * s, min(w, (x0 + int(rx[-1]) + 1) * s)
+        by0, by1 = (y0 + int(ry[0])) * s, min(h, (y0 + int(ry[-1]) + 1) * s)
+        sub_full = arr[by0:by1:2, bx0:bx1:2]
+        m_full = np.abs(sub_full.astype(np.float32) - c_est).max(axis=2) <= 20
+        if m_full.mean() < 0.45:
+            continue
+        bcol = np.median(sub_full[m_full], axis=0).astype(np.float32)
+        # Re-tighten strictly (tol=8) to exclude 3D bottom drop-shadow strips
+        strict = np.abs(sub_full.astype(np.float32) - bcol).max(axis=2) <= 8
+        ry2 = np.where(strict.mean(axis=1) >= 0.45)[0]
+        rx2 = np.where(strict.mean(axis=0) >= 0.45)[0]
+        if len(rx2) < 40 or len(ry2) < 40:
+            continue
+        return (bx0 + 2*int(rx2[0]), by0 + 2*int(ry2[0]), bx0 + 2*int(rx2[-1]) + 2, by0 + 2*int(ry2[-1]) + 2), bcol
+    return None, None
+
+
+def _connected_blobs(mask: np.ndarray) -> list[tuple[int, int, int, int, int]]:
+    h, w = mask.shape
+    vis = np.zeros((h, w), dtype=bool)
+    blobs = []
+    ys, xs = np.where(mask)
+    for y, x in zip(ys, xs):
+        yi, xi = int(y), int(x)
+        if vis[yi, xi]:
+            continue
+        q = deque([(yi, xi)])
+        vis[yi, xi] = True
+        x0 = x1 = xi
+        y0 = y1 = yi
+        area = 0
+        while q:
+            cy, cx = q.popleft()
+            area += 1
+            if cx < x0: x0 = cx
+            if cx > x1: x1 = cx
+            if cy < y0: y0 = cy
+            if cy > y1: y1 = cy
+            if cy > 0 and mask[cy - 1, cx] and not vis[cy - 1, cx]:
+                vis[cy - 1, cx] = True; q.append((cy - 1, cx))
+            if cy + 1 < h and mask[cy + 1, cx] and not vis[cy + 1, cx]:
+                vis[cy + 1, cx] = True; q.append((cy + 1, cx))
+            if cx > 0 and mask[cy, cx - 1] and not vis[cy, cx - 1]:
+                vis[cy, cx - 1] = True; q.append((cy, cx - 1))
+            if cx + 1 < w and mask[cy, cx + 1] and not vis[cy, cx + 1]:
+                vis[cy, cx + 1] = True; q.append((cy, cx + 1))
+        blobs.append((x0, y0, x1 + 1, y1 + 1, area))
+    return blobs
+
+
+def _detect_implicit_board_grid(arr: np.ndarray):
+    """Detect implicit N x M grid on flat-coloured boards.
+    Handles touching/merged adjacent blocks by splitting blobs into single-tile units via median minor dimension."""
+    box, bcol = _find_flat_board(arr)
+    if box is None or bcol is None:
+        return None
+    bx0, by0, bx1, by1 = box
+    bw, bh = bx1 - bx0, by1 - by0
+    # A bounding box around the sky/background is not a bounded play surface.
+    pad = max(4, min(bw, bh)//40)
+    outside = [arr[by0:by1:4, x] for x in (max(0,bx0-pad), min(arr.shape[1]-1,bx1+pad))
+               if x < bx0 or x >= bx1]
+    outside += [arr[y, bx0:bx1:4] for y in (max(0,by0-pad), min(arr.shape[0]-1,by1+pad))
+                if y < by0 or y >= by1]
+    if sum((np.abs(strip-bcol).max(1) <= 22).mean() > .35 for strip in outside) >= 2:
+        return None
+    sub = arr[by0:by1, bx0:bx1]
+    s = 4
+    fg = np.abs(sub[::s, ::s].astype(np.float32) - bcol).max(axis=2) > 22
+    fg[:1, :] = fg[-1:, :] = fg[:, :1] = fg[:, -1:] = False
+    blobs = _connected_blobs(fg)
+    raw = []
+    for x0, y0, x1, y1, area in blobs:
+        tw, th = (x1 - x0) * s, (y1 - y0) * s
+        fill = area / max(1, (x1 - x0) * (y1 - y0))
+        if tw >= 24 and th >= 24 and tw <= bw * 0.75 and th <= bh * 0.75 and fill >= 0.55:
+            raw.append((x0 * s, y0 * s, x1 * s, y1 * s, tw, th, fill))
+    if not raw:
+        return None
+    # Single-tile candidates (roughly square); if some blocks touch (2x1), minor side still reveals unit tile size
+    singles = [r for r in raw if max(r[4], r[5]) / max(1, min(r[4], r[5])) <= 1.35 and r[4] <= bw * 0.45 and r[5] <= bh * 0.45 and r[6] >= 0.65]
+    if singles:
+        unit = float(np.median([min(r[4], r[5]) for r in singles]))
+    else:
+        unit = float(np.median([min(r[4], r[5]) for r in raw]))
+    # Keep single tiles matching unit size (within 25%) + verify touching multi-tile blobs are integer multiples
+    tiles = [r for r in singles if abs(min(r[4], r[5]) - unit) <= unit * 0.25]
+    # Also decompose clean 2x1 / 1x2 / 3x1 touching strips into virtual tile centres if needed
+    pts = [((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5) for r in tiles]
+    for r in raw:
+        if r in tiles:
+            continue
+        x0, y0, x1, y1, tw, th, fill = r
+        nx_m = int(round(tw / (unit * 1.12)))
+        ny_m = int(round(th / (unit * 1.12)))
+        if 1 <= nx_m <= 4 and 1 <= ny_m <= 4 and (nx_m > 1 or ny_m > 1) and fill >= 0.60:
+            if abs(tw / nx_m - unit) <= unit * 0.35 and abs(th / ny_m - unit) <= unit * 0.35:
+                for ix in range(nx_m):
+                    for iy in range(ny_m):
+                        pts.append((x0 + (ix + 0.5) * tw / nx_m, y0 + (iy + 0.5) * th / ny_m))
+
+    is_sq = 0.95 <= bw / max(1, bh) <= 1.05
+    min_pts = 2 if is_sq else 3
+    if len(pts) < min_pts or len(tiles) < 1:
+        return None
+    max_err = 0.10 if len(pts) == 2 else 0.14
+    cxs = np.array([p[0] for p in pts], dtype=np.float64)
+    cys = np.array([p[1] for p in pts], dtype=np.float64)
+
+    best = None
+    for cols in range(3, 17):
+        dx = bw / cols
+        if dx < unit * 0.95 or dx > unit * 1.50:
+            continue
+        err_x = float(np.abs((cxs / dx - 0.5) - np.round(cxs / dx - 0.5)).max())
+        if err_x > max_err:
+            continue
+        for rows in ([cols] if is_sq else range(3, 17)):
+            dy = bh / rows
+            if dy < unit * 0.95 or dy > unit * 1.50 or max(dx, dy) / min(dx, dy) > 1.25:
+                continue
+            err_y = float(np.abs((cys / dy - 0.5) - np.round(cys / dy - 0.5)).max())
+            if err_y > max_err:
+                continue
+            cells = {(int(round(cx / dx - 0.5)), int(round(cy / dy - 0.5))) for cx, cy in zip(cxs, cys)}
+            if len(cells) != len(pts):
+                continue
+            score = err_x + err_y
+            if best is None or score < best[0]:
+                best = (score, cols, rows, dx, dy, err_x, err_y)
+    if best is None:
+        return None
+    _, cols, rows, dx, dy, err_x, err_y = best
+    return tuple(np.linspace(bx0, bx1, cols+1)), tuple(np.linspace(by0, by1, rows+1))
+
+
+def _board(frame, crop, cache):
+    key = frame.size, crop
+    sig = np.asarray(frame.resize((96, 64), Image.NEAREST), dtype=np.int16)
+    if cache and key == cache[0]:
+        delta = np.max(np.abs(sig-cache[1]), axis=2)
+        if np.mean(delta > 24) < (.016 if cache[2] else .002):
+            return cache[2], cache
+    a = np.asarray(frame)
+    raw = _line_board(a) or _detect_implicit_board_grid(a)
+    result = None
+    if raw:
+        l,t,r,b = crop or (0,0,*frame.size)
+        xs,ys = raw
+        if l <= xs[0] < xs[-1] <= r and t <= ys[0] < ys[-1] <= b:
+            result = tuple(tuple((float(q)-lo)/(hi-lo) for q in lines)
+                           for lines,lo,hi in ((xs,l,r),(ys,t,b)))
+    # Do not label a sliding board during a transition. Re-detect on the next request.
+    if result and cache and key == cache[0] and cache[2]:
+        if any(len(a) == len(b) and abs(a[0]-b[0]) > (a[1]-a[0])/2
+               for a,b in zip(result,cache[2])):
+            return None, None
+    return result, (key,sig,result)
+
+
+class TurnExperience:
+    """Per-game visual experiments. Only compare settled observations across accepted input."""
+    def __init__(self):
+        self.path = deque(maxlen=128)
+        self.examples = deque(maxlen=24)
+        self.pending = []
+        self.before = None
+
+    @staticmethod
+    def patches(frame, grid):
+        # Sample the interiors before drawing either coordinate overlay.
+        xs, ys = grid
+        cols, rows = len(xs)-1, len(ys)-1
+        box = tuple(round(q*n) for q,n in zip((xs[0],ys[0],xs[-1],ys[-1]), frame.size*2))
+        im = frame.crop(box).convert('L').resize((cols*12, rows*12), Image.BILINEAR)
+        return np.asarray(im, dtype=np.int16).reshape(rows,12,cols,12).transpose(0,2,1,3)[:,:,1:-1,1:-1].copy()
+
+    def sent(self, entry, frame, grid, crop):
+        if not self.pending:
+            self.before = None
+            if grid:
+                image = Image.open(io.BytesIO(frame))
+                self.before = self.patches(image.crop(crop) if crop else image, grid)
+        self.pending.append(entry)
+
+    def observe(self, frame, grid):
+        entries, self.pending = self.pending, []
+        old, self.before = self.before, None
+        if not grid or old is None or not entries or any(
+                e.get('ack') != 'accepted' or e.get('replaced') or e['change'] is None for e in entries):
+            self.path.clear()
+            return ''
+        cur = self.patches(frame, grid)
+        if cur.shape != old.shape:
+            self.path.clear()
+            return ''
+        cols = cur.shape[1]
+        def label(i):
+            return f'({i%cols},{i//cols})'
+        def fingerprint(a):
+            return a.reshape(*a.shape[:2],5,2,5,2).mean((3,5)).astype(np.int16)
+        state, now = fingerprint(old), fingerprint(cur)
+        def same(a,b):
+            if a.shape != b.shape:
+                return False
+            diff = np.abs(a-b)
+            return diff.max() < 32 and diff.mean((2,3)).max() < 12
+        if self.path and not same(self.path[-1][1],state):
+            self.path.clear()
+        actions = []
+        for e in entries:
+            cmd = e['cmd']
+            drag = re.fullmatch(r'drag (\d+) (\d+) (\d+) (\d+)(?: \d+)?',cmd)
+            if drag:
+                x,y,u,v = map(int,drag.groups())
+                cmd = f'drag dx={u-x:+} dy={v-y:+}'
+            actions.append(cmd)
+        cmd = '; '.join(actions)
+        delta = np.abs(old-cur).mean((2,3)).ravel()
+        changed = np.flatnonzero(delta > 16)
+        effect = 'no clear cell change'
+        if len(changed):
+            effect = 'changed ' + ' '.join(map(label,changed[:8]))
+            if len(changed)>8:
+                effect += f' (+{len(changed)-8} more)'
+        a,b = old.reshape(-1,100),cur.reshape(-1,100)
+        # A repeated texture has no unique identity. Never assign a whole macro to its first click.
+        if 1 < len(changed) <= 8 and len(entries) == 1 and 'target' in entries[0]:
+            matches = []
+            for i in changed:
+                if a[i].std() <= 12:
+                    continue
+                hits = np.flatnonzero(np.abs(b[changed]-a[i]).mean(1)<16)
+                if len(hits)==1:
+                    j = changed[hits[0]]
+                    if np.count_nonzero(np.abs(a[changed]-b[j]).mean(1)<16)==1:
+                        matches.append(label(i)+'->'+label(j))
+                        xy = entries[0]['target']
+                        if (cmd.startswith('click ') and len(changed)==2
+                                and all(axis[k] <= pos/999 < axis[k+1]
+                                        for axis,k,pos in zip(grid,(i%cols,i//cols),xy))):
+                            self.examples.append((a[i].copy(), (j%cols-i%cols,j//cols-i//cols)))
+            if matches:
+                effect += '; similar patches ' + ', '.join(matches[:4])
+        self.path.append((state,now,cmd,effect))
+        short = cmd if len(cmd)<=96 else cmd[:38]+' ... '+cmd[-50:]
+        lines = [f'SDK accepted: {short}. Observed over this interval: {effect}.']
+        prior = [(i,c,r) for i,(start,_,c,r) in enumerate(self.path) if same(start,now)]
+        if prior:
+            lines.append('Similar layout before (not proof a move fails): ' + ' | '.join(
+                f'{c[:48]}: {r[:80]}, back after {len(self.path)-i} plans' for i,c,r in prior[-3:]))
+            route = [p[2][:45] for p in list(self.path)[prior[-1][0]:]]
+            if len(route)>1:
+                lines.append('Return path: '+' / '.join(route if len(route)<=4 else route[:2]+['...']+route[-2:]))
+        if self.examples:
+            seen = {}
+            for patch,shift in self.examples:
+                for i in np.flatnonzero(np.abs(b-patch).mean(1)<16):
+                    seen.setdefault(i,set()).add(shift)
+            hints = [f'{label(i)} {next(iter(shifts))}' for i,shifts in seen.items() if len(shifts)==1]
+            if hints:
+                lines.append('Past click on similar shape, observed (dc,dr): '+'; '.join(hints[:3]))
+        return '\n'.join(lines)
+
+
+def _map_cells(act, board):
+    if not board:
+        raise ValueError('no grid on NOW')
+    parts = re.split(r'([;|])', _command_line(act))
+    for i, part in enumerate(parts):
+        if not re.search(r'\bcell\b', part, re.I):
+            continue
+        m = re.fullmatch(r'\s*cell\s+([0-9]+)\s+([0-9]+)\s*', part, re.I)
+        if not m:
+            raise ValueError('expected cell col row')
+        xy = []
+        for axis, idx in zip(board, map(int, m.groups())):
+            if idx >= len(axis)-1:
+                raise ValueError('cell outside grid')
+            xy.append(round(999*(axis[idx]+axis[idx+1])/2))
+        parts[i] = f'click {xy[0]} {xy[1]}'
+    return ''.join(parts)
+
+
+def _board_overlay(im, xs, ys):
+    d = ImageDraw.Draw(im, 'RGBA')
+    w,h = im.size
+    xx,yy = [round(x*(w-1)) for x in xs], [round(y*(h-1)) for y in ys]
+    font = _font(max(10,min(15,(xx[1]-xx[0])//2,(yy[1]-yy[0])//2)))
+    for vertical, lines, a, b, extent in ((True,xx,yy[0],yy[-1],h),(False,yy,xx[0],xx[-1],w)):
+        for i,v in enumerate(lines):
+            d.line((v,a,v,b) if vertical else (a,v,b,v), (50,235,226,115))
+            if i:
+                mid = (v+lines[i-1])//2
+                off = b+10 if b+19<extent else a-10
+                d.text((mid,off) if vertical else (off,mid),str(i-1),font=font,anchor='mm',
+                       fill='gold',stroke_width=1,stroke_fill='black')
+
+
+
 def grid_overlay(img):
     """Faint lines every 100 units of the 0-999 action grid with edge labels (cached per resolution)."""
     im = img.convert('RGBA')
@@ -2305,6 +2694,9 @@ class QwenAgent:
         self.play = PlayHistory()
         self.ignored = ''
         self.turn_before = self.turn_window = self.plan_box = None
+        self.plan_grid = self.board_cache = None
+        self.turn_experience = TurnExperience()
+        self.skip_direction = None
         self.unsent = self.turn_reference = None
         self.convo = CoachConvo()
         self.journal = []
@@ -2594,6 +2986,20 @@ class QwenAgent:
 
     def _send(self, ops, W, H, el, skey):
         turn = self.mode == 'turn'
+        if self.skip_direction:
+            for op in ops:
+                if op['op'] != 'drag':
+                    continue
+                dx, dy = (u-x for u,x in zip(op['xy2'],op['xy']))
+                direction = ('right' if dx>0 else 'left') if abs(dx)>abs(dy) else ('down' if dy>0 else 'up')
+                if (dx or dy) and direction == self.skip_direction:
+                    rest = self.turn_ops if turn and self.turn_ops else []
+                    self.unsent = f'Not sent (controls: {direction} skips without credit): ' + fmt_program(ops+rest)
+                    if turn:
+                        self.turn_ops = None
+                    self.last_prog_s = 0.
+                    self.last_action = self.unsent
+                    return Action('skip')
         comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn else self.box)
         if turn:
             self.turn_window = None
@@ -2619,6 +3025,8 @@ class QwenAgent:
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
                 and action.tool in ('sequence', 'click', 'drag') and self.prev_small is not None):
             entry.update(board=self.prev_small, box=self.plan_box, tool=action.tool, target=ops[0]["xy"])
+        if turn and self.frames:
+            self.turn_experience.sent(entry, self.frames[-1][1], self.plan_grid, self.fbox)
         self.next_entry = entry
         return action
 
@@ -2657,7 +3065,7 @@ class QwenAgent:
         # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
         tried = []
         for e in self.log:
-            if (e.get('accepted') and e['box'] == self.plan_box and e['change'] is not None
+            if ('board' in e and e.get('accepted') and e['box'] == self.plan_box and e['change'] is not None
                     and np.max(np.abs(e['board'] - self.prev_small)) < 32 / 255):
                 tried.append(e['cmd'])
         if not tried:
@@ -2770,6 +3178,7 @@ class QwenAgent:
 
     def _plan_request(self, info, el, refused):
         imgs = self._plan_images(el)
+        now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
         if self.convo.turns:
@@ -2797,6 +3206,8 @@ class QwenAgent:
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
             text.append(t)
             history = self._turn_attempts()
+            if self.turn_evidence:
+                text.append(self.turn_evidence)
             if history:
                 text.append(history)
         if self.unsent:
@@ -2856,6 +3267,23 @@ class QwenAgent:
             text.append(note)
             imgs.append((el, pair))
         text = '\n'.join(text)
+        self.skip_direction = None
+        if self.plan_grid:
+            xs, ys = self.plan_grid
+            _board_overlay(now, xs, ys)
+            text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
+                     'For mouse turns ACT: cell c r clicks center; pixel clicks and keyboard controls unchanged.')
+            # Opening gestures may have a different meaning before a board is visible.
+            controls = str(info.get('controls', ''))
+            skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
+                             r'\b(?:do not count|no points|no credit)\b', controls, re.I)
+            if skip:
+                self.skip_direction = skip[1].lower()
+                text += (f'\nControls: do not drag {self.skip_direction} to skip. Skips earn no credit. '
+                         'After solving, wait for automatic advance before any navigation.')
+            if self.turn_hold:
+                text += (' Compare the last prediction with observed changes. Correct LEARNED from actual inputs, '
+                         'keep useful prefixes and recheck what moves together before chaining.')
         self._convo_trim(info, el, imgs, text)
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
@@ -2863,7 +3291,14 @@ class QwenAgent:
     def _turn_advice(self, fields):
         """MODE: turns -> the coach's ACT is the only input until its next reply (turn-based games)."""
         mode = re.sub(r'[^a-z]', ' ', fields.get('MODE', '').lower()).split()
-        ops = parse_program('ACT: ' + fields['ACT']) if fields.get('ACT') else []
+        act = fields.get('ACT', '')
+        if re.search(r'\bcell\b', act, re.I):
+            try:
+                act = _map_cells(act, self.plan_grid)
+            except ValueError as exc:
+                self.unsent = f'Not sent ({exc}): {act}'
+                act = ''
+        ops = parse_program('ACT: ' + act) if act else []
         busy = self.ctl is not None and self.ctl.on
         self.turn_live_prev, self.turn_live = self.turn_live, 0.0
         # gwu-1: the coach took 2048 for a turn game (15 moves in 4 min, 620 points against 3268 live);
@@ -3117,7 +3552,13 @@ class QwenAgent:
                 chosen.append(older[-1])
         if before and before[0] < now[0]:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
-        return [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen + [now]]
+        frame = Image.open(io.BytesIO(now[1])).convert('RGB')
+        earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen]
+        self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache)
+        self.turn_evidence = self.turn_experience.observe(
+            frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
+            self.plan_grid if self.turn_hold else None)
+        return earlier + [(now[0], self._view(frame))]
 
 MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s
 
