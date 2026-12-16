@@ -315,14 +315,7 @@ def _compute(convo, out):
         im = Image.open(io.BytesIO(buf)).convert('RGB')
         return im.crop(box) if box else im
     frame = raw(now)
-    # Label recent accepted ordinary turns lazily, only when Python actually asks.
-    for command, before, after, old_grid, new_grid, crop in convo.reader.pending:
-        if grid and box==crop and all(len(a)==len(b)==len(c) for a,b,c in zip(grid,old_grid,new_grid)):
-            first = convo.reader.read(raw(before),old_grid)
-            last = convo.reader.read(raw(after),new_grid)
-            if first and last:
-                convo.reader.record(command,first,last,old_grid)
-    convo.reader.pending.clear()
+    convo.reader.ingest(raw,box,grid)
     board = convo.reader.read(frame,grid) if grid else None
     data = dict(size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
@@ -2619,11 +2612,20 @@ class BoardReader:
     def __init__(self):
         self.tiles = []
         self.shape = None
-        self.history = deque(maxlen=8)
+        self.history = deque(maxlen=160)
         self.pending = deque(maxlen=3)
         self.moves = deque(maxlen=self.history.maxlen)
+        self.comparison = ''
 
-    def record(self,cmd,before,after,grid):
+    def ingest(self,raw,box,grid):
+        for command,before,after,old,new,crop in self.pending:
+            if grid and box==crop and all(len(a)==len(b)==len(c) for a,b,c in zip(grid,old,new)):
+                first,last = self.read(raw(before),old),self.read(raw(after),new)
+                if first and last:
+                    self.record(command,first,last,old)
+        self.pending.clear()
+
+    def record(self,cmd,before,after,grid,expected=None):
         # Resolve in the original input grid. Never assign a macro to a single cell.
         move = None
         tap = re.fullmatch(r'tap (\S+)',cmd)
@@ -2635,8 +2637,55 @@ class BoardReader:
                        for axis,p in zip(grid,click.groups()))
             if all(0<=i<len(axis)-1 for i,axis in zip(xy,grid)):
                 move = xy
+        while before and len(self.history) >= max(1, 24000//max(1,len(before)*len(before[0]))):
+            self.history.popleft()
+            self.moves.popleft()
         self.history.append((cmd,before,after))
         self.moves.append(move)
+        if isinstance(move,tuple) and before and after:
+            mismatch = expected is not None and expected!=after
+            note = self.contrast(len(self.history)-1,mismatch)
+            self.comparison = note
+
+    def contrast(self,index,mismatch):
+        # Align by the action, compare the UNION of affected offsets. A cell
+        # that did not change in one trial may explain a different outcome.
+        def sample(k,offset):
+            x,y = self.moves[k]
+            x,y = x+offset[0],y+offset[1]
+            _,b,t = self.history[k]
+            return (b[y][x],t[y][x]) if 0<=y<len(b) and 0<=x<len(b[y]) else ('edge','edge')
+        def effect(k):
+            _,b,t = self.history[k]
+            x,y = self.moves[k]
+            return {(i-x,j-y):(v,t[j][i]) for j,row in enumerate(b) for i,v in enumerate(row)
+                    if v!=t[j][i]}
+        if not isinstance(self.moves[index],tuple):
+            return ''
+        key = sample(index,(0,0))[0]
+        now = effect(index)
+        if len(now)>12:
+            return ''
+        other = None
+        for j in range(index-1,-1,-1):
+            if not isinstance(self.moves[j],tuple) or sample(j,(0,0))[0]!=key:
+                continue
+            old = effect(j)
+            if old==now and not mismatch:
+                return ''
+            if old!=now and len(old)<=12 and other is None:
+                other = j,old
+                if mismatch:
+                    break
+        if other:
+            j,old = other
+            offsets = sorted(set(old)|set(now)|{(0,0)},key=lambda p:(abs(p[0])+abs(p[1]),p))[:6]
+            def row(k):
+                return ' '.join('%s>%s'%sample(k,p) for p in offsets)
+            return (f'Same clicked ID {key}, different effects. Relative offsets {offsets}: '
+                    f'history[{j}] {row(j)} vs history[{index}] {row(index)}. '
+                    'Compare unchanged context too. Test a conditional rule, not the latest patch.')
+        return ''
 
     def describe(self, board):
         """Group like-looking tiles, not necessarily the same physical object."""
@@ -2674,6 +2723,7 @@ class BoardReader:
             self.tiles.clear()
             self.history.clear()
             self.moves.clear()
+            self.comparison = ''
             self.shape = shape
         h,w = shape
         bounds = tuple(round(p*n) for p,n in zip((xs[0],ys[0],xs[-1],ys[-1]),image.size*2))
@@ -3928,8 +3978,11 @@ class QwenAgent:
             xs,ys = self.plan_grid
             if (len(xs)-1)*(len(ys)-1)<=144:
                 data,crop = self.turn_reference
-                raw = Image.open(io.BytesIO(data)).convert('RGB')
-                board = c.reader.read(raw.crop(crop) if crop else raw,self.plan_grid)
+                def view(buf):
+                    raw = Image.open(io.BytesIO(buf)).convert('RGB')
+                    return raw.crop(crop) if crop else raw
+                c.reader.ingest(view,crop,self.plan_grid)
+                board = c.reader.read(view(data),self.plan_grid)
                 if board:
                     text += '\nNOW visual IDs (rows top down; match to image):\n' + '\n'.join(
                         ' '.join(map(str,r)) for r in board)
@@ -3937,6 +3990,9 @@ class QwenAgent:
                                if i!=v['shape']]
                     if matches:
                         text += '\nPossible same shape (ID~other+clockwise degrees): '+', '.join(matches[:12])
+        if c.deep and c.reader.comparison:
+            text += '\n'+c.reader.comparison
+            c.reader.comparison = ''
         if c.deep:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
@@ -3960,7 +4016,8 @@ class QwenAgent:
                          "objects[id] has keys cells (col,row pairs), rgb, shape and rotation (relative CW degrees). "
                          'IDs reflect appearance, not persistent identity. moves[i] maps history[i] to (col,row), '
                          'key or None (skipped). Learn transition(b,a)->new board or None if illegal. '
-                         'bad=check_history(transition) reports observed counterexamples. Repair or probe before relying on it. '
+                         'bad=check_history(transition) reports counterexamples. Compare same actions in different '
+                         'contexts, infer what stays vs changes or moves, retest earlier cases after repairs. '
                          'For turn puzzles, define actions(b)->moves and goal(b)->bool. Built-in BFS up to 12 steps:\n'
                          'p=search(board,actions,transition,goal)\nif p and p[0]: play(*p)\n'
                          'Search returns (actions,predictions) or None. '
@@ -4103,8 +4160,8 @@ class QwenAgent:
                     if cur != plan.start:
                         reason = 'board changed while computing'
                 else:
-                    self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid)
                     expected = plan.steps[plan.index][1]
+                    self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     diff = [(x,y,a,b) for y,row in enumerate(cur)
                             for x,b in enumerate(row) if (a:=plan.start[y][x])!=b]
                     if not diff:
