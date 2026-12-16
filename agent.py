@@ -2212,8 +2212,23 @@ def _line_board(im):
         if np.mean([max(sig[max(0,round(x)-1):round(x)+2])>.15 for x in lines])<.65:
             break
         sparse.append(tuple(lines))
-    if len(sparse)==2 and all(sig.max()<.6 for sig,_,_ in axes):
+    def centered(pairs, pitch):
+        return all(abs(e[0]+e[-1]-len(sig))<pitch*.5 for e,(sig,_,_) in zip(pairs,axes))
+    if len(sparse)==2 and any(sig.max()<.6 for sig,_,_ in axes) and centered(sparse,p):
         return tuple(sparse)
+    # In textured tiles a repeated detail can outscore the true pitch.
+    # Require two strong borders per axis and support at one and two periods.
+    edges = [np.flatnonzero(sig>.6) for sig,_,_ in axes]
+    if all(len(e)>=2 for e in edges):
+        spans = np.array([e[-1]-e[0] for e in edges])
+        for j in np.argsort(ac[40:])[::-1][:3]+40:
+            counts = np.rint(spans/(j/2)).astype(int)
+            if min(counts)<6 or max(counts)>48 or ac[j]<.15:
+                continue
+            pitch = spans/counts
+            if (np.ptp(pitch)<.2 and abs(pitch.mean()*2-j)<.5 and ac[round(pitch.mean())]>.1
+                    and centered(edges,pitch.mean())):
+                return tuple(tuple(np.linspace(e[0],e[-1],n+1)) for e,n in zip(edges,counts))
     result=[]
     for sig,v,_ in axes:
         score,j,z=fit(sig,v,p)
