@@ -941,6 +941,59 @@ def ctl_motion_mask(current, previous, tolerance):
     return moving
 
 
+from collections import defaultdict
+from statistics import median
+def _group_flow(prev,now,dt):
+    if not prev or not now or dt<=0:return None
+    def distinct(boxes):
+        kept=[]
+        for x,y,w,h in boxes:
+            if any(abs(x-a)<=min(8,min(w,u)/4) and abs(y-b)<=min(8,min(h,v)/4)
+                                        and abs(w-u)<=max(2,min(w,u)/4) and abs(h-v)<=max(2,min(h,v)/4)
+                                        for a,b,u,v in kept):continue
+            kept.append((x,y,w,h))
+        return kept
+    prev,now=distinct(prev),distinct(now)
+    votes=defaultdict(list)
+    for i,(x,y,w,h) in enumerate(prev):
+        for j,(u,v,a,b) in enumerate(now):
+            if max(abs(a-w),abs(b-h))>max(6,.25*max(w,h)):continue
+            dx,dy=u-x,v-y
+            votes[round(dx/10),round(dy/10)].append((i,j,dx,dy))
+    def count(rows):
+        return min(len({r[0] for r in rows}),len({r[1] for r in rows}))
+    vv=sorted(votes.values(),key=count,reverse=True)
+    if not vv or count(vv[0])<2 or (len(vv)>1 and count(vv[0])==count(vv[1])):return None
+    return tuple(round(median([r[k] for r in vv[0]])*.2/dt,2) for k in (2,3))
+
+_PULSE_U=np.arange(-4,5)
+_PULSE_A,_PULSE_B=np.repeat(_PULSE_U,9),np.tile(_PULSE_U,9)
+_PULSE_T=np.arange(1,9)[None,:]
+def _pulse_path(a,t):
+    return np.sign(a)*np.minimum(abs(a),np.maximum(0,t))
+_PULSE_MOV=_pulse_path(_PULSE_A[:,None],_PULSE_T)+_pulse_path(_PULSE_B[:,None],_PULSE_T-4)
+
+def _pulse_action(out):
+    from gga.protocol import valid_key
+    fields = set(out) - {'utility'}
+    if fields == {'wait_ms'}:
+        ms, cmd = out['wait_ms'], 'wait'
+    elif fields == {'keys', 'duration_ms'}:
+        keys, ms = out['keys'], out['duration_ms']
+        if not isinstance(keys, (list, tuple)) or len(keys) != 1 or not valid_key(keys[0]):
+            raise ValueError('expected one SDK key')
+        cmd = 'hold ' + normalize_key(keys[0])
+    else:
+        raise ValueError('expected search result, keys+duration_ms or wait_ms')
+    if type(ms) is not int or not 1 <= ms <= MAX_PROGRAM_MS:
+        raise ValueError('invalid pulse duration')
+    text = f'{cmd} {ms}'
+    ops = parse_program(text)
+    if not ops or ops[0].get('ms') != ms or (cmd != 'wait' and ops[0]['keys'] != [normalize_key(keys[0])]):
+        raise ValueError('unsupported pulse: ' + text)
+    return text
+
+
 class CtlState:
     """What a controller call gets as `s`."""
 
@@ -999,6 +1052,39 @@ class CtlState:
 
     def lead(self, blob, seconds=0.2):
         return lead(self, blob, seconds)
+
+    def flow(self, blobs, tag='default'):
+        t, prev, last = self._flows.get(tag, (None, [], None))
+        if t == self.t:
+            return last
+        now = [(b.x, b.y, b.w, b.h) for b in blobs][:64]
+        value = _group_flow(prev, now, self.t-t) if t is not None else None
+        self._flows[tag] = self.t, now, value
+        return value
+
+    def search(self,x,y,axis,minus,plus,step,terms):
+        if axis not in ('x','y') or step<=0:raise ValueError('bad axis or step')
+        minus,plus=normalize_key(minus),normalize_key(plus)
+        if len(terms)>256: raise ValueError("search: at most 256 terms")
+        program,frame=getattr(self._tracker,"pending_program",([],0))
+        pending=0
+        for item in program or []:
+            ticks=max(0,min(frame+4,item['end_frame'])-max(frame,item['start_frame']))
+            keys=item['keys']
+            pending+=ticks*((plus in keys)-(minus in keys))
+        shift=(pending+_PULSE_MOV)*step
+        px=x+(shift if axis=='x' else 0)
+        py=y+(shift if axis=='y' else 0)
+        score=np.zeros(len(_PULSE_A))
+        for cx,cy,vx,vy,rx,ry,reward,once in terms:
+            hit=(abs(px-cx-vx*((_PULSE_T+4)/4))<=rx)&(abs(py-cy-vy*((_PULSE_T+4)/4))<=ry)
+            score+=reward*(hit.any(axis=1) if once else hit.sum(axis=1))
+        ix=np.lexsort((abs(_PULSE_B),abs(_PULSE_A),-score))[0]
+        a=int(_PULSE_A[ix])
+        if not np.isfinite(score).all():raise ValueError('nonfinite predicted utility')
+        action={'keys':[plus if a>0 else minus],'duration_ms':50*abs(a)} if a else {'wait_ms':200}
+        action['utility']=float(score[ix])
+        return action
 
     def pixel(self, x, y):
         h, w, _ = self._cur.shape
@@ -1189,6 +1275,7 @@ class Controller:
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
+        self.flows = {}
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -1197,7 +1284,10 @@ class Controller:
         t0 = _time.perf_counter()
         why = ''
         try:
+            s._flows = self.flows
             out = _limited(self.fn, (s,))
+            if isinstance(out, dict):
+                out = _pulse_action(out)
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             tb, line = e.__traceback__, None
@@ -2069,6 +2159,7 @@ class QwenAgent:
             self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
             self.commit_until = el + self.run_entry['commit']
         prog = getattr(obs, 'program', None) or []
+        self.ctl_track.pending_program = prog, getattr(obs, 'frame', None) or receipt.get('frame') or 0
         self.ctl_tail_pending = (len(prog) > 2 and prog[-2]['keys'] and not any(p['buttons'] for p in prog)
                                  and prog[-2]['start_frame'] > (getattr(obs, 'frame', None) or receipt.get('frame') or 0))
         self.win_active = max(self.win_active, active)
@@ -2624,7 +2715,7 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = []
+        parts = ['For moving groups v=s.flow(blobs,tag) gives (dx,dy) per 200ms or None. For one-axis movement you may directly return s.search(x,y,axis,minus,plus,step,terms): axis "x"/"y", negative/positive keys, step=distance per 50ms. Each term (cx,cy,vx,vy,rx,ry,reward,once) scores overlap with a moving rectangle of half-sizes rx,ry, velocity per 200ms, once or per tick. Use measured motion.']
         try:
             tr = self.ctl_track
             if tr.view is not None:
