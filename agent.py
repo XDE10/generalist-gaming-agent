@@ -189,7 +189,7 @@ try:
             else:
                 del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
-    if len(library)>8 or sum(map(len,library.values()))>12000:
+    if len(library)>16 or sum(map(len,library.values()))>49152:
         raise ValueError('helper budget exceeded; previous helpers unchanged')
     if len(json.dumps(plan))>65536:
         raise ValueError('plan too large')
@@ -237,7 +237,7 @@ def _compute(convo, out):
         if not match:
             return 'Incomplete Python fence. Nothing executed.'
         code = match[1]
-    if len(code)>12000:
+    if len(code)>(49152 if convo.deep else 12000):
         return 'Snippet too large.'
     now,prev,box,grid = convo.snapshot
     def raw(buf):
@@ -289,6 +289,9 @@ class CoachConvo:
         self.tool_error = ''
         self.coding = False
         self.remaining = None
+        self.deep = False
+        self.deadline = None
+        self.lifetime = COACH_STALE_S
         self.rate = None
 
     @staticmethod
@@ -399,19 +402,29 @@ class FlashNextBackend:
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
-        # Preserve the first-turn cap. Spend extra time on executable code,
-        # inside the existing reply lifetime, only when the grid tool is available.
-        horizon = min(COACH_STALE_S, float(convo.remaining) if convo.remaining is not None else COACH_STALE_S)
+        # Only settled grid turns can spend a long call without the Actor moving.
+        deadline = convo.deadline or time.monotonic()+COACH_STALE_S
         def allowance(cap):
-            if not convo.coding:
-                return int(max_new)
-            seconds = horizon - (time.time()-t0) - 3
-            return max(0,min(cap,int(seconds * (convo.rate or 65)*.8)))
-        if convo.coding:
-            body['max_tokens'] = max(128,min(2800,3*allowance(4000)//4))
+            seconds = deadline - time.monotonic()
+            if seconds <= 1:
+                return 0
+            rate = convo.rate or (105 if convo.deep else 65)
+            return min(cap, int(seconds * rate * .8))
+        def post(request, timeout):
+            left = deadline-time.monotonic()
+            if left <= 1:
+                raise TimeoutError('No time for another Coach call')
+            return self._post_full(request, min(timeout,left))
+        if convo.deep:
+            budget = allowance(SEARCH_TOKENS+2200)
+            body['max_tokens'] = budget - min(2200, budget//4)
+        else:
+            body['max_tokens'] = allowance(2800)
+        if body['max_tokens'] < 128:
+            return 'SCREEN: Time budget exhausted; nothing sent.'
         global CONVO_THINK_IN_CONTENT
         try:
-            ch, usage = self._post_full(body, 150)
+            ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
             if e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
@@ -423,7 +436,7 @@ class FlashNextBackend:
                     if r:
                         m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = self._post_full(body, 150)
+                ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
             else:
                 convo.tokens = 10 ** 9  # a too-long conversation must not fail every call: trim before the next
                 raise
@@ -449,7 +462,7 @@ class FlashNextBackend:
             thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
         COACH_STATS['calls'] += 1
         size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
-        resume_cap = allowance(2200 if not marker or _compute_request(out) else int(max_new))
+        resume_cap = allowance(2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new))
         if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
             if not marker:
                 thought = raw.removeprefix('<think>').strip()
@@ -457,7 +470,7 @@ class FlashNextBackend:
             resume = dict(body, continue_final_message=True, max_tokens=resume_cap,
                           messages=body['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
             try:
-                ch2, usage2 = self._post_full(resume, 60)
+                ch2, usage2 = post(resume, 60)
             except (OSError, TimeoutError):
                 COACH_STATS['errors'] += 1
             else:
@@ -478,7 +491,7 @@ class FlashNextBackend:
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
-            follow_cap = allowance(1800)
+            follow_cap = allowance(1800 if convo.coding else int(max_new))
             retry = convo.coding and follow_cap>=384
             instruction = ('Submit a corrected TOOL: python ending with play(...) now, or give final SCREEN through ACT/CODE. '
                            'One call left. Reuse valid functions. No action has run.' if retry else
@@ -490,7 +503,7 @@ class FlashNextBackend:
                 temperature=0.0, top_k=1, top_p=1.0, max_tokens=follow_cap,
                 chat_template_kwargs={'enable_thinking':False, 'preserve_thinking':True})
             try:
-                ch2, u = self._post_full(request, 60) if follow_cap>=128 else ({},{})
+                ch2, u = post(request, 60) if follow_cap>=128 else ({},{})
             except (OSError, TimeoutError):
                 COACH_STATS['errors'] += 1
                 ch2, u = {}, {}
@@ -510,7 +523,7 @@ class FlashNextBackend:
             COACH_STATS['seconds'] += time.time()-t0
             COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
             return delivered or final
-        if convo.coding and (not out or ch.get('finish_reason')=='length') and allowance(int(max_new))<128:
+        if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
             convo.add(user,'SCREEN: Time budget exhausted; nothing sent.',thought,size)
             return 'SCREEN: Time budget exhausted; nothing sent.'
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
@@ -521,7 +534,7 @@ class FlashNextBackend:
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nNow reply in exactly the required format.')
-            ch2, usage2 = self._post_full(fb, 60)
+            ch2, usage2 = post(fb, 60)
             out = ((ch2.get('message') or {}).get('content') or '').strip()
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
@@ -2844,6 +2857,8 @@ UNSTICK = [
 
 from concurrent.futures import ThreadPoolExecutor
 
+SEARCH_TOKENS = 12288
+SEARCH_LIFETIME = 180.0
 COACH_STALE_S = 75.0   # coach replies older than this (game time since the request started) are dropped
 
 
@@ -2925,12 +2940,19 @@ class PlayHistory:
         self.reported = -1.0
         self.last_event = None
 
-    def observe(self, t, frame, jpeg, box, held, receipt):
+        self.saved_event = None
+        self.returns = deque(maxlen=2)
+        self.last_scan = -1.
+        self.last_command = None
+
+    def observe(self, t, frame, jpeg, box, held, receipt, command=None):
         if self.recent and self.recent[-1][4] != box:
             self.recent.clear()
             self.anchors.clear()
             self.jumps.clear()
             self.sampled, self.last_event = -1.0, None
+            self.saved_event = self.last_command = None
+            self.returns.clear()
         # Keep full pictures only in the short observation ring. Store sparse
         # fingerprints for older layouts, including the beginning of the game.
         view = frame.crop(box) if box else frame
@@ -2939,6 +2961,11 @@ class PlayHistory:
         status = ('dropped' if receipt.get('dropped') else 'refused' if receipt.get('ok') is False
                   else 'ok' if receipt.get('ok') is True and not receipt.get('notice') else 'unconfirmed')
         ack = f"{receipt.get('tool','?')} {status} run_frame={receipt.get('run_frame','?')}"
+        if command:
+            self.last_command = (t,command[:90],ack)
+        if self.last_command and t-self.last_command[0] <= 2:
+            at,cmd,result = self.last_command
+            ack += f' previous command observed@{at:.2f}s={cmd} ({result})'
         if held.get('pointer') and held.get('buttons'):
             ack += f" pointer_px={held['pointer']}"
         if self.recent:
@@ -2947,6 +2974,24 @@ class PlayHistory:
         self.recent.append((t, small, jpeg, (down, ack), box))
         if t-self.sampled >= 1:
             self.remember(t, small)
+        # A long generation may outlive the frame ring. Archive one observed
+        # transition before eviction. Prefer a return to a known layout.
+        if len(self.recent)==self.recent.maxlen and t-self.last_scan >= 4:
+            self.last_scan = t
+            event = self.event(self.reported)
+            if event:
+                self.saved_event = self._prefer(self.saved_event,event)
+
+    @staticmethod
+    def _prefer(a,b):
+        return max((e for e in (a,b) if e),default=None,
+                   key=lambda e: ('resembles earlier' in e[3],e[1][0]))
+
+    def take_event(self,since,action):
+        old,self.saved_event = self.saved_event,None
+        if old and old[0][0]<since:
+            old = None
+        return self._prefer(old,self.event(since,action))
 
     def remember(self, t, small):
         self.sampled = t
@@ -3083,7 +3128,7 @@ class PlayHistory:
             result = 'No earlier match verified. ' + self._return_patch(rows[k][1],rows[i][1],rows[j][1])
         if not abrupt and not match and peak < 0.01:
             return
-        return rows[start if action is not None else k], rows[i], rows[j], result
+        return rows[start if action is not None else k], rows[i], rows[post if match else j], result
 
     def describe(self, event, now):
         before, transient, after, evidence = event
@@ -3296,7 +3341,9 @@ class QwenAgent:
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
         self.frames.append((el, obs.image))
-        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt)
+        submitted = self.run_entry if self.run_entry is not ran else None
+        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
+                          submitted['cmd'] if submitted else None)
         try:
             held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
             self.ctl_vnow = ctl_view(frame, self.fbox)
@@ -3331,9 +3378,12 @@ class QwenAgent:
                     advice = ''
                 self.pending_plan = None
                 if fut_epoch == self.game_epoch and advice and (not self.coach_reply_can_act or
-                        self.plan_t is None or el - self.plan_t > COACH_STALE_S):
+                        self.plan_t is None or el - self.plan_t > self.convo.lifetime
+                        or (self.convo.deadline is not None and time.monotonic() >= self.convo.deadline)):
                     self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
                 elif fut_epoch == self.game_epoch and advice:
+                    if self.convo.deep and self.turn_hold:
+                        self.turn_t = el
                     self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
                     if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
                         self.ctl.feedback_from = (el, self.ctl.n)
@@ -3368,7 +3418,10 @@ class QwenAgent:
 
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
-            if el - self.turn_t > COACH_STALE_S + 15.0:
+            waiting_search = (self.pending_plan and self.convo.deep and self.coach_reply_can_act
+                              and el-self.plan_t <= self.convo.lifetime
+                              and time.monotonic() < self.convo.deadline)
+            if not waiting_search and el - self.turn_t > COACH_STALE_S + 15.0:
                 self.turn_before = self.turn_window = None
                 if self.turn_ops:
                     self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
@@ -3641,6 +3694,9 @@ class QwenAgent:
 
     def _request_coach(self, info, el, refused):
         if self.pending_plan is None and BACKGROUND_COACH.available():
+            remaining = info.get('remaining_s')
+            if (600-el if remaining is None else float(remaining)) <= 5:
+                return
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
             self.plan_t = el
@@ -3649,6 +3705,7 @@ class QwenAgent:
             self.ctl_handoff = None
 
     def _plan_request(self, info, el, refused):
+        started = time.monotonic()
         imgs = self._plan_images(el)
         now = imgs[-1][1]
         self.plan_box = self.view_box
@@ -3706,17 +3763,21 @@ class QwenAgent:
         review = self.play.followup()
         if review:
             text.append(review)
-        event = self.play.event(max(since, action) if action is not None else since, action)
+        event = self.play.take_event(max(since, action) if action is not None else since, action)
         if event:
             before, transient, after, evidence = event
             imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB')))
-                    for r in (before, transient)] + imgs[-1:]
-            for (t, im), label in zip(imgs, ('Approach', 'During change', 'NOW, act here')):
+                    for r in (before, transient, after) if r[0] < el] + imgs[-1:]
+            labels = ['Approach', 'During change', 'After event (historical)'][:len(imgs)-1]
+            for (t, im), label in zip(imgs, labels+['NOW, act here']):
                 im.info['event_label'] = f'{label} at {t:.2f}s'
             text.append(self.play.describe(event, el))
             text.append('Approach to transient only. ' + change_report(imgs[0][1], imgs[1][1]))
-            self.play.reported = after[0]
-            self.play.last_event = (el, self.play.recent[-1][1])
+            if 'resembles earlier' in evidence:
+                # Keep observed evidence through context drains, never a guessed win/loss.
+                trace = ' | '.join(dict.fromkeys(r[3][1][:160] for r in (before,transient)))
+                self.play.returns.append(f'{transient[0]:.1f}s {evidence[:110]} Inputs: {trace}')
+            self.play.last_event = (after[0], after[1])
         elif bb and bb[2] > since:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'))), imgs[-1]]
             text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. If the attempt ended, '
@@ -3732,6 +3793,7 @@ class QwenAgent:
                 imgs.append((el, diff))
         if not event and bb and bb[2] > since and self.play.recent:
             self.play.last_event = (el, self.play.recent[-1][1])
+        self.play.reported = el
         detail = self._inspect_target()
         if detail is not None:
             zoom, bounds = detail
@@ -3765,7 +3827,14 @@ class QwenAgent:
                          'keep useful prefixes and recheck what moves together before chaining.')
         c = self.convo
         c.coding = bool(self.plan_grid and not (self.ctl and self.ctl.on))
-        c.remaining = info.get('remaining_s')
+        # Open the long budget after a probe, never on the opening live grid
+        # or during controller ownership. The output type is unknown before decoding.
+        c.deep = bool(c.coding and self.turn_hold and
+                      (self.turn_moves or c.reader.history or c.helpers or self.turn_evidence))
+        rem = info.get('remaining_s')
+        c.remaining = max(0., float(rem) if rem is not None else 600.-el)
+        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
             if (len(xs)-1)*(len(ys)-1)<=144:
@@ -3779,6 +3848,9 @@ class QwenAgent:
                                if i!=v['shape']]
                     if matches:
                         text += '\nPossible same shape (ID~other+clockwise degrees): '+', '.join(matches[:12])
+        if c.deep:
+            text += ('\nUse the extra budget only for reusable code or hard search. '
+                     'For simple probes or known moves act promptly. Test learned rules on history before play.')
         if self.convo.snapshot:
             text += ('\nOptional instead of the normal answer: start with TOOL: python on its own line, '
                      'then Python only. ' + ('Inspect before deciding, or submit with play when offered. '
@@ -3846,6 +3918,8 @@ class QwenAgent:
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
+        if c.deep:
+            reserve += SEARCH_TOKENS - 2800
         if c.coding:
             reserve += 2200 + 1800 - 2*int(T("PLAN_MAX_TOKENS"))
         if c.snapshot:
@@ -3862,6 +3936,9 @@ class QwenAgent:
         c.pair_tokens = c.pair_tokens[-n:]
         head = (self._brief(info) + '\n' + self._journal_text(el) + '\n(The earlier turns of this game were '
                 'dropped to save memory; the replies listed above are yours from them.)\n\n')
+        if self.play.returns:
+            head += ('Observed possible returns, not proof of death. Recheck the last decision before each:\n'
+                     + '\n'.join(self.play.returns) + '\n')
         first = kept[0]
         if isinstance(first['content'], list):
             for p in reversed(first['content']):
