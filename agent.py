@@ -1085,17 +1085,25 @@ def ctl_source(text):
     return '\n'.join(body)
 
 
+def _ctl_lines(src):
+    # Compile as before but preserve the mapping to the coach's original source.
+    return [(i, l) for i, l in enumerate(src.splitlines(), 1)
+            if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
+
+
 def ctl_compile(src):
     """(control function, '') or (None, reason). Static checks, then exec with a small set of builtins."""
     if not src or 'def control' not in src:
         return None, 'no def control(s)'
-    src = '\n'.join(l for l in src.splitlines() if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#'))
-    if len(src) > CTL_SRC_MAX:                         # (comment lines do not count: they are dropped)
+    kept = _ctl_lines(src)
+    src = '\n'.join(l for _, l in kept)
+    if len(src) > CTL_SRC_MAX:
         return None, f'too long ({len(src)} characters)'
     try:
         tree = _ast.parse(src)
     except SyntaxError as e:
-        return None, f'syntax error line {e.lineno}: {e.msg}'
+        line = kept[e.lineno - 1][0] if e.lineno and 0 < e.lineno <= len(kept) else e.lineno
+        return None, f'syntax error line {line}: {e.msg}'
     # A bound direction variable is ordinary data. The builtin is not exposed.
     binds_dir = any(isinstance(n, _ast.Name) and n.id == 'dir' and isinstance(n.ctx, _ast.Store)
                     for n in _ast.walk(tree))
@@ -1192,6 +1200,15 @@ class Controller:
             out = _limited(self.fn, (s,))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
+            tb, line = e.__traceback__, None
+            while tb:
+                if tb.tb_frame.f_code.co_filename == _CTL_FILE:
+                    line = tb.tb_lineno
+                tb = tb.tb_next
+            if line:
+                kept = _ctl_lines(self.src)
+                if 0 < line <= len(kept):
+                    why = f'L{kept[line - 1][0]}: {why}'
         dt = _time.perf_counter() - t0
         self.n += 1
         if not why and dt > CTL_SLOW_S:
@@ -2335,9 +2352,11 @@ class QwenAgent:
         brief = self._ctl_brief(el)
         text.append(brief)
         if self.ctl_handoff:
-            stopped_at, calls, reason = self.ctl_handoff
+            stopped_at, calls, reason, failed_src = self.ctl_handoff
             if reason not in brief:
                 text.append(f'Controller stopped at {stopped_at:.1f}s after {calls} calls: {reason}')
+            if failed_src:
+                text.append('Failed controller at this stop (not the current status above):\n' + failed_src)
         bb = self.big_before
         if bb is not None and (self.plan_t is None or bb[2] > self.plan_t):
             if all(abs(t - bb[0]) > 0.5 for t, _ in imgs):
@@ -2512,7 +2531,8 @@ class QwenAgent:
                     return Action('skip'), 0.0
                 why = 'error: ' + c.err
         self._ctl_stop(why, el, drop=why.startswith('error'))
-        self.ctl_handoff = (el, c.n, why)
+        # A reply already in flight can replace the controller before the next request.
+        self.ctl_handoff = (el, c.n, why, c.src if why.startswith('error:') else '')
         return None
 
     def _ctl_stop(self, why, el, drop=False):
