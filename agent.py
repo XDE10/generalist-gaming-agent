@@ -950,7 +950,7 @@ class CtlState:
         self.mem, self.t, self.n, self.last = mem, t, n, last
         self.W = self.H = 1000
         self.seen = {}                                # query -> blobs it found in this call (trace)
-        self.samples = []
+        self.samples, self.chosen = [], set()
         self._tracker = tracker if tracker is not None and tracker.view is cur else None
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
@@ -997,7 +997,10 @@ class CtlState:
     def nearest(self, blobs, x, y=None):
         p = self._xy(x) if y is None else (float(x), float(y))
         blobs = [b for b in (blobs or []) if isinstance(b, Blob)]
-        return min(blobs, key=lambda b: (b.x - p[0]) ** 2 + (b.y - p[1]) ** 2) if blobs else None
+        pick = min(blobs, key=lambda b: (b.x - p[0]) ** 2 + (b.y - p[1]) ** 2) if blobs else None
+        if pick is not None:
+            self.chosen.add(id(pick))
+        return pick
 
     def lead(self, blob, seconds=0.2):
         return lead(self, blob, seconds)
@@ -1228,6 +1231,7 @@ class Controller:
             why = f'returned {type(out).__name__}, not a command line'
         self.last_seen = s.seen
         self.samples = s.samples
+        self.focus = {q: [b for b in bs if id(b) in s.chosen] for q, bs in s.seen.items()} if s.chosen else {}
         if why:
             self.errors += 1
             self.err = why
@@ -1243,7 +1247,7 @@ class Controller:
     def measure(self, frame, box, el, held, command):
         # Only compare consecutive live decisions by this controller in the same viewport.
         old = self.observation
-        self.observation = frame, box, el, self.last_seen, self.samples, command
+        self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command
         if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
             return
         before, _, t, seen, points, prior = old
@@ -1256,19 +1260,20 @@ class Controller:
                 continue
             for obj in blobs[:3]:
                 if obj.static or any(abs(o.x-obj.x) <= max(o.w,obj.w) and abs(o.y-obj.y) <= max(o.h,obj.h)
-                                     for o in self.last_seen[q][:12]):
+                                     for o in self.last_seen[q]):
                     continue
                 x, y = _clamp(obj.x, 0, 999), _clamp(obj.y, 0, 999)
-                reason = f'{q} lost nearby {obj.w}x{obj.h} match (top 12)'
+                reason = f'{q} lost nearby {obj.w}x{obj.h} match'
                 break
             if reason:
                 break
-        if not reason:
-            if not points or not self.samples or self.inspection:
+        patch_only = not reason
+        if patch_only:
+            if not self.samples or self.inspection or self.focus or len(set(points)) < 3:
                 return
             changed = [(x,y) for x,y in points if max(abs(a-b) for a,b in zip(
                 before.getpixel(pos(x,y)), frame.getpixel(pos(x,y)))) > CTL_TOL]
-            if len(changed)*2 <= len(points):
+            if len(set(changed))*2 <= len(set(points)):
                 return
             x, y = changed[0]
             reason = f'RGB changed at {len(changed)}/{len(points)} previous sample sites'
@@ -1276,7 +1281,13 @@ class Controller:
         size = min(256, r-l, b-u)
         left, top = max(l,min(cx-size//2,r-size)), max(u,min(cy-size//2,b-size))
         rect = left, top, left+size, top+size
-        grid = [frame.getpixel((left + (2*i+1)*size//6, top + (2*j+1)*size//6))
+        # For a lost blob sample its old footprint, not unrelated background around it.
+        if patch_only:
+            gx, gy, gw, gh = rect[0], rect[1], size, size
+        else:
+            gw, gh = _clamp(round(obj.w*(r-l)/1000),1,r-l), _clamp(round(obj.h*(b-u)/1000),1,b-u)
+            gx, gy = max(l,min(cx-gw//2,r-gw)), max(u,min(cy-gh//2,b-gh))
+        grid = [frame.getpixel((gx + (2*i+1)*gw//6, gy + (2*j+1)*gh//6))
                 for j in range(3) for i in range(3)]
         pair = Image.new('RGB', (size*2, size))
         for i, im in enumerate((before, frame)):
@@ -1284,7 +1295,8 @@ class Controller:
         note = (f'Controller check {t:.1f}->{el:.1f}s: {reason} at {x},{y}. '
                 f'Fixed-site RGB {before.getpixel((cx,cy))}->{frame.getpixel((cx,cy))}. '
                 f'Returns {prior[:55]!r}->{command[:55]!r}; SDK held at second frame {str(held)[:130]}. '
-                f'Last image: same patch before | after. After RGB 3x3 bin centres row-major {grid}. '
+                f'Last image: same patch before | after. After RGB 3x3 over '
+                f'{"patch" if patch_only else "old footprint"} row-major {grid}. '
                 'Check motion, occlusion or colour change. '
                 'If tracking failed, revise the detector from this evidence and keep working logic.')
         self.inspection = note, pair.resize((640,320), Image.NEAREST)
