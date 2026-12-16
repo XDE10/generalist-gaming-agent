@@ -2057,6 +2057,12 @@ class QwenAgent:
             e['change'] = max(e['change'] or 0.0, delta)
             e['active'] = max(e['active'], active)
         ran = self.run_entry
+        if self.next_entry is not None and 'board' in self.next_entry:
+            e = self.next_entry
+            e['accepted'] = (receipt.get('ok') is True and receipt.get('tool') == e['tool']
+                             and not receipt.get('notice') and not receipt.get('dropped'))
+        if receipt.get('dropped') and ran and 'board' in ran:
+            ran['accepted'] = False
         if self.next_entry is not None:
             self._finish(self.run_entry)
             self.run_entry, self.next_entry = self.next_entry, None
@@ -2216,6 +2222,10 @@ class QwenAgent:
                  'ops': ops if self.mode in ('act', 'repeat') and ops else None,
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
         self.log.append(entry)
+        if (turn and ops and ops[0]['op'] in ('click', 'drag')
+                and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
+                and action.tool in ('sequence', 'click', 'drag') and self.prev_small is not None):
+            entry.update(board=self.prev_small, box=self.plan_box, tool=action.tool)
         self.next_entry = entry
         return action
 
@@ -2229,6 +2239,19 @@ class QwenAgent:
             if e['ops'] and e['change'] is not None and e['active'] >= FROZEN_EPS:
                 return e['ops']
         return None
+
+    def _turn_attempts(self):
+        # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
+        tried = []
+        for e in self.log:
+            if (e.get('accepted') and e['box'] == self.plan_box and e['change'] is not None
+                    and np.max(np.abs(e['board'] - self.prev_small)) < 32 / 255):
+                tried.append(e['cmd'])
+        if not tried:
+            return ''
+        counts = _collections.Counter(tried)
+        return 'SDK accepted from similar-looking screens: ' + ' | '.join(
+            f'{cmd} x{counts[cmd]}' for cmd in list(dict.fromkeys(reversed(tried)))[:3])
 
     # -- game-area crop --------------------------------------------------------------------------------
     def _update_crop(self, frame, W, H):
@@ -2349,6 +2372,9 @@ class QwenAgent:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
             text.append(t)
+            history = self._turn_attempts()
+            if history:
+                text.append(history)
         brief = self._ctl_brief(el)
         text.append(brief)
         if self.ctl_handoff:
