@@ -56,8 +56,8 @@ COACH_THINK = 2000   # tokens of coach reasoning per call (0: thinking off)
 COACH_STATS = {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0}
 
 
-CONVO_TRIM_AT = 44000   # tokens (prompt + reply of the coach's last call): past this the conversation is cut
-CONVO_KEEP_PAIRS = 3    # ... back to its last exchanges (older images dropped, brief + journal up front)
+CONVO_WINDOW = 65536     # server context, including this request and its continuation
+CONVO_KEEP_TOKENS = 20000  # low-water mark for recent complete exchanges after eviction
 COACH_STATS.update(prompt_tokens=0, cached_tokens=0, trims=0, errors=0, think_in_content=0)
 CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content in earlier assistant turns
 
@@ -68,6 +68,7 @@ class CoachConvo:
 
     def __init__(self):
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
+        self.pair_tokens = []
 
     def add(self, user, out, thought, size):
         a = {'role': 'assistant', 'content': out}
@@ -77,7 +78,10 @@ class CoachConvo:
             a['reasoning_content'] = thought
         self.messages += [user, a]
         self.turns += 1
-        self.tokens = size
+        # After a trim the first usage includes the reinserted brief, journal and system.
+        growth = size - self.tokens - (sum(self.pair_tokens) if not self.tokens else 0)
+        self.pair_tokens.append(growth if growth > 0 else 8192)
+        self.tokens = size or sum(self.pair_tokens)
 
 
 class FlashNextBackend:
@@ -160,8 +164,12 @@ class FlashNextBackend:
     def _converse(self, convo, system, images, text, prefill, max_new):
         """A coach call inside the game's conversation (STATEFUL); the turn and reply are appended to it."""
         t0 = time.time()
-        user = {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': self._data_url(im)}}
-                                            for im in images] + [{'type': 'text', 'text': text}]}
+        parts = []
+        for im in images:
+            if im.info.get('event_label'):
+                parts.append({'type': 'text', 'text': im.info['event_label']})
+            parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
+        user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 1800, 'separate_reasoning': False,
                 'skip_special_tokens': True,
@@ -476,12 +484,12 @@ def ctl_view(frame, fbox=None):
     return pixels[yy, xx].astype(_np.int16)
 
 
-def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None):
+def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL):
     """Blobs of a boolean (h, w) mask, largest first (8-connected 4 px cells, so fragments within a cell join);
     with img (h, w, 3) each blob also gets its mean colour; with static (h, w) bool, blob.static = at least 90% of
     its pixels are static."""
     h, w = mask.shape
-    C = CTL_CELL
+    C = cell
     H2, W2 = -(-h // C) * C, -(-w // C) * C
     m = _np.zeros((H2, W2), bool)
     m[:h, :w] = mask
@@ -2059,6 +2067,154 @@ DIFF_EPS = 24            # CHANGES image: a pixel changed when a channel moved b
 DIFF_MIN_SHARE = 0.0005  # ... and the image is left out when fewer than this share of pixels changed
 
 
+class PlayHistory:
+    """Observed transitions, never inferred engine flags. Timestamps are game seconds."""
+    def __init__(self):
+        self.recent = deque(maxlen=48)
+        self.anchors = deque(maxlen=600)
+        self.reported = -1.0
+        self.last_event = None
+
+    def observe(self, t, frame, jpeg, box, held, receipt):
+        if self.recent and self.recent[-1][4] != box:
+            self.recent.clear()
+            self.anchors.clear()
+        # Keep full pictures only in the short observation ring. Store sparse
+        # fingerprints for older layouts, including the beginning of the game.
+        view = frame.crop(box) if box else frame
+        small = np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
+        down = tuple(held.get('keys') or ()) + tuple(held.get('buttons') or ())
+        status = ('dropped' if receipt.get('dropped') else 'refused' if receipt.get('ok') is False
+                  else 'ok' if receipt.get('ok') is True and not receipt.get('notice') else 'unconfirmed')
+        ack = f"{receipt.get('tool','?')} {status} run_frame={receipt.get('run_frame','?')}"
+        if held.get('pointer') and held.get('buttons'):
+            ack += f" pointer_px={held['pointer']}"
+        self.recent.append((t, small, jpeg, (down, ack), box))
+        if not self.anchors or t-self.anchors[-1][0] >= 1:
+            self.anchors.append((t, small))
+
+    @staticmethod
+    def _return_patch(old, during, after):
+        # Match a compact, contrasting patch at a previous location. No semantic identity claim.
+        first, mid, last = [im.astype(np.int16) for im in (old, during, after)]
+        changed = np.abs(mid - first).max(-1) > 55
+        same = np.abs(last - first).max(-1) < DIFF_EPS
+        contrast = np.abs(first - np.asarray(Image.fromarray(old).resize((16,9)).resize((old.shape[1],old.shape[0])))).max(-1)
+        # Reject long terrain edges: an isolated feature contrasts on both axes.
+        def local(axis):
+            return np.minimum(*(np.abs(first-np.roll(first,k,axis)).max(-1) for k in (-3, 3)))
+        mask = changed & same & (contrast > 45) & (local(0) > 35) & (local(1) > 35)
+        mask[:3] = mask[-3:] = False
+        mask[:,:3] = mask[:,-3:] = False
+        patches = [f'{b.x},{b.y}' for b in ctl_blobs(mask, min_n=2, limit=8, cell=1)
+                   if max(b.w, b.h) < 160 and 100 < b.y < 900]
+        if patches:
+            return 'Contrasting patches changed then restored near ' + ' / '.join(patches[:3]) + ' (identity uncertain).'
+        return 'No reliable local reappearance.'
+
+    def event(self, since, action=None):
+        rows = list(self.recent)
+        if len(rows) < 3 or rows[-1][0] <= since:
+            return
+        a = np.stack([r[1][3:-3,5:-5] for r in rows]).astype(np.int16)
+        def distance(x,y):
+            return (np.abs(x-y).max(-1)>32).mean(axis=(-1,-2))
+        jumps = distance(a[1:], a[:-1])
+        # Only compare boundaries within new observations. A large change can
+        # be a flash, so keep both its approach and its aftermath.
+        lower = max(since, self.reported)
+        start = next((i for i, row in enumerate(rows) if row[0] >= lower), len(rows))
+        first = start + 2 if start + 2 < len(rows) else None
+        if first is None:
+            return
+        j = first + int(jumps[first-1:].argmax())
+        peak = jumps[j-1]
+        abrupt = peak > max(0.025, 2*np.median(jumps))
+        if abrupt:
+            # Repeated attempts can end in one planning interval. Use the latest
+            # comparable boundary and its immediate approach, even on long holds.
+            candidates = np.flatnonzero(jumps[first-1:] >= max(.75*peak, .025, 2*np.median(jumps)))
+            j = first + int(candidates[-1])
+            peak = jumps[j-1]
+            i, k = j-1, max(start, j-4)
+        else:
+            # A transient can leave identical endpoints. Search for a departure
+            # and return independently of the ordinary endpoint diff.
+            k, j = first-2, len(rows)-1
+            away = distance(a[k+1:j], a[k])
+            i = k+1+int(away.argmax())
+            peak = away.max()
+            if peak <= max(2*distance(a[k],a[j]),DIFF_MIN_SHARE):
+                return
+        # Compare the aftermath with older anchors, including past starts.
+        old = [(t,f) for t,f in self.anchors if t < rows[k][0]-1]
+        old.extend((r[0],r[1]) for r in rows[:k] if r[0]<rows[k][0]-1)
+        match = None
+        if old:
+            refs = np.stack([f[3:-3:2,5:-5:2] for t,f in old]).astype(np.int16)
+            for post in range(j,min(j+4,len(rows))):
+                errs = distance(refs,a[post,::2,::2])
+                idx = int(errs.argmin())
+                if errs[idx] < min(0.04,peak/3) and (match is None or errs[idx]<match[0]):
+                    match = float(errs[idx]), old[idx][0], post,idx
+        if match:
+            err,stamp,post,idx = match
+            patch = self._return_patch(old[idx][1],rows[i][1],rows[post][1])
+            result = (f'Layout at {rows[post][0]:.1f}s resembles earlier t={stamp:.1f}s '
+                      f'({err:.1%} differing interior samples). {patch}')
+            if abrupt and patch.startswith("Contrasting"):
+                result += ' Possible restart or recurrent scene. Check failure/respawn FIRST.'
+        else:
+            result = 'No earlier match verified. ' + self._return_patch(rows[k][1],rows[i][1],rows[j][1])
+        if not abrupt and not match and peak < 0.01:
+            return
+        return rows[start if action is not None else k], rows[i], rows[j], result
+
+    def describe(self, event, now):
+        before, transient, after, evidence = event
+        # Keep the transition separate from the eventual NOW frame.
+        lines = [f'New visual event at {transient[0]:.2f}s, NOW {now:.2f}s. {evidence}',
+                 'SDK samples (keys/buttons down at that instant, not proof of cause):']
+        for t, _, _, (down, ack), _ in (before, transient, after):
+            lines.append(f'{t:.2f}s {ack} held={",".join(down) or "none"}')
+        lines.append('First compare NOW with earlier layouts, actor position and counters. '
+                     'A burst, timer rewind or restart alone cannot prove success. '
+                     'Require a completion message or sustained new progress before counting a level. '
+                     'If the same opening repeats, suspect a FAILED attempt. Correct prior claims in LEARNED. '
+                     'Check hazard vs exhausted budget, '
+                     'keep the working prefix and change the decision BEFORE the loss. '
+                     'On genuine advance recheck the goal and reuse supported mechanics.')
+        return '\n'.join(lines)
+
+
+def change_report(before, after):
+    """Compact observed component changes, in the same grid as actions."""
+    if before.size != after.size:
+        return 'Viewport changed. Compare the new layout separately.'
+    def sample(im):
+        return np.asarray(im.resize((192,108), Image.BILINEAR), dtype=np.int16)
+    a, b = sample(before), sample(after)
+    mask = np.abs(a-b).max(-1) > DIFF_EPS
+    inner = mask[6:-6, 10:-10]
+    if not mask.any():
+        return 'No visible change at sample resolution.'
+    if not inner.any():
+        return 'Change confined to edges. Check HUD or edge objects.'
+    if mask.mean() > BIG_CHANGE:
+        return 'Large change. Verify a new layout or restart before reusing earlier coordinates.'
+    blobs = ctl_blobs(mask, limit=3, min_n=3, img=b)
+    parts = []
+    for blob in blobs:
+        x0, y0 = blob.x0 * 192 // 1000, blob.y0 * 108 // 1000
+        x1, y1 = (blob.x1+1)*192//1000+1, (blob.y1+1)*108//1000+1
+        sl = np.s_[y0:y1, x0:x1]
+        if not mask[sl].any():
+            continue
+        rgb = tuple(map(int, a[sl][mask[sl]].mean(0)))
+        parts.append(f'{blob.x},{blob.y} {blob.w}x{blob.h} {rgb}->{blob.rgb}')
+    return 'Changed patches (center size RGB): ' + ' | '.join(parts) if parts else 'Only isolated pixels changed.'
+
+
 class QwenAgent:
     def __init__(self):
         self.last_elapsed = float('inf')
@@ -2079,6 +2235,8 @@ class QwenAgent:
         self.steps = 0
         self.notes = ''
         self.big_before = None
+        self.play = PlayHistory()
+        self.ignored = ''
         self.turn_before = self.turn_window = self.plan_box = None
         self.unsent = self.turn_reference = None
         self.convo = CoachConvo()
@@ -2174,6 +2332,19 @@ class QwenAgent:
             e['change'] = max(e['change'] or 0.0, delta)
             e['active'] = max(e['active'], active)
         ran = self.run_entry
+        if self.next_entry is not None:
+            entry = self.next_entry
+            if receipt.get('notice') or receipt.get('tool') != entry['tool']:
+                entry['ack'] = 'unconfirmed'
+            elif receipt.get('ok') is True:
+                entry['ack'] = 'accepted'
+            else:
+                entry['ack'] = 'refused' if receipt.get('ok') is False else 'unconfirmed'
+            entry['run_frame'] = receipt.get('run_frame')
+            if receipt.get('replaced') and ran:
+                ran['replaced'] = True
+        if receipt.get('dropped') and ran:
+            ran['ack'] = 'dropped'
         if self.next_entry is not None and 'board' in self.next_entry:
             e = self.next_entry
             e['accepted'] = (receipt.get('ok') is True and receipt.get('tool') == e['tool']
@@ -2208,6 +2379,7 @@ class QwenAgent:
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
         self.frames.append((el, obs.image))
+        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt)
         try:
             held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
             self.ctl_vnow = ctl_view(frame, self.fbox)
@@ -2241,7 +2413,10 @@ class QwenAgent:
                     print('coach error:', repr(e)[:200])
                     advice = ''
                 self.pending_plan = None
-                if fut_epoch == self.game_epoch and advice and self.plan_t is not None and el - self.plan_t <= COACH_STALE_S:
+                if fut_epoch == self.game_epoch and advice and (not self.coach_reply_can_act or
+                        self.plan_t is None or el - self.plan_t > COACH_STALE_S):
+                    self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
+                elif fut_epoch == self.game_epoch and advice:
                     self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
                     if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
                         self.ctl.feedback_from = (el, self.ctl.n)
@@ -2369,7 +2544,7 @@ class QwenAgent:
         self.last_tool = action.tool
         cmd = fmt_program(ops) or 'skip'
         self.last_action = f'[{self.mode}] {cmd}'
-        entry = {'t': el, 'cmd': cmd, 'change': None, 'active': 0.0, 'key': skey if ops else None,
+        entry = {'t': el, 'cmd': cmd, 'tool': action.tool, 'change': None, 'active': 0.0, 'key': skey if ops else None,
                  'ops': ops if self.mode in ('act', 'repeat') and ops else None,
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
         self.log.append(entry)
@@ -2476,10 +2651,15 @@ class QwenAgent:
         parts.append(f"Controls: {info.get('controls', '')}")
         return '\n'.join(parts)
 
-    def _log_text(self, n):
+    def _log_text(self, n, receipts=False):
         rows = []
         for e in list(self.log)[-n:]:
             ch = 'not seen yet' if e['change'] is None else f"{100 * e['change']:.1f}%"
+            if receipts:
+                state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
+                rows.append(f"  {e['t']:.2f}s {e['cmd'][:90]} / {e['tool']} {state} "
+                            f"frame={e.get('run_frame')} observed change={ch}")
+                continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
         return '\n'.join(rows) if rows else '  (none yet)'
 
@@ -2517,6 +2697,7 @@ class QwenAgent:
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
             self.plan_t = el
+            self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
 
@@ -2533,7 +2714,11 @@ class QwenAgent:
             text.append(self._journal_text(el))
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
-        text.append('Recent inputs (oldest first):\n' + self._log_text(8))
+        text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
+        if self.ignored:
+            text.append(self.ignored)
+        if self.plan_t is not None and not any(e['t'] >= self.plan_t for e in self.log):
+            text.append('No new program submitted since last request. Earlier outcomes are history, not new events.')
         w = self._warnings(refused, _screen_key(self.prev_small))
         if w:
             text.append('WARNING: ' + w)
@@ -2558,27 +2743,37 @@ class QwenAgent:
                 text.append(f'Controller stopped at {stopped_at:.1f}s after {calls} calls: {reason}')
             if failed_src:
                 text.append('Failed controller at this stop (not the current status above):\n' + failed_src)
-        bb = self.big_before
-        if bb is not None and (self.plan_t is None or bb[2] > self.plan_t):
-            if all(abs(t - bb[0]) > 0.5 for t, _ in imgs):
-                try:
-                    imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB')))] + imgs
-                    text.append(f'The screen changed completely at t={bb[2]:.0f}s (a game over, a new level or a '
-                                f'menu?). The FIRST image is the screen just before that, at t={bb[0]:.0f}s: '
-                                'check it for what happened - what ended the run, or what was completed.')
-                except Exception as e:
-                    print('death frame error:', repr(e)[:120])
-            self.big_before = None
-        ages = ', '.join(f'{el - t:.0f} s ago' for t, _ in imgs[:-1])
-        diff = self._diff_image(imgs[-2][1], imgs[-1][1]) if len(imgs) >= 2 else None
-        if diff is not None:
-            text.append(f'Screenshots: {ages + ", " if ages else ""}and NOW, then a CHANGES image: the pixels '
-                        'that changed from the screenshot before NOW to NOW in their own colours, everything '
-                        'unchanged dark grey.')
-            imgs = imgs + [(el, diff)]
+        bb, self.big_before = self.big_before, None
+        since = self.plan_t if self.plan_t is not None else -1
+        action = self.turn_before[0] if self.turn_hold and self.turn_before else None
+        event = self.play.event(max(since, action) if action is not None else since, action)
+        if event:
+            before, transient, after, evidence = event
+            imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB')))
+                    for r in (before, transient)] + imgs[-1:]
+            for (t, im), label in zip(imgs, ('Approach', 'During change', 'NOW, act here')):
+                im.info['event_label'] = f'{label} at {t:.2f}s'
+            text.append(self.play.describe(event, el))
+            text.append('Approach to transient only. ' + change_report(imgs[0][1], imgs[1][1]))
+            self.play.reported = after[0]
+            self.play.last_event = (transient[0], evidence)
+        elif bb and bb[2] > since:
+            imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'))), imgs[-1]]
+            text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. Verify restart vs new level. '
+                        'Do not infer completion from an effect or a return to an earlier layout.')
         else:
-            text.append(f'Screenshots: {ages + ", " if ages else ""}and NOW (last).'
-                        + (' Nothing changed between the last two.' if len(imgs) >= 2 else ''))
+            ages = ', '.join(f'{el-t:.1f} s ago' for t, _ in imgs[:-1])
+            diff = self._diff_image(imgs[-2][1], imgs[-1][1]) if len(imgs) >= 2 else None
+            text.append(f'Screenshots: {ages + ", " if ages else ""}NOW (last).')
+            if diff is not None:
+                text[-1] = text[-1].replace('NOW (last).', 'NOW, then CHANGES (changed pixels in color).')
+                if self.turn_hold:
+                    text.append(change_report(imgs[-2][1], imgs[-1][1]))
+                imgs.append((el, diff))
+            if self.play.last_event:
+                t, _ = self.play.last_event
+                text.append(f'Event at {t:.2f}s is OLD. No new transient reported. Do not count it again.')
+                self.play.last_event = None
         detail = self._inspect_target()
         if detail is not None:
             zoom, bounds = detail
@@ -2592,8 +2787,9 @@ class QwenAgent:
             text[-1] = text[-1].replace("NOW (last)", "NOW")
             text.append(note)
             imgs.append((el, pair))
-        self._convo_trim(info, el)
-        return (SYSTEM_PLAN, [im for _, im in imgs], '\n'.join(text), 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
+        text = '\n'.join(text)
+        self._convo_trim(info, el, imgs, text)
+        return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
     def _turn_advice(self, fields):
@@ -2622,20 +2818,26 @@ class QwenAgent:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
             self.turn_before = self.turn_window = None
 
-    def _convo_trim(self, info, el):
-        """Cut a long conversation back to its last exchanges (one prefill, then appends are cached again)."""
+    def _convo_trim(self, info, el, imgs, text):
+        """Use actual history usage and reserve for new visual tokens, reasoning and continuation."""
         c = self.convo
-        if c.tokens < CONVO_TRIM_AT or len(c.messages) < 2 * (CONVO_KEEP_PAIRS + 1):
+        visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
+        reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
+        if not c.messages or c.tokens + reserve < CONVO_WINDOW:
             return
-        kept = [json.loads(json.dumps(m)) for m in c.messages[-2 * CONVO_KEEP_PAIRS:]]
-        for m in kept[:-2]:
-            if m['role'] == 'user' and isinstance(m['content'], list):
-                m['content'] = [p for p in m['content'] if p.get('type') == 'text']
+        keep = n = 0
+        for cost in reversed(c.pair_tokens):
+            if keep and (keep + cost > CONVO_KEEP_TOKENS or c.tokens >= 10 ** 9):
+                break
+            keep += cost
+            n += 1
+        kept = [json.loads(json.dumps(m)) for m in c.messages[-2 * n:]]
+        c.pair_tokens = c.pair_tokens[-n:]
         head = (self._brief(info) + '\n' + self._journal_text(el) + '\n(The earlier turns of this game were '
                 'dropped to save memory; the replies listed above are yours from them.)\n\n')
         first = kept[0]
         if isinstance(first['content'], list):
-            for p in first['content']:
+            for p in reversed(first['content']):
                 if p.get('type') == 'text':
                     p['text'] = head + p['text']
                     break
