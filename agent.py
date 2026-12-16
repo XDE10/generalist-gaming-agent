@@ -2297,7 +2297,7 @@ class QwenAgent:
         if (turn and ops and ops[0]['op'] in ('click', 'drag')
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
                 and action.tool in ('sequence', 'click', 'drag') and self.prev_small is not None):
-            entry.update(board=self.prev_small, box=self.plan_box, tool=action.tool)
+            entry.update(board=self.prev_small, box=self.plan_box, tool=action.tool, target=ops[0]["xy"])
         self.next_entry = entry
         return action
 
@@ -2311,6 +2311,26 @@ class QwenAgent:
             if e['ops'] and e['change'] is not None and e['active'] >= FROZEN_EPS:
                 return e['ops']
         return None
+
+    def _inspect_target(self):
+        """A native crop after a visually ineffective turn, anchored to the same action grid."""
+        entry = self.log[-1] if self.log else {}
+        if (not self.turn_hold or not entry.get('accepted') or not entry.get('target')
+                or entry['box'] != self.box or entry['change'] is None
+                or entry['active'] >= FROZEN_EPS):
+            return None
+        im = Image.open(io.BytesIO(self.frames[-1][1])).convert('RGB')
+        if self.fbox:
+            im = im.crop(self.fbox)
+        w, h = im.size
+        side = min(320, w, h)
+        x, y = entry['target']
+        left = max(0, min(w - side, round(x * (w - 1) / 999) - side // 2))
+        top = max(0, min(h - side, round(y * (h - 1) / 999) - side // 2))
+        bounds = (left, top, left + side, top + side)
+        grid = tuple(round(999 * a / max(1, b - 1)) for a, b in
+                     zip((left, top, left + side - 1, top + side - 1), (w, h, w, h)))
+        return im.crop(bounds).resize((512, 512), Image.NEAREST), grid
 
     def _turn_attempts(self):
         # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
@@ -2480,6 +2500,13 @@ class QwenAgent:
         else:
             text.append(f'Screenshots: {ages + ", " if ages else ""}and NOW (last).'
                         + (' Nothing changed between the last two.' if len(imgs) >= 2 else ''))
+        detail = self._inspect_target()
+        if detail is not None:
+            zoom, bounds = detail
+            text[-1] = text[-1].replace("NOW (last)", "NOW")
+            text.append(f'Extra detail of NOW near last input, bounds x1,y1,x2,y2={bounds}. '
+                        'Use the full NOW grid for all actions.')
+            imgs.append((el, zoom))
         self._convo_trim(info, el)
         return (SYSTEM_PLAN, [im for _, im in imgs], '\n'.join(text), 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
