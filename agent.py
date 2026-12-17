@@ -102,6 +102,11 @@ safe = {k:getattr(builtins,k) for k in ('abs all any bool dict divmod enumerate 
         'ValueError IndexError KeyError TypeError').split()}
 safe.update(print=emit, __import__=load)
 plan = []
+policy = []
+def repeat(fn):
+    if not payload['board'] or policy or plan or not callable(fn):
+        raise ValueError('choose one repeat(function) OR play(...)')
+    policy.append(fn)
 def play(actions, predictions=()):
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
@@ -115,6 +120,8 @@ def play(actions, predictions=()):
             raise ValueError('missing intermediate prediction')
         plan.append([a,after])
 objects = {int(k):v for k,v in payload['objects'].items()}
+for obj in objects.values():
+    obj['cells'] = [tuple(pos) for pos in obj['cells']]
 def changes(index=-1):
     if not payload['history']: return []
     _,before,after = payload['history'][index]
@@ -156,7 +163,7 @@ def check_history(transition):
     return errors
 
 def search(start,actions,transition,goal):
-    # Parent links avoid copying whole paths. Only play() can submit a proposal.
+    # Parent links avoid copying whole paths. Only play() or repeat() can submit a proposal.
     start = freeze(start)
     parent = {start:None}
     queue = collections.deque([(start,0)])
@@ -191,7 +198,7 @@ def search(start,actions,transition,goal):
 
 ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
-          board=payload['board'],history=payload['history'],play=play,
+          board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
 reserved = set(ns)
 allowed = set('append appendleft pop popleft extend add discard remove clear count index copy get setdefault '
@@ -262,12 +269,29 @@ try:
             emit('Not retained:',name,'pass as arguments:',missing)
     if len(library)>16 or sum(map(len,library.values()))>49152:
         raise ValueError('helper budget exceeded; previous helpers unchanged')
+    name = None
+    if policy:
+        name = next((n for n in library if ns.get(n) is policy[0]),None)
+        if plan or not name or any(
+                n in saved and library.get(n)!=src for n,src in saved.items()):
+            raise ValueError('repeat needs retained plain defs only; pass constants as literal defaults')
+        # Use the same retained definitions on the first and all subsequent boards.
+        env = {k:ns[k] for k in reserved}
+        for src in library.values():
+            exec(compile(src,'retained','exec'),env)
+        action = env[name]([row[:] for row in payload['board']])
+        if action is not None:
+            play([action])
+        if len(plan)>1:
+            raise ValueError('repeat permits one move per settled board')
+        if not plan:
+            emit('Policy returned None; hand back to Coach.')
     if len(json.dumps(plan))>65536:
         raise ValueError('plan too large')
-    print(json.dumps([output[:1500] or 'No output; use print or result.', library, plan]))
+    print(json.dumps([output[:1500] or 'No output; use print or result.', library, plan, name]))
 except Exception as exc:
     where = [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
-    print(json.dumps([f'{type(exc).__name__} at line {where[-1] if where else getattr(exc,"lineno","?")}: {str(exc)[:300]}',None,[]]))
+    print(json.dumps([f'{type(exc).__name__} at line {where[-1] if where else getattr(exc,"lineno","?")}: {str(exc)[:300]}',None,[],None]))
 '''
 
 
@@ -277,6 +301,8 @@ def _compute_request(out):
 
 class _GridPlan(str):
     """Carry typed actions on the originating future, never parse actions from stdout."""
+    policy = pending = None
+
     def __new__(cls, plan, grid, board, note):
         steps = []
         for action, expected in plan:
@@ -306,7 +332,7 @@ class _GridPlan(str):
         return obj
 
 
-def _compute(convo, out):
+def _compute(convo, out, settled=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if code.startswith(chr(96)*3):
@@ -321,8 +347,10 @@ def _compute(convo, out):
         im = Image.open(io.BytesIO(buf)).convert('RGB')
         return im.crop(box) if box else im
     frame = raw(now)
-    convo.reader.ingest(raw,box,grid)
-    board = convo.reader.read(frame,grid) if grid else None
+    board = settled
+    if board is None:
+        convo.reader.ingest(raw,box,grid)
+        board = convo.reader.read(frame,grid) if grid else None
     data = dict(size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
@@ -334,14 +362,20 @@ def _compute(convo, out):
               input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
               env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
               timeout=1.5,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-        answer, library, plan = json.loads(run.stdout)
+        answer, library, plan, policy = json.loads(run.stdout)
     except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
+    if policy and not convo.repeat_allowed:
+        return 'Repeat needs a settled turns grid. No action sent.'
     if library is not None:
         convo.helpers = library
+    if policy and not plan:
+        return 'Policy stopped, no action. '+answer[:500]
     if plan:
         try:
-            return _GridPlan(plan,grid,board,answer[:300])
+            proposal = _GridPlan(plan,grid,board,answer[:300])
+            proposal.policy = policy
+            return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
     return (answer + '\nRetained: ' + ', '.join(convo.helpers))[:1600]
@@ -355,6 +389,7 @@ class CoachConvo:
     def __init__(self):
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
+        self.repeat_allowed = False
         self.helpers, self.snapshot = {}, None
         self.reader = BoardReader()
         self.tool_error = ''
@@ -581,7 +616,7 @@ class FlashNextBackend:
             follow_cap = total - repair_reserve
             retry = convo.coding and follow_cap >= 384
             instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
-                           'TOOL: python ending with play(...), or give a final SCREEN: answer. '
+                           'TOOL: python ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                            'One decision left. Reuse valid functions. This tool sent no action.' if retry else
                            'Give a final SCREEN: answer through ACT/CODE. No further tools. '
                            'Check predictions against the next observed result; use only verified steps.')
@@ -1840,7 +1875,7 @@ SYSTEM_TURNS = '''You play one turn at a time. Use the game's brief, controls an
 Read NOW for coordinates. CHANGES and close-ups are evidence only. Compare what the SDK accepted with what changed. Keep verified rules and correct prefixes across levels. Revise a rule at its first counterexample.
 For an unknown interaction choose one informative, low-risk probe. Predict what would distinguish two explanations, then look again. For known moves act promptly. Use Python for difficult planning, not routine moves.
 Choose one reply:
-- TOOL: python on its own line, then only Python, when offered. Printing never acts. Only play submits moves.
+- TOOL: python on its own line, then only Python, when offered. Printing never acts. Submit with play or repeat only when offered.
 - Or answer in this format:
 SCREEN: current situation
 SCORE: visible value or ?
@@ -1883,7 +1918,8 @@ Probe in a separate call: choose a visible click, drag or key a, then play([a]).
 {example}For real play replace actions(b) and goal(b) with legal moves and the objective inferred from observations and the brief. Reuse step across levels only after fresh tests. Search from NOW:
 p=search(board,actions,step,goal)
 if p and p[0]: play(*p)
-BFS returns (moves,predicted boards) or None within 12 steps. For larger spaces use subgoals or beam search. play accepts up to 12 moves with full predictions before every further move. A mismatch stops execution; replan from NOW.'''
+BFS returns (moves,predicted boards) or None within 12 steps. For larger spaces use subgoals or beam search. play accepts up to 12 moves with full predictions before every further move. A mismatch stops execution; replan from NOW.
+Choose ONE. For predictable sequences use play(*p). For unpredictable outcomes define choose(b) and call repeat(choose). It runs now and after each settled move on a fresh board. Return ONE click, drag or key, or None to stop for Coach. To verify a prediction call play([a],[expected]) inside choose and return None. Only retained defs persist; read history and pass constants as literal defaults. Stop if unsure or done.'''
 
 # ---- key normalisation -------------------------------------------------------------------------------
 _ALIAS = {
@@ -3694,7 +3730,9 @@ class QwenAgent:
                     (self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S)):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
-            self._check_search(frame, el, obs, receipt)
+            if self._check_search(frame, el, obs, receipt):
+                self.mode = 'turn-wait'
+                return Action('skip'), 0.0
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             # turns: ask again once the coach's move has played and the screen has settled
             need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
@@ -3767,7 +3805,11 @@ class QwenAgent:
                 self.turn_still = 0
                 act = self._send(ops, W, H, el, skey)
                 if self.search_plan is not None:
-                    self.search_plan.entry = self.next_entry
+                    if act.tool=='skip' or self.next_entry is None:
+                        self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action'))
+                        self.search_plan = self.turn_ops = None
+                    else:
+                        self.search_plan.entry = self.next_entry
                     self.turn_t = el
                 self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
                 return act, 0.0
@@ -4130,6 +4172,7 @@ class QwenAgent:
                          'keep useful prefixes and recheck what moves together before chaining.')
         c = self.convo
         c.coding = bool(self.plan_grid and not (self.ctl and self.ctl.on))
+        c.repeat_allowed = c.coding and turns
         # Open the long budget after a probe, never on the opening live grid
         # or during controller ownership. The output type is unknown before decoding.
         c.deep = bool(c.coding and self.turn_hold and
@@ -4289,14 +4332,23 @@ class QwenAgent:
         e = plan.entry
         held = getattr(obs,'held',None) or {}
         crop = self.turn_reference[1]
-        if frame.size != plan.size:
+        remaining = (getattr(obs,'info',None) or {}).get('remaining_s')
+        if plan.policy and (el>=598 or remaining is not None and float(remaining)<=2):
+            reason = 'game budget exhausted'
+        elif plan.policy and self.ctl and self.ctl.on:
+            reason = 'live controller took control'
+        elif plan.policy and receipt.get('dropped'):
+            reason = 'SDK dropped input'
+        elif plan.policy and plan.pending is not None and not plan.pending.done():
+            return True
+        elif frame.size != plan.size:
             reason = 'viewport changed'
         elif e and (e.get('ack')!='accepted' or e.get('replaced') or e['change'] is None
                     or receipt.get('dropped') or e.get('accepted') is False):
             reason = 'unverified SDK execution: '+str(e.get('ack'))
         elif held.get('keys') or held.get('buttons') or getattr(obs,'program_left_s',0):
             reason = 'previous input still active'
-        elif e and self.turn_still < 3:
+        elif e and self.turn_still < 3 and not plan.policy:
             reason = 'board still moving'
         else:
             # The ordinary crop can grow by a few pixels. Recheck the physical
@@ -4306,15 +4358,25 @@ class QwenAgent:
                                for a,b in zip(grid,self.plan_grid)):
                 reason = 'grid changed or lost'
             else:
-                cur = self.convo.reader.read(frame.crop(crop) if crop else frame,grid)
+                cur = self.convo.reader.read(frame.crop(crop) if crop else frame,
+                                             self.plan_grid if plan.policy else grid)
                 if cur is None:
                     reason = 'visual ID budget exhausted'
                 elif not e:
                     if cur != plan.start:
                         reason = 'board changed while computing'
                 else:
+                    # Animated hints or HUDs can keep pixels moving on a settled grid.
+                    if plan.policy and self.turn_still < 3:
+                        plan.samples.append(cur)
+                        if len(plan.samples)<3 or any(b!=cur for b in plan.samples):
+                            if el < self.turn_until + 2*TURN_SETTLE_MAX_S:
+                                return True
+                            self.search_report.append('Stopped: board still moving; no further action sent.')
+                            self.search_plan = self.turn_ops = None
+                            self.turn_until = el
+                            return
                     expected = plan.steps[plan.index][1]
-                    self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     diff = [(x,y,a,b) for y,row in enumerate(cur)
                             for x,b in enumerate(row) if (a:=plan.start[y][x])!=b]
                     if not diff:
@@ -4323,9 +4385,44 @@ class QwenAgent:
                         mismatch = [(x,y,expected[y][x],b) for y,row in enumerate(cur)
                                     for x,b in enumerate(row) if b!=expected[y][x]]
                         reason = 'mismatch (col,row,predicted,seen) '+str(mismatch[:5])
+                    if plan.policy and not reason and (plan.pending is None or cur!=plan.observed):
+                        # A late cascade invalidates the unsent decision. Retry once on fresh pixels.
+                        if plan.pending is not None and plan.retried:
+                            reason = 'board kept changing during calculation'
+                        else:
+                            import copy
+                            plan.retried = plan.pending is not None
+                            plan.observed = cur
+                            # Never commit a provisional outcome to history until rechecked.
+                            state = copy.copy(self.convo)
+                            state.reader = copy.copy(self.convo.reader)
+                            state.reader.history = state.reader.history.copy()
+                            state.reader.moves = state.reader.moves.copy()
+                            state.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
+                            state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
+                            plan.pending = BACKGROUND_COACH.pool.submit(
+                                _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
+                            return True
+                    self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     self.search_report.append(f"{e['cmd']} accepted; changes (col,row,old,new) {diff[:5]}")
+                    if plan.policy and not reason:
+                        plan.recent.append((plan.start,plan.steps[0][0]))
+                        self.search_report = self.search_report[:1]+self.search_report[1:][-4:]
+                        try:
+                            proposal = plan.pending.result()
+                        except Exception as exc:
+                            proposal = 'Policy error: '+str(exc)[:200]
+                        if not isinstance(proposal,_GridPlan) or proposal.policy!=plan.policy:
+                            reason = str(proposal)[:500]
+                        elif (cur,proposal.steps[0][0]) in plan.recent:
+                            reason = 'repeated board and same action'
+                        else:
+                            plan.samples.clear()
+                            plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
+                            self.turn_ops = [plan.steps[0][0]]
+                    else:
+                        plan.index += 1
                     plan.start = cur
-                    plan.index += 1
         if reason or not self.turn_ops:
             if reason:
                 self.search_report.append('Stopped: '+reason+'. Not sent: '+(fmt_program(self.turn_ops) if self.turn_ops else 'none'))
@@ -4341,8 +4438,12 @@ class QwenAgent:
                 return
             out.entry, out.index = None, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
+            if out.policy:
+                out.samples = deque(maxlen=3)
+                out.recent = deque(maxlen=8)
+                out.previous = self.turn_reference[0]
             self.search_plan = out
-            self.search_report.append(str(out))
+            self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
             self.turn_ops = [op for op,_ in out.steps]
             return
