@@ -132,7 +132,7 @@ safe = {k:getattr(builtins,k) for k in (
         'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
-safe.update(print=emit, __import__=load, type=lambda obj: type(obj), __name__='compute')
+safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj), __name__='compute')
 MAX_PATH = 64
 plan = []
 policy = []
@@ -281,7 +281,7 @@ def search(start,actions,transition,goal):
     emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
     return None
 
-ns = dict(__builtins__=safe,mem={},objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
+ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
@@ -442,6 +442,16 @@ try:
         library = {k:v for k,v in library.items() if k in keep}
     name = None
     if failure is not None: raise failure
+    extra = []
+    if 'scratch' in payload:
+        scratch = repr(ns['mem'])
+        try:
+            if (type(ns['mem']) is not dict or len(scratch.encode())>32768
+                    or ast.literal_eval(scratch)!=ns['mem']):
+                raise ValueError()
+        except (ValueError,TypeError,SyntaxError,RecursionError):
+            raise ValueError('mem must be a literal dict <=32 KiB. Previous mem kept. Reduce data and retry.')
+        extra = [scratch]
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
@@ -490,7 +500,7 @@ try:
             emit('Policy returned None; hand back to Coach.')
     if len(json.dumps(plan))>65536:
         raise ValueError('plan too large')
-    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])))
+    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
     where = ' -> '.join(f'{f.filename} L{f.lineno} {f.name}' for f in frames[-3:])
@@ -697,6 +707,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 boundaries=list(convo.reader.boundaries) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
+    if settled is None:
+        data['scratch'] = convo.scratch
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
@@ -718,6 +730,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
     if policy and not convo.repeat_allowed:
         return 'Repeat needs a settled turns grid. No action sent.'
+    if settled is None and state:
+        convo.scratch = state.pop()
     if library is not None:
         convo.helpers = library
     if policy and not plan:
@@ -767,6 +781,7 @@ class CoachConvo:
         self.programming = False
         self.repeat_allowed = False
         self.helpers, self.snapshot = {}, None
+        self.scratch, self.stalled_tools = '{}', 0
         self.reader = BoardReader()
         self.tool_error = ''
         self.probe_board = None
@@ -1048,6 +1063,8 @@ class FlashNextBackend:
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
+            before = (convo.scratch, convo.helpers.copy())
+            stalls, convo.stalled_tools = convo.stalled_tools, 0
             planning = convo.repeat_allowed or convo.guide=='manual'
             if planning:
                 convo.programming = True
@@ -1081,8 +1098,8 @@ class FlashNextBackend:
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
-                if retry and convo.repeat_allowed and attempt:
-                    instruction = 'Repeated computations, no move sent. Use the observations, fix any error and play([a]) or repeat(fn) now. Refine after observing the move.'
+                if retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers):
+                    instruction += ' Two rounds without progress. Try a safe playable move and check the result.'
                 if retry and re.search(r'\brepeat\s*\(',out):
                     repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
@@ -1134,8 +1151,6 @@ class FlashNextBackend:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
                     failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
                     convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
-                    if convo.repeat_allowed:
-                        convo.tool_error += ' Use prior results where still valid. Execute a probe or submit a policy before further tuning.'
                     delivered = 'SCREEN: Python did not submit a plan.' if planning else 'SCREEN: No controller installed.'
                     break
                 body = dict(body,messages=request['messages'])
@@ -1143,6 +1158,8 @@ class FlashNextBackend:
                 delivered = None
             COACH_STATS['seconds'] += time.time()-t0
             COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
+            if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
+                convo.stalled_tools = stalls+1
             return delivered or final
         if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
             convo.add(user,'SCREEN: Time budget exhausted; nothing sent.',thought,size)
@@ -2380,7 +2397,7 @@ TURN_TOOLS = '''Settled board. Python planning has at most 16 CPU seconds per ca
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
-For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
+For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. Each repeat takes a private copy of mem that persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. Changes in repeat stay private. Use play for verified paths.'''
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
 Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
@@ -5029,6 +5046,8 @@ class QwenAgent:
 
         if turns and not c.coding and c.guide!='manual':
             text += '\nPython planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.'
+        if c.guide != track or not c.messages:
+            text += '\nPython mem persists this game (literal dict, 32 KiB). Refresh stale keys on board or level changes.'
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
@@ -5398,6 +5417,8 @@ class QwenAgent:
         if code or not fields.get('MODE', '').lower().startswith('turn'):
             self._ctl_advice(out)
         self._turn_advice(fields)
+        if self.turn_ops or not self.turn_hold:
+            self.convo.stalled_tools = 0
         act = fields.get('ACT','')
         if act and act.lower()!='none' and not self.turn_ops:
             why = ('controller active' if self.ctl and self.ctl.on else
