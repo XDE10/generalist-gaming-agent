@@ -512,8 +512,11 @@ class FlashNextBackend:
         msg = ch.get('message') or {}
         raw = msg.get('content') or ''
         split = msg.get('reasoning_content') or ''
-        if convo.coding and ch.get('finish_reason')=='length' and split and '</think>' not in raw:
-            raw = '<think>'+split+('</think>'+raw if raw else '')
+        if ch.get('finish_reason')=='length' and '</think>' not in raw:
+            if split:
+                raw = '<think>'+split+('</think>'+raw if raw.strip() else '')
+            elif raw.lstrip().startswith(('TOOL:', 'SCREEN:')):
+                raw = '<think></think>'+raw
         generated = int(usage.get('completion_tokens') or 0)
         elapsed = time.time()-t0
         if convo.coding and generated>=512 and elapsed>=1:
@@ -531,18 +534,22 @@ class FlashNextBackend:
         if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
             if not marker:
                 thought = raw.removeprefix('<think>').strip()
-            suffix = '' if marker else '\n</think>\n\nSCREEN:'
+            # Close reasoning only. Preserve partial code/fields byte for byte.
+            suffix = '' if marker else '\n</think>\n\n'
             resume = dict(body, continue_final_message=True, max_tokens=resume_cap,
                           messages=body['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
             try:
                 ch2, usage2 = post(resume, 60)
             except (OSError, TimeoutError):
                 COACH_STATS['errors'] += 1
+                if not marker:
+                    out = ''
             else:
                 COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes', 0) + 1
                 thought = (thought if marker else raw.removeprefix('<think>')).strip()
-                prefix = raw.partition('</think>')[2].lstrip() if marker else 'SCREEN:'
-                out = (prefix + ((ch2.get('message') or {}).get('content') or '')).strip()
+                prefix = raw.partition('</think>')[2] if marker else ''
+                tail = (ch2.get('message') or {}).get('content') or ''
+                out = (prefix + tail.removeprefix('</think>')).strip()
                 ch, usage = ch2, usage2
                 size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
         COACH_STATS['think_chars'] += len(thought)
@@ -598,9 +605,11 @@ class FlashNextBackend:
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
-                            + '\n\nNow reply in exactly the required format.')
+                            + '\n\nFinal answer only. Start with SCREEN: and finish through ACT/CODE. No tools.')
             ch2, usage2 = post(fb, 60)
-            out = ((ch2.get('message') or {}).get('content') or '').strip()
+            out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
+            if _compute_request(out):
+                out = 'SCREEN: Final answer required. Python was not run; nothing sent.'
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
@@ -1795,15 +1804,16 @@ MODE says who plays between your replies. live: the game moves on its own (actio
 
 This is one conversation for the whole game: your earlier replies and your reasoning are above, and each new message shows what happened since. Build on what you established; change it where the new screenshots contradict it.
 
-Reply in exactly this format, one short line each:
+{CTL_COACH}
+Choose one format per reply. If tools are offered, you may start with TOOL: python on its own line followed only by computation code. The control(s) restrictions above apply only to CODE.
+For a final answer use these fields, starting with SCREEN:
 SCREEN: what is on screen now
 SCORE: the score, money or level shown, or ?
 LEARNED: the rules and facts established so far in this game (carry earlier ones forward while they hold) and what your last inputs did
 PLAN: the best concrete tactic for the next 30 seconds (where to click, which keys, what to avoid)
 MODE: live or turns
-ACT: one line of commands to run now (turns: your move, played once as written)'''
-SYSTEM_PLAN = (SYSTEM_PLAN.replace('\nReply in exactly this format', CTL_COACH + '\nReply in exactly this format')
-               + '\nCODE: none, keep, or a controller in a ```python block (fast real-time games only)')
+ACT: one line of commands to run now (turns: your move, played once as written)
+CODE: none, keep, or a controller in a ```python block (fast real-time games only)'''
 _TB_TIP = '''
 TURN-BASED / GRID GAMES: read the HUD first (battery, energy, steps, health, floor, score) and plan a route to the goal, exit or next pickup before moving. Never walk into walls, and never repeat a move that changed nothing: try another direction or key instead. Prefer moves that make progress (new tiles, next floor, score up).'''
 SYSTEM_ACT = SYSTEM_ACT + _TB_TIP
@@ -3997,8 +4007,8 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         if self.convo.snapshot:
-            text += ('\nOptional instead of the normal answer: start with TOOL: python on its own line, '
-                     'then Python only. ' + ('Inspect before deciding, or submit with play when offered. '
+            text += ('\nStart with SCREEN: for a final answer or TOOL: python for computation. '
+                     + ('Inspect before deciding, or submit with play when offered. '
                      if c.coding else 'One read-only computation, then give final answer. ') +
                      'print or set result. rgb(x,y) reads raw NOW (0..999); diff_regions() reports prior vs NOW. '
                      'grid=(cols,rows), cell(c,r) returns center xy. Plain def helpers persist this game; '
@@ -4024,6 +4034,26 @@ class QwenAgent:
                          'play(actions,predictions) submits directly instead of a final reply. Use a list of '
                          '(col,row) clicks or key names, up to 12. Predict the entire ID matrix after each '
                          'step except optionally the last. Stops on mismatch. Probe with play([action]).')
+                if c.deep and any(a is not None for a in c.reader.moves) and not c.helpers:
+                    text += ('\nAfter a probe, test a hypothesis. Example: clicks relative to target, keys at fixed positions.\n'
+                             'def transition(b,a,full=True):\n'
+                             '    for i,m in enumerate(moves):\n'
+                             '        if isinstance(a,tuple) and isinstance(m,tuple):\n'
+                             '            x,y=a; u,v=m\n'
+                             '            if history[i][1][v][u]!=b[y][x]: continue\n'
+                             '            dx,dy=x-u,y-v\n'
+                             '        elif a==m and m is not None: dx=dy=0\n'
+                             '        else: continue\n'
+                             '        patch=[(j+dx,k+dy,p,q) for j,k,p,q in changes(i)]\n'
+                             '        if not patch and history[i][1]!=b: continue\n'
+                             '        if not full: patch=patch[:1]\n'
+                             '        if all(0<=j<len(b[0]) and 0<=k<len(b) and b[k][j]==p for j,k,p,q in patch):\n'
+                             '            for j,k,p,q in patch: b[k][j]=q\n'
+                             '            return b\n'
+                             'bad=check_history(lambda b,a: transition(b,a,False))\n'
+                             'if bad: print(changes(bad[0][0])); check_history(transition)\n'
+                             'This expands a one-cell guess to observed changes. If still wrong, compare '
+                             'context and revise the def. Test on a fresh probe before chaining.')
             if self.convo.helpers:
                 text += '\nInspect with source(name). Reusable: ' + ', '.join(src.split('def ',1)[-1].split(':')[0][:100]
                                                     for src in self.convo.helpers.values())
