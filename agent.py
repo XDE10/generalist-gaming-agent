@@ -282,12 +282,18 @@ class _GridPlan(str):
         for action, expected in plan:
             if isinstance(action,list) and len(action)==2 and all(type(x) is int for x in action):
                 cmd = _map_cells('cell %d %d'%tuple(action),grid)
+            elif isinstance(action,list) and len(action)==4 and all(type(x) is int for x in action):
+                ends = [_map_cells('cell %d %d'%tuple(pair),grid).split(' ',1)[1]
+                        for pair in (action[:2],action[2:])]
+                if ends[0]==ends[1]:
+                    raise ValueError('drag needs different endpoints')
+                cmd = 'drag '+' '.join(ends)
             elif isinstance(action,str) and re.fullmatch(r'\w+',action) and norm_key(action):
                 cmd = 'tap '+norm_key(action)
             else:
-                raise ValueError('expected (col,row) or key name')
+                raise ValueError('expected (col,row), (col,row,col2,row2) or key name')
             ops = parse_program('ACT: '+cmd)
-            if len(ops)!=1 or ops[0]['op'] not in ('click','tap'):
+            if len(ops)!=1 or ops[0]['op'] not in ('click','tap','drag'):
                 raise ValueError('unsupported move')
             if expected is not None and not (isinstance(expected,list) and len(expected)==len(board)
                     and all(isinstance(row,list) and len(row)==len(board[0]) and
@@ -1852,7 +1858,9 @@ def step(b,a,one=False):
     for i,m in enumerate(moves):
         dx=dy=0
         if isinstance(a,tuple) and isinstance(m,tuple):
-            x,y=a; u,v=m
+            if len(a)!=len(m): continue
+            x,y=a[:2]; u,v=m[:2]
+            if len(a)==4 and (a[2]-x,a[3]-y)!=(m[2]-u,m[3]-v): continue
             if b[y][x]!=history[i][1][v][u]: continue
             dx,dy=x-u,y-v
         elif a!=m: continue
@@ -1870,8 +1878,8 @@ if not check_history(step):
     if p: print(p[0])'''
 
 TURN_TOOLS = '''board[row][col] is a visual ID, not a number on the tile. objects[id] gives cells (col,row), rgb, shape and relative clockwise rotation. Appearance can change.
-history[i]=(command,before,after); moves[i]=(col,row), key name or None; changes(i) lists (col,row,old,new). Only accepted turns are recorded.
-Probe in a separate call: choose a visible cell (col,row) or key a, then play([a]). After observing, define step(b,a) returning a new board or None if unknown. check_history(step) returns counterexamples. Inspect the first wrong cell and compare context, including unchanged neighbours. Revise step and retest on a fresh probe.
+history[i]=(command,before,after); moves[i]=(col,row) click, (col,row,col2,row2) drag, key name or None; changes(i) lists (col,row,old,new). Only accepted turns are recorded.
+Probe in a separate call: choose a visible click, drag or key a, then play([a]). After observing, define step(b,a) returning a new board or None if unknown. check_history(step) returns counterexamples. Inspect the first wrong cell and compare context, including unchanged neighbours. Revise step and retest on a fresh probe.
 {example}For real play replace actions(b) and goal(b) with legal moves and the objective inferred from observations and the brief. Reuse step across levels only after fresh tests. Search from NOW:
 p=search(board,actions,step,goal)
 if p and p[0]: play(*p)
@@ -2651,6 +2659,81 @@ def _tile_lattice(a):
         return xs,ys
 
 
+class _SpriteGrid(tuple):
+    """Grid inferred from colourful repeated sprites, without explicit lines."""
+
+def _sprite_grid(a):
+    """Find a dense array of similarly sized colourful pieces without grid lines."""
+    stride=max(1,round(max(a.shape[:2])/220))
+    z=a[::stride,::stride].astype(np.int16)
+    hue=np.where(np.ptp(z,2)>55,1+3*z.argmax(2)+z.argmin(2),0)
+    pts=[]
+    for k in np.unique(hue):
+        if not k: continue
+        for l,t,r,b,n in _connected_blobs(hue==k):
+            w,h=r-l,b-t
+            if min(w,h)>=4 and max(w,h)<=min(w,h)*1.7 and n>.43*w*h:
+                pts.append(((l+r-1)/2,(t+b-1)/2,max(w,h),k))
+    if not 12<=len(pts)<=320: return
+    xy=np.array(pts)
+    x,y,size,color=xy.T
+    dx,dy=np.abs(x-x[:,None]),np.abs(y-y[:,None])
+    d=np.maximum(dx,dy)
+    near=(np.minimum(dx,dy)<.16*d)&(size>.58*d)&(size<1.12*d)
+    votes=d[near & near.T]
+    if len(votes)<16: return
+    pitch=np.bincount(np.rint(votes*2).astype(int)).argmax()/2
+    pitch=np.mean(votes[abs(votes-pitch)<pitch*.14])
+    good=(size>.56*pitch)&(size<1.15*pitch)
+    for _ in range(2):
+        fits=[]
+        for axis in (x,y):
+            phase=np.angle(np.exp(2j*np.pi*axis[good]/pitch).mean())/(2*np.pi)
+            idx=np.rint(axis/pitch-phase)
+            fits.append((idx,(idx+phase)*pitch))
+        good &= np.maximum(abs(x-fits[0][1]),abs(y-fits[1][1]))<.2*pitch
+        if good.sum()<12: return
+        axes=[]
+        for axis,(idx,_) in zip((x,y),fits):
+            bins,count=np.unique(idx[good],return_counts=True)
+            keep=bins[count>=2]
+            if not 4<=len(keep)<=16 or keep[-1]-keep[0]>=16: return
+            valid=good&(idx>=keep[0])&(idx<=keep[-1])
+            centers=[np.median(axis[valid&(idx==k)]) for k in keep]
+            p,offset=np.polyfit(keep-keep[0],centers,1)
+            axes.append((offset+p*(np.arange(keep[-1]-keep[0]+2)-.5))*stride)
+            good=valid
+        pitch=np.mean([v[1]-v[0] for v in axes])/stride
+    xs,ys=axes
+    if any(v[0]<0 or v[-1]>n or abs((v[1]-v[0])/stride-pitch)>.05*pitch
+           for v,n in zip(axes,a.shape[1::-1])): return
+    occupied=set(zip(fits[0][0][good],fits[1][0][good]))
+    if len(occupied)<.35*(len(xs)-1)*(len(ys)-1) or len(set(color[good]))<2:
+        return
+    # Recover sparse outer ranks using repeated artwork, including pieces
+    # whose colours broke into several small components on the coarse pass.
+    def samples(lines,limit):
+        pitch=lines[1]-lines[0]
+        centers=lines[0]+(np.arange(-1,len(lines))+.5)*pitch
+        return np.clip(np.rint(centers[:,None]+np.linspace(-.3,.3,5)*pitch).astype(int),0,limit-1)
+    ix,iy=samples(xs,a.shape[1]),samples(ys,a.shape[0])
+    chips=a[iy[:,None,:,None],ix[None,:,None,:]].astype(np.int16)
+    inside=chips[1:-1,1:-1].reshape(-1,5,5,3)
+    colored=np.ptp(inside,axis=3).mean((1,2))>55
+    if colored.sum()<.5*len(inside): return
+    refs=inside[colored].reshape(-1,75)
+    def repeats(edge):
+        return sum(np.abs(refs-c.reshape(75)).mean(1).min()<24 for c in edge)>=2
+    for j,(lines,limit,tiles) in enumerate(zip(axes,a.shape[1::-1],(chips.swapaxes(0,1),chips))):
+        step=lines[1]-lines[0]
+        if lines[0]>=step and repeats(tiles[0,1:-1]):
+            lines=np.r_[lines[0]-step,lines]
+        if lines[-1]+step<=limit and repeats(tiles[-1,1:-1]):
+            lines=np.r_[lines,lines[-1]+step]
+        axes[j]=lines
+    return tuple(axes)
+
+
 def _board(frame, crop, cache):
     key = frame.size, crop
     sig = np.asarray(frame.resize((96, 64), Image.NEAREST), dtype=np.int16)
@@ -2660,6 +2743,9 @@ def _board(frame, crop, cache):
             return cache[2], cache
     a = np.asarray(frame)
     raw = _line_board(a) or _detect_implicit_board_grid(a) or _tile_lattice(a)
+    sprite = raw is None
+    if sprite:
+        raw = _sprite_grid(a)
     result = None
     if raw:
         l,t,r,b = crop or (0,0,*frame.size)
@@ -2667,6 +2753,8 @@ def _board(frame, crop, cache):
         if l <= xs[0] < xs[-1] <= r and t <= ys[0] < ys[-1] <= b:
             result = tuple(tuple((float(q)-lo)/(hi-lo) for q in lines)
                            for lines,lo,hi in ((xs,l,r),(ys,t,b)))
+            if sprite:
+                result = _SpriteGrid(result)
     # Do not label a sliding board during a transition. Re-detect on the next request.
     if result and cache and key == cache[0] and cache[2]:
         if any(len(a) == len(b) and abs(a[0]-b[0]) > (a[1]-a[0])/2
@@ -2697,13 +2785,15 @@ class BoardReader:
         # Resolve in the original input grid. Never assign a macro to a single cell.
         move = None
         tap = re.fullmatch(r'tap (\S+)',cmd)
-        click = re.fullmatch(r'click (\d+) (\d+)',cmd)
+        pointer = re.fullmatch(r'(?:click (\d+) (\d+)|drag (\d+) (\d+) (\d+) (\d+))',cmd)
         if tap:
             move = tap[1]
-        elif click and grid:
-            xy = tuple(int(np.searchsorted(axis,int(p)/999,side='right'))-1
-                       for axis,p in zip(grid,click.groups()))
-            if all(0<=i<len(axis)-1 for i,axis in zip(xy,grid)):
+        elif pointer and grid:
+            coords = [v for v in pointer.groups() if v is not None]
+            axes = tuple(grid)*(len(coords)//2)
+            xy = tuple(int(np.searchsorted(axis,int(v)/999,side='right'))-1
+                       for axis,v in zip(axes,coords))
+            if all(0<=i<len(axis)-1 for i,axis in zip(xy,axes)):
                 move = xy
         while before and len(self.history) >= max(1, 24000//max(1,len(before)*len(before[0]))):
             self.history.popleft()
@@ -2728,7 +2818,7 @@ class BoardReader:
             x,y = self.moves[k]
             return {(i-x,j-y):(v,t[j][i]) for j,row in enumerate(b) for i,v in enumerate(row)
                     if v!=t[j][i]}
-        if not isinstance(self.moves[index],tuple):
+        if not isinstance(self.moves[index],tuple) or len(self.moves[index])!=2:
             return ''
         key = sample(index,(0,0))[0]
         now = effect(index)
@@ -2736,7 +2826,7 @@ class BoardReader:
             return ''
         other = None
         for j in range(index-1,-1,-1):
-            if not isinstance(self.moves[j],tuple) or sample(j,(0,0))[0]!=key:
+            if not isinstance(self.moves[j],tuple) or len(self.moves[j])!=2 or sample(j,(0,0))[0]!=key:
                 continue
             old = effect(j)
             if old==now and not mismatch:
@@ -2820,6 +2910,11 @@ class BoardReader:
         patches = cores.mean(2)
         patches -= patches.mean(1,keepdims=True)
         colors = cores.mean(1)
+        if isinstance(grid,_SpriteGrid):
+            # Ignore bevels and edge shadows, pool highlights to tolerate subpixel shifts.
+            colors = cells[:,:,7:17,7:17].mean((2,3)).reshape(h*w,3)
+            pooled = patches.reshape(-1,3,6,3,6).mean((2,4))
+            patches = pooled.repeat(6,1).repeat(6,2).reshape(h*w,-1)
         # Compare interiors in RGB. Keep identities stable across moves and conversation trims.
         bank = np.empty((1024,patches.shape[1]+3),np.float32)
         if self.tiles:
@@ -2832,7 +2927,7 @@ class BoardReader:
                 if len(candidates):
                     err = ((bank[candidates,:-3]-p)**2).mean(1)
                     # Later templates must never relabel an identical earlier frame.
-                    valid = np.flatnonzero(err<max(5,contrast*.20)**2)
+                    valid = np.flatnonzero(err<max(18 if isinstance(grid,_SpriteGrid) else 5,contrast*.20)**2)
                     if len(valid):
                         labels.append(int(candidates[valid[0]]))
                         continue
@@ -4080,7 +4175,7 @@ class QwenAgent:
                                'Do not play this replay or use NOW as the real goal.\n')
                 text += '\n' + TURN_TOOLS.format(example=example)
             elif c.coding:
-                text += (' Only for a static puzzle, probe with play([a]) where a is a (col,row) pair or key name. '
+                text += (' Only for a static puzzle, probe with play([a]) where a is a (col,row) click, (col,row,col2,row2) drag or key name. '
                          'Use live controls for continuous or speed-based play.')
             if self.convo.helpers:
                 text += '\nInspect with source(name). Reusable: ' + ', '.join(src.split('def ',1)[-1].split(':')[0][:100]
