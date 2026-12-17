@@ -101,6 +101,7 @@ safe = {k:getattr(builtins,k) for k in ('abs all any bool dict divmod enumerate 
         'isinstance len list map max min next range reversed round set slice sorted str sum tuple zip '
         'ValueError IndexError KeyError TypeError').split()}
 safe.update(print=emit, __import__=load)
+MAX_PATH = 24
 plan = []
 policy = []
 def repeat(fn):
@@ -110,7 +111,7 @@ def repeat(fn):
 def play(actions, predictions=()):
     if callable(predictions) and isinstance(actions,(list,tuple)):
         step, predictions, state = predictions, [], freeze(payload['board'])
-        for a in actions[:12]:
+        for a in actions[:MAX_PATH]:
             state = advance(step,state,tuple(a) if isinstance(a,list) else a)
             if state is None:
                 emit('Unknown transition. Unsent:',actions[len(predictions):])
@@ -120,8 +121,8 @@ def play(actions, predictions=()):
             predictions.append(state)
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
-    if plan or not payload['board'] or not 1<=len(actions)<=12:
-        raise ValueError('need a board and one plan of 1..12 actions')
+    if plan or not payload['board'] or not 1<=len(actions)<=MAX_PATH:
+        raise ValueError('need a board and one plan of 1..24 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
     if len(predictions)<len(actions)-1:
@@ -142,8 +143,8 @@ def changes(index=-1):
 moves = [tuple(a) if isinstance(a,list) else a for a in payload['moves']]
 def freeze(state):
     if not isinstance(state,(tuple,list)) or not state or not all(
-        isinstance(r,(tuple,list)) and len(r)==len(state[0]) and all(type(v) is int for v in r)
-        for r in state):
+        isinstance(r,(tuple,list)) and len(r)==len(state[0]) for r in state) or (
+        set(map(type,itertools.chain.from_iterable(state))) - {int}):
         raise ValueError('expected rectangular board of integer visual IDs')
     return tuple(map(tuple,state))
 
@@ -159,8 +160,11 @@ def advance(transition,state,action):
 def check_history(transition):
     errors = []
     tested = 0
+    boundaries = {i for i,v in enumerate(payload.get('boundaries',[])) if v}
+    if boundaries:
+        emit('Skipped possible boundaries at history indices',sorted(boundaries))
     for i,((cmd,before,after),a) in enumerate(zip(payload['history'],moves)):
-        if a is None:
+        if i in boundaries or a is None:
             continue
         tested += 1
         try:
@@ -182,9 +186,10 @@ def search(start,actions,transition,goal):
     queue = collections.deque([(start,0)])
     fixed = None if callable(actions) else tuple(actions)
     trials = 0
+    solved = goal(list(map(list,start)))
     while queue:
         state,depth = queue.popleft()
-        if goal(list(map(list,state))):
+        if solved:
             path,boards = [],[]
             while parent[state] is not None:
                 boards.append(list(map(list,state)))
@@ -192,11 +197,11 @@ def search(start,actions,transition,goal):
                 path.append(a)
             emit('search found',len(path),'moves')
             return path[::-1],boards[::-1]
-        if depth>=12:
+        if depth>=MAX_PATH:
             continue
         for a in (actions(list(map(list,state))) if fixed is None else fixed):
             trials += 1
-            if trials>30000 or len(parent)>=6000:
+            if trials>48000 or len(parent)>=12000:
                 emit('Search budget reached; reduce branching. No impossibility proved.')
                 return None
             if not (isinstance(a,str) or isinstance(a,(tuple,list)) and len(a) in (2,4) and
@@ -207,8 +212,12 @@ def search(start,actions,transition,goal):
             nxt = advance(transition,state,a)
             if nxt is not None and nxt not in parent:
                 parent[nxt] = state,a
+                if goal(list(map(list,nxt))):
+                    solved = True
+                    queue.appendleft((nxt,depth+1))
+                    break
                 queue.append((nxt,depth+1))
-    emit('No path found within 12 steps under this model. Recheck rules or try a subgoal.')
+    emit('No path found within 24 steps under this model. Recheck rules or try a subgoal.')
     return None
 
 ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
@@ -221,6 +230,16 @@ allowed = set('append appendleft pop popleft extend add discard remove clear cou
 for attrs in modules.values():
     allowed.update(attrs.split())
 def validate(tree):
+    # Freeze defaults referring to a preceding literal, so retained defs stand alone.
+    literals = {}
+    for stmt in tree.body:
+        if isinstance(stmt,ast.FunctionDef):
+            for defaults in (stmt.args.defaults,stmt.args.kw_defaults):
+                for i,arg in enumerate(defaults):
+                    if isinstance(arg,ast.Name) and arg.id in literals:
+                        defaults[i] = literals[arg.id]
+        elif isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
+            literals[stmt.targets[0].id] = stmt.value
     for node in ast.walk(tree):
         if isinstance(node,(ast.ClassDef,ast.Global,ast.Nonlocal,ast.AsyncFunctionDef)):
             raise ValueError('use simple functions and local variables')
@@ -314,6 +333,21 @@ def _compute_request(out):
     return re.match(r'(?i)^\s*(?:SCREEN:\s*)?TOOL:\s*python\b', out)
 
 
+def _tool_reply(text):
+    """Recover one complete Python request from final text only, never from reasoning."""
+    if not re.search(r'(?im)^\s*TOOL:\s*python\b|<tool_call>',text):
+        return text
+    if not _compute_request(text) and re.search(r'(?im)^ACT:\s*\w+',text):
+        return text
+    if '<tool_call>' in text:
+        call = re.fullmatch(r'(?:TOOL:\s*python\s*)?<tool_call>\s*<function=python>\s*'
+                            r'<parameter=code>\s*(.*?)\s*</parameter>\s*</function>\s*</tool_call>',text.strip(),re.S)
+        if call and '<tool_call>' not in call[1] and '</parameter>' not in call[1]:
+            return 'TOOL: python\n'+call[1]
+        return 'TOOL: python'
+    return text if _compute_request(text) else 'TOOL: python'
+
+
 class _GridPlan(str):
     """Carry typed actions on the originating future, never parse actions from stdout."""
     policy = pending = None
@@ -350,6 +384,8 @@ class _GridPlan(str):
 def _compute(convo, out, settled=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
+    if not code:
+        return 'No executable code received. Reply exactly as plain text, beginning with these two lines:\nTOOL: python\nprint(moves[-1:])\nThen your actual Python. No XML, SCREEN or ACT.'
     if code.startswith(chr(96)*3):
         match = re.fullmatch(r'\x60{3}(?:python|py)?\s*\n(.*?)\n\x60{3}',code,re.S|re.I)
         if not match:
@@ -370,6 +406,7 @@ def _compute(convo, out, settled=None):
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
+                boundaries=list(convo.reader.boundaries) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
     try:
@@ -418,6 +455,8 @@ class CoachConvo:
 
     @staticmethod
     def assistant(out, thought):
+        if out.strip()=='TOOL: python':
+            return {'role':'assistant','content':'Invalid Python request. No code executed.'}
         a = {'role': 'assistant', 'content': out}
         if thought and CONVO_THINK_IN_CONTENT:
             a['content'] = '<think>\n' + thought + '\n</think>\n\n' + out
@@ -618,6 +657,8 @@ class FlashNextBackend:
         COACH_STATS['think_chars'] += len(thought)
         COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
+        if convo.snapshot and convo.coding:
+            out = _tool_reply(out)
         if convo.snapshot and _compute_request(out):
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _compute(convo, out))
@@ -648,11 +689,23 @@ class FlashNextBackend:
                 ch2, u = {}, {}
             reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
             COACH_STATS['think_chars'] += len(reasoning)
+            if convo.coding:
+                final = _tool_reply(final)
             delivered = None
             if ch2.get('finish_reason') == 'length' or not final or (_compute_request(final) and not retry):
                 convo.tool_error = 'Incomplete tool follow-up. No action ran. Try one probe or a shorter model.'
                 final = 'SCREEN: Incomplete post-tool reply; no action sent.\nPLAN: Retry with a shorter final answer.'
             elif retry and _compute_request(final):
+                # Share a literal path only for an immediate correction on this same snapshot.
+                if re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
+                    path = re.search(r'(?m)^path[ \t]*=[ \t]*(\[[^\n]+\])[ \t]*$',out)
+                    if path:
+                        try:
+                            literal = _ast.literal_eval(path[1])
+                        except (SyntaxError,ValueError,RecursionError):
+                            literal = None
+                        if isinstance(literal,list) and 0<len(literal)<=24:
+                            final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
                 delivered = _compute(convo,final)
                 if not isinstance(delivered,_GridPlan):
                     convo.tool_error = 'Python retry, nothing sent: '+delivered[:500]
@@ -694,8 +747,8 @@ class FlashNextBackend:
                             and call.func.id=='play' and len(call.args)==1 and not call.keywords):
                         raise ValueError
                     moves = _ast.literal_eval(call.args[0])
-                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=12 or not convo.probe_board:
-                        raise ValueError('Expected 1..12 moves and a visible board.')
+                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=24 or not convo.probe_board:
+                        raise ValueError('Expected 1..24 moves and a visible board.')
                     first = list(moves[0]) if isinstance(moves[0],tuple) else moves[0]
                     note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
                     return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
@@ -1907,19 +1960,23 @@ TURN-BASED / GRID GAMES: read the HUD first (battery, energy, steps, health, flo
 SYSTEM_ACT = SYSTEM_ACT + _TB_TIP
 SYSTEM_PLAN = SYSTEM_PLAN + _TB_TIP
 
-TURN_TOOLS = '''Settled turns. Use one ACT or TOOL: python. Keep CODE: none. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation omit all fields and start your reply exactly like this:
+TOOL: python
+print(moves[-1:])
+Continue with plain Python. No XML. Only definitions survive; reassign local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) computes boards. Without predictions only the first move runs. Execution stops on mismatch.
 For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Only plain defs persist; put constants in literal defaults.'''
 
-TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Use the built-in BFS, not a greedy repeat or your own queue:
+TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Use built-in BFS with your functions. Example reply after defining them:
+TOOL: python
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
 else:
     p = search(board, actions, step, goal)
     if p and p[0]: play(*p)
-search returns (moves, predicted boards) up to 12 steps. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. Search after you explain discrepancies. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
+search returns (moves, predicted boards) up to 24 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. Search after you explain discrepancies. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
 
 # ---- key normalisation -------------------------------------------------------------------------------
 _ALIAS = {
@@ -2807,6 +2864,7 @@ class BoardReader:
         self.history = deque(maxlen=160)
         self.pending = deque(maxlen=3)
         self.moves = deque(maxlen=self.history.maxlen)
+        self.boundaries = deque(maxlen=self.history.maxlen)
         self.comparison = ''
 
     def ingest(self,raw,box,grid):
@@ -2834,12 +2892,39 @@ class BoardReader:
         while before and len(self.history) >= max(1, 24000//max(1,len(before)*len(before[0]))):
             self.history.popleft()
             self.moves.popleft()
+            self.boundaries.popleft()
+        boundary = self._boundary(before, after, expected)
+        self.boundaries.append(boundary)
         self.history.append((cmd,before,after))
         self.moves.append(move)
-        if isinstance(move,tuple) and before and after:
+        if boundary:
+            self.comparison = ''
+        elif isinstance(move,tuple) and before and after:
             mismatch = expected is not None and expected!=after
             note = self.contrast(len(self.history)-1,mismatch)
             self.comparison = note
+
+    def _boundary(self, before, after, expected):
+        # Keep the observation. Only quarantine a likely repopulation of a
+        # sparse board, never a lone relabel, ordinary undo or predicted cascade.
+        if not before or not after or before == after or expected == after:
+            return False
+        reset = any(after == old for _,old,_ in self.history)
+        if not reset and expected is None:
+            return False
+        values = [v for row in before for v in row]
+        bg, count = _collections.Counter(values).most_common(1)[0]
+        if count*2 <= len(values):
+            return False
+        def occupied(b):
+            return {(x,y) for y,row in enumerate(b) for x,v in enumerate(row) if v != bg}
+        new, old = occupied(after), occupied(before)
+        added = new - old
+        if len(added)<2 or 2*len(added)<len(new):
+            return False
+        return (reset and len(new)>len(old)) or (expected is not None and
+                len(new)>len(occupied(expected)) and len(new-occupied(expected))>=2 and
+                any(before[y][x]!=after[y][x] for x,y in old))
 
     def contrast(self,index,mismatch):
         # Align by the action, compare the UNION of affected offsets. A cell
@@ -2862,7 +2947,7 @@ class BoardReader:
             return ''
         other = None
         for j in range(index-1,-1,-1):
-            if not isinstance(self.moves[j],tuple) or len(self.moves[j])!=2 or sample(j,(0,0))[0]!=key:
+            if self.boundaries[j] or not isinstance(self.moves[j],tuple) or len(self.moves[j])!=2 or sample(j,(0,0))[0]!=key:
                 continue
             old = effect(j)
             if old==now and not mismatch:
@@ -2917,6 +3002,7 @@ class BoardReader:
             self.tiles.clear()
             self.history.clear()
             self.moves.clear()
+            self.boundaries.clear()
             self.comparison = ''
             self.shape = shape
         h,w = shape
@@ -2934,7 +3020,10 @@ class BoardReader:
                     l,t,r,b = (round(p*n) for p,n in zip(bounds,image.size*2))
                     dx,dy = (r-l)//8,(b-t)//8
                     tile = image.crop((l-dx,t-dy,r+dx,b+dy))
-                    mask = np.abs(np.asarray(tile)-bg).max(2)>18
+                    # A margin outside the board can itself contrast with the board.
+                    # Reject weak surrounding bands relative to the sprite, not its hue.
+                    distance = np.abs(np.asarray(tile)-bg).max(2)
+                    mask = distance>max(18, .4*np.median(distance[dy:dy+b-t,dx:dx+r-l]))
                     def central(axis):
                         indices = np.flatnonzero(mask.mean(axis)>.35)
                         return max(np.split(indices,np.flatnonzero(np.diff(indices)>1)+1),key=len)
@@ -3061,7 +3150,7 @@ class TurnExperience:
                 effect += '; similar patches ' + ', '.join(matches[:4])
         self.path.append((state,now,cmd,effect))
         short = cmd if len(cmd)<=96 else cmd[:38]+' ... '+cmd[-50:]
-        lines = [f'SDK accepted: {short}. Observed over this interval: {effect}.']
+        lines = [f'SDK accepted: {short}. Approximate visual changes (not a full ID diff): {effect}.']
         if not len(changed) and same(state,now):
             if re.fullmatch(r'wait(?: \d+)?',cmd):
                 lines.append('Waiting left this board unchanged. Unless a timer or animation matters, '
@@ -3887,6 +3976,18 @@ class QwenAgent:
         entry = {'t': el, 'cmd': cmd, 'tool': action.tool, 'change': None, 'active': 0.0, 'key': skey if ops else None,
                  'ops': ops if self.mode in ('act', 'repeat') and ops else None,
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
+        entry['source'] = ('Python' if self.search_plan is not None else 'Coach' if turn else
+                           'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
+        if turn and self.plan_grid:
+            targets = []
+            for op in ops:
+                if op['op'] in ('click','clicks','drag'):
+                    for xy in ([op['xy'],op['xy2']] if op['op']=='drag' else [op['xy']]):
+                        cell = tuple(next((i for i,(l,r) in enumerate(zip(axis,axis[1:]))
+                                           if l<=v/999<r),None) for axis,v in zip(self.plan_grid,xy))
+                        targets.append('outside grid' if None in cell else str(cell))
+            if targets:
+                entry['target_cells'] = ' mapped to '+','.join(targets)
         self.log.append(entry)
         if (turn and ops and ops[0]['op'] in ('click', 'drag')
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
@@ -4001,7 +4102,7 @@ class QwenAgent:
             ch = 'not seen yet' if e['change'] is None else f"{100 * e['change']:.1f}%"
             if receipts:
                 state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
-                rows.append(f"  {e['t']:.2f}s {e['cmd'][:90]} / {e['tool']} {state} "
+                rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
                             f"frame={e.get('run_frame')} observed change={ch}")
                 continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
@@ -4073,7 +4174,7 @@ class QwenAgent:
             text.append('WARNING: ' + w)
         turns = self.turn_hold and not (self.ctl and self.ctl.on)
         if turns:
-            t = f'MODE turns: {self.turn_moves} moves so far. Only your submitted moves run. Check SDK receipts.'
+            t = f'MODE turns: {self.turn_moves} moves so far. Check input sources: Actor actions are not your Python plan.'
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
@@ -4158,7 +4259,7 @@ class QwenAgent:
             xs, ys = self.plan_grid
             _board_overlay(now, xs, ys)
             text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
-                     'For mouse turns ACT: cell c r clicks center; pixel clicks and keyboard controls unchanged.')
+                     'For board targets write ACT: cell c r. Never use click with cell indices. click X Y uses 0..999 screen units.')
             # Opening gestures may have a different meaning before a board is visible.
             controls = str(info.get('controls', ''))
             skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
@@ -4340,11 +4441,11 @@ class QwenAgent:
         held = getattr(obs,'held',None) or {}
         crop = self.turn_reference[1]
         remaining = (getattr(obs,'info',None) or {}).get('remaining_s')
-        if plan.policy and (el>=598 or remaining is not None and float(remaining)<=2):
+        if el>=598 or remaining is not None and float(remaining)<=2:
             reason = 'game budget exhausted'
         elif plan.policy and self.ctl and self.ctl.on:
             reason = 'live controller took control'
-        elif plan.policy and receipt.get('dropped'):
+        elif receipt.get('dropped'):
             reason = 'SDK dropped input'
         elif plan.policy and plan.pending is not None and not plan.pending.done():
             return True
@@ -4405,6 +4506,7 @@ class QwenAgent:
                             state.reader = copy.copy(self.convo.reader)
                             state.reader.history = state.reader.history.copy()
                             state.reader.moves = state.reader.moves.copy()
+                            state.reader.boundaries = state.reader.boundaries.copy()
                             state.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                             state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
                             plan.pending = BACKGROUND_COACH.pool.submit(
