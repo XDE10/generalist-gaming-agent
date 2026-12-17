@@ -267,7 +267,7 @@ def search(start,actions,transition,goal):
     emit('No path found within 24 steps under this model. Recheck rules or try a subgoal.')
     return None
 
-ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
+ns = dict(__builtins__=safe,mem={},objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
@@ -381,7 +381,26 @@ try:
         env = {k:ns[k] for k in reserved}
         for src in library.values():
             exec(compile(src,'retained','exec'),env)
+        # Keep only bounded literal data. The parent never evaluates worker state.
+        def snapshot(fn):
+            return fn.__defaults__,fn.__kwdefaults__,vars(fn)
+        if payload.get('memory'):
+            data,states = ast.literal_eval(payload['memory'])
+            env['mem'].update(data)
+            for key,(args,kwargs,attrs) in states.items():
+                fn = env[key]
+                fn.__defaults__,fn.__kwdefaults__ = args,kwargs
+                vars(fn).update(attrs)
         action = env[name]([row[:] for row in payload['board']])
+        if action is not None or plan:
+            states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
+            memory = repr((env['mem'],states))
+            if len(memory)>32768:
+                raise ValueError('repeat memory exceeds 32K characters')
+            try:
+                if ast.literal_eval(memory)!=(env['mem'],states): raise ValueError()
+            except (SyntaxError,ValueError,TypeError,RecursionError):
+                raise ValueError('repeat memory needs small acyclic literal data')
         if action is not None:
             play([action])
         if len(plan)>1:
@@ -390,7 +409,7 @@ try:
             emit('Policy returned None; hand back to Coach.')
     if len(json.dumps(plan))>65536:
         raise ValueError('plan too large')
-    print(json.dumps([output[:1500] or 'No output; use print or result.', library, plan, name]))
+    print(json.dumps([output[:1500] or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])))
 except Exception as exc:
     where = [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
     print(json.dumps([f'{type(exc).__name__} at line {where[-1] if where else getattr(exc,"lineno","?")}: {str(exc)[:300]}',None,[],None]))
@@ -464,7 +483,7 @@ def _tool_reply(text):
 
 class _GridPlan(str):
     """Carry typed actions on the originating future, never parse actions from stdout."""
-    policy = pending = None
+    policy = pending = memory = None
 
     def __new__(cls, plan, grid, board, note):
         steps = []
@@ -495,7 +514,7 @@ class _GridPlan(str):
         return obj
 
 
-def _compute(convo, out, settled=None):
+def _compute(convo, out, settled=None, memory=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if not code:
@@ -516,7 +535,7 @@ def _compute(convo, out, settled=None):
     if board is None:
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
-    data = dict(size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+    data = dict(memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
@@ -531,7 +550,7 @@ def _compute(convo, out, settled=None):
         if run.returncode:
             cause = 'CPU time limit' if sys.platform.startswith('linux') and run.returncode == -24 else 'worker exit '+str(run.returncode)
             return 'Compute stopped: '+cause+'. No action sent; prior helpers unchanged.'
-        answer, library, plan, policy = json.loads(run.stdout)
+        answer, library, plan, policy, *state = json.loads(run.stdout)
     except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
     if policy and not convo.repeat_allowed:
@@ -544,6 +563,7 @@ def _compute(convo, out, settled=None):
         try:
             proposal = _GridPlan(plan,grid,board,answer[:300])
             proposal.policy = policy
+            proposal.memory = state[0] if state else None
             return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
@@ -2071,7 +2091,7 @@ TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based 
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
-For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small literal constants. Each call rebuilds functions. Mutable defaults and attributes RESET. Recompute from b, recent moves and history. Use play for verified paths.'''
+For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
 
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -4650,7 +4670,7 @@ class QwenAgent:
                         plan.pending = None
                         if (isinstance(proposal,_GridPlan) and proposal.policy==plan.policy
                                 and proposal.start==cur):
-                            plan.start, plan.steps = cur, proposal.steps
+                            plan.start, plan.steps, plan.memory = cur, proposal.steps, proposal.memory
                             self.turn_ops = [plan.steps[0][0]]
                             self.search_report.append('Recomputed first action on current board.')
                         else:
@@ -4696,7 +4716,7 @@ class QwenAgent:
                             state.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                             state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
                             plan.pending = BACKGROUND_COACH.pool.submit(
-                                _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
+                                _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory)
                             return True
                     self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     reader = self.convo.reader
@@ -4715,6 +4735,7 @@ class QwenAgent:
                         elif (cur,proposal.steps[0][0]) in plan.recent:
                             reason = 'repeated board and same action'
                         else:
+                            plan.memory = proposal.memory
                             plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
                             self.turn_ops = [plan.steps[0][0]]
                     else:
