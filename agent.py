@@ -341,7 +341,21 @@ try:
                 if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
                     literals[key] = stmt.value
             except (ValueError,TypeError):
-                pass
+                # Keep small derived constant tables for repeat. Never capture observations
+                # or execute the original expression again on subsequent boards.
+                if not (policy and key.isupper() and key in ns and key not in reserved and key not in safe
+                        and type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256):
+                    continue
+                expr = compile(ast.Expression(stmt.value),'table','eval')
+                names = globals_used(expr) | {op.argval for op in dis.get_instructions(expr) if op.opname=='LOAD_NAME'}
+                if names - literals.keys() - {'range','len','tuple','list','dict'}:
+                    continue
+                try:
+                    value = repr(ns[key])
+                    if len(value)<=2048 and ast.literal_eval(value)==ns[key]:
+                        literals[key] = ast.parse(value,mode='eval').body
+                except (SyntaxError,ValueError,TypeError,RecursionError):
+                    pass
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
