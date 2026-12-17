@@ -573,6 +573,10 @@ class _Batch(str):
     pass
 
 
+class _Install(str):
+    """Validated source, not tool stdout. Recheck against current frames at handoff."""
+
+
 def _run_calls(convo,out):
     if not isinstance(out,_Batch):
         return _compute(convo,out)
@@ -584,7 +588,7 @@ def _run_calls(convo,out):
             return 'Batch or time limit reached. Remaining calls not run.'
         result = _compute(convo,'TOOL: python\n'+src)
         out.batch[j] = (src,str(result))
-        if isinstance(result,_GridPlan):
+        if isinstance(result,(_GridPlan,_Install)):
             return result
     return result
 
@@ -654,6 +658,25 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         im = Image.open(io.BytesIO(buf)).convert('RGB')
         return im.crop(box) if box else im
     frame = raw(now) if current is None else current
+    if settled is None and re.search(r'(?m)^install\s*\(',code):
+        if getattr(convo,'guide',None)!='live':
+            return 'install is only available in live mode.'
+        try:
+            body = _ast.parse(code).body
+        except SyntaxError as exc:
+            return f'Install rejected: line {exc.lineno}: {exc.msg}'
+        if (len(body)!=2 or not isinstance(body[0],_ast.FunctionDef) or body[0].decorator_list
+                or body[0].name!='control' or not isinstance(body[1],_ast.Expr)
+                or _ast.unparse(body[1].value)!='install(control)'):
+            return 'Install rejected: submit only def control(s) then install(control) in a separate Python call.'
+        src = _ast.get_source_segment(code,body[0])
+        fn, error = ctl_compile(src)
+        if fn is not None:
+            tr = CtlTracker()
+            view = ctl_view(frame)
+            tr.sources = [(view,frame,None)]
+            error = ctl_trial(fn,src,[(0.,view)],tr)
+        return 'Install rejected: '+error if error else _Install(src)
     board = settled
     if board is None:
         convo.reader.ingest(raw,box,grid)
@@ -1030,7 +1053,7 @@ class FlashNextBackend:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
-            if isinstance(answer,_GridPlan):
+            if isinstance(answer,(_GridPlan,_Install)):
                 convo.add(user,out,thought,size)
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
@@ -1051,7 +1074,11 @@ class FlashNextBackend:
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
-                if retry and not convo.repeat_allowed:
+                if not planning and convo.guide=='live' and follow_cap>=384:
+                    retry = True
+                    instruction = ('Use the result to submit a complete def control(s) then install(control) '
+                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
                 if retry and convo.repeat_allowed and attempt:
@@ -1096,19 +1123,20 @@ class FlashNextBackend:
                         if isinstance(literal,list) and 0<len(literal)<=64:
                             final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
                 delivered = _run_calls(convo,final)
-                if isinstance(delivered,_GridPlan):
+                if isinstance(delivered,(_GridPlan,_Install)):
                     convo.add(follow, final, reasoning, final_size)
                     break
-                if attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size)
                     if re.search(r'\brepeat\s*\(',final):
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
                     elif repeat_issue:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
-                    convo.tool_error = (repeat_issue or 'Python returned no plan: '+delivered[:700])+' Nothing sent.'
+                    failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
+                    convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
                     if convo.repeat_allowed:
                         convo.tool_error += ' Use prior results where still valid. Execute a probe or submit a policy before further tuning.'
-                    delivered = 'SCREEN: Python did not submit a plan.'
+                    delivered = 'SCREEN: Python did not submit a plan.' if planning else 'SCREEN: No controller installed.'
                     break
                 body = dict(body,messages=request['messages'])
                 user,out,thought,size,answer = follow,final,reasoning,final_size,delivered
@@ -2226,6 +2254,11 @@ class Controller:
                 'If tracking failed, revise the detector from this evidence and keep working logic.')
         self.inspection = note, pair.resize((640,320), Image.NEAREST)
 
+    def blind(self, count=30):
+        recent = list(self.trace)[-count:]
+        return (len(recent)==count and bool(recent[0][0]) and
+                all(cmd==recent[0][0] and seen and not any(seen.values()) for cmd,seen in recent))
+
     def status(self, el):
         """For the coach: running / paused, what each query found in the recent calls, what was sent."""
         if self.on:
@@ -2236,6 +2269,8 @@ class Controller:
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
+        if self.on and self.blind():
+            out.append('30 identical commands with zero recorded blob hits. Check actual progress; repair targeting if stuck.')
         if self.trace:
             hits, total = _collections.Counter(), _collections.Counter()
             for _, seen in self.trace:
@@ -2274,7 +2309,7 @@ def coach_reads_menu(notes):
 
 
 CTL_COACH = '''LIVE. MODE: live. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, control(s) can use only s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over submit CODE: followed by a fenced Python def control(s). It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+Use short timed sequences for repeatable timing. For steady rhythms, control(s) can use only s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track. s.mem persists, s.t seconds, math and random available.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
@@ -4460,6 +4495,8 @@ class QwenAgent:
             # A plan made at the old cadence can still be due on the same frame as a new controller.
             if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
                 need_plan = False
+            if self.ctl.blind() and not self.ctl.blind(31):
+                need_plan = True
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused)
 
@@ -5317,6 +5354,12 @@ class QwenAgent:
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
             return
+        if isinstance(out,_Install):
+            if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
+                self._missed('Controller not installed: no longer live.')
+            else:
+                self._install_controller(str(out))
+            return
         if isinstance(out,_GridPlan):
             if self.ctl and self.ctl.on:
                 self.unsent = 'Python plan not sent: controller owns input.'
@@ -5498,7 +5541,6 @@ class QwenAgent:
         if rest is None:
             return
         head = rest.strip().lower()
-        el = self.last_elapsed
         if 'def control' not in rest:
             if head.startswith('keep') and self.ctl is not None:
                 self._ctl_resume()
@@ -5506,13 +5548,16 @@ class QwenAgent:
                     self._missed('CODE keep not resumed: screen still frozen.')
             elif head in ('none','no','stop','n/a','-'):
                 if self.ctl is not None:
-                    self._ctl_stop('the coach said none', el)
+                    self._ctl_stop('the coach said none', self.last_elapsed)
                     self.ctl = None
             elif head:
                 why = 'no controller to keep' if head.startswith('keep') else 'missing def control(s)'
                 self._missed(f'Unparsed CODE ({why}): {rest.strip()[:220]!r}')
             return
-        code = ctl_source(rest)
+        self._install_controller(ctl_source(rest))
+
+    def _install_controller(self, code):
+        el = self.last_elapsed
         fn, err = ctl_compile(code)
         if fn is not None and (self.ctl is None or self.ctl.src != code):
             self._flush_controller()
@@ -5520,7 +5565,7 @@ class QwenAgent:
             if t_err:
                 fn, err = None, t_err
         if fn is None:
-            self._missed(f'CODE never installed ({err}): {rest.strip()[:220]!r}')
+            self._missed(f'CODE never installed ({err}): {code[:220]!r}')
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
         if self.ctl is not None and self.ctl.src == code:
