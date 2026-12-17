@@ -93,6 +93,19 @@ modules = dict(collections='deque Counter defaultdict',heapq='heappush heappop h
                itertools='product combinations permutations chain count',math='sqrt hypot sin cos atan2 floor ceil pi inf dist')
 api = {name:SimpleNamespace(**{k:getattr(globals()[name],k) for k in attrs.split()})
        for name,attrs in modules.items()}
+# No game rules: report queues exhausted after a single expansion.
+class ObservedQueue(collections.deque):
+    single = 0
+    def popleft(self):
+        item = super().popleft()
+        if not hasattr(self,'single_pop'):
+            self.single_pop = not self
+            ObservedQueue.single += int(self.single_pop)
+        elif self.single_pop:
+            self.single_pop = False
+            ObservedQueue.single -= 1
+        return item
+api['collections'].deque = ObservedQueue
 def load(name, globals=None, locals=None, fromlist=(), level=0):
     if level or name not in api:
         raise ImportError('use collections, heapq, itertools or math')
@@ -100,7 +113,7 @@ def load(name, globals=None, locals=None, fromlist=(), level=0):
 safe = {k:getattr(builtins,k) for k in ('abs all any bool dict divmod enumerate filter float frozenset int '
         'isinstance len list map max min next range reversed round set slice sorted str sum tuple zip '
         'ValueError IndexError KeyError TypeError').split()}
-safe.update(print=emit, __import__=load)
+safe.update(print=emit, __import__=load, type=lambda obj: type(obj))
 MAX_PATH = 24
 plan = []
 policy = []
@@ -108,7 +121,19 @@ def repeat(fn):
     if not payload['board'] or policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
-def play(actions, predictions=()):
+def play(actions, predictions=(), *, start=None, render=None):
+    # A custom solver must map its own state back to observable IDs.
+    if start is not None or render is not None:
+        if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
+            raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
+        if not isinstance(actions,(list,tuple)) or not 1<=len(actions)<=MAX_PATH:
+            raise ValueError('need 1..24 actions')
+        step, predictions, state = predictions, [], start
+        for a in actions:
+            state = step(state,a)
+            if state is None:
+                raise ValueError('unknown transition at move '+str(len(predictions)+1))
+            predictions.append(freeze(render(state)))
     if callable(predictions) and isinstance(actions,(list,tuple)):
         step, predictions, state = predictions, [], freeze(payload['board'])
         for a in actions[:MAX_PATH]:
@@ -186,6 +211,10 @@ def search(start,actions,transition,goal):
     queue = collections.deque([(start,0)])
     fixed = None if callable(actions) else tuple(actions)
     trials = 0
+    def stats():
+        emit('BFS: visited',len(parent),'tried',trials,'first action',str(first)[:80],
+             'root candidates',root,'new successors',children)
+    first, root, children = None, 0, 0
     solved = goal(list(map(list,start)))
     while queue:
         state,depth = queue.popleft()
@@ -195,13 +224,18 @@ def search(start,actions,transition,goal):
                 boards.append(list(map(list,state)))
                 state,a = parent[state]
                 path.append(a)
+            stats()
             emit('search found',len(path),'moves')
             return path[::-1],boards[::-1]
         if depth>=MAX_PATH:
             continue
         for a in (actions(list(map(list,state))) if fixed is None else fixed):
+            if depth==0:
+                if not root: first = a
+                root += 1
             trials += 1
             if trials>48000 or len(parent)>=12000:
+                stats()
                 emit('Search budget reached; reduce branching. No impossibility proved.')
                 return None
             if not (isinstance(a,str) or isinstance(a,(tuple,list)) and len(a) in (2,4) and
@@ -211,12 +245,14 @@ def search(start,actions,transition,goal):
             a = tuple(a) if isinstance(a,list) else a
             nxt = advance(transition,state,a)
             if nxt is not None and nxt not in parent:
+                if not depth: children += 1
                 parent[nxt] = state,a
                 if goal(list(map(list,nxt))):
                     solved = True
                     queue.appendleft((nxt,depth+1))
                     break
                 queue.append((nxt,depth+1))
+    stats()
     emit('No path found within 24 steps under this model. Recheck rules or try a subgoal.')
     return None
 
@@ -270,10 +306,23 @@ try:
     tree = ast.parse(text)
     validate(tree)
     exec(compile(tree,'compute','exec'),ns)
+    if ObservedQueue.single and not plan and not policy:
+        output = ('Queue(s) with just one popleft: '+str(ObservedQueue.single)+
+                  '. If searching, check the first action shape and legal successors.\n'+output)
     if 'result' in ns:
         emit(ns['result'])
     imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
     saved = {}
+    literals = {}
+    for stmt in tree.body:
+        if isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
+            key = stmt.targets[0].id
+            try:
+                value = ast.literal_eval(stmt.value)
+                if key.isupper() and key not in reserved and len(repr(value))<=2048 and value==ns.get(key):
+                    literals[key] = stmt.value
+            except (ValueError,TypeError):
+                pass
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
@@ -281,6 +330,11 @@ try:
             emit('Not retained: reserved or long name',fn.name)
             continue
         used = globals_used(symtable.symtable(ast.unparse(fn),'fn','exec'))
+        # Bind only referenced constant literals, never a board or a computed plan.
+        for key in sorted(used & literals.keys()):
+            if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
+                fn.args.kwonlyargs.append(ast.arg(arg=key))
+                fn.args.kw_defaults.append(literals[key])
         deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
         source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
         saved[fn.name] = source
@@ -2011,16 +2065,16 @@ SYSTEM_PLAN = SYSTEM_PLAN + _TB_TIP
 TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Only definitions survive; reassign local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
-play([a]) probes once. play(path,step) computes boards. Without predictions only the first move runs. Execution stops on mismatch.
-For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Only plain defs persist; put constants in literal defaults.'''
+play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
+For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small UPPERCASE literal constants. Pass changing data explicitly.'''
 
-TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Use built-in BFS with your functions. Example code after defining them:
+TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
 else:
     p = search(board, actions, step, goal)
     if p and p[0]: play(*p)
-search returns (moves, predicted boards) up to 24 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. Search after you explain discrepancies. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
+search returns (moves, predicted boards) up to 24 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
 
 # ---- key normalisation -------------------------------------------------------------------------------
 _ALIAS = {
@@ -3667,7 +3721,7 @@ class QwenAgent:
         self.turn_before = self.turn_window = self.plan_box = None
         self.plan_grid = self.board_cache = None
         self.turn_experience = TurnExperience()
-        self.skip_direction = None
+        self.opening_drag = self.skip_direction = None
         self.unsent = self.turn_reference = None
         self.convo = CoachConvo()
         self.search_plan = None
@@ -3986,12 +4040,19 @@ class QwenAgent:
 
     def _send(self, ops, W, H, el, skey):
         turn = self.mode == 'turn'
-        if self.skip_direction:
+        opening = False
+        if self.opening_drag or self.skip_direction:
             for op in ops:
                 if op['op'] != 'drag':
                     continue
                 dx, dy = (u-x for u,x in zip(op['xy2'],op['xy']))
                 direction = ('right' if dx>0 else 'left') if abs(dx)>abs(dy) else ('down' if dy>0 else 'up')
+                if (dx or dy) and direction == self.opening_drag and not self.skip_direction:
+                    opening = True
+                    if len(ops)>1 or (turn and self.turn_ops):
+                        self.unsent = 'Not sent: isolate potential skip gesture. '+fmt_program(ops+(self.turn_ops or []))
+                        if turn: self.turn_ops = None
+                        return Action('skip')
                 if (dx or dy) and direction == self.skip_direction:
                     rest = self.turn_ops if turn and self.turn_ops else []
                     self.unsent = f'Not sent (controls: {direction} skips without credit): ' + fmt_program(ops+rest)
@@ -4041,6 +4102,11 @@ class QwenAgent:
             if self.search_plan is None and self.plan_grid and not self.turn_experience.pending:
                 self.ordinary_before = self.frames[-1][1], self.plan_grid, self.fbox
             self.turn_experience.sent(entry, self.frames[-1][1], self.plan_grid, self.fbox)
+        if opening and not turn and self.mode in ('act','repeat','unstick') and action.tool!='skip':
+            # A title gesture can become a skip. Observe the settled result before another action.
+            self.turn_hold, self.turn_ops, self.turn_t = True, None, el
+            self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
+            self.coach_reply_can_act = False
         self.next_entry = entry
         return action
 
@@ -4208,6 +4274,10 @@ class QwenAgent:
             text.append(self._journal_text(el))
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
+        if not self.convo.turns:
+            text.append('Choose MODE from brief, controls and gameplay, not title animation. '
+                        'Limited mouse moves favor turns. Autonomous waves or speed favor live even on a grid. '
+                        'If unclear, observe a safe probe before committing.')
         text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
             text.append(self.ignored)
@@ -4298,18 +4368,21 @@ class QwenAgent:
             text.append(note)
             imgs.append((el, pair))
         text = '\n'.join(text)
-        self.skip_direction = None
+        controls = str(info.get('controls', ''))
+        skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
+                         r'\b(?:do not count|no points|no credit)\b', controls, re.I)
+        self.opening_drag = skip[1].lower() if skip else None
+        self.skip_direction = self.opening_drag if self.plan_grid else None
+        if skip and not self.plan_grid:
+            text += ('\nA navigation gesture can skip without credit. Check NOW. For a static page '
+                     'use MODE: turns and only one explicitly requested gesture. Wait through transitions.')
         if self.plan_grid:
             xs, ys = self.plan_grid
             _board_overlay(now, xs, ys)
             text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
                      'For board targets write ACT: cell c r. Never use click with cell indices. click X Y uses 0..999 screen units.')
             # Opening gestures may have a different meaning before a board is visible.
-            controls = str(info.get('controls', ''))
-            skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
-                             r'\b(?:do not count|no points|no credit)\b', controls, re.I)
             if skip:
-                self.skip_direction = skip[1].lower()
                 text += (f'\nControls: do not drag {self.skip_direction} to skip. Skips earn no credit. '
                          'After solving, wait for automatic advance before any navigation.')
             if self.turn_hold:
