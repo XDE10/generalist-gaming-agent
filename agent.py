@@ -333,6 +333,52 @@ def _compute_request(out):
     return re.match(r'(?i)^\s*(?:SCREEN:\s*)?TOOL:\s*python\b', out)
 
 
+_PY_TOOL = dict(type='function',function=dict(name='python',
+    description='Run Python on this observation. Pass only Python source as code. Do not combine with ACT.',
+    parameters=dict(type='object',properties=dict(code=dict(type='string')),required=['code'])))
+
+
+def _tool_messages(messages):
+    # Keep trim accounting in complete user/answer pairs. Render tool exchanges only on the wire.
+    result = []
+    for i,msg in enumerate(messages):
+        text = msg.get('content')
+        if msg['role']=='user' and isinstance(text,str) and text.startswith('Python observation') and result and result[-1]['role']=='tool':
+            result[-1]['content'] = text
+            continue
+        if msg['role']=='assistant' and i+1<len(messages) and isinstance(text,str):
+            thought,marker,out = text.partition('</think>')
+            out = out if marker else text
+            match = _compute_request(out)
+            if match and out[match.end():].strip():
+                import hashlib
+                code = out[match.end():].strip()
+                uid = 'call_'+hashlib.sha256(code.encode()).hexdigest()[:16]
+                call = dict(id=uid,type='function',function=dict(name='python',arguments=json.dumps(dict(code=code))))
+                result.append(dict(msg,content=thought+marker if marker else '',tool_calls=[call]))
+                result.append(dict(role='tool',tool_call_id=uid,content='See the next observation for actual execution.'))
+                continue
+        result.append(msg)
+    return result
+
+
+def _native_reply(msg, text):
+    calls = msg.get('tool_calls')
+    if not calls:
+        return _tool_reply(text.removesuffix('<|im_end|>').strip())
+    try:
+        if len(calls)==1 and not re.search(r'(?im)^ACT:',text):
+            fn = calls[0]['function']
+            args = fn['arguments']
+            if isinstance(args,str):
+                args = json.loads(args)
+            if fn['name']=='python' and set(args)=={'code'} and isinstance(args['code'],str):
+                return 'TOOL: python\n'+args['code']
+    except (TypeError,ValueError,KeyError,IndexError):
+        pass
+    return 'TOOL: python'
+
+
 def _tool_reply(text):
     """Recover one complete Python request from final text only, never from reasoning."""
     if not re.search(r'(?im)^\s*TOOL:\s*python\b|<tool_call>',text):
@@ -385,7 +431,7 @@ def _compute(convo, out, settled=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if not code:
-        return 'No executable code received. Reply exactly as plain text, beginning with these two lines:\nTOOL: python\nprint(moves[-1:])\nThen your actual Python. No XML, SCREEN or ACT.'
+        return 'No executable code received. Call python once with a nonempty code argument. No other fields.'
     if code.startswith(chr(96)*3):
         match = re.fullmatch(r'\x60{3}(?:python|py)?\s*\n(.*?)\n\x60{3}',code,re.S|re.I)
         if not match:
@@ -413,7 +459,7 @@ def _compute(convo, out, settled=None):
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
               env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
-              timeout=1.5,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+              timeout=3 if convo.deep else 1.5,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         answer, library, plan, policy = json.loads(run.stdout)
     except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
@@ -575,6 +621,8 @@ class FlashNextBackend:
             left = deadline-time.monotonic()
             if left <= 1:
                 raise TimeoutError('No time for another Coach call')
+            if convo.snapshot:
+                request = dict(request,tools=[_PY_TOOL],messages=_tool_messages(request['messages']),skip_special_tokens=False)
             return self._post_full(request, min(timeout,left))
         if convo.deep:
             budget = allowance(SEARCH_TOKENS+2200)
@@ -657,8 +705,8 @@ class FlashNextBackend:
         COACH_STATS['think_chars'] += len(thought)
         COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
-        if convo.snapshot and convo.coding:
-            out = _tool_reply(out)
+        if convo.snapshot:
+            out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _compute(convo, out))
@@ -673,7 +721,7 @@ class FlashNextBackend:
             follow_cap = total - repair_reserve
             retry = convo.coding and follow_cap >= 384
             instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
-                           'TOOL: python ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
+                           'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                            'One reply before the next observation. If no measured move yet, just play([a]). Reuse valid functions. Nothing sent.' if retry else
                            'Give a final SCREEN: answer through ACT/CODE. No further tools. '
                            'Check predictions against the next observed result; use only verified steps.')
@@ -689,8 +737,7 @@ class FlashNextBackend:
                 ch2, u = {}, {}
             reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
             COACH_STATS['think_chars'] += len(reasoning)
-            if convo.coding:
-                final = _tool_reply(final)
+            final = _native_reply(ch2.get('message') or {},final)
             delivered = None
             if ch2.get('finish_reason') == 'length' or not final or (_compute_request(final) and not retry):
                 convo.tool_error = 'Incomplete tool follow-up. No action ran. Try one probe or a shorter model.'
@@ -730,6 +777,7 @@ class FlashNextBackend:
                             + '\n\nFinal answer only. Start with SCREEN: and finish through ACT/CODE. No tools.')
             ch2, usage2 = post(fb, 60)
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
+            out = _native_reply(ch2.get('message') or {},out)
             if _compute_request(out):
                 out = 'SCREEN: Final answer required. Python was not run; nothing sent.'
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
@@ -753,7 +801,7 @@ class FlashNextBackend:
                     note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
                     return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
                 except (ValueError,SyntaxError,RecursionError) as exc:
-                    result = str(exc) or 'Use TOOL: python with a defined function for code.'
+                    result = str(exc) or 'Use the python tool with a defined function for code.'
                 convo.tool_error = 'ACT not sent. '+result[:300]
                 return 'SCREEN: Python did not submit a plan.'
         return out
@@ -1946,7 +1994,7 @@ MODE says who plays between your replies. live: the game moves on its own (actio
 This is one conversation for the whole game: your earlier replies and your reasoning are above, and each new message shows what happened since. Build on what you established; change it where the new screenshots contradict it.
 
 {CTL_COACH}
-Choose one format per reply. If tools are offered, you may start with TOOL: python on its own line followed only by computation code. The control(s) restrictions above apply only to CODE.
+Either call the python tool once or answer with the fields below, never both. The control(s) restrictions above apply only to CODE.
 For a final answer use these fields, starting with SCREEN:
 SCREEN: what is on screen now
 SCORE: the score, money or level shown, or ?
@@ -1960,17 +2008,13 @@ TURN-BASED / GRID GAMES: read the HUD first (battery, energy, steps, health, flo
 SYSTEM_ACT = SYSTEM_ACT + _TB_TIP
 SYSTEM_PLAN = SYSTEM_PLAN + _TB_TIP
 
-TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation omit all fields and start your reply exactly like this:
-TOOL: python
-print(moves[-1:])
-Continue with plain Python. No XML. Only definitions survive; reassign local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Only definitions survive; reassign local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) computes boards. Without predictions only the first move runs. Execution stops on mismatch.
 For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Only plain defs persist; put constants in literal defaults.'''
 
-TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Use built-in BFS with your functions. Example reply after defining them:
-TOOL: python
+TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Use built-in BFS with your functions. Example code after defining them:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
 else:
@@ -4305,7 +4349,7 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         if self.convo.snapshot:
-            text += ('\nStart with SCREEN: for a final answer or TOOL: python for computation. '
+            text += ('\nStart with SCREEN: for a final answer or call python for computation. '
                      + ('Inspect before deciding, or submit with play when offered. '
                      if c.coding else 'One read-only computation, then give final answer. ') +
                      'print or set result. rgb(x,y) reads raw NOW (0..999); diff_regions() reports prior vs NOW. '
@@ -4318,7 +4362,7 @@ class QwenAgent:
                     guide = TURN_SEARCH
                 else:
                     guide = ('No measured transition yet. Probe one informative target with ACT: cell c r. '
-                             'For Python start the entire reply with TOOL: python, then code on new lines. Never put Python in ACT.')
+                             'Call python with only code. Never put Python in ACT.')
                 text += '\n' + TURN_TOOLS.format(guide=guide)
             elif c.coding:
                 text += (' Only for a static puzzle, probe with play([a]) where a is a (col,row) click, (col,row,col2,row2) drag or key name. '
@@ -4356,8 +4400,8 @@ class QwenAgent:
             canonical = fmt_program(ops).lower()
             single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
         if self.turn_hold and mode == ['turns'] and not busy and not ops and self.convo.coding:
-            self.convo.tool_error = ('No valid ACT; nothing sent. Start with TOOL: python followed by raw Python '
-                                     'or give ACT: cell c r. Do not use XML or placeholders.')
+            self.convo.tool_error = ('No valid ACT; nothing sent. Call python with code '
+                                     'or give ACT: cell c r. No placeholders.')
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
         if mode and mode[0].startswith('turn') and (mouse or waiting or single) and not busy:
