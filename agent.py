@@ -956,7 +956,26 @@ class FlashNextBackend:
             if reserve is None:
                 reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
             resume_cap = allowance(min(reserve, CONVO_WINDOW - size - 64))
-            if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
+            if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
+                # Native arguments are outside content. Never execute a partial call or batch.
+                if resume_cap>=128:
+                    draft = _native_reply(msg,'')
+                    if not draft.removeprefix('TOOL: python').strip():
+                        draft = str(msg['tool_calls'][0].get('function',{}).get('arguments',''))
+                    draft = draft[:1800] + ('\n...\n'+draft[-600:] if len(draft)>2400 else draft[1800:])
+                    repair = dict(request, max_tokens=resume_cap,
+                                  chat_template_kwargs={'enable_thinking':False},
+                                  messages=request['messages']+[dict(role='user',content=
+                                      'Truncated Python draft, nothing executed. Return ONE shorter complete self-contained python call now. Do not continue mid-code.\n'+draft)])
+                    try:
+                        ch2,u2 = post(repair,60)
+                    except (OSError,TimeoutError):
+                        COACH_STATS['errors'] += 1
+                    else:
+                        COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes',0)+1
+                        text = (ch2.get('message') or {}).get('content') or ''
+                        return thought,text.rpartition('</think>')[-1].strip(),ch2,u2,int(u2.get('prompt_tokens') or 0)+int(u2.get('completion_tokens') or 0)
+            elif ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
                 if not marker:
                     thought = raw.removeprefix('<think>').strip()
                 # Close reasoning only. Preserve partial code/fields byte for byte.
@@ -999,6 +1018,7 @@ class FlashNextBackend:
                 return answer
             # Continue only on a settled board. Reuse the same observation and absolute deadline.
             delivered = None
+            repeat_issue = ''
             for attempt in range(3 if planning else 1):
                 target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
@@ -1015,6 +1035,10 @@ class FlashNextBackend:
                 if retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
+                if retry and convo.repeat_allowed and attempt:
+                    instruction = 'Repeated computations, no move sent. Use the observations, fix any error and play([a]) or repeat(fn) now. Refine after observing the move.'
+                if retry and re.search(r'\brepeat\s*\(',out):
+                    repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
                 request = dict(body, messages=body['messages'] + [
@@ -1058,7 +1082,11 @@ class FlashNextBackend:
                     break
                 if attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size)
-                    convo.tool_error = 'Python retry, nothing sent: '+delivered[:1000]
+                    if re.search(r'\brepeat\s*\(',final):
+                        repeat_issue = 'repeat returned no action: '+delivered[:450]
+                    convo.tool_error = (repeat_issue or 'Python returned no plan: '+delivered[:700])+' Nothing sent.'
+                    if convo.repeat_allowed:
+                        convo.tool_error += ' Use prior results where still valid. Execute a probe or submit a policy before further tuning.'
                     delivered = 'SCREEN: Python did not submit a plan.'
                     break
                 body = dict(body,messages=request['messages'])
@@ -2296,7 +2324,7 @@ TURN_TOOLS = '''Settled board. Python planning has at most 16 CPU seconds per ca
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
-For unpredictable outcomes use repeat(choose): define choose(b) returning one action or None to stop. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
+For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
 Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
@@ -5222,10 +5250,11 @@ class QwenAgent:
                     self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     reader = self.convo.reader
                     seen = next((i for i,(_,b,_) in reversed(list(enumerate(reader.history))) if diff and b==cur),None)
-                    tag = f' returned to board before #{seen}, possible reset' if seen is not None else ''
+                    tag = f' matches board before #{seen}' if seen is not None else ''
                     self.search_report.append(f'#{len(reader.moves)-1} {reader.moves[-1]} ok changes {diff[:5]}{tag}')
                     if not reason and not plan.policy and expected is None and self.turn_ops:
-                        if seen is not None or reader.boundaries[-1] or reader._boundary(plan.start,cur,plan.start):
+                        loop = seen is not None and seen >= len(reader.history)-1-plan.index
+                        if loop or reader.boundaries[-1] or reader._boundary(plan.start,cur,plan.start):
                             reason = 'possible reset or new board'
                         elif self.turn_ops[0]['op'] in ('click','drag'):
                             prior = Image.open(io.BytesIO(plan.previous)).convert('RGB')
