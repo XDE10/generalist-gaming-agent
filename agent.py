@@ -374,11 +374,13 @@ try:
         saved[fn.name] = source
     library = {**old,**saved}
     while True:
-        invalid = {}
+        invalid, links = {}, {}
         for name,src in library.items():
             code = compile(src,'fn','exec')
             local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
-            missing = globals_used(code)-local-library.keys()-safe.keys()-reserved
+            required = globals_used(code)-local-safe.keys()-reserved
+            links[name] = required & library.keys()
+            missing = required-library.keys()
             if missing:
                 invalid[name] = sorted(missing)
         if not invalid: break
@@ -390,8 +392,22 @@ try:
                 del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
     if len(library)>16 or sum(map(len,library.values()))>49152:
-        emit('Helper budget exceeded, new definitions used this turn only.')
-        library = old
+        # Pack complete dependency groups. Keep execution order and bound cyclic graphs.
+        keep = set()
+        roots = [k for k in library if policy and ns.get(k) is policy[0]]
+        for root in roots + list(reversed(saved)) + list(reversed(library)):
+            if root in keep or root not in library:
+                continue
+            group, stack = set(), [root]
+            while stack and len(keep)+len(group)<=16:
+                key = stack.pop()
+                if key not in keep and key not in group:
+                    group.add(key)
+                    stack.extend(links[key])
+            if len(keep)+len(group)<=16 and sum(len(library[k]) for k in keep|group)<=49152:
+                keep.update(group)
+        emit('Helper budget (16 defs/49152 chars), not retained:', ', '.join(k for k in library if k not in keep)[:180])
+        library = {k:v for k,v in library.items() if k in keep}
     name = None
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
@@ -3396,18 +3412,51 @@ def _probe_changes(a,b,w):
         return 'broad change; do not infer a single transition'
     def xy(i):
         return f'{i%w},{i//w}'
+    def local(ids,k):
+        return ids[(abs(ids%w-k%w)<=1)&(abs(ids//w-k//w)<=1)]
     notes = []
     for i in np.argsort(-np.ptp(a,axis=1))[:16]:
         near = np.flatnonzero(np.abs(a-a[i]).max(1)<32)
         if len(near)>6:
             continue
-        def local(ids,k):
-            return ids[(abs(ids%w-k%w)<=1)&(abs(ids//w-k//w)<=1)]
         dst = local(np.flatnonzero(np.abs(b-a[i]).max(1)<32),i)
-        if len(dst)==1 and len(local(near,dst[0]))==1:
+        if not len(dst):
+            notes.append((False,len(near),f'{",".join(map(str,a[i]))}@{xy(i)}>lost'))
+        elif len(dst)==1 and len(local(near,dst[0]))==1:
             j = dst[0]
             notes.append((i==j,len(near),f'{",".join(map(str,a[i]))}@{xy(i)}>'+("same" if i==j else xy(j))))
-    return ' '.join(t for _,_,t in sorted(notes,key=lambda r:(r[1],r[0]))[:7])
+    for i in np.argsort(-np.ptp(b,axis=1))[:16]:
+        near = np.flatnonzero(np.abs(b-b[i]).max(1)<32)
+        if len(near)<=6 and not len(local(np.flatnonzero(np.abs(a-b[i]).max(1)<32),i)):
+            notes.append((False,len(near),f'new:{",".join(map(str,b[i]))}@{xy(i)}'))
+    return ' '.join(t for _,_,t in sorted(notes,key=lambda r:(r[1],r[0]))[:10])
+
+
+def _margin_delta(before, after, grid):
+    """Visible changes outside the board. Show both readings, never infer a score."""
+    w,h = before.size
+    xs,ys = grid
+    l,r = round(w*xs[0]),round(w*xs[-1])
+    t,b = round(h*ys[0]),round(h*ys[-1])
+    pairs = []
+    for box in ((0,0,w,t),(0,b,w,h),(0,t,l,b),(r,t,w,b)):
+        if min(box[2]-box[0],box[3]-box[1])<5:
+            continue
+        a,c = before.crop(box),after.crop(box)
+        d = np.abs(np.asarray(a,dtype=np.int16)-np.asarray(c)).max(2)>55
+        if d.sum()<4 or d.mean()>.18:
+            continue
+        y,x = np.nonzero(d)
+        # Group nearby changed glyphs with their surrounding labels.
+        for group in np.split(np.arange(len(y)),np.flatnonzero(np.diff(y)>16)+1)[:3]:
+            xx = np.sort(x[group])
+            for cols in np.split(xx,np.flatnonzero(np.diff(xx)>245)+1):
+                if len(cols)<4: continue
+                rect = (max(0,int(cols[0])-175),max(0,int(y[group[0]])-9),
+                        min(a.width,int(cols[-1])+50),min(a.height,int(y[group[-1]])+10))
+                if rect[3]-rect[1]<=70:
+                    pairs.append((len(cols),a.crop(rect),c.crop(rect)))
+    return sorted(pairs,key=lambda z:-z[0])[:3]
 
 
 class TurnExperience:
@@ -3429,12 +3478,15 @@ class TurnExperience:
         return np.asarray(im, dtype=np.int16).reshape(rows,12,cols,12).transpose(0,2,1,3)[:,:,1:-1,1:-1].copy()
 
     def feedback(self,frame,grid,crop):
+        self.panel = None
         probes = list(self.probes)
         self.probes.clear()
         if not probes or not grid:
             return ''
         lines = []
-        last = _marks(frame.crop(crop) if crop else frame,grid)
+        prev = frame.crop(crop) if crop else frame
+        last = _marks(prev,grid)
+        strips = []
         for e,data,old,box in reversed(probes):
             if (box!=crop or not old or e.get('ack')!='accepted' or e.get('replaced')
                     or e.get('change') is None or e.get('accepted') is False
@@ -3443,17 +3495,42 @@ class TurnExperience:
             image = Image.open(io.BytesIO(data))
             if image.size!=frame.size:
                 break
-            first = _marks((image.crop(box) if box else image).convert('RGB'),grid)
+            view = (image.crop(box) if box else image).convert('RGB')
+            first = _marks(view,grid)
             diff = _probe_changes(first,last,len(grid[0])-1)
-            if diff:
+            pairs = _margin_delta(view,prev,grid)
+            if pairs:
+                strips.append((e['t'],pairs))
+            if diff or pairs:
                 lines.append(f"{e['t']:.1f}s {e['cmd']}: {diff}")
             if diff.startswith('broad'):
                 break
-            last = first
+            last,prev = first,view
         if not lines:
             return ''
+        if strips:
+            rows = []
+            for tm,pairs in reversed(strips):
+                height = max(32,max(a.height for _,a,_ in pairs))
+                row = Image.new('RGB',(1024,height*2+4),(36,36,36))
+                draw = ImageDraw.Draw(row)
+                for j,label in enumerate((f'{tm:.1f}s','after')):
+                    draw.text((4,j*(height+4)),label,fill='white',font=ImageFont.load_default())
+                x = 70
+                for _,a,c in pairs:
+                    width = min(round(a.width*height/a.height),940//len(pairs))
+                    for j,im in enumerate((a,c)):
+                        row.paste(im.resize((width,height)),(x,j*(height+4)))
+                    x += width+4
+                rows.append(row.crop((0,0,x,row.height)))
+            self.panel = Image.new('RGB',(max(r.width for r in rows),sum(r.height+4 for r in rows)))
+            y = 0
+            for row in rows:
+                self.panel.paste(row,(0,y))
+                y += row.height+4
         return ('Accepted key probes, possible local matches RGB@col,row>next (same = same cell; '
-                'identity and cause uncertain). Compare independent changes with your prediction:\n'
+                'lost/new = no nearby match, not proof of removal/spawn). Compare each action with its own '
+                'outcome, even without displacement. Test competing explanations before repeating a failed plan.\n'
                 + '\n'.join(reversed(lines)))
 
     def sent(self, entry, frame, grid, crop):
@@ -4667,6 +4744,11 @@ class QwenAgent:
             text[-1] = text[-1].replace("NOW (last)", "NOW")
             text.append(note)
             imgs.append((el, pair))
+        if self.turn_experience.panel is not None:
+            text = [s.replace('NOW (last).','NOW.') for s in text]
+            text.append('Last image: changed margins only, timestamped BEFORE above AFTER for each input. '
+                        'Compare visible counters with the same input and nearby lost/new marks. Ignore unrelated animation.')
+            imgs.append((el,self.turn_experience.panel))
         text = '\n'.join(text)
         controls = str(info.get('controls', ''))
         skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
