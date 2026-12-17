@@ -4254,6 +4254,11 @@ class QwenAgent:
                 and [o['op'] for o in ops] == ['wait', 'tap'] and ops[1]['n'] == 1):
             canonical = fmt_program(ops).lower()
             single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
+        if self.turn_hold and mode == ['turns'] and not busy and not ops and self.convo.coding:
+            self.convo.tool_error = ('No valid ACT; nothing sent. Start with TOOL: python followed by raw Python '
+                                     'or give ACT: cell c r. Do not use XML or placeholders.')
+            self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
+            return
         if mode and mode[0].startswith('turn') and (mouse or waiting or single) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             if mouse:
@@ -4455,7 +4460,7 @@ class QwenAgent:
         if self.turn_hold and self.convo.tool_error and out.startswith((
                 'SCREEN: Incomplete post-tool reply', 'SCREEN: Python did not submit')):
             # A failed computation is not an instruction to let the live Actor move.
-            self.turn_ops, self.turn_until = None, self.last_elapsed
+            self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
         fields = {}
         for line in out.splitlines():
