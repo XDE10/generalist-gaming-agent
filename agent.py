@@ -455,6 +455,9 @@ def _tool_messages(messages):
     # Keep trim accounting in complete user/answer pairs. Render tool exchanges only on the wire.
     result = []
     for i,msg in enumerate(messages):
+        msg = msg.copy()
+        serial = msg.pop('_serial',i)
+        batch = msg.pop('_batch',None)
         text = msg.get('content')
         if msg['role']=='user' and isinstance(text,str) and text.startswith('Python observation') and result and result[-1]['role']=='tool':
             result[-1]['content'] = text
@@ -466,10 +469,14 @@ def _tool_messages(messages):
             if match and out[match.end():].strip():
                 import hashlib
                 code = out[match.end():].strip()
-                uid = 'call_'+hashlib.sha256(code.encode()).hexdigest()[:16]
-                call = dict(id=uid,type='function',function=dict(name='python',arguments=json.dumps(dict(code=code))))
-                result.append(dict(msg,content=thought+marker if marker else '',tool_calls=[call]))
-                result.append(dict(role='tool',tool_call_id=uid,content='See the next observation for actual execution.'))
+                calls, replies = [], []
+                clean = dict(msg,content=thought+marker if marker else '')
+                for j,(src,value) in enumerate(batch or [(code,'See the next observation for actual execution.')]):
+                    uid = 'call_'+hashlib.sha256(f'{serial}/{j}\n{src}'.encode()).hexdigest()[:16]
+                    calls.append(dict(id=uid,type='function',function=dict(name='python',arguments=json.dumps(dict(code=src)))))
+                    replies.append(dict(role='tool',tool_call_id=uid,content=value))
+                result.append(dict(clean,tool_calls=calls))
+                result.extend(replies)
                 continue
         result.append(msg)
     return result
@@ -479,17 +486,44 @@ def _native_reply(msg, text):
     calls = msg.get('tool_calls')
     if not calls:
         return _tool_reply(text.removesuffix('<|im_end|>').strip())
-    try:
-        if len(calls)==1 and not re.search(r'(?im)^ACT:',text):
-            fn = calls[0]['function']
+    if re.search(r'(?im)^ACT:',text):
+        return 'TOOL: python'
+    codes = []
+    for call in calls:
+        try:
+            fn = call['function']
             args = fn['arguments']
             if isinstance(args,str):
                 args = json.loads(args)
             if fn['name']=='python' and set(args)=={'code'} and isinstance(args['code'],str):
-                return 'TOOL: python\n'+args['code']
-    except (TypeError,ValueError,KeyError,IndexError):
-        pass
-    return 'TOOL: python'
+                codes.append(args['code'])
+                continue
+        except (TypeError,ValueError,KeyError,IndexError):
+            pass
+        codes.append('')
+    if len(codes)==1:
+        return 'TOOL: python\n'+codes[0]
+    out = _Batch('TOOL: python\n'+'\n'.join(codes))
+    out.batch = [(src,'Not run.') for src in codes]
+    return out
+
+
+class _Batch(str):
+    pass
+
+
+def _run_calls(convo,out):
+    if not isinstance(out,_Batch):
+        return _compute(convo,out)
+    # One snapshot, independent workers. Never submit two plans for one board.
+    for j,(src,_) in enumerate(out.batch):
+        if j>=4 or (convo.deadline and time.monotonic()>=convo.deadline):
+            return 'Batch or time limit reached. Remaining calls not run.'
+        result = _compute(convo,'TOOL: python\n'+src)
+        out.batch[j] = (src,str(result))
+        if isinstance(result,_GridPlan):
+            return result
+    return result
 
 
 def _tool_reply(text):
@@ -655,11 +689,14 @@ class CoachConvo:
         self.lifetime = COACH_STALE_S
         self.rate = None
 
-    @staticmethod
-    def assistant(out, thought):
+    def assistant(self, out, thought):
         if out.strip()=='TOOL: python':
             return {'role':'assistant','content':'Invalid Python request. No code executed.'}
         a = {'role': 'assistant', 'content': out}
+        if _compute_request(out):
+            a['_serial'] = self.turns
+        if isinstance(out,_Batch):
+            a['_batch'] = out.batch
         if thought and CONVO_THINK_IN_CONTENT:
             a['content'] = '<think>\n' + thought + '\n</think>\n\n' + out
         elif thought:
@@ -868,7 +905,7 @@ class FlashNextBackend:
             if planning:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
-                      if ch.get('finish_reason') == 'length' else _compute(convo, out))
+                      if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
             if isinstance(answer,_GridPlan):
                 convo.add(user,out,thought,size)
                 COACH_STATS['seconds'] += time.time()-t0
@@ -890,14 +927,15 @@ class FlashNextBackend:
                 if retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
-                follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer + '\n'+instruction}
+                observation = 'Python observation (no actions sent): ' + answer
+                follow = {'role': 'user', 'content': observation + '\nFor this reply only: '+instruction}
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), follow],
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
                 try:
                     if not retry:
-                        request.update(tool_choice='none', temperature=0.0, top_k=1, top_p=1.0)
+                        request.update(temperature=0.0, top_k=1, top_p=1.0)
                     ch2, u = post(request, 60) if follow_cap>=128 else ({},{})
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
@@ -913,10 +951,10 @@ class FlashNextBackend:
                     final = 'SCREEN: Incomplete post-tool reply; no action sent.'
                     break
                 if not _compute_request(final):
-                    convo.add(follow, final, reasoning, final_size)
+                    convo.add(dict(follow,content=observation), final, reasoning if retry else '', final_size)
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
-                if re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
+                if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
                     path = re.search(r'(?m)^path[ \t]*=[ \t]*(\[[^\n]+\])[ \t]*$',out)
                     if path:
                         try:
@@ -925,7 +963,7 @@ class FlashNextBackend:
                             literal = None
                         if isinstance(literal,list) and 0<len(literal)<=64:
                             final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
-                delivered = _compute(convo,final)
+                delivered = _run_calls(convo,final)
                 if isinstance(delivered,_GridPlan):
                     convo.add(follow, final, reasoning, final_size)
                     break
