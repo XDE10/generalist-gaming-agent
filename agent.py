@@ -4632,7 +4632,28 @@ class QwenAgent:
                 if cur is None:
                     reason = 'visual ID budget exhausted'
                 elif not e:
-                    if cur != plan.start:
+                    if plan.policy and plan.pending is not None:
+                        try:
+                            proposal = plan.pending.result()
+                        except Exception as exc:
+                            proposal = 'Policy error: '+str(exc)[:160]
+                        plan.pending = None
+                        if (isinstance(proposal,_GridPlan) and proposal.policy==plan.policy
+                                and proposal.start==cur):
+                            plan.start, plan.steps = cur, proposal.steps
+                            self.turn_ops = [plan.steps[0][0]]
+                            self.search_report.append('Recomputed first action on current board.')
+                        else:
+                            reason = 'unstable first board or policy stopped: '+str(proposal)[:160]
+                    elif cur != plan.start and plan.policy:
+                        import copy
+                        state = copy.copy(self.convo)
+                        state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
+                        plan.previous = obs.image
+                        plan.pending = BACKGROUND_COACH.pool.submit(
+                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
+                        return True
+                    elif cur != plan.start:
                         reason = 'board changed while computing'
                 else:
                     # Animated hints or HUDs can keep pixels moving on a settled grid.
