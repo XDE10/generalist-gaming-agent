@@ -4125,11 +4125,14 @@ class QwenAgent:
                          getattr(obs,'program_left_s',0) or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons'))) and el < self.turn_t + TURN_SETTLE_MAX_S:
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
+            early_grid = None
             if not fast and self.turn_until is not None and (el < self.turn_until or
                     (self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S)):
-                self.mode = 'turn-wait'
-                return Action('skip'), 0.0
-            if self._check_search(frame, el, obs, receipt, tick_deadline):
+                early_grid = self._early_grid(frame, el, obs, receipt)
+                if early_grid is None:
+                    self.mode = 'turn-wait'
+                    return Action('skip'), 0.0
+            if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -4765,7 +4768,39 @@ class QwenAgent:
         return ('Your replies so far in this game (oldest first; this is your memory of the game: build on '
                 'what you established, and change it where the screenshots now contradict it):\n' + '\n'.join(rows))
 
-    def _check_search(self, frame, el, obs, receipt, tick_deadline=0):
+    def _early_grid(self, frame, el, obs, receipt):
+        """A queued path may advance only after two matching observations on released input."""
+        plan = self.search_plan
+        e = plan.entry
+        if plan.policy or not e or not self.turn_ops or plan.index+1 >= len(plan.steps):
+            return
+        expected = plan.steps[plan.index][1]
+        last = e.pop('preview_match', None)
+        held = getattr(obs, 'held', None) or {}
+        if (expected is None or expected == plan.start or frame.size != plan.size
+                or el-self.turn_t < .399 or e.get('ack')!='accepted' or e.get('replaced')
+                or e.get('accepted') is False or e.get('change') is None or receipt.get('dropped')
+                or held.get('keys') or held.get('buttons') or getattr(obs,'program_left_s',0)):
+            return
+        crop = self.turn_reference[1]
+        grid = self.plan_grid
+        if not isinstance(grid,_GutterGrid) or not grid.visible(frame):
+            grid,_ = _board(frame,crop,None,self.desc)
+        if not grid or type(grid) is not type(self.plan_grid) or any(
+                len(a)!=len(b) or max(abs(x-y) for x,y in zip(a,b))>.01
+                for a,b in zip(grid,self.plan_grid)):
+            return
+        # A provisional observation must not allocate IDs in the live reader.
+        trial = BoardReader()
+        trial.shape = self.convo.reader.shape
+        trial.tiles = self.convo.reader.tiles.copy()
+        if trial.read(frame.crop(crop) if crop else frame,grid) != expected or len(trial.tiles)!=len(self.convo.reader.tiles):
+            return
+        e['preview_match'] = el
+        if self.turn_still and last is not None and 0 < el-last <= .201:
+            return grid
+
+    def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
         plan = self.search_plan
         reason = ''
         e = plan.entry
@@ -4794,13 +4829,13 @@ class QwenAgent:
             # Key release may precede the final animation frame. Observe once before computing.
             e['sampled'] = True
             return True
-        elif e and self.turn_still < 3 and not plan.policy:
+        elif e and self.turn_still < 3 and not plan.policy and early_grid is None:
             reason = 'board still moving'
         else:
             # The ordinary crop can grow by a few pixels. Recheck the physical
             # grid in the original viewport used to compile the whole plan.
-            grid = self.plan_grid
-            if not (plan.policy and isinstance(grid,_GutterGrid) and grid.visible(frame)):
+            grid = early_grid or self.plan_grid
+            if early_grid is None and not (plan.policy and isinstance(grid,_GutterGrid) and grid.visible(frame)):
                 grid,_ = _board(frame,crop,self.board_cache,self.desc)
             # During a slide the tiles can briefly cover the gutters. Never
             # act on the cached matrix; wait for a readable current frame.
