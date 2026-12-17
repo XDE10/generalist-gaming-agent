@@ -133,7 +133,7 @@ safe = {k:getattr(builtins,k) for k in (
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
 safe.update(print=emit, __import__=load, type=lambda obj: type(obj), __name__='compute')
-MAX_PATH = 24
+MAX_PATH = 64
 plan = []
 policy = []
 def repeat(fn):
@@ -146,7 +146,7 @@ def play(actions, predictions=(), *, start=None, render=None):
         if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
             raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
         if not isinstance(actions,(list,tuple)) or not 1<=len(actions)<=MAX_PATH:
-            raise ValueError('need 1..24 actions')
+            raise ValueError('need 1..64 actions')
         step, predictions, state = predictions, [], start
         for a in actions:
             state = step(state,a)
@@ -166,7 +166,7 @@ def play(actions, predictions=(), *, start=None, render=None):
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
     if plan or not payload['board'] or not 1<=len(actions)<=MAX_PATH:
-        raise ValueError('need a board and one plan of 1..24 actions')
+        raise ValueError('need a board and one plan of 1..64 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
     if len(predictions)<len(actions)-1:
@@ -272,7 +272,7 @@ def search(start,actions,transition,goal):
                     break
                 queue.append((nxt,depth+1))
     stats()
-    emit('No path found within 24 steps under this model. Recheck rules or try a subgoal.')
+    emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
     return None
 
 ns = dict(__builtins__=safe,mem={},objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
@@ -587,7 +587,16 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return 'Policy stopped, no action. '+answer[:500]
     if plan:
         try:
+            # A ranked key list is a single choice, never a queued macro.
+            ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and any(isinstance(k,str) for k in plan[0][0])
+            if ranked:
+                keys = plan[0][0]
+                if not 1<=len(keys)<=8 or not all(isinstance(k,str) for k in keys):
+                    raise ValueError('rank 1..8 key names')
+                options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
+                plan = [(keys[0],None)]
             proposal = _GridPlan(plan,grid,board,answer[:300])
+            proposal.options = options[1:] if ranked else None
             proposal.policy = policy
             proposal.memory = state[0] if state else None
             return proposal
@@ -875,7 +884,7 @@ class FlashNextBackend:
                             literal = _ast.literal_eval(path[1])
                         except (SyntaxError,ValueError,RecursionError):
                             literal = None
-                        if isinstance(literal,list) and 0<len(literal)<=24:
+                        if isinstance(literal,list) and 0<len(literal)<=64:
                             final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
                 delivered = _compute(convo,final)
                 if not isinstance(delivered,_GridPlan):
@@ -921,8 +930,8 @@ class FlashNextBackend:
                             and call.func.id=='play' and len(call.args)==1 and not call.keywords):
                         raise ValueError
                     moves = _ast.literal_eval(call.args[0])
-                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=24 or not convo.probe_board:
-                        raise ValueError('Expected 1..24 moves and a visible board.')
+                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=64 or not convo.probe_board:
+                        raise ValueError('Expected 1..64 moves and a visible board.')
                     first = list(moves[0]) if isinstance(moves[0],tuple) else moves[0]
                     note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
                     return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
@@ -2117,7 +2126,7 @@ TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based 
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
-For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
+For unpredictable outcomes use repeat(choose): define choose(b) returning one action or None to stop. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
 
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -2125,7 +2134,7 @@ if bad: print(bad[0], changes(bad[0][0]))
 else:
     p = search(board, actions, step, goal)
     if p and p[0]: play(*p)
-search returns (moves, predicted boards) up to 24 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
+search returns (moves, predicted boards) up to 64 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
 
 # ---- key normalisation -------------------------------------------------------------------------------
 _ALIAS = {
@@ -3238,6 +3247,12 @@ class BoardReader:
         cores = cells[:,:,3:-3,3:-3].reshape(h*w,-1,3)
         patches = cores.mean(2)
         patches -= patches.mean(1,keepdims=True)
+        if isinstance(grid,_GutterGrid):
+            # Suppress subpixel jitter before comparing glyphs.
+            a = cells[:,:,2:-2,2:-2].mean(4)
+            a = (a[:,:,:-2]+2*a[:,:,1:-1]+a[:,:,2:])*.25
+            patches = ((a[:,:,:,:-2]+2*a[:,:,:,1:-1]+a[:,:,:,2:])*.25).reshape(h*w,-1)
+            patches -= patches.mean(1,keepdims=True)
         colors = cores.mean(1)
         if isinstance(grid,_SpriteGrid):
             # Ignore bevels and edge shadows, pool highlights to tolerate subpixel shifts.
@@ -3254,11 +3269,22 @@ class BoardReader:
             if n:
                 candidates = np.flatnonzero(np.abs(bank[:n,-3:]-col).max(1)<20)
                 if len(candidates):
-                    err = ((bank[candidates,:-3]-p)**2).mean(1)
-                    # Later templates must never relabel an identical earlier frame.
-                    valid = np.flatnonzero(err<max(18 if isinstance(grid,_SpriteGrid) else 5,contrast*.20)**2)
-                    if len(valid):
-                        labels.append(int(candidates[valid[0]]))
+                    templates = bank[candidates,:-3]
+                    err = ((templates-p)**2).mean(1)
+                    limit = max(18 if isinstance(grid,_SpriteGrid) else 5,contrast*.20)
+                    if h*w<=144 and not isinstance(grid,_SpriteGrid) and contrast>3:
+                        # Match the nearest shape, allowing sub-cell rounding at grid boundaries.
+                        limit = max(2,contrast*.30)
+                        if err.min()>limit**2:
+                            shifts = np.lib.stride_tricks.sliding_window_view(p.reshape(18,18),(16,16))
+                            if isinstance(grid,_GutterGrid):
+                                shifts = np.concatenate((shifts,(shifts[1:]+shifts[:-1])*.5))
+                                shifts = np.concatenate((shifts,(shifts[:,1:]+shifts[:,:-1])*.5),axis=1)
+                            delta = templates.reshape(-1,18,18)[:,None,None,1:-1,1:-1]-shifts
+                            err = (delta*delta).mean((-2,-1)).min((1,2))
+                    best = int(err.argmin())
+                    if err[best]<limit**2:
+                        labels.append(int(candidates[best]))
                         continue
             if n==len(bank):
                 return None
@@ -4722,6 +4748,7 @@ class QwenAgent:
                         if (isinstance(proposal,_GridPlan) and proposal.policy==plan.policy
                                 and proposal.start==cur):
                             plan.start, plan.steps, plan.memory = cur, proposal.steps, proposal.memory
+                            plan.options = proposal.options
                             self.turn_ops = [plan.steps[0][0]]
                             self.search_report.append('Recomputed first action on current board.')
                         else:
@@ -4737,19 +4764,21 @@ class QwenAgent:
                     elif cur != plan.start:
                         reason = 'board changed while computing'
                 else:
-                    # Unchanged boards never advance repeat memory.
-                    if plan.policy and cur == plan.start and el < self.turn_t + TURN_SETTLE_MAX_S:
+                    # A released key on a still board can report a no-op without waiting for Coach.
+                    settled_key = e.get('tool')=='press_key' and self.turn_still>=2 and el-self.turn_t>=.599
+                    if plan.policy and cur == plan.start and not settled_key and el < self.turn_t + TURN_SETTLE_MAX_S:
                         return True
                     expected = plan.steps[plan.index][1]
                     diff = [(x,y,a,b) for y,row in enumerate(cur)
                             for x,b in enumerate(row) if (a:=plan.start[y][x])!=b]
-                    if not diff:
+                    if not diff and (not plan.policy or expected is not None):
                         reason = 'no visible tile change'
                     elif expected is not None and cur!=expected:
                         mismatch = [(x,y,expected[y][x],b) for y,row in enumerate(cur)
                                     for x,b in enumerate(row) if b!=expected[y][x]]
                         reason = 'mismatch (col,row,predicted,seen) '+str(mismatch[:5])
-                    if plan.policy and not reason and (plan.pending is None or cur!=plan.observed):
+                    ranked_retry = not diff and plan.policy and plan.options is not None and not reason
+                    if plan.policy and not reason and not ranked_retry and (plan.pending is None or cur!=plan.observed):
                         # A late cascade invalidates the unsent decision. Retry once on fresh pixels.
                         if plan.pending is not None and plan.retried:
                             reason = 'board kept changing during calculation'
@@ -4784,7 +4813,16 @@ class QwenAgent:
                         plan.recent.append((plan.start,plan.steps[0][0]))
                         self.search_report = self.search_report[:1]+self.search_report[1:][-12:]
                         try:
-                            proposal = plan.pending.result()
+                            if ranked_retry:
+                                proposal = plan
+                                while plan.options and (cur,plan.options[0][0]) in plan.recent:
+                                    plan.options.pop(0)
+                                if plan.options:
+                                    plan.steps = [plan.options.pop(0)]
+                                else:
+                                    proposal = 'ranked keys exhausted without visible change'
+                            else:
+                                proposal = plan.pending.result()
                         except Exception as exc:
                             proposal = 'Policy error: '+str(exc)[:200]
                         if not isinstance(proposal,_GridPlan) or proposal.policy!=plan.policy:
@@ -4792,7 +4830,7 @@ class QwenAgent:
                         elif (cur,proposal.steps[0][0]) in plan.recent:
                             reason = 'repeated board and same action'
                         else:
-                            plan.memory = proposal.memory
+                            plan.memory,plan.options = proposal.memory,proposal.options
                             plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
                             self.turn_ops = [plan.steps[0][0]]
                     else:
