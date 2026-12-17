@@ -509,49 +509,55 @@ class FlashNextBackend:
             COACH_STATS['errors'] += 1
             convo.tokens = 10 ** 9
             raise
-        msg = ch.get('message') or {}
-        raw = msg.get('content') or ''
-        split = msg.get('reasoning_content') or ''
-        if ch.get('finish_reason')=='length' and '</think>' not in raw:
-            if split:
-                raw = '<think>'+split+('</think>'+raw if raw.strip() else '')
-            elif raw.lstrip().startswith(('TOOL:', 'SCREEN:')):
-                raw = '<think></think>'+raw
         generated = int(usage.get('completion_tokens') or 0)
         elapsed = time.time()-t0
         if convo.coding and generated>=512 and elapsed>=1:
             rate = generated/elapsed
             convo.rate = rate if convo.rate is None else (convo.rate+rate)/2
-        thought, marker, out = raw.partition('</think>')
-        if marker:
-            thought = thought.removeprefix('<think>').strip()
-            out = out.strip()
-        else:
-            thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
-        COACH_STATS['calls'] += 1
-        size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
-        resume_cap = allowance(2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new))
-        if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
-            if not marker:
-                thought = raw.removeprefix('<think>').strip()
-            # Close reasoning only. Preserve partial code/fields byte for byte.
-            suffix = '' if marker else '\n</think>\n\n'
-            resume = dict(body, continue_final_message=True, max_tokens=resume_cap,
-                          messages=body['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
-            try:
-                ch2, usage2 = post(resume, 60)
-            except (OSError, TimeoutError):
-                COACH_STATS['errors'] += 1
-                if not marker:
-                    out = ''
+        def decode(request, ch, usage, reserve=None):
+            msg = ch.get('message') or {}
+            raw = msg.get('content') or ''
+            split = msg.get('reasoning_content') or ''
+            if ch.get('finish_reason')=='length' and '</think>' not in raw:
+                if split:
+                    raw = '<think>'+split+('</think>'+raw if raw.strip() else '')
+                elif raw.lstrip().startswith(('TOOL:', 'SCREEN:')):
+                    raw = '<think></think>'+raw
+            thought, marker, out = raw.partition('</think>')
+            if marker:
+                thought = thought.removeprefix('<think>').strip()
+                out = out.strip()
             else:
-                COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes', 0) + 1
-                thought = (thought if marker else raw.removeprefix('<think>')).strip()
-                prefix = raw.partition('</think>')[2] if marker else ''
-                tail = (ch2.get('message') or {}).get('content') or ''
-                out = (prefix + tail.removeprefix('</think>')).strip()
-                ch, usage = ch2, usage2
-                size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+                thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
+            size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+            if reserve is None:
+                reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
+            resume_cap = allowance(reserve)
+            if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
+                if not marker:
+                    thought = raw.removeprefix('<think>').strip()
+                # Close reasoning only. Preserve partial code/fields byte for byte.
+                suffix = '' if marker else '\n</think>\n\n'
+                resume = dict(request, continue_final_message=True, max_tokens=resume_cap,
+                              messages=request['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
+                try:
+                    ch2, usage2 = post(resume, 60)
+                except (OSError, TimeoutError):
+                    COACH_STATS['errors'] += 1
+                    if not marker:
+                        out = ''
+                else:
+                    COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes', 0) + 1
+                    thought = (thought if marker else raw.removeprefix('<think>')).strip()
+                    prefix = raw.partition('</think>')[2] if marker else ''
+                    tail = (ch2.get('message') or {}).get('content') or ''
+                    out = (prefix + tail.removeprefix('</think>')).strip()
+                    ch, usage = ch2, usage2
+                    size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+            return thought, out, ch, usage, size
+
+        COACH_STATS['calls'] += 1
+        thought, out, ch, usage, size = decode(body, ch, usage)
         COACH_STATS['think_chars'] += len(thought)
         COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
@@ -563,23 +569,28 @@ class FlashNextBackend:
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
-            follow_cap = allowance(1800 if convo.coding else int(max_new))
-            retry = convo.coding and follow_cap>=384
-            instruction = ('Submit a corrected TOOL: python ending with play(...) now, or give final SCREEN through ACT/CODE. '
-                           'One call left. Reuse valid functions. No action has run.' if retry else
-                           'Now give the final SCREEN through ACT/CODE reply. No further tools. '
+            # Share the original deadline. Keep room to finish a correction if reasoning fills its cap.
+            total = allowance(2800 if convo.coding else int(max_new))
+            repair_reserve = min(1000, total//2)
+            follow_cap = total - repair_reserve
+            retry = convo.coding and follow_cap >= 384
+            instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
+                           'TOOL: python ending with play(...), or give a final SCREEN: answer. '
+                           'One decision left. Reuse valid functions. This tool sent no action.' if retry else
+                           'Give a final SCREEN: answer through ACT/CODE. No further tools. '
                            'Check predictions against the next observed result; use only verified steps.')
             follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer + '\n'+instruction}
             request = dict(body, messages=body['messages'] + [
                 convo.assistant(out, thought), follow],
                 temperature=0.0, top_k=1, top_p=1.0, max_tokens=follow_cap,
-                chat_template_kwargs={'enable_thinking':False, 'preserve_thinking':True})
+                chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
             try:
                 ch2, u = post(request, 60) if follow_cap>=128 else ({},{})
             except (OSError, TimeoutError):
                 COACH_STATS['errors'] += 1
                 ch2, u = {}, {}
-            final = (ch2.get('message', {}).get('content') or '').rpartition('</think>')[2].strip()
+            reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
+            COACH_STATS['think_chars'] += len(reasoning)
             delivered = None
             if ch2.get('finish_reason') == 'length' or not final or (_compute_request(final) and not retry):
                 final = 'SCREEN: Incomplete post-tool reply; no action sent.\nPLAN: Retry with a shorter final answer.'
@@ -589,7 +600,7 @@ class FlashNextBackend:
                     convo.tool_error = 'Python retry, nothing sent: '+delivered[:500]
                     delivered = 'SCREEN: Python did not submit a plan.'
             convo.add(user, out, thought, size)
-            convo.add(follow, final, '', u.get('prompt_tokens',0)+u.get('completion_tokens',0))
+            convo.add(follow, final, reasoning, final_size)
             COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
             COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
             COACH_STATS['seconds'] += time.time()-t0
@@ -1780,7 +1791,7 @@ How to play well:
 When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If the cue is absent or the next step depends on a new observation, take one action and look again.
 Reply with ONE line of commands and nothing else.'''
 
-SYSTEM_PLAN = f'''You are an expert video-game player and coach for a real-time browser game you have never seen. You get screenshots from the last seconds (oldest first, the last one is NOW), the brief, your previous notes, and a log of recent inputs with how much the screen changed after each. Work out how this game is played and how to score more, then give the next inputs. The score counts in-game progress (points, money, levels, distance, ...); doing nothing scores 0.
+SYSTEM_PLAN = f'''You are an expert video-game player and coach for a real-time browser game you have never seen. You get screenshots from the last seconds (oldest first, use the caption to locate NOW), the brief, your previous notes, and a log of recent inputs with how much the screen changed after each. Work out how this game is played and how to score more, then give the next inputs. The score counts in-game progress (points, money, levels, distance, ...); doing nothing scores 0.
 
 {COMMANDS}
 
@@ -1791,7 +1802,7 @@ Tactics by kind of game (the score is the best value reached in the 10 minutes: 
 - Platformer / runner: move toward the goal (usually right or up), jump over gaps, hazards and enemies, collect items; in endless runners jump or duck as each obstacle comes close.
 - Shooter / arena / space: keep firing at the nearest enemy, keep moving but stay away from walls and corners, dodge bullets, pick up power-ups.
 - Racing / driving: hold accelerate and follow the road. In top-down racers Left/Right usually ROTATE the car instead of moving it sideways: steer by the angle between the car's heading and the road ahead; when stuck off the road, reverse briefly, then turn toward it.
-- Puzzle / board / logic / grid movement: work out the rule, make deliberate moves that make progress, never repeat moves that did nothing, restart or skip a level you cannot solve; one tap = one move (tap KEY N), holding a key moves once.
+- Puzzle / board / logic / grid movement: work out the rule, make deliberate moves that make progress, never repeat moves that did nothing, retry with a different plan when stuck; one tap = one move (tap KEY N), holding a key moves once.
 - Card games (solitaire): move aces and low cards to the foundations first, uncover face-down cards, build down in alternating colours, draw from the stock when nothing else moves.
 - Roguelike / adventure / exploration: explore, fight, pick up items, take exits or stairs to progress, avoid dying.
 - Sports / physics / golf: aim with care and adjust direction and power from what the last shot did. Rhythm: press each lane's key as its note reaches the line.
@@ -1818,6 +1829,53 @@ _TB_TIP = '''
 TURN-BASED / GRID GAMES: read the HUD first (battery, energy, steps, health, floor, score) and plan a route to the goal, exit or next pickup before moving. Never walk into walls, and never repeat a move that changed nothing: try another direction or key instead. Prefer moves that make progress (new tiles, next floor, score up).'''
 SYSTEM_ACT = SYSTEM_ACT + _TB_TIP
 SYSTEM_PLAN = SYSTEM_PLAN + _TB_TIP
+
+SYSTEM_TURNS = '''You play one turn at a time. Use the game's brief, controls and visible objective. Check the remaining time and move budget. A reset or skip is not proof of success.
+Read NOW for coordinates. CHANGES and close-ups are evidence only. Compare what the SDK accepted with what changed. Keep verified rules and correct prefixes across levels. Revise a rule at its first counterexample.
+For an unknown interaction choose one informative, low-risk probe. Predict what would distinguish two explanations, then look again. For known moves act promptly. Use Python for difficult planning, not routine moves.
+Choose one reply:
+- TOOL: python on its own line, then only Python, when offered. Printing never acts. Only play submits moves.
+- Or answer in this format:
+SCREEN: current situation
+SCORE: visible value or ?
+LEARNED: tested rules, counterexamples and remaining uncertainty
+PLAN: next goal and expected visible result
+MODE: turns (switch to live if play needs continuous input)
+ACT: one move, executed once in turns
+CODE: none
+
+Use click X Y, rclick X Y, drag X1 Y1 X2 Y2, tap KEY, or wait MS to observe. Coordinates 0..999 from top left. For a detected grid use cell COL ROW from 0. Never use an unverified chain.'''
+
+# A practice target from observations keeps this example executable without guessing the game's goal.
+TURN_EXAMPLE = '''Example after a probe. Hypothesis: local changes follow the clicked cell or the same key. First test a one-cell guess, then check all affected cells.
+def step(b,a,one=False):
+    for i,m in enumerate(moves):
+        dx=dy=0
+        if isinstance(a,tuple) and isinstance(m,tuple):
+            x,y=a; u,v=m
+            if b[y][x]!=history[i][1][v][u]: continue
+            dx,dy=x-u,y-v
+        elif a!=m: continue
+        d=[(x+dx,y+dy,t,z) for x,y,t,z in changes(i)]
+        if not d and history[i][1]!=b: continue
+        if all(0<=x<len(b[0]) and 0<=y<len(b) and b[y][x]==t for x,y,t,z in d):
+            for x,y,t,z in (d[:1] if one else d): b[y][x]=z
+            return b
+def actions(b): return [m for m in moves if m is not None]
+def goal(b): return b==board
+bad=check_history(lambda b,a: step(b,a,True))
+if bad: print(changes(bad[0][0]))
+if not check_history(step):
+    p=search(history[0][1],actions,step,goal)
+    if p: print(p[0])'''
+
+TURN_TOOLS = '''board[row][col] is a visual ID, not a number on the tile. objects[id] gives cells (col,row), rgb, shape and relative clockwise rotation. Appearance can change.
+history[i]=(command,before,after); moves[i]=(col,row), key name or None; changes(i) lists (col,row,old,new). Only accepted turns are recorded.
+Probe in a separate call: choose a visible cell (col,row) or key a, then play([a]). After observing, define step(b,a) returning a new board or None if unknown. check_history(step) returns counterexamples. Inspect the first wrong cell and compare context, including unchanged neighbours. Revise step and retest on a fresh probe.
+{example}For real play replace actions(b) and goal(b) with legal moves and the objective inferred from observations and the brief. Reuse step across levels only after fresh tests. Search from NOW:
+p=search(board,actions,step,goal)
+if p and p[0]: play(*p)
+BFS returns (moves,predicted boards) or None within 12 steps. For larger spaces use subgoals or beam search. play accepts up to 12 moves with full predictions before every further move. A mismatch stops execution; replan from NOW.'''
 
 # ---- key normalisation -------------------------------------------------------------------------------
 _ALIAS = {
@@ -3876,9 +3934,9 @@ class QwenAgent:
         w = self._warnings(refused, _screen_key(self.prev_small))
         if w:
             text.append('WARNING: ' + w)
-        if self.turn_hold:
-            t = (f'MODE turns: only your ACT lines play ({self.turn_moves} moves so far); nothing else touched '
-                 'the game since your last reply.')
+        turns = self.turn_hold and not (self.ctl and self.ctl.on)
+        if turns:
+            t = f'MODE turns: {self.turn_moves} moves so far. Only your submitted moves run. Check SDK receipts.'
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
@@ -3898,9 +3956,10 @@ class QwenAgent:
             text.append('Python execution (check your predictions and repair the model):\n' +
                         '\n'.join(self.search_report))
             self.search_report = []
-        brief = self._ctl_brief(el)
-        text.append(brief)
-        if self.ctl_handoff:
+        brief = '' if turns else self._ctl_brief(el)
+        if brief:
+            text.append(brief)
+        if self.ctl_handoff and not turns:
             stopped_at, calls, reason, failed_src = self.ctl_handoff
             if reason not in brief:
                 text.append(f'Controller stopped at {stopped_at:.1f}s after {calls} calls: {reason}')
@@ -3981,7 +4040,7 @@ class QwenAgent:
         c.deep = bool(c.coding and self.turn_hold and
                       (self.turn_moves or c.reader.history or c.helpers or self.turn_evidence))
         rem = info.get('remaining_s')
-        c.remaining = max(0., float(rem) if rem is not None else 600.-el)
+        c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
         c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
         if c.coding:
@@ -4014,51 +4073,20 @@ class QwenAgent:
                      'grid=(cols,rows), cell(c,r) returns center xy. Plain def helpers persist this game; '
                      'pass changing data as arguments. Imports: collections (deque, Counter, defaultdict), '
                      'heapq, itertools, math. Limit 1s.')
-            if self.plan_grid or self.turn_hold:
-                text += (' For multi-step puzzles use a short probe to distinguish rules. Once effects are known, '
-                         'write a reusable transition function. For large spaces use depth-limited DFS or beam search. '
-                         'Keep outputs short. '
-                         'After a mismatch check IDs and the first wrong prediction; repair the rule and '
-                         'replan from NOW. Reuse functions across levels; test new elements separately.')
-            if self.plan_grid and not (self.ctl and self.ctl.on):
-                text += (' board[row][col] is a visual ID, not a number on the tile. history contains '
-                         '(command,before,after) from accepted turns. changes() lists (col,row,old,new) for the last. '
-                         "objects[id] has keys cells (col,row pairs), rgb, shape and rotation (relative CW degrees). "
-                         'IDs reflect appearance, not persistent identity. moves[i] maps history[i] to (col,row), '
-                         'key or None (skipped). Learn transition(b,a)->new board or None if illegal. '
-                         'bad=check_history(transition) reports counterexamples. Compare same actions in different '
-                         'contexts, infer what stays vs changes or moves, retest earlier cases after repairs. '
-                         'For turn puzzles, define actions(b)->moves and goal(b)->bool. Built-in BFS up to 12 steps:\n'
-                         'p=search(board,actions,transition,goal)\nif p and p[0]: play(*p)\n'
-                         'Search returns (actions,predictions) or None. '
-                         'play(actions,predictions) submits directly instead of a final reply. Use a list of '
-                         '(col,row) clicks or key names, up to 12. Predict the entire ID matrix after each '
-                         'step except optionally the last. Stops on mismatch. Probe with play([action]).')
-                if c.deep and any(a is not None for a in c.reader.moves) and not c.helpers:
-                    text += ('\nAfter a probe, test a hypothesis. Example: clicks relative to target, keys at fixed positions.\n'
-                             'def transition(b,a,full=True):\n'
-                             '    for i,m in enumerate(moves):\n'
-                             '        if isinstance(a,tuple) and isinstance(m,tuple):\n'
-                             '            x,y=a; u,v=m\n'
-                             '            if history[i][1][v][u]!=b[y][x]: continue\n'
-                             '            dx,dy=x-u,y-v\n'
-                             '        elif a==m and m is not None: dx=dy=0\n'
-                             '        else: continue\n'
-                             '        patch=[(j+dx,k+dy,p,q) for j,k,p,q in changes(i)]\n'
-                             '        if not patch and history[i][1]!=b: continue\n'
-                             '        if not full: patch=patch[:1]\n'
-                             '        if all(0<=j<len(b[0]) and 0<=k<len(b) and b[k][j]==p for j,k,p,q in patch):\n'
-                             '            for j,k,p,q in patch: b[k][j]=q\n'
-                             '            return b\n'
-                             'bad=check_history(lambda b,a: transition(b,a,False))\n'
-                             'if bad: print(changes(bad[0][0])); check_history(transition)\n'
-                             'This expands a one-cell guess to observed changes. If still wrong, compare '
-                             'context and revise the def. Test on a fresh probe before chaining.')
+            if c.coding and turns:
+                example = ''
+                if c.deep and any(a is not None for a in c.reader.moves) and not {'step','transition'}.intersection(c.helpers):
+                    example = (TURN_EXAMPLE + '\nThis only checks whether past moves can explain NOW. '
+                               'Do not play this replay or use NOW as the real goal.\n')
+                text += '\n' + TURN_TOOLS.format(example=example)
+            elif c.coding:
+                text += (' Only for a static puzzle, probe with play([a]) where a is a (col,row) pair or key name. '
+                         'Use live controls for continuous or speed-based play.')
             if self.convo.helpers:
                 text += '\nInspect with source(name). Reusable: ' + ', '.join(src.split('def ',1)[-1].split(':')[0][:100]
                                                     for src in self.convo.helpers.values())
         self._convo_trim(info, el, imgs, text)
-        return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
+        return (SYSTEM_TURNS if turns else SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
     def _turn_advice(self, fields):
@@ -4102,7 +4130,7 @@ class QwenAgent:
         if c.deep:
             reserve += SEARCH_TOKENS - 2800
         if c.coding:
-            reserve += 2200 + 1800 - 2*int(T("PLAN_MAX_TOKENS"))
+            reserve += 2200 + 2800 - 2*int(T("PLAN_MAX_TOKENS"))
         if c.snapshot:
             reserve += 2048 + int(T('PLAN_MAX_TOKENS'))
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
