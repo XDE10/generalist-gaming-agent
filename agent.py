@@ -4884,7 +4884,7 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = ['s.pixel(x,y) reads the original RGB tuple at a 0-999 game coordinate, without the grid.']
+        parts = ['Python tool: print(rgb(x,y)) on NOW (no s). Only inside control(s): s.pixel(x,y). Both use 0..999, without grid.']
         try:
             tr = self.ctl_track
             if tr.view is not None:
