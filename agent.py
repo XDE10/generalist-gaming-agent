@@ -309,6 +309,10 @@ def standalone(fn,literals):
             if arg is None: continue
             if isinstance(arg,ast.Name) and arg.id in literals:
                 defaults[i] = literals[arg.id]
+            if (isinstance(arg,ast.Attribute) and isinstance(arg.value,ast.Name)
+                    and arg.value.id=='time' and arg.attr in ('monotonic','perf_counter')
+                    and ns.get('time') is api['time']):
+                continue
             try: ast.literal_eval(defaults[i])
             except (ValueError,TypeError): return False
     return True
@@ -331,6 +335,7 @@ try:
             old[key] = source
         except Exception as exc:
             emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
+    restored = {key:ns[key] for key in old}
     text = payload['code']
     tree = ast.parse(text)
     validate(tree)
@@ -395,6 +400,7 @@ try:
             if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
                 fn.args.kw_defaults.append(literals[key])
+        used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
         deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
         source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
         saved[fn.name] = source
@@ -440,19 +446,31 @@ try:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
             raise ValueError('repeat needs a retained function and no separate play. '+output[-220:])
+        # A rejected redefinition must never silently dispatch the previous callable.
+        pending, checked = [name], set()
+        while pending:
+            key = pending.pop()
+            if key in checked: continue
+            checked.add(key)
+            if (library[key]!=saved[key] if key in saved else ns.get(key) is not restored.get(key)):
+                raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
+            pending.extend(links[key])
         # Use the same retained definitions on the first and all subsequent boards.
         env = {k:ns[k] for k in reserved}
         for src in library.values():
             exec(compile(src,'retained','exec'),env)
         # Keep only bounded literal data. The parent never evaluates worker state.
         def snapshot(fn):
-            return fn.__defaults__,fn.__kwdefaults__,vars(fn)
+            args = {i:v for i,v in enumerate(fn.__defaults__ or ()) if v is not time.monotonic and v is not time.perf_counter}
+            kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if v is not time.monotonic and v is not time.perf_counter}
+            return args,kwargs,vars(fn)
         if payload.get('memory'):
             data,states = ast.literal_eval(payload['memory'])
             env['mem'].update(data)
             for key,(args,kwargs,attrs) in states.items():
                 fn = env[key]
-                fn.__defaults__,fn.__kwdefaults__ = args,kwargs
+                if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
+                if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
         action = env[name]([row[:] for row in payload['board']])
         if action is not None or plan:
