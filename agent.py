@@ -341,10 +341,11 @@ try:
                 if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
                     literals[key] = stmt.value
             except (ValueError,TypeError):
-                # Keep small derived constant tables for repeat. Never capture observations
+                # Keep small derived constants for repeat. Never capture observations
                 # or execute the original expression again on subsequent boards.
                 if not (policy and key.isupper() and key in ns and key not in reserved and key not in safe
-                        and type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256):
+                        and (type(ns[key]) in (int,float) or
+                             (type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256))):
                     continue
                 expr = compile(ast.Expression(stmt.value),'table','eval')
                 names = globals_used(expr) | {op.argval for op in dis.get_instructions(expr) if op.opname=='LOAD_NAME'}
