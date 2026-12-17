@@ -150,7 +150,7 @@ def play(actions, predictions=(), *, start=None, render=None):
         for a in actions[:MAX_PATH]:
             state = advance(step,state,tuple(a) if isinstance(a,list) else a)
             if state is None:
-                emit('Unknown transition. Unsent:',actions[len(predictions):])
+                emit('Your step returned None on visual IDs; check the input representation. Unsent:',actions[len(predictions):])
                 actions = actions[:len(predictions)]
                 if not actions: return
                 break
@@ -376,7 +376,7 @@ try:
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
-            raise ValueError('repeat needs retained plain defs only; pass constants as literal defaults')
+            raise ValueError('repeat needs a retained function and no separate play. '+output[-220:])
         # Use the same retained definitions on the first and all subsequent boards.
         env = {k:ns[k] for k in reserved}
         for src in library.values():
@@ -528,6 +528,9 @@ def _compute(convo, out, settled=None):
               input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
               env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
               timeout=3 if convo.deep else 1.5,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        if run.returncode:
+            cause = 'CPU time limit' if sys.platform.startswith('linux') and run.returncode == -24 else 'worker exit '+str(run.returncode)
+            return 'Compute stopped: '+cause+'. No action sent; prior helpers unchanged.'
         answer, library, plan, policy = json.loads(run.stdout)
     except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
@@ -2060,15 +2063,15 @@ SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
 PLAN: next concrete tactic
 MODE: turns or live
-Follow the current mode guide below for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
+Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
 OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
 
 TURN_GUIDE = """TURNS. MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
-For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small literal constants. Pass changing data explicitly.'''
+For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small literal constants. Each call rebuilds functions. Mutable defaults and attributes RESET. Recompute from b, recent moves and history. Use play for verified paths.'''
 
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -4265,7 +4268,7 @@ class QwenAgent:
                             f"frame={e.get('run_frame')} observed change={ch}")
                 continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
-        return '\n'.join(rows) if rows else '  (none yet)'
+        return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
 
     def _warnings(self, refused, skey):
         w = []
