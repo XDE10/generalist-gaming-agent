@@ -4845,6 +4845,10 @@ class QwenAgent:
             canonical = fmt_program(ops).lower()
             single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
         keyboard = (self.convo.coding or self.convo.guide is not None) and len(ops)==1 and ops[0]['op']=='tap' and ops[0]['n']==1
+        # A bare single-key probe inherits an already established turns session.
+        if (single and 'MODE' not in fields and fields.get('_passive') and not busy
+                and self.convo.guide in ('board','manual')):
+            mode = ['turns']
         if self.convo.guide in ('board','manual') and not busy and (not mode or
                 mode == ['turns'] and not (mouse or waiting or single or keyboard)):
             self.turn_hold = True
