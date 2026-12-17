@@ -1084,6 +1084,8 @@ class FlashNextBackend:
                     convo.add(follow, final, reasoning, final_size)
                     if re.search(r'\brepeat\s*\(',final):
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
+                    elif repeat_issue:
+                        repeat_issue += '\nLatest Python result: '+delivered[:900]
                     convo.tool_error = (repeat_issue or 'Python returned no plan: '+delivered[:700])+' Nothing sent.'
                     if convo.repeat_allowed:
                         convo.tool_error += ' Use prior results where still valid. Execute a probe or submit a policy before further tuning.'
