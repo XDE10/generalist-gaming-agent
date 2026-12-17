@@ -2925,7 +2925,41 @@ def _sprite_grid(a):
     return tuple(axes)
 
 
-def _board(frame, crop, cache):
+def _gutter_grid(a, description):
+    """Use a public board size only if both edges of every gutter are visible."""
+    from itertools import combinations
+    m = re.search(r'\b(\d+)\s*[x×]\s*(\d+)\s+(?:grid|board)\b', description or '', re.I)
+    if not m or not all(3 <= int(n) <= 20 for n in m.groups()):
+        return
+    axes, pitches = [], []
+    for image, n in zip((a, a.transpose(1, 0, 2)), map(int, m.groups())):
+        diff = np.diff(image[::3].astype(np.int16), axis=1)
+        strength = np.r_[0, (np.abs(diff).max(2) > 8).sum(0)]
+        edges = sorted(i for i in strength.argsort()[-8*n:] if strength[i] > .12*len(diff))
+        if len(edges) < 2*n:
+            return
+        left, right = np.array(list(combinations(edges, 2))).T
+        pitch = (right-left)[:, None]/n
+        widths = np.arange(2, round(.24*pitch.max())+1)
+        pair, index = np.where((widths >= .05*pitch) & (widths <= .24*pitch) & (pitch >= 24))
+        if not len(pair):
+            return
+        gap = widths[index]
+        step = (right[pair]-left[pair]-gap)/n
+        starts = np.rint(np.arange(n+1)*step[:, None]+left[pair, None]).astype(int)
+        peak = np.lib.stride_tricks.sliding_window_view(np.pad(strength, 2), 5).max(1)
+        votes = peak[np.c_[starts, starts+gap[:, None]]]
+        scores = votes.sum(1)*(votes.min(1) >= .26*step*n/3)
+        k = scores.argmax()
+        if not scores[k]:
+            return
+        axes.append(starts[k]+gap[k]/2)
+        pitches.append(step[k])
+    if abs(pitches[0]/pitches[1]-1) < .08:
+        return tuple(axes)
+
+
+def _board(frame, crop, cache, description=None):
     key = frame.size, crop
     sig = np.asarray(frame.resize((96, 64), Image.NEAREST), dtype=np.int16)
     if cache and key == cache[0]:
@@ -2937,6 +2971,9 @@ def _board(frame, crop, cache):
     sprite = raw is None
     if sprite:
         raw = _sprite_grid(a)
+    if raw is None and description:
+        raw = _gutter_grid(a, description)
+        sprite = False
     result = None
     if raw:
         l,t,r,b = crop or (0,0,*frame.size)
@@ -4572,13 +4609,20 @@ class QwenAgent:
                     or receipt.get('dropped') or e.get('accepted') is False):
             reason = 'unverified SDK execution: '+str(e.get('ack'))
         elif held.get('keys') or held.get('buttons') or getattr(obs,'program_left_s',0):
+            # Let a preceding program finish before validating the first board.
+            if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
+                return True
             reason = 'previous input still active'
         elif e and self.turn_still < 3 and not plan.policy:
             reason = 'board still moving'
         else:
             # The ordinary crop can grow by a few pixels. Recheck the physical
             # grid in the original viewport used to compile the whole plan.
-            grid,_ = _board(frame,crop,self.board_cache)
+            grid,_ = _board(frame,crop,self.board_cache,self.desc)
+            # During a slide the tiles can briefly cover the gutters. Never
+            # act on the cached matrix; wait for a readable current frame.
+            if not grid and el < (self.turn_until if e else self.turn_t) + TURN_SETTLE_MAX_S:
+                return True
             if not grid or any(len(a)!=len(b) or max(abs(x-y) for x,y in zip(a,b))>.01
                                for a,b in zip(grid,self.plan_grid)):
                 reason = 'grid changed or lost'
@@ -4854,7 +4898,7 @@ class QwenAgent:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
         frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen]
-        self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache)
+        self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
         before, self.ordinary_before = self.ordinary_before, None
         entries = self.turn_experience.pending
         if (before and self.turn_hold and self.plan_grid and before[2]==self.fbox and entries
