@@ -1098,14 +1098,14 @@ class FlashNextBackend:
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
-                if retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers):
-                    instruction += ' Two rounds without progress. Try a safe playable move and check the result.'
+                stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 if retry and re.search(r'\brepeat\s*\(',out):
                     repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
                 request = dict(body, messages=body['messages'] + [
-                    convo.assistant(out, thought), follow],
+                    convo.assistant(out, thought), dict(follow,content=follow['content']+
+                        ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
                 try:
