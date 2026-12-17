@@ -928,7 +928,7 @@ class FlashNextBackend:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
                 observation = 'Python observation (no actions sent): ' + answer
-                follow = {'role': 'user', 'content': observation + '\nFor this reply only: '+instruction}
+                follow = {'role': 'user', 'content': observation + '\n'+instruction}
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), follow],
                     max_tokens=follow_cap,
@@ -951,7 +951,8 @@ class FlashNextBackend:
                     final = 'SCREEN: Incomplete post-tool reply; no action sent.'
                     break
                 if not _compute_request(final):
-                    convo.add(dict(follow,content=observation), final, reasoning if retry else '', final_size)
+                    convo.add(follow if planning else dict(follow,content=observation),
+                              final, reasoning if planning else '', final_size)
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
                 if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
