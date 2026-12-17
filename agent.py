@@ -111,6 +111,8 @@ api['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
     'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
 api['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if not k.startswith('_') and isinstance(v,str)})
 api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
+import difflib
+api['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher,get_close_matches=difflib.get_close_matches)
 api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
 # Report a stalled expansion only if the entire program made just one pop.
 class ObservedQueue(collections.deque):
@@ -138,7 +140,9 @@ def repeat(fn):
     if not payload['board'] or policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
-def play(actions, predictions=(), *, start=None, render=None):
+def play(actions, predictions=None, *, start=None, render=None):
+    unverified = predictions is None
+    if unverified: predictions = ()
     # A custom solver must map its own state back to observable IDs.
     if start is not None or render is not None:
         if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
@@ -167,12 +171,16 @@ def play(actions, predictions=(), *, start=None, render=None):
         raise ValueError('need a board and one plan of 1..64 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
-    if len(predictions)<len(actions)-1:
+    if unverified:
+        if len(actions)>8:
+            emit('Unpredicted sequence capped at 8. Unsent tail:',actions[8:])
+            actions = actions[:8]
+    elif len(predictions)<len(actions)-1:
         emit('No further verified moves. Unsent tail:',actions[len(predictions)+1:])
         actions = actions[:len(predictions)+1]
     for i,a in enumerate(actions):
         after = predictions[i] if i<len(predictions) else None
-        if after is None and i+1<len(actions):
+        if not unverified and after is None and i+1<len(actions):
             raise ValueError('missing intermediate prediction')
         plan.append([a,after])
 objects = {int(k):v for k,v in payload['objects'].items()}
@@ -290,7 +298,7 @@ def validate(tree):
 
 def standalone(fn,literals):
     # Restrict what is replayed on future turns, not what may run in this call.
-    if fn.decorator_list or any(isinstance(n,(ast.Global,ast.Nonlocal)) for n in ast.walk(fn)):
+    if fn.decorator_list or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
         return False
     fn.returns = None
     for arg in ast.walk(fn.args):
@@ -314,15 +322,30 @@ def globals_used(code):
             names.update(globals_used(op.argval))
     return names
 try:
-    old = payload['helpers']
-    for source in old.values():
-        tree = ast.parse(source)
-        validate(tree)
-        exec(compile(tree,'retained','exec'), ns)
+    old = {}
+    for key,source in payload['helpers'].items():
+        try:
+            tree = ast.parse(source)
+            validate(tree)
+            exec(compile(tree,'retained','exec'), ns)
+            old[key] = source
+        except Exception as exc:
+            emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
     text = payload['code']
     tree = ast.parse(text)
     validate(tree)
-    exec(compile(tree,'compute','exec'),ns)
+    failure = None
+    try:
+        # Display a final value once, without replaying any side effects.
+        tail = tree.body.pop() if tree.body and isinstance(tree.body[-1],ast.Expr) else None
+        exec(compile(tree,'compute','exec'),ns)
+        if tail:
+            value = eval(compile(ast.Expression(tail.value),'compute','eval'),ns)
+            if value is not None: emit(value)
+    except Exception as exc:
+        failure = exc
+        plan.clear()
+        policy.clear()
     if ObservedQueue.pops==1 and not plan and not policy:
         emit('Only one deque pop overall. If no solution, check successors and action format.')
     if 'result' in ns:
@@ -356,6 +379,9 @@ try:
                     pass
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
+            continue
+        if failure and (fn.name in old or getattr(ns[fn.name],'__code__',None) is None
+                        or ns[fn.name].__code__.co_firstlineno != fn.lineno):
             continue
         if fn.name in safe or fn.name in reserved or len(fn.name)>48:
             emit('Not retained: reserved or long name',fn.name)
@@ -409,6 +435,7 @@ try:
         emit('Helper budget (16 defs/49152 chars), not retained:', ', '.join(k for k in library if k not in keep)[:180])
         library = {k:v for k,v in library.items() if k in keep}
     name = None
+    if failure is not None: raise failure
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
@@ -454,7 +481,7 @@ except Exception as exc:
     stmt = lines[line-1].strip()[:160] if line and 0<line<=len(lines) else ''
     detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
     if output: detail += '\nBefore exception:\n'+output[-1800:]
-    print(json.dumps([detail,None,[],None]))
+    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
 '''
 
 
@@ -531,6 +558,8 @@ class _Batch(str):
 def _run_calls(convo,out):
     if not isinstance(out,_Batch):
         return _compute(convo,out)
+    if any(not code.strip() for code,_ in out.batch):
+        return 'Invalid or empty Python arguments in batch. No calls executed. Supply a code string for each call.'
     # One snapshot, independent workers. Never submit two plans for one board.
     for j,(src,_) in enumerate(out.batch):
         if j>=4 or (convo.deadline and time.monotonic()>=convo.deadline):
@@ -678,6 +707,8 @@ def _signatures(helpers):
         if not fn: return name
         args = [a.arg for a in fn.args.posonlyargs+fn.args.args]
         if fn.args.vararg: args.append('*'+fn.args.vararg.arg)
+        elif fn.args.kwonlyargs: args.append('*')
+        args.extend(a.arg for a in fn.args.kwonlyargs)
         if fn.args.kwarg: args.append('**'+fn.args.kwarg.arg)
         return name+'('+', '.join(args)+')'
     return ', '.join(signature(k,v) for k,v in helpers.items())
@@ -826,18 +857,59 @@ class FlashNextBackend:
                 return 0
             rate = convo.rate or (105 if convo.deep else 65)
             return min(cap, int(seconds * rate * .8))
+        old_pairs = len(convo.messages)//2
+        overflow = False
         def post(request, timeout):
+            nonlocal overflow
             left = deadline-time.monotonic()
             if left <= 1:
                 raise TimeoutError('No time for another Coach call')
-            if convo.snapshot:
-                request = dict(request,tools=[_PY_TOOL],messages=_tool_messages(request['messages']),skip_special_tokens=False)
-            return self._post_full(request, min(timeout,left))
+            def send(q, limit):
+                if convo.snapshot:
+                    q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
+                return self._post_full(q, min(timeout,limit))
+            try:
+                return send(request, left)
+            except urllib.error.HTTPError as exc:
+                if exc.code != 400:
+                    raise
+                detail = exc.read(4096).lower()
+                if not re.search(rb'context (?:length|window)|maximum number of tokens|input length.*exceed',detail):
+                    raise
+                # Evict only prior exchanges. Never re-run Python or orphan an observation.
+                if overflow or not old_pairs or deadline-time.monotonic() <= 1:
+                    overflow = True
+                    raise
+                cut = 2*((old_pairs+1)//2)
+                while cut < 2*old_pairs and isinstance(convo.messages[cut]['content'], str) and convo.messages[cut]['content'].startswith('Python observation'):
+                    cut += 2
+                msgs = request['messages']
+                compact = msgs[:1] + msgs[1+cut:]
+                first = compact[1]
+                parts = first['content']
+                head = getattr(convo,'recovery_head','')
+                first = dict(first,content=([dict(type='text',text=head)]+parts if isinstance(parts,list) else head+parts))
+                compact[1] = first
+                overflow = True
+                reply = send(dict(request,messages=compact), deadline-time.monotonic())
+                request['messages'] = compact
+                if body is not request:
+                    body['messages'] = compact[:len(body['messages'])-cut]
+                del convo.messages[:cut]
+                del convo.pair_tokens[:cut//2]
+                if convo.messages:
+                    convo.messages[0] = first
+                else:
+                    user['content'] = first['content']
+                convo.tokens = 0
+                convo.trims += 1
+                COACH_STATS['trims'] += 1
+                return reply
         if convo.deep:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
-            body['max_tokens'] = allowance(2800)
+            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
         if body['max_tokens'] < 128:
             return 'SCREEN: Time budget exhausted; nothing sent.'
         global CONVO_THINK_IN_CONTENT
@@ -845,7 +917,7 @@ class FlashNextBackend:
             ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
-            if e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
+            if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
                 # the server refused the separate reasoning field: carry the reasoning inside the content
                 CONVO_THINK_IN_CONTENT = True
                 COACH_STATS['think_in_content'] = 1
@@ -856,11 +928,9 @@ class FlashNextBackend:
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
                 ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
             else:
-                convo.tokens = 10 ** 9  # a too-long conversation must not fail every call: trim before the next
                 raise
         except Exception:
             COACH_STATS['errors'] += 1
-            convo.tokens = 10 ** 9
             raise
         generated = int(usage.get('completion_tokens') or 0)
         elapsed = time.time()-t0
@@ -885,7 +955,7 @@ class FlashNextBackend:
             size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
             if reserve is None:
                 reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
-            resume_cap = allowance(reserve)
+            resume_cap = allowance(min(reserve, CONVO_WINDOW - size - 64))
             if ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
                 if not marker:
                     thought = raw.removeprefix('<think>').strip()
@@ -930,7 +1000,9 @@ class FlashNextBackend:
             # Continue only on a settled board. Reuse the same observation and absolute deadline.
             delivered = None
             for attempt in range(3 if planning else 1):
-                total = allowance(4000 if convo.deep else 2800 if planning else 3400)
+                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
+                room = CONVO_WINDOW - size - len(answer.encode()) - 512
+                total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
                 follow_cap = total - repair_reserve
                 retry = planning and follow_cap >= 384
@@ -952,7 +1024,7 @@ class FlashNextBackend:
                 try:
                     if not retry:
                         request.update(temperature=0.0, top_k=1, top_p=1.0)
-                    ch2, u = post(request, 60) if follow_cap>=128 else ({},{})
+                    ch2, u = post(request, 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
                     ch2, u = {}, {}
@@ -1201,7 +1273,8 @@ _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'abs', 'min', 'max', 'len', 'range', 'sorted', 'enumerate', 'zip', 'int', 'float', 'round', 'sum', 'any', 'all',
     'list', 'dict', 'tuple', 'set', 'bool', 'str', 'isinstance', 'reversed', 'map', 'filter', 'divmod', 'pow',
     'hasattr', 'callable', 'next', 'iter', 'ord', 'chr', 'repr', 'format', 'frozenset', 'slice', 'hex', 'bin',
-    'Exception', 'ValueError', 'IndexError', 'KeyError', 'ZeroDivisionError', 'TypeError')}
+    'Exception', 'ValueError', 'IndexError', 'KeyError', 'ZeroDivisionError', 'TypeError',
+    'ArithmeticError', 'OverflowError', 'NameError', 'LookupError', 'AttributeError', 'StopIteration', 'RuntimeError', 'AssertionError')}
 _SAFE_BUILTINS['print'] = lambda *a, **k: None
 _BAD_NAMES = {'eval', 'exec', 'compile', 'open', 'input', 'globals', 'locals', 'vars', 'getattr', 'setattr',
               'delattr', 'breakpoint', 'exit', 'quit', 'help', 'memoryview', 'type', 'object', 'super', 'dir'}
@@ -2222,7 +2295,7 @@ TURN_GUIDE = """TURNS. MODE: turns. Give ACT: one deliberate command (tap KEY, c
 TURN_TOOLS = '''Settled board. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
-play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
+play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
 For unpredictable outcomes use repeat(choose): define choose(b) returning one action or None to stop. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
@@ -2266,7 +2339,7 @@ def norm_key(tok):
     low = t.lower()
     if low in _ALIAS:
         k = _ALIAS[low]
-    elif len(t) == 1:
+    elif len(t) == 1 and t.isascii() and t.isprintable():
         k = low if t.isalpha() else t
     elif low in NAMED_LOWER:
         k = NAMED_LOWER[low]
@@ -2278,9 +2351,9 @@ def norm_key(tok):
         k = low[5]
     else:
         return None
-    if NAMED_KEYS and len(k) > 1 and k not in NAMED_KEYS:
-        return NAMED_LOWER.get(k.lower())
-    return k
+    if len(k)==1:
+        return k if ' ' <= k <= '~' else None
+    return NAMED_LOWER.get(k.lower()) if NAMED_KEYS else (k if k in _ALIAS.values() else None)
 
 
 def _clamp(v, lo, hi):
@@ -2334,6 +2407,12 @@ def parse_program(text):
             continue
         verb = toks[0].lower().rstrip(':')
         args = toks[1:]
+        if (verb in ('hold','keys') and len(args)>=3 and _NUM.fullmatch(args[1])
+                and any(k.lower() in _LMB | _RMB for k in args[0].split('+'))):
+            y, plus, extra = args[2].partition('+')
+            if plus and _NUM.fullmatch(y) and all(norm_key(k) for k in extra.split('+')):
+                args[0] += '+'+extra
+                args[2] = y
         if keyboard:
             # A chord is one token. Only immediately following numbers are parameters.
             if not args:
@@ -4396,10 +4475,12 @@ class QwenAgent:
                 act = self._send(ops, W, H, el, skey)
                 if self.search_plan is not None:
                     if act.tool=='skip' or self.next_entry is None:
-                        self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action'))
+                        self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
                         self.search_plan = self.turn_ops = None
                     else:
                         self.search_plan.entry = self.next_entry
+                        if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
+                            self.search_plan.previous = obs.image
                     self.turn_t = el
                 self.turn_until = (el if self.search_plan and self.search_plan.policy else
                                    el + self.lat_est + self.last_prog_s + TURN_SETTLE_S)
@@ -4864,6 +4945,7 @@ class QwenAgent:
             text += '\nPython planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.'
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
+        c.recovery_head = self._brief(info)+'\n'+guide+'\n'
         trims = c.trims
         self._convo_trim(info, el, imgs, text+'\n'+guide)
         if c.guide != track or c.trims != trims or not c.messages:
@@ -4876,6 +4958,10 @@ class QwenAgent:
         """MODE: turns -> the coach's ACT is the only input until its next reply (turn-based games)."""
         mode = re.sub(r'[^a-z]', ' ', fields.get('MODE', '').lower()).split()
         act = fields.get('ACT', '')
+        if (self.convo.guide in ('board','manual') and (not mode or mode==['turns'])
+                and re.fullmatch(r'Arrow(?:Left|Right|Up|Down)', act.strip(), re.I)):
+            act = 'tap '+act.strip()
+            fields = dict(fields, ACT=act)
         if re.search(r'\bcell\b', act, re.I):
             try:
                 act = _map_cells(act, self.plan_grid)
@@ -4924,16 +5010,16 @@ class QwenAgent:
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
         if c.deep:
-            reserve += SEARCH_TOKENS - 2800 + 1200
+            reserve += SEARCH_TOKENS - 2800 + 4400
         if c.coding:
-            reserve += 2200 + 2800 - 2*int(T("PLAN_MAX_TOKENS"))
+            reserve += 2200 + (4800 if c.repeat_allowed and not c.deep else 2800) - 2*int(T("PLAN_MAX_TOKENS"))
         if c.snapshot:
             reserve += 2048 + int(T('PLAN_MAX_TOKENS'))
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
             return
         keep = n = 0
         for cost in reversed(c.pair_tokens):
-            if keep and (keep + cost > CONVO_KEEP_TOKENS or c.tokens >= 10 ** 9):
+            if keep and keep + cost > CONVO_KEEP_TOKENS:
                 break
             keep += cost
             n += 1
@@ -5027,11 +5113,12 @@ class QwenAgent:
             reason = 'game budget exhausted'
         elif plan.policy and self.ctl and self.ctl.on:
             reason = 'live controller took control'
-        elif receipt.get('dropped'):
-            reason = 'SDK dropped input'
+        elif receipt.get('dropped') or (e and receipt.get('ok') is False):
+            reason = 'SDK refused or dropped input'
         elif plan.policy and plan.pending is not None and not plan.pending.done():
             return True
-        elif frame.size != plan.size:
+        elif frame.size != plan.size or (not plan.policy and len(plan.steps)>1
+                and plan.steps[0][1] is None and self.fbox != crop):
             reason = 'viewport changed'
         elif e and (e.get('ack')!='accepted' or e.get('replaced') or e['change'] is None
                     or receipt.get('dropped') or e.get('accepted') is False):
@@ -5137,6 +5224,13 @@ class QwenAgent:
                     seen = next((i for i,(_,b,_) in reversed(list(enumerate(reader.history))) if diff and b==cur),None)
                     tag = f' returned to board before #{seen}, possible reset' if seen is not None else ''
                     self.search_report.append(f'#{len(reader.moves)-1} {reader.moves[-1]} ok changes {diff[:5]}{tag}')
+                    if not reason and not plan.policy and expected is None and self.turn_ops:
+                        if seen is not None or reader.boundaries[-1] or reader._boundary(plan.start,cur,plan.start):
+                            reason = 'possible reset or new board'
+                        elif self.turn_ops[0]['op'] in ('click','drag'):
+                            prior = Image.open(io.BytesIO(plan.previous)).convert('RGB')
+                            if _target_vacated(prior.crop(crop) if crop else prior,current,self.turn_ops[0]['xy']):
+                                reason = 'next target appears to have disappeared'
                     if plan.policy and not reason:
                         plan.recent.append((plan.start,plan.steps[0][0]))
                         self.search_report = self.search_report[:1]+self.search_report[1:][-12:]
@@ -5194,9 +5288,10 @@ class QwenAgent:
             return
         fields = {}
         for line in out.splitlines():
-            m = re.match(r'\s*(SCREEN|SCORE|LEARNED|PLAN|MODE|ACT)\s*:\s*(.*)', line)
+            m = _FIELD.match(line)
             if m:
-                fields[m.group(1)] = m.group(2).strip()
+                if m[1].upper()=='CODE': break
+                fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -5210,6 +5305,12 @@ class QwenAgent:
         if code or not fields.get('MODE', '').lower().startswith('turn'):
             self._ctl_advice(out)
         self._turn_advice(fields)
+        act = fields.get('ACT','')
+        if act and act.lower()!='none' and not self.turn_ops:
+            why = ('controller active' if self.ctl and self.ctl.on else
+                   'live player owns input' if fields.get('MODE','').lower()=='live' else
+                   'invalid or unsupported turn command')
+            self._missed(f'Unsent ACT ({why}): {act[:220]!r}')
 
     # -- coach-written controllers (variant C) ---------------------------------------------------------
     def _live_change(self, previous, small, delta, el, refused):
@@ -5337,6 +5438,9 @@ class QwenAgent:
             c.frozen_frame = None
         c.on, c.renewed, c.errors = True, el, 0
 
+    def _missed(self, note):
+        self.unsent = (self.unsent+'\n' if self.unsent else '') + note
+
     def _ctl_advice(self, out):
         """The coach's CODE field: none / keep / a new controller."""
         m = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:', out)
@@ -5348,9 +5452,15 @@ class QwenAgent:
         if 'def control' not in rest:
             if head.startswith('keep') and self.ctl is not None:
                 self._ctl_resume()
-            elif head.startswith(('none', 'no', 'stop', 'n/a', '-')) and self.ctl is not None:
-                self._ctl_stop('the coach said none', el)
-                self.ctl = None
+                if not self.ctl.on:
+                    self._missed('CODE keep not resumed: screen still frozen.')
+            elif head in ('none','no','stop','n/a','-'):
+                if self.ctl is not None:
+                    self._ctl_stop('the coach said none', el)
+                    self.ctl = None
+            elif head:
+                why = 'no controller to keep' if head.startswith('keep') else 'missing def control(s)'
+                self._missed(f'Unparsed CODE ({why}): {rest.strip()[:220]!r}')
             return
         code = ctl_source(rest)
         fn, err = ctl_compile(code)
@@ -5360,11 +5470,12 @@ class QwenAgent:
             if t_err:
                 fn, err = None, t_err
         if fn is None:
-            self.ctl_note = f'Proposed controller rejected, never installed: {err}'
+            self._missed(f'CODE never installed ({err}): {rest.strip()[:220]!r}')
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
         if self.ctl is not None and self.ctl.src == code:
             self._ctl_resume(same_code=True)
+            if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
         self.ctl = Controller(fn, code, el)
         self.ctl_note = ''
