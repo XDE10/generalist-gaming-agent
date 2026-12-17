@@ -2209,7 +2209,9 @@ Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after)
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
 For unpredictable outcomes use repeat(choose): define choose(b) returning one action or None to stop. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
 
-TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
+TURN_SEARCH = '''Learn by acting early. If uncertain, predict a safe input's effect, submit it now, then contrast a different input before more analysis. Compare what stayed and what changed, including counters. Revise the model if wrong.
+Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
+For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
 else:
@@ -3375,11 +3377,45 @@ class BoardReader:
         return [labels[i:i+w] for i in range(0,len(labels),w)]
 
 
+def _marks(frame,grid):
+    """Representative contrasting RGB, from the unannotated grid interiors."""
+    xs,ys = grid
+    w,h = len(xs)-1,len(ys)-1
+    box = tuple(round(q*n) for q,n in zip((xs[0],ys[0],xs[-1],ys[-1]),frame.size*2))
+    im = frame.crop(box).resize((12*w,12*h),Image.BILINEAR)
+    cells = np.asarray(im,dtype=np.int16).reshape(h,12,w,12,3).transpose(0,2,1,3,4)
+    a = cells[:,:,1:-1,1:-1].reshape(-1,100,3)
+    contrast = np.abs(a-np.median(a[:,::8],axis=(0,1))).max(2)
+    hits = np.argpartition(contrast,-5,axis=1)[:,-5:]
+    return a[np.arange(len(a))[:,None],hits].mean(1).round().astype(int)
+
+
+def _probe_changes(a,b,w):
+    # Pair nearby rare marks only when the match is unique both ways.
+    if (np.abs(a-b).max(1)>45).mean()>.3:
+        return 'broad change; do not infer a single transition'
+    def xy(i):
+        return f'{i%w},{i//w}'
+    notes = []
+    for i in np.argsort(-np.ptp(a,axis=1))[:16]:
+        near = np.flatnonzero(np.abs(a-a[i]).max(1)<32)
+        if len(near)>6:
+            continue
+        def local(ids,k):
+            return ids[(abs(ids%w-k%w)<=1)&(abs(ids//w-k//w)<=1)]
+        dst = local(np.flatnonzero(np.abs(b-a[i]).max(1)<32),i)
+        if len(dst)==1 and len(local(near,dst[0]))==1:
+            j = dst[0]
+            notes.append((i==j,len(near),f'{",".join(map(str,a[i]))}@{xy(i)}>'+("same" if i==j else xy(j))))
+    return ' '.join(t for _,_,t in sorted(notes,key=lambda r:(r[1],r[0]))[:7])
+
+
 class TurnExperience:
     """Per-game visual experiments. Only compare settled observations across accepted input."""
     def __init__(self):
         self.path = deque(maxlen=128)
         self.examples = deque(maxlen=24)
+        self.probes = deque(maxlen=4)
         self.pending = []
         self.before = None
 
@@ -3392,7 +3428,39 @@ class TurnExperience:
         im = frame.crop(box).convert('L').resize((cols*12, rows*12), Image.BILINEAR)
         return np.asarray(im, dtype=np.int16).reshape(rows,12,cols,12).transpose(0,2,1,3)[:,:,1:-1,1:-1].copy()
 
+    def feedback(self,frame,grid,crop):
+        probes = list(self.probes)
+        self.probes.clear()
+        if not probes or not grid:
+            return ''
+        lines = []
+        last = _marks(frame.crop(crop) if crop else frame,grid)
+        for e,data,old,box in reversed(probes):
+            if (box!=crop or not old or e.get('ack')!='accepted' or e.get('replaced')
+                    or e.get('change') is None or e.get('accepted') is False
+                    or any(len(a)!=len(b) or max(abs(x-y) for x,y in zip(a,b))>.01 for a,b in zip(old,grid))):
+                break
+            image = Image.open(io.BytesIO(data))
+            if image.size!=frame.size:
+                break
+            first = _marks((image.crop(box) if box else image).convert('RGB'),grid)
+            diff = _probe_changes(first,last,len(grid[0])-1)
+            if diff:
+                lines.append(f"{e['t']:.1f}s {e['cmd']}: {diff}")
+            if diff.startswith('broad'):
+                break
+            last = first
+        if not lines:
+            return ''
+        return ('Accepted key probes, possible local matches RGB@col,row>next (same = same cell; '
+                'identity and cause uncertain). Compare independent changes with your prediction:\n'
+                + '\n'.join(reversed(lines)))
+
     def sent(self, entry, frame, grid, crop):
+        if grid and entry.get('tool')=='press_key' and entry['cmd'].startswith('tap '):
+            self.probes.append((entry,frame,grid,crop))
+        else:
+            self.probes.clear()
         if not self.pending:
             self.before = None
             if grid:
@@ -4323,6 +4391,8 @@ class QwenAgent:
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
                 and action.tool in ('sequence', 'click', 'drag') and self.prev_small is not None):
             entry.update(board=self.prev_small, box=self.plan_box, tool=action.tool, target=ops[0]["xy"])
+        if not turn:
+            self.turn_experience.probes.clear()
         if turn and self.frames:
             if self.search_plan is None and self.plan_grid and not self.turn_experience.pending:
                 self.ordinary_before = self.frames[-1][1], self.plan_grid, self.fbox
@@ -4443,10 +4513,12 @@ class QwenAgent:
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
 
-    def _warnings(self, refused, skey):
+    def _warnings(self, refused, skey, measured=False):
         w = []
         if refused:
             w.append(f'The game refused your previous input: {refused}')
+        if measured:
+            return '\n'.join(w)
         if self.frozen >= 3:
             w.append(f'The screen has not changed for {self.frozen} replies: your inputs are not working. '
                      'Try something different (click a visible button, Enter, Space, other keys).')
@@ -4506,7 +4578,9 @@ class QwenAgent:
             text.append(self.ignored)
         if self.plan_t is not None and not any(e['t'] >= self.plan_t for e in self.log):
             text.append('No new program submitted since last request. Earlier outcomes are history, not new events.')
-        w = self._warnings(refused, _screen_key(self.prev_small))
+        if self.probe_feedback:
+            text.append(self.probe_feedback)
+        w = self._warnings(refused, _screen_key(self.prev_small), bool(self.probe_feedback))
         if w:
             text.append('WARNING: ' + w)
         # Protect the initial computation on an apparent board, without deciding the mode for the model.
@@ -5185,6 +5259,7 @@ class QwenAgent:
             self.convo.reader.pending.append(('; '.join(e['cmd'] for e in entries),before[0],
                                               now[1],before[1],self.plan_grid,self.fbox))
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, self.plan_grid)
+        self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         self.turn_evidence = self.turn_experience.observe(
             frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
             self.plan_grid if self.turn_hold else None)
