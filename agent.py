@@ -5282,6 +5282,9 @@ class QwenAgent:
                             _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
                         return True
                     elif cur != plan.start:
+                        # Idle animation may cycle back. Never accept a mismatched start.
+                        if plan.index==0 and el-self.turn_t < 1.0:
+                            return True
                         reason = 'board changed while computing'
                 else:
                     # A released key on a still board can report a no-op without waiting for Coach.
