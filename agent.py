@@ -2152,7 +2152,7 @@ def coach_reads_menu(notes):
 
 
 CTL_COACH = '''LIVE. MODE: live. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
-Give a visible cue and a short timed sequence for repeatable timing. Keep successful steps. When aim or steering needs fresh observations, submit CODE: followed by a fenced Python def control(s). It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+Use short timed sequences for repeatable timing. For steady rhythms, control(s) can use only s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over submit CODE: followed by a fenced Python def control(s). It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track. s.mem persists, s.t seconds, math and random available.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
@@ -2204,7 +2204,7 @@ How to play well:
 When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If the cue is absent or the next step depends on a new observation, take one action and look again.
 Reply with ONE line of commands and nothing else.'''
 
-SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Ignore overlaid labels. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
+SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation keeps your peak across deaths and restarts, even if the HUD resets. Never idle to protect it. Restart promptly on confirmed game over if time remains. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Ignore overlaid labels. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
 
 Coordinates use the current screenshot, 0..999 left to right and top to bottom. Ignore the magenta overlay when identifying game elements.
 Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
@@ -2213,7 +2213,7 @@ Use the native python tool with code only OR give a final answer starting with S
 SCREEN: current situation
 SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
-PLAN: next concrete tactic
+PLAN: next tactic and predicted observable effect for a trial
 MODE: turns or live
 Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
 OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
@@ -3470,6 +3470,7 @@ class TurnExperience:
         self.examples = deque(maxlen=24)
         self.probes = deque(maxlen=4)
         self.observations = deque(maxlen=24)
+        self.contrasts = deque(maxlen=3)
         self.pending = []
         self.before = None
 
@@ -3504,14 +3505,20 @@ class TurnExperience:
             first = _marks(view,grid)
             events = []
             diff = _probe_changes(first,last,len(grid[0])-1,events)
-            batch.append((e['t'],events))
+            batch.append((e['t'],events,e['cmd'],diff))
             pairs = _margin_delta(view,prev,grid)
             if pairs:
                 strips.append((e['t'],pairs))
             if diff or pairs:
                 lines.append(f"{e['t']:.1f}s {e['cmd']}: {diff}")
+                if e.get('hypothesis'):
+                    lines.append('Prior PLAN (untested; compare to the next observation): '+e['hypothesis'])
             last,prev = first,view
-        for t,events in reversed(batch):
+        for t,events,cmd,diff in reversed(batch):
+            # Save observations independently of the model's interpretation.
+            if '>lost' in diff:
+                facts = sorted(diff.split(), key=lambda x: '>lost' not in x)[:4]
+                self.contrasts.append(f"{t:.1f}s {cmd}: " + ' '.join(facts))
             if events:
                 self.observations.append((t,events))
             else:
@@ -4120,6 +4127,7 @@ class QwenAgent:
         self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
         self.prev_small = None
+        self.live_boundary = None
         self.frozen = 0
         self.pointer = None
         self.use_sequence = True
@@ -4234,7 +4242,7 @@ class QwenAgent:
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
         self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
-        self.prev_small = small
+        previous, self.prev_small = self.prev_small, small
         skey = _screen_key(small)
 
         refused = _refusal(getattr(obs, 'last_action', None))
@@ -4246,14 +4254,23 @@ class QwenAgent:
             self.seq_refusals = 0
 
         self._update_crop(frame, W, H)
-        if delta > BIG_CHANGE:
+        submitted = self.run_entry if self.run_entry is not ran else None
+        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
+                          submitted['cmd'] if submitted else None)
+        boundary = self._live_change(previous, small, delta, el, refused)
+        if boundary is None:
+            self.mode = 'scene-check'
+            if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
+                return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
+            return Action('skip'), 0.0
+        if boundary:
+            delta = max(delta, BIG_CHANGE + 1e-6)
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
         self.frames.append((el, obs.image))
-        submitted = self.run_entry if self.run_entry is not ran else None
-        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
-                          submitted['cmd'] if submitted else None)
+        if not boundary and delta > BIG_CHANGE:
+            delta = 0.0  # returned to the pre-flash view
         held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
         self._observe_controller(frame, el, held, delta > BIG_CHANGE)
         self.steps += 1
@@ -4498,6 +4515,8 @@ class QwenAgent:
         if turn and self.frames:
             if self.search_plan is None and self.plan_grid and not self.turn_experience.pending:
                 self.ordinary_before = self.frames[-1][1], self.plan_grid, self.fbox
+            if self.search_plan is None and len(ops)==1 and ops[0].get('hypothesis'):
+                entry['hypothesis'] = ops[0]['hypothesis']
             self.turn_experience.sent(entry, self.frames[-1][1], self.plan_grid, self.fbox)
         if opening and not turn and self.mode in ('act','repeat','unstick') and action.tool!='skip':
             # A title gesture can become a skip. Observe the settled result before another action.
@@ -4574,7 +4593,7 @@ class QwenAgent:
         sx, sy = W / fw, H / fh
         self.box = (int(round(x0 * sx)), int(round(y0 * sy)), int(round(x1 * sx)), int(round(y1 * sy)))
 
-    def _view(self, frame):
+    def _view(self, frame, *, coach=False):
         """What the model sees: the game area (or the whole frame), at least UPSCALE_TO px, grid on top."""
         im = frame.crop(self.fbox) if self.fbox else frame.copy()
         side = max(im.size)
@@ -4583,7 +4602,7 @@ class QwenAgent:
             im = im.resize((im.size[0] * k, im.size[1] * k), Image.NEAREST)
         im.thumbnail((IMG_SIDE, IMG_SIDE))
         self.view_box = self.box
-        return grid_overlay(im) if GRID_OVERLAY else im
+        return grid_overlay(im) if GRID_OVERLAY and not coach else im
 
     def _looping(self):
         if len(self.log) < 4:
@@ -4682,6 +4701,9 @@ class QwenAgent:
             text.append('No new program submitted since last request. Earlier outcomes are history, not new events.')
         if self.probe_feedback:
             text.append(self.probe_feedback)
+        if self.turn_hold and self.turn_experience.contrasts:
+            text.append('Past observations, not rules (lost may mean occlusion). Compare predicted and actual endpoints, including unchanged positions. Test a different explanation before reusing a route.\n'
+                        + '\n'.join(self.turn_experience.contrasts))
         w = self._warnings(refused, _screen_key(self.prev_small), bool(self.probe_feedback))
         if w:
             text.append('WARNING: ' + w)
@@ -4728,7 +4750,7 @@ class QwenAgent:
         event = self.play.take_event(max(since, action) if action is not None else since, action)
         if event:
             before, transient, after, evidence = event
-            imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB')))
+            imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB'), coach=True))
                     for r in (before, transient, after) if r[0] < el] + imgs[-1:]
             labels = ['Approach', 'During change', 'After event (historical)'][:len(imgs)-1]
             for (t, im), label in zip(imgs, labels+['NOW, act here']):
@@ -4741,7 +4763,7 @@ class QwenAgent:
                 self.play.returns.append(f'{transient[0]:.1f}s {evidence[:110]} Inputs: {trace}')
             self.play.last_event = (after[0], after[1])
         elif bb and bb[2] > since:
-            imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'))), imgs[-1]]
+            imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'), coach=True)), imgs[-1]]
             text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. If the attempt ended, '
                         'review it as a failure and improve the preceding action. Use current controls.')
         else:
@@ -4752,6 +4774,7 @@ class QwenAgent:
                 text[-1] = text[-1].replace('NOW (last).', 'NOW, then CHANGES (changed pixels in color).')
                 if self.turn_hold:
                     text.append(change_report(imgs[-2][1], imgs[-1][1]))
+                diff.info['event_label'] = 'CHANGES only, not a scene'
                 imgs.append((el, diff))
         if not event and bb and bb[2] > since and self.play.recent:
             self.play.last_event = (el, self.play.recent[-1][1])
@@ -4762,18 +4785,23 @@ class QwenAgent:
             text[-1] = text[-1].replace("NOW (last)", "NOW")
             text.append(f'Extra detail of NOW near last input, bounds x1,y1,x2,y2={bounds}. '
                         'Use the full NOW grid for all actions.')
+            zoom.info['event_label'] = 'NOW detail, not action coordinates'
             imgs.append((el, zoom))
         elif not self.turn_hold and self.ctl and self.ctl.inspection:
             note, pair = self.ctl.inspection
             self.ctl.inspection = None
             text[-1] = text[-1].replace("NOW (last)", "NOW")
             text.append(note)
+            pair.info['event_label'] = 'Controller inspection'
             imgs.append((el, pair))
         if self.turn_experience.panel is not None:
             text = [s.replace('NOW (last).','NOW.') for s in text]
             text.append('Last image: changed margins only, timestamped BEFORE above AFTER for each input. '
                         'Compare visible counters with the same input and nearby lost/new marks. Ignore unrelated animation.')
+            self.turn_experience.panel.info['event_label'] = 'Counters: before above after, paired by time'
             imgs.append((el,self.turn_experience.panel))
+        for t, im in imgs:
+            im.info.setdefault('event_label', f'{"NOW" if im is now else "History"} at {t:.2f}s')
         text = '\n'.join(text)
         controls = str(info.get('controls', ''))
         skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
@@ -4882,6 +4910,8 @@ class QwenAgent:
             return
         if mode and mode[0].startswith('turn') and (mouse or waiting or single or keyboard) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
+            if keyboard and fields.get('PLAN'):
+                ops[0]['hypothesis'] = fields['PLAN'][:160]
             if mouse or keyboard:
                 self.turn_t = self.last_elapsed
         else:
@@ -5182,6 +5212,26 @@ class QwenAgent:
         self._turn_advice(fields)
 
     # -- coach-written controllers (variant C) ---------------------------------------------------------
+    def _live_change(self, previous, small, delta, el, refused):
+        # Defer live replies and controller inputs briefly, never replay stale ACTs.
+        changed = delta > BIG_CHANGE
+        if (self.turn_hold or self.search_plan is not None or refused or previous is None
+                or self.convo.guide != 'live'):
+            pending, self.live_boundary = self.live_boundary, None
+            return changed or pending is not None
+        if self.live_boundary is None:
+            if not changed:
+                return False
+            self.live_boundary = (previous, el, self.fbox)
+        before, start, box = self.live_boundary
+        returned = box == self.fbox and np.abs(before-small).mean() < BIG_CHANGE / 4
+        if not returned and el-start < 0.39:
+            return None
+        self.live_boundary = None
+        if returned and self.ctl and self.ctl.on:
+            self.ctl.last = ''  # allow a fresh hold after releasing inputs
+        return not returned
+
     def _observe_controller(self, frame, el, held, changed):
         # Settled turns never consume live tracking. Keep the original trial window.
         defer = self.turn_hold and self.ctl is None
@@ -5360,7 +5410,7 @@ class QwenAgent:
         if before and before[0] < now[0]:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
         frame = Image.open(io.BytesIO(now[1])).convert('RGB')
-        earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'))) for t, j in chosen]
+        earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
         self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
         before, self.ordinary_before = self.ordinary_before, None
         entries = self.turn_experience.pending
@@ -5374,7 +5424,7 @@ class QwenAgent:
         self.turn_evidence = self.turn_experience.observe(
             frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
             self.plan_grid if self.turn_hold else None)
-        return earlier + [(now[0], self._view(frame))]
+        return earlier + [(now[0], self._view(frame, coach=True))]
 
 MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s
 
