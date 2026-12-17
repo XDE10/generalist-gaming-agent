@@ -408,6 +408,7 @@ class CoachConvo:
         self.helpers, self.snapshot = {}, None
         self.reader = BoardReader()
         self.tool_error = ''
+        self.probe_board = None
         self.coding = False
         self.remaining = None
         self.deep = False
@@ -683,6 +684,25 @@ class FlashNextBackend:
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
+        # Accept literal grid actions in ACT without evaluating Python from a text field.
+        if convo.coding and re.search(r'(?im)^MODE:[ \t]*turns[ \t]*$', out):
+            act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
+            if len(act)==1 and re.match(r'(play|repeat)\s*\(', act[0]):
+                try:
+                    call = _ast.parse(act[0].strip(), mode='eval').body
+                    if not (isinstance(call,_ast.Call) and isinstance(call.func,_ast.Name)
+                            and call.func.id=='play' and len(call.args)==1 and not call.keywords):
+                        raise ValueError
+                    moves = _ast.literal_eval(call.args[0])
+                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=12 or not convo.probe_board:
+                        raise ValueError('Expected 1..12 moves and a visible board.')
+                    first = list(moves[0]) if isinstance(moves[0],tuple) else moves[0]
+                    note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
+                    return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
+                except (ValueError,SyntaxError,RecursionError) as exc:
+                    result = str(exc) or 'Use TOOL: python with a defined function for code.'
+                convo.tool_error = 'ACT not sent. '+result[:300]
+                return 'SCREEN: Python did not submit a plan.'
         return out
 
     def warmup(self):
@@ -4152,6 +4172,7 @@ class QwenAgent:
                          'keep useful prefixes and recheck what moves together before chaining.')
         c = self.convo
         c.coding = bool(self.plan_grid and not (self.ctl and self.ctl.on))
+        c.probe_board = None
         c.repeat_allowed = c.coding and turns
         # Open the long budget after a probe, never on the opening live grid
         # or during controller ownership. The output type is unknown before decoding.
@@ -4168,7 +4189,7 @@ class QwenAgent:
                     raw = Image.open(io.BytesIO(buf)).convert('RGB')
                     return raw.crop(crop) if crop else raw
                 c.reader.ingest(view,crop,self.plan_grid)
-                board = c.reader.read(view(data),self.plan_grid)
+                board = c.probe_board = c.reader.read(view(data),self.plan_grid)
                 if board:
                     text += '\nNOW visual IDs (rows top down; match to image):\n' + '\n'.join(
                         ' '.join(map(str,r)) for r in board)
@@ -4195,8 +4216,8 @@ class QwenAgent:
                 if any(a is not None for a in moves):
                     guide = TURN_SEARCH
                 else:
-                    guide = ('No measured transition yet. Act now: play([a]) on one informative visible target. '
-                             'Do not spend this probe inspecting the table or guessing multiple rule sets.')
+                    guide = ('No measured transition yet. Probe one informative target with ACT: cell c r. '
+                             'For Python start the entire reply with TOOL: python, then code on new lines. Never put Python in ACT.')
                 text += '\n' + TURN_TOOLS.format(guide=guide)
             elif c.coding:
                 text += (' Only for a static puzzle, probe with play([a]) where a is a (col,row) click, (col,row,col2,row2) drag or key name. '
