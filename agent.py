@@ -67,7 +67,15 @@ _COMPUTE_WORKER = r'''
 import ast, sys, json, math, heapq, itertools, collections, dis, traceback, builtins, time
 from types import SimpleNamespace
 if sys.platform.startswith('linux'):
-    import resource
+    import resource, signal
+    def cpu_limit(sig, frame):
+        signal.signal(sig, signal.SIG_DFL)
+        while frame and frame.f_code.co_filename not in ('compute','retained'):
+            frame = frame.f_back
+        if frame:
+            print(f'{frame.f_code.co_filename} L{frame.f_lineno} {frame.f_code.co_name}',file=sys.stderr,flush=True)
+        signal.raise_signal(sig)
+    signal.signal(signal.SIGXCPU, cpu_limit)
     resource.setrlimit(resource.RLIMIT_AS, (192<<20,)*2)
     resource.setrlimit(resource.RLIMIT_CPU, (1,2))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
@@ -514,7 +522,7 @@ class _GridPlan(str):
         return obj
 
 
-def _compute(convo, out, settled=None, memory=None):
+def _compute(convo, out, settled=None, memory=None, current=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if not code:
@@ -530,7 +538,7 @@ def _compute(convo, out, settled=None, memory=None):
     def raw(buf):
         im = Image.open(io.BytesIO(buf)).convert('RGB')
         return im.crop(box) if box else im
-    frame = raw(now)
+    frame = raw(now) if current is None else current
     board = settled
     if board is None:
         convo.reader.ingest(raw,box,grid)
@@ -548,7 +556,10 @@ def _compute(convo, out, settled=None, memory=None):
               env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
               timeout=3 if convo.deep else 1.5,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
-            cause = 'CPU time limit' if sys.platform.startswith('linux') and run.returncode == -24 else 'worker exit '+str(run.returncode)
+            cause = 'worker exit '+str(run.returncode)
+            if sys.platform.startswith('linux') and run.returncode == -signal.SIGXCPU:
+                where = run.stderr.decode(errors='replace').strip()[-96:]
+                cause = f'CPU time limit (1s) {where}. Reduce expansion or solve in stages'
             return 'Compute stopped: '+cause+'. No action sent; prior helpers unchanged.'
         answer, library, plan, policy, *state = json.loads(run.stdout)
     except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
@@ -2950,13 +2961,25 @@ def _sprite_grid(a):
     return tuple(axes)
 
 
+class _GutterGrid(tuple):
+    """Visible cell gutters already locate each tile. Do not recenter on adjacent artwork."""
+
+    def visible(self, frame):
+        # Recheck both edges of every gutter at their original screen positions.
+        a = np.asarray(frame)
+        for image,(edges,minimum) in zip((a,a.transpose(1,0,2)),self.edges):
+            d = image[::3,edges].astype(np.int16) - image[::3,edges-1]
+            if (np.abs(d).max(2)>8).sum(0).min() < minimum:
+                return False
+        return True
+
 def _gutter_grid(a, description):
     """Use a public board size only if both edges of every gutter are visible."""
     from itertools import combinations
     m = re.search(r'\b(\d+)\s*[x×]\s*(\d+)\s+(?:grid|board)\b', description or '', re.I)
     if not m or not all(3 <= int(n) <= 20 for n in m.groups()):
         return
-    axes, pitches = [], []
+    axes, pitches, checks = [], [], []
     for image, n in zip((a, a.transpose(1, 0, 2)), map(int, m.groups())):
         diff = np.diff(image[::3].astype(np.int16), axis=1)
         strength = np.r_[0, (np.abs(diff).max(2) > 8).sum(0)]
@@ -2978,10 +3001,15 @@ def _gutter_grid(a, description):
         k = scores.argmax()
         if not scores[k]:
             return
+        target = np.r_[starts[k],starts[k]+gap[k]]
+        nearby = (target[:,None]+np.arange(-2,3)).clip(1,len(strength)-1)
+        checks.append((nearby[np.arange(len(target)),strength[nearby].argmax(1)],.26*step[k]*n/3))
         axes.append(starts[k]+gap[k]/2)
         pitches.append(step[k])
     if abs(pitches[0]/pitches[1]-1) < .08:
-        return tuple(axes)
+        grid = _GutterGrid(axes)
+        grid.edges = checks
+        return grid
 
 
 def _board(frame, crop, cache, description=None):
@@ -2992,7 +3020,8 @@ def _board(frame, crop, cache, description=None):
         if np.mean(delta > 24) < (.016 if cache[2] else .002):
             return cache[2], cache
     a = np.asarray(frame)
-    raw = _gutter_grid(a, description) or _line_board(a) or _detect_implicit_board_grid(a) or _tile_lattice(a)
+    gutters = _gutter_grid(a, description)
+    raw = gutters or _line_board(a) or _detect_implicit_board_grid(a) or _tile_lattice(a)
     sprite = raw is None
     if sprite:
         raw = _sprite_grid(a)
@@ -3005,6 +3034,9 @@ def _board(frame, crop, cache, description=None):
                            for lines,lo,hi in ((xs,l,r),(ys,t,b)))
             if sprite:
                 result = _SpriteGrid(result)
+            elif gutters:
+                result = _GutterGrid(result)
+                result.edges = gutters.edges
     # Do not label a sliding board during a transition. Re-detect on the next request.
     if result and cache and key == cache[0] and cache[2]:
         if any(len(a) == len(b) and abs(a[0]-b[0]) > (a[1]-a[0])/2
@@ -3168,7 +3200,7 @@ class BoardReader:
         cells = np.asarray(im,dtype=np.float32).reshape(h,24,w,24,3).transpose(0,2,1,3,4)
         # Recenter isolated sprites on uniform boards before comparing them. A
         # subcell grid fit can move by a few pixels as edge sprites disappear.
-        if h*w<=144:
+        if h*w<=144 and not isinstance(grid,_GutterGrid):
             bg = np.median(cells[:,:,::4,::4].reshape(-1,3),axis=0)
             if (np.abs(cells-bg).max(-1)<12).mean()>.35:
                 cells = cells.copy()
@@ -3839,6 +3871,7 @@ class QwenAgent:
 
     # -- core --------------------------------------------------------------------------------------------
     def _step(self, obs, tools):
+        tick_deadline = time.monotonic() + .16
         el = float(getattr(obs, 'elapsed_s', 0.0) or 0.0)
         info = getattr(obs, 'info', None) or {}
         desc = str(info.get('description', ''))
@@ -3981,7 +4014,7 @@ class QwenAgent:
                     (self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S)):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
-            if self._check_search(frame, el, obs, receipt):
+            if self._check_search(frame, el, obs, receipt, tick_deadline):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -4614,7 +4647,7 @@ class QwenAgent:
         return ('Your replies so far in this game (oldest first; this is your memory of the game: build on '
                 'what you established, and change it where the screenshots now contradict it):\n' + '\n'.join(rows))
 
-    def _check_search(self, frame, el, obs, receipt):
+    def _check_search(self, frame, el, obs, receipt, tick_deadline=0):
         plan = self.search_plan
         reason = ''
         e = plan.entry
@@ -4648,7 +4681,9 @@ class QwenAgent:
         else:
             # The ordinary crop can grow by a few pixels. Recheck the physical
             # grid in the original viewport used to compile the whole plan.
-            grid,_ = _board(frame,crop,self.board_cache,self.desc)
+            grid = self.plan_grid
+            if not (plan.policy and isinstance(grid,_GutterGrid) and grid.visible(frame)):
+                grid,_ = _board(frame,crop,self.board_cache,self.desc)
             # During a slide the tiles can briefly cover the gutters. Never
             # act on the cached matrix; wait for a readable current frame.
             if not grid and el < (self.turn_until if e else self.turn_t) + TURN_SETTLE_MAX_S:
@@ -4657,8 +4692,9 @@ class QwenAgent:
                                for a,b in zip(grid,self.plan_grid)):
                 reason = 'grid changed or lost'
             else:
-                cur = self.convo.reader.read(frame.crop(crop) if crop else frame,
-                                             self.plan_grid if plan.policy else grid)
+                known = len(self.convo.reader.tiles)
+                current = frame.crop(crop) if crop else frame
+                cur = self.convo.reader.read(current, self.plan_grid if plan.policy else grid)
                 if cur is None:
                     reason = 'visual ID budget exhausted'
                 elif not e:
@@ -4686,8 +4722,7 @@ class QwenAgent:
                     elif cur != plan.start:
                         reason = 'board changed while computing'
                 else:
-                    # Speculate on changed pixels. Only dispatch after a second
-                    # observation agrees with the board used by the worker.
+                    # Unchanged boards never advance repeat memory.
                     if plan.policy and cur == plan.start and el < self.turn_t + TURN_SETTLE_MAX_S:
                         return True
                     expected = plan.steps[plan.index][1]
@@ -4716,8 +4751,15 @@ class QwenAgent:
                             state.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                             state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
                             plan.pending = BACKGROUND_COACH.pool.submit(
-                                _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory)
-                            return True
+                                _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
+                            # After release + one observation, a reactive key policy on familiar
+                            # tiles can finish inside this tick. Slow jobs still need revalidation.
+                            if (expected is not None or plan.retried or e.get('tool')!='press_key'
+                                    or len(self.convo.reader.tiles)!=known or tick_deadline<=time.monotonic()):
+                                return True
+                            from concurrent.futures import wait
+                            if not wait([plan.pending],timeout=max(0,tick_deadline-time.monotonic())).done:
+                                return True
                     self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     reader = self.convo.reader
                     seen = next((i for i,(_,b,_) in reversed(list(enumerate(reader.history))) if diff and b==cur),None)
