@@ -2225,7 +2225,7 @@ Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after)
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
 For unpredictable outcomes use repeat(choose): define choose(b) returning one action or None to stop. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. During one repeat run, the global dict mem persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. A new repeat starts fresh. Use play for verified paths.'''
 
-TURN_SEARCH = '''Learn by acting early. If uncertain, predict a safe input's effect, submit it now, then contrast a different input before more analysis. Compare what stayed and what changed, including counters. Revise the model if wrong.
+TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
 Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
 For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -3406,7 +3406,7 @@ def _marks(frame,grid):
     return a[np.arange(len(a))[:,None],hits].mean(1).round().astype(int)
 
 
-def _probe_changes(a,b,w):
+def _probe_changes(a,b,w,events=None):
     # Pair nearby rare marks only when the match is unique both ways.
     if (np.abs(a-b).max(1)>45).mean()>.3:
         return 'broad change; do not infer a single transition'
@@ -3421,9 +3421,13 @@ def _probe_changes(a,b,w):
             continue
         dst = local(np.flatnonzero(np.abs(b-a[i]).max(1)<32),i)
         if not len(dst):
+            if events is not None:
+                events.append((a[i], 'lost'))
             notes.append((False,len(near),f'{",".join(map(str,a[i]))}@{xy(i)}>lost'))
         elif len(dst)==1 and len(local(near,dst[0]))==1:
             j = dst[0]
+            if events is not None:
+                events.append((a[i], 'still' if i==j else 'moved'))
             notes.append((i==j,len(near),f'{",".join(map(str,a[i]))}@{xy(i)}>'+("same" if i==j else xy(j))))
     for i in np.argsort(-np.ptp(b,axis=1))[:16]:
         near = np.flatnonzero(np.abs(b-b[i]).max(1)<32)
@@ -3465,6 +3469,7 @@ class TurnExperience:
         self.path = deque(maxlen=128)
         self.examples = deque(maxlen=24)
         self.probes = deque(maxlen=4)
+        self.observations = deque(maxlen=24)
         self.pending = []
         self.before = None
 
@@ -3486,7 +3491,7 @@ class TurnExperience:
         lines = []
         prev = frame.crop(crop) if crop else frame
         last = _marks(prev,grid)
-        strips = []
+        strips, batch = [], []
         for e,data,old,box in reversed(probes):
             if (box!=crop or not old or e.get('ack')!='accepted' or e.get('replaced')
                     or e.get('change') is None or e.get('accepted') is False
@@ -3497,15 +3502,20 @@ class TurnExperience:
                 break
             view = (image.crop(box) if box else image).convert('RGB')
             first = _marks(view,grid)
-            diff = _probe_changes(first,last,len(grid[0])-1)
+            events = []
+            diff = _probe_changes(first,last,len(grid[0])-1,events)
+            batch.append((e['t'],events))
             pairs = _margin_delta(view,prev,grid)
             if pairs:
                 strips.append((e['t'],pairs))
             if diff or pairs:
                 lines.append(f"{e['t']:.1f}s {e['cmd']}: {diff}")
-            if diff.startswith('broad'):
-                break
             last,prev = first,view
+        for t,events in reversed(batch):
+            if events:
+                self.observations.append((t,events))
+            else:
+                self.observations.clear()
         if not lines:
             return ''
         if strips:
@@ -3528,6 +3538,21 @@ class TurnExperience:
             for row in rows:
                 self.panel.paste(row,(0,y))
                 y += row.height+4
+        evidence = []
+        for rgb,_ in batch[0][1]:
+            if any(np.max(abs(rgb-old))<32 for old,_ in evidence):
+                continue
+            seen = [(t,{kind for c,kind in marks if np.max(abs(c-rgb))<32})
+                    for t,marks in self.observations]
+            moves = [t for t,k in seen if 'moved' in k]
+            lost = [t for t,k in seen if 'lost' in k]
+            if moves or lost:
+                evidence.append((rgb, f'{",".join(map(str,rgb))}: moved {len(moves)} turns, '
+                                      + (f'last lost {lost[-1]:.1f}s' if lost else 'no loss seen')))
+        if evidence:
+            lines.insert(0,'Recent similar colours (not identities): ' + ' | '.join(s for _,s in evidence[:4])
+                         + '. Compare a loss to ordinary motion on the indicated turns. If the effect is untested, '
+                           'try a safe interaction rather than assuming danger or benefit.')
         return ('Accepted key probes, possible local matches RGB@col,row>next (same = same cell; '
                 'lost/new = no nearby match, not proof of removal/spawn). Compare each action with its own '
                 'outcome, even without displacement. Test competing explanations before repeating a failed plan.\n'
