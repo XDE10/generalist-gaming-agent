@@ -3937,6 +3937,7 @@ class QwenAgent:
         self.ctl_track = CtlTracker()       # objects of the game area: the player (s.me()), static pixels
         self.ctl_vnow = None                # controller view of this observation (the tracker's)
         self.ctl_track.sources = deque(maxlen=3)
+        self.ctl_deferred = deque(maxlen=3)
         self.ctl_samples = deque(maxlen=3)  # recent views for compile-time controller dry-run
 
     # -- public interface ------------------------------------------------------------------------------
@@ -4044,15 +4045,8 @@ class QwenAgent:
         submitted = self.run_entry if self.run_entry is not ran else None
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None)
-        try:
-            held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
-            self.ctl_vnow = ctl_view(frame, self.fbox)
-            self.ctl_samples.append((el, self.ctl_vnow))
-            self.ctl_track.sources.append((self.ctl_vnow, frame, self.fbox))
-            self.ctl_track.update(self.ctl_vnow, el, held, scene_change=delta > BIG_CHANGE)
-        except Exception as e:
-            print('ctl tracker error:', repr(e)[:160])
-            self.ctl_vnow = None
+        held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
+        self._observe_controller(frame, el, held, delta > BIG_CHANGE)
         self.steps += 1
 
         if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
@@ -4929,6 +4923,30 @@ class QwenAgent:
         self._turn_advice(fields)
 
     # -- coach-written controllers (variant C) ---------------------------------------------------------
+    def _observe_controller(self, frame, el, held, changed):
+        # Settled turns never consume live tracking. Keep the original trial window.
+        defer = self.turn_hold and self.ctl is None
+        if len(self.ctl_deferred) == self.ctl_deferred.maxlen and self.ctl_track.view is not None:
+            self.ctl_track.reset()
+            self.ctl_track.sources.clear()
+            self.ctl_samples.clear()
+            self.ctl_vnow = None
+        self.ctl_deferred.append((frame, self.fbox, el, held, changed))
+        if not defer:
+            self._flush_controller()
+
+    def _flush_controller(self):
+        while self.ctl_deferred:
+            frame, box, el, held, changed = self.ctl_deferred.popleft()
+            try:
+                self.ctl_vnow = ctl_view(frame, box)
+                self.ctl_samples.append((el, self.ctl_vnow))
+                self.ctl_track.sources.append((self.ctl_vnow, frame, box))
+                self.ctl_track.update(self.ctl_vnow, el, held, scene_change=changed)
+            except Exception as e:
+                print('ctl tracker error:', repr(e)[:160])
+                self.ctl_vnow = None
+
     def _ctl_step(self, frame, el, delta, refused, W, H, skey):
         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
         c = self.ctl
@@ -5028,6 +5046,7 @@ class QwenAgent:
         code = ctl_source(rest)
         fn, err = ctl_compile(code)
         if fn is not None and (self.ctl is None or self.ctl.src != code):
+            self._flush_controller()
             t_err = ctl_trial(fn, code, list(self.ctl_samples), self.ctl_track)
             if t_err:
                 fn, err = None, t_err
@@ -5047,6 +5066,7 @@ class QwenAgent:
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
         parts = ['Python tool: print(rgb(x,y)) on NOW (no s). Only inside control(s): s.pixel(x,y). Both use 0..999, without grid.']
         try:
+            self._flush_controller()
             tr = self.ctl_track
             if tr.view is not None:
                 cur, prev = tr.view, tr.prev
