@@ -792,10 +792,11 @@ class FlashNextBackend:
             repair_reserve = min(2200 if convo.deep else 1000, total//2)
             follow_cap = total - repair_reserve
             retry = convo.repeat_allowed and follow_cap >= 384
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
             instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                            'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                            'One reply before the next observation. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
-                           'Give a final SCREEN: answer through ACT/CODE. No further tools. '
+                           f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                            'Check predictions against the next observed result; use only verified steps.')
             follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer + '\n'+instruction}
             request = dict(body, messages=body['messages'] + [
@@ -847,9 +848,10 @@ class FlashNextBackend:
             fb = json.loads(json.dumps(body))
             fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
-                            + '\n\nFinal answer only. Start with SCREEN: and finish through ACT/CODE. No tools.')
+                            + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
             ch2, usage2 = post(fb, 60)
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
             out = _native_reply(ch2.get('message') or {},out)
@@ -1994,7 +1996,7 @@ def coach_reads_menu(notes):
     return bool(MENU_SCREEN_RE.search(screen))
 
 
-CTL_COACH = '''LIVE. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
+CTL_COACH = '''LIVE. MODE: live. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
 Give a visible cue and a short timed sequence for repeatable timing. Keep successful steps. When aim or steering needs fresh observations, submit CODE: followed by a fenced Python def control(s). It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track. s.mem persists, s.t seconds, math and random available.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
@@ -2049,32 +2051,19 @@ Reply with ONE line of commands and nothing else.'''
 
 SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Ignore overlaid labels. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
 
-{COMMANDS}
-
-Opening hypotheses only. Replace any contradicted by observation.
-- Management: collect resources, check tabs and buy productive upgrades. Avoid erasing progress.
-- Tower defence: cover the path, upgrade and start waves when ready.
-- Merge or sliding tiles: check the scoring objective and whether moves are limited.
-- Platform: time jumps from visible terrain and hazards.
-- Shooters: aim and evade together.
-- Driving: distinguish rotation from sideways motion. Test acceleration and steering.
-- Puzzles: measure one transition, then predict and check the next.
-- Cards: uncover hidden cards and check legal destinations.
-- Adventure: compare resources and progress before committing a route.
-- Sports: adjust aim and power from outcomes.
-- Rhythm: time actions to visible cues.
-- Menus and tutorials: follow visible instructions. Avoid uncredited skips.
+Coordinates use the current screenshot, 0..999 left to right and top to bottom. Ignore the magenta overlay when identifying game elements.
+Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
 Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. rgb(x,y) samples NOW in 0..999; diff_regions() compares prior to NOW. grid=(cols,rows); cell(c,r) gives center xy when available. Reuse plain def helpers via source(name); pass changing data explicitly. Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only). Keep computations short.
 SCREEN: current situation
 SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
 PLAN: next concrete tactic
-MODE: turns for deliberate moves including keyboard turns, live for autonomous or time-critical play
-ACT: one move for turns, none for live
-For live only, add CODE: none, keep or a controller."""
+MODE: turns or live
+Follow the current mode guide below for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
 OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
 
+TURN_GUIDE = """TURNS. MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
@@ -4344,9 +4333,12 @@ class QwenAgent:
         w = self._warnings(refused, _screen_key(self.prev_small))
         if w:
             text.append('WARNING: ' + w)
-        turns = self.turn_hold and not (self.ctl and self.ctl.on)
+        # Protect the initial computation on an apparent board, without deciding the mode for the model.
+        opening_grid = self.plan_grid and not self.convo.turns and not self.turn_hold
+        turns = bool((self.turn_hold or opening_grid) and not (self.ctl and self.ctl.on))
         if turns:
-            t = f'MODE turns: {self.turn_moves} moves so far. Check input sources: Actor actions are not your Python plan.'
+            t = ('Grid detected. Decide whether the game actually waits for input. If time-critical, reply MODE: live with a PLAN.'
+                 if opening_grid else f'MODE turns: {self.turn_moves} moves so far. Check which actions actually ran.')
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
@@ -4434,7 +4426,7 @@ class QwenAgent:
         if skip and not self.plan_grid:
             text += ('\nA navigation gesture can skip without credit. Check NOW. For a static page '
                      'use MODE: turns and only one explicitly requested gesture. Wait through transitions.')
-        if self.plan_grid:
+        if self.plan_grid and turns:
             xs, ys = self.plan_grid
             _board_overlay(now, xs, ys)
             text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
@@ -4457,7 +4449,7 @@ class QwenAgent:
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
         c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
-        if c.coding:
+        if turns and c.coding:
             xs,ys = self.plan_grid
             if (len(xs)-1)*(len(ys)-1)<=144:
                 data,crop = self.turn_reference
@@ -4480,15 +4472,14 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if turns and c.coding else 'manual' if turns else 'live'
-        guide = (TURN_TOOLS.format(guide=TURN_SEARCH) if track=='board' else
-                 'Take one deliberate ACT and verify its outcome.' if turns else CTL_COACH)
-        if not turns and c.coding:
-            text += '\nFor a deliberate static grid, switch to turns with a single ACT or python play([a]) using a key or cell pair.'
-        if c.helpers:
+        guide = (TURN_GUIDE + ('\n'+TURN_TOOLS.format(guide=TURN_SEARCH) if c.coding else '')
+                 if turns else CTL_COACH+'\n'+COMMANDS.split('In grid, puzzle')[0])
+
+        if turns and c.helpers:
             text += '\nReusable: ' + ', '.join(c.helpers)
         trims = c.trims
         self._convo_trim(info, el, imgs, text+'\n'+guide)
-        if c.guide != track or c.trims != trims:
+        if c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
@@ -4519,12 +4510,13 @@ class QwenAgent:
                 and [o['op'] for o in ops] == ['wait', 'tap'] and ops[1]['n'] == 1):
             canonical = fmt_program(ops).lower()
             single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
-        if self.turn_hold and mode == ['turns'] and not busy and not ops and self.convo.coding:
-            self.convo.tool_error = ('No valid ACT; nothing sent. Call python with code '
-                                     'or give ACT: cell c r. No placeholders.')
+        keyboard = (self.convo.coding or self.convo.guide is not None) and len(ops)==1 and ops[0]['op']=='tap' and ops[0]['n']==1
+        if self.convo.guide in ('board','manual') and not busy and (not mode or
+                mode == ['turns'] and not (mouse or waiting or single or keyboard)):
+            self.turn_hold = True
+            self.convo.tool_error = 'No valid ACT; nothing sent. Give one valid ACT or use python.'
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        keyboard = self.convo.coding and len(ops)==1 and ops[0]['op']=='tap' and ops[0]['n']==1
         if mode and mode[0].startswith('turn') and (mouse or waiting or single or keyboard) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             if mouse or keyboard:
@@ -4748,9 +4740,9 @@ class QwenAgent:
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
             self.turn_ops = [op for op,_ in out.steps]
             return
-        if self.turn_hold and self.convo.tool_error and out.startswith((
+        if (self.turn_hold or self.convo.repeat_allowed) and self.convo.tool_error and out.startswith((
                 'SCREEN: Incomplete post-tool reply', 'SCREEN: Python did not submit')):
-            # A failed computation is not an instruction to let the live Actor move.
+            self.turn_hold = True  # A failed computation is not a request for live play.
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
         fields = {}
