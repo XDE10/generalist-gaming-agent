@@ -562,7 +562,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
     # A plan may use spare Coach time. Per-move repeat jobs have a separate clock.
-    planning = settled is None and getattr(convo,'repeat_allowed',False)
+    planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
     deadline = getattr(convo,'deadline',None) if settled is None else None
     wall = 17.5 if planning else 1.5
     if deadline is not None:
@@ -864,7 +864,8 @@ class FlashNextBackend:
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
-            if convo.repeat_allowed:
+            planning = convo.repeat_allowed or convo.guide=='manual'
+            if planning:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _compute(convo, out))
@@ -875,17 +876,20 @@ class FlashNextBackend:
                 return answer
             # Continue only on a settled board. Reuse the same observation and absolute deadline.
             delivered = None
-            for attempt in range(3 if convo.repeat_allowed else 1):
-                total = allowance(4000 if convo.deep else 2800 if convo.repeat_allowed else 3400)
+            for attempt in range(3 if planning else 1):
+                total = allowance(4000 if convo.deep else 2800 if planning else 3400)
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
                 follow_cap = total - repair_reserve
-                retry = convo.repeat_allowed and follow_cap >= 384
+                retry = planning and follow_cap >= 384
                 final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                                'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
+                if retry and not convo.repeat_allowed:
+                    instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
+                                   'using screen coordinates or keys. Nothing sent.')
                 follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer + '\n'+instruction}
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), follow],
@@ -2160,7 +2164,7 @@ Follow the latest mode guide for action fields. If switching to turns include on
 OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
 
 TURN_GUIDE = """TURNS. MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''Settled board. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_TOOLS = '''Settled board. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
@@ -4183,8 +4187,9 @@ class QwenAgent:
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
 
-        # Preserve a quiet grid while the first decision is in flight. Autonomous motion releases it.
-        if (self.pending_plan and self.convo.coding and not self.convo.turns
+        # Tool follow-ups increment convo.turns before the first decision finishes.
+        # Use the request's board ownership until completion or autonomous motion.
+        if (self.pending_plan and self.convo.repeat_allowed
                 and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
                 and el-self.plan_t < COACH_STALE_S):
             self.mode = 'turn-wait'
@@ -4610,6 +4615,8 @@ class QwenAgent:
         guide = (TURN_GUIDE + ('\n'+TURN_TOOLS.format(guide=TURN_SEARCH) if c.coding else '')
                  if turns else CTL_COACH+'\n'+COMMANDS.split('In grid, puzzle')[0])
 
+        if turns and not c.coding and c.guide!='manual':
+            text += '\nPython planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.'
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         trims = c.trims
