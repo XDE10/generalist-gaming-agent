@@ -64,7 +64,7 @@ CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content i
 
 # A fresh interpreter per request. No game objects, files, network or action channel.
 _COMPUTE_WORKER = r'''
-import ast, sys, json, math, heapq, itertools, collections, symtable, traceback, builtins
+import ast, sys, json, math, heapq, itertools, collections, dis, traceback, builtins, time
 from types import SimpleNamespace
 if sys.platform.startswith('linux'):
     import resource
@@ -89,10 +89,18 @@ def emit(*args,sep=' ',end='\n'):
     global output
     if len(output)<1500:
         output += (sep.join(map(str,args))+end)[:1500-len(output)]
-modules = dict(collections='deque Counter defaultdict',heapq='heappush heappop heapify nsmallest nlargest',
-               itertools='product combinations permutations chain count',math='sqrt hypot sin cos atan2 floor ceil pi inf dist')
-api = {name:SimpleNamespace(**{k:getattr(globals()[name],k) for k in attrs.split()})
-       for name,attrs in modules.items()}
+import copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
+# Project public numerical APIs, not module globals (some reference sys, os or file loaders).
+api = {}
+for mod in (math,cmath,itertools,collections,heapq,bisect,statistics,random,fractions,decimal,numbers,re):
+    names = getattr(mod,'__all__',vars(mod))
+    api[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names
+        if not k.startswith('_') and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
+api['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
+    'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
+api['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if not k.startswith('_') and isinstance(v,str)})
+api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
+api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
 # No game rules: report queues exhausted after a single expansion.
 class ObservedQueue(collections.deque):
     single = 0
@@ -108,12 +116,15 @@ class ObservedQueue(collections.deque):
 api['collections'].deque = ObservedQueue
 def load(name, globals=None, locals=None, fromlist=(), level=0):
     if level or name not in api:
-        raise ImportError('use collections, heapq, itertools or math')
+        raise ImportError('available: '+', '.join(api))
     return api[name]
-safe = {k:getattr(builtins,k) for k in ('abs all any bool dict divmod enumerate filter float frozenset int '
-        'isinstance len list map max min next range reversed round set slice sorted str sum tuple zip '
-        'ValueError IndexError KeyError TypeError').split()}
-safe.update(print=emit, __import__=load, type=lambda obj: type(obj))
+safe = {k:getattr(builtins,k) for k in (
+        'abs all any ascii bin bool bytearray bytes callable chr classmethod complex dict divmod enumerate '
+        'filter float format frozenset hash hex int isinstance issubclass iter len list map max memoryview '
+        'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
+        'sum super tuple zip __build_class__').split()}
+safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
+safe.update(print=emit, __import__=load, type=lambda obj: type(obj), __name__='compute')
 MAX_PATH = 24
 plan = []
 policy = []
@@ -261,40 +272,40 @@ ns = dict(__builtins__=safe,objects=objects,changes=changes,rgb=rgb,cell=cell,gr
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
 reserved = set(ns)
-allowed = set('append appendleft pop popleft extend add discard remove clear count index copy get setdefault '
-              'items keys values update sort reverse split join strip'.split())
-for attrs in modules.values():
-    allowed.update(attrs.split())
 def validate(tree):
-    # Freeze defaults referring to a preceding literal, so retained defs stand alone.
-    literals = {}
-    for stmt in tree.body:
-        if isinstance(stmt,ast.FunctionDef):
-            for defaults in (stmt.args.defaults,stmt.args.kw_defaults):
-                for i,arg in enumerate(defaults):
-                    if isinstance(arg,ast.Name) and arg.id in literals:
-                        defaults[i] = literals[arg.id]
-        elif isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
-            literals[stmt.targets[0].id] = stmt.value
     for node in ast.walk(tree):
-        if isinstance(node,(ast.ClassDef,ast.Global,ast.Nonlocal,ast.AsyncFunctionDef)):
-            raise ValueError('use simple functions and local variables')
-        if isinstance(node,ast.Attribute) and (node.attr not in allowed or not isinstance(node.ctx,ast.Load)):
-            raise ValueError('unsupported attribute '+node.attr)
+        if isinstance(node,ast.Attribute) and (node.attr.startswith(('_','gi_','cr_','ag_','tb_','f_'))
+                or node.attr in ('format_map','format','mro','tofile','fromfile')):
+            raise ValueError('private or indirect attribute '+node.attr)
         if isinstance(node,ast.Name) and node.id.startswith('__'):
             raise ValueError('private name')
         if isinstance(node,(ast.Import,ast.ImportFrom)) and any(a.name.startswith('_') or a.name=='*' for a in node.names):
             raise ValueError('explicit public imports only')
-        if isinstance(node,ast.FunctionDef):
-            if node.decorator_list or node.returns or any(a.annotation for a in ast.walk(node.args) if isinstance(a,ast.arg)):
-                raise ValueError('use plain unannotated def')
-            for arg in node.args.defaults+node.args.kw_defaults:
-                if arg is not None:
-                    ast.literal_eval(arg)
-def globals_used(table):
-    names = {s.get_name() for s in table.get_symbols() if s.is_global() and s.is_referenced()}
-    for child in table.get_children():
-        names.update(globals_used(child))
+
+def standalone(fn,literals):
+    # Restrict what is replayed on future turns, not what may run in this call.
+    if fn.decorator_list or any(isinstance(n,(ast.Global,ast.Nonlocal)) for n in ast.walk(fn)):
+        return False
+    fn.returns = None
+    for arg in ast.walk(fn.args):
+        if isinstance(arg,ast.arg):
+            arg.annotation = None
+    for defaults in (fn.args.defaults,fn.args.kw_defaults):
+        for i,arg in enumerate(defaults):
+            if arg is None: continue
+            if isinstance(arg,ast.Name) and arg.id in literals:
+                defaults[i] = literals[arg.id]
+            try: ast.literal_eval(defaults[i])
+            except (ValueError,TypeError): return False
+    return True
+def globals_used(code):
+    # Only executable global loads count, including nested functions and comprehensions.
+    names = set()
+    for op in dis.get_instructions(code):
+        if op.opname == 'LOAD_GLOBAL':
+            names.add(op.argval)
+        elif op.opname == 'LOAD_CONST' and isinstance(op.argval,type(code)):
+            names.update(globals_used(op.argval))
     return names
 try:
     old = payload['helpers']
@@ -319,7 +330,7 @@ try:
             key = stmt.targets[0].id
             try:
                 value = ast.literal_eval(stmt.value)
-                if key.isupper() and key not in reserved and len(repr(value))<=2048 and value==ns.get(key):
+                if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
                     literals[key] = stmt.value
             except (ValueError,TypeError):
                 pass
@@ -329,7 +340,10 @@ try:
         if fn.name in safe or fn.name in reserved or len(fn.name)>48:
             emit('Not retained: reserved or long name',fn.name)
             continue
-        used = globals_used(symtable.symtable(ast.unparse(fn),'fn','exec'))
+        if not standalone(fn,literals):
+            emit('Ran this turn only:',fn.name)
+            continue
+        used = globals_used(compile(ast.unparse(fn),'fn','exec'))
         # Bind only referenced constant literals, never a board or a computed plan.
         for key in sorted(used & literals.keys()):
             if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
@@ -342,9 +356,9 @@ try:
     while True:
         invalid = {}
         for name,src in library.items():
-            table = symtable.symtable(src,'fn','exec')
-            local = {a.get_name() for a in table.get_symbols() if a.is_imported()}
-            missing = globals_used(table)-local-library.keys()-safe.keys()-reserved
+            code = compile(src,'fn','exec')
+            local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
+            missing = globals_used(code)-local-library.keys()-safe.keys()-reserved
             if missing:
                 invalid[name] = sorted(missing)
         if not invalid: break
@@ -356,12 +370,12 @@ try:
                 del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
     if len(library)>16 or sum(map(len,library.values()))>49152:
-        raise ValueError('helper budget exceeded; previous helpers unchanged')
+        emit('Helper budget exceeded, new definitions used this turn only.')
+        library = old
     name = None
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
-        if plan or not name or any(
-                n in saved and library.get(n)!=src for n,src in saved.items()):
+        if plan or not name or (name in saved and library.get(name)!=saved[name]):
             raise ValueError('repeat needs retained plain defs only; pass constants as literal defaults')
         # Use the same retained definitions on the first and all subsequent boards.
         env = {k:ns[k] for k in reserved}
@@ -541,6 +555,8 @@ class CoachConvo:
     def __init__(self):
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
+        self.guide = None
+        self.programming = False
         self.repeat_allowed = False
         self.helpers, self.snapshot = {}, None
         self.reader = BoardReader()
@@ -762,6 +778,8 @@ class FlashNextBackend:
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
+            if convo.repeat_allowed:
+                convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _compute(convo, out))
             if isinstance(answer,_GridPlan):
@@ -770,13 +788,13 @@ class FlashNextBackend:
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
             # Share the original deadline. Keep room to finish a correction if reasoning fills its cap.
-            total = allowance(4000 if convo.deep else 2800 if convo.coding else int(max_new))
+            total = allowance(4000 if convo.deep else 2800 if convo.repeat_allowed else 3400)
             repair_reserve = min(2200 if convo.deep else 1000, total//2)
             follow_cap = total - repair_reserve
-            retry = convo.coding and follow_cap >= 384
+            retry = convo.repeat_allowed and follow_cap >= 384
             instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                            'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
-                           'One reply before the next observation. If no measured move yet, just play([a]). Reuse valid functions. Nothing sent.' if retry else
+                           'One reply before the next observation. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                            'Give a final SCREEN: answer through ACT/CODE. No further tools. '
                            'Check predictions against the next observed result; use only verified steps.')
             follow = {'role': 'user', 'content': 'Python observation (no actions sent): ' + answer + '\n'+instruction}
@@ -785,6 +803,8 @@ class FlashNextBackend:
                 temperature=0.0, top_k=1, top_p=1.0, max_tokens=follow_cap,
                 chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
             try:
+                if not retry:
+                    request['tool_choice'] = 'none'
                 ch2, u = post(request, 60) if follow_cap>=128 else ({},{})
             except (OSError, TimeoutError):
                 COACH_STATS['errors'] += 1
@@ -812,7 +832,8 @@ class FlashNextBackend:
                     convo.tool_error = 'Python retry, nothing sent: '+delivered[:500]
                     delivered = 'SCREEN: Python did not submit a plan.'
             convo.add(user, out, thought, size)
-            convo.add(follow, final, reasoning, final_size)
+            if not final.startswith('SCREEN: Incomplete post-tool reply'):
+                convo.add(follow, final, reasoning, final_size)
             COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
             COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
             COACH_STATS['seconds'] += time.time()-t0
@@ -824,7 +845,7 @@ class FlashNextBackend:
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
-            fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
+            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
@@ -1973,7 +1994,10 @@ def coach_reads_menu(notes):
     return bool(MENU_SCREEN_RE.search(screen))
 
 
-CTL_COACH = "\nIn live play choose by what needs fresh vision. For repeatable timing (jumps, short combos, rhythmic obstacles), use CODE: none and give the player a short timed sequence in PLAN with a visible start cue. Repeat only from that cue. Keep the steps that worked and adjust the first failure. Stick to a working method while it advances. When moving targets require fresh pixel measurements faster than the player can react (about half a second), write CODE: a Python controller that runs every 0.2 s between replies and plays from the pixels. control(s) returns one line of commands (as above, 0-999 grid), '' to keep the current input, or 'DONE' to hand back. Return the whole input state every call, keys, pointer and fire together (hold ArrowLeft+Space; hold w+Mouse 610 340; wait 100 releases everything).\n  s.me() -> the player once its motion has followed your movement keys (COLOURS says so); None while unsure (often): then find it by colour\n  s.find((r, g, b), tol=30) -> blobs of that colour, largest first; blob.x, blob.y = centre, blob.w, blob.h = size on 0-999 grid, blob.n = pixels in the controller view, blob.fill = fraction of its pixel bounding box occupied (0-1), blob.rgb = mean colour, blob.static = unchanged for 5 s (HUD text, labels, walls)\n  s.moving() -> blobs that changed since the last call;  s.nearest(blobs, x, y) -> the closest blob or None;  s.lead(blob, 0.2) -> predicted (x, y) ahead of moving blob\n  s.dist(a, b) -> distance of blobs or (x, y) points;  s.mem -> dict kept between calls;  s.t -> seconds running;  math, random\nUse s.me() when COLOURS names the player, else its colour; if you cannot find it, fire or keep still rather than hold one direction (that pins it in a corner). Skip static blobs when looking for enemies or targets. Take colours from COLOURS (approximate: tol 30-60). No imports, no while loops, no comments; keep it short. CONTROLLER shows what each s.find / s.moving found in the recent calls and the commands sent: fix a colour that finds nothing or the wrong objects. Example (aim at the nearest red enemy and fire, keep a distance):\ndef control(s):\n    p = s.nearest(s.find((240, 240, 240)), 500, 500)\n    foes = [f for f in s.find((200, 40, 40), tol=50) if not f.static]\n    if not p or not foes:\n        return 'hold Mouse 500 500'\n    f = s.nearest(foes, p.x, p.y)\n    away = 'a' if f.x > p.x else 'd'\n    return f'hold {away}+Mouse {f.x} {f.y}'\nPaddle / catcher / steering: move toward the target's x (or the track's centre): 'hold ArrowLeft' when it is left of you, 'hold ArrowRight' when right, '' when close.\nCODE: keep keeps the running controller (and resumes it after a pause), CODE: none stops it. Menus, puzzles that need thought, idle / clicker and management games: CODE: none (2048-like merge puzzles are the exception: a controller cycling the keys plays them fast).\n"
+CTL_COACH = '''LIVE. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
+Give a visible cue and a short timed sequence for repeatable timing. Keep successful steps. When aim or steering needs fresh observations, submit CODE: followed by a fenced Python def control(s). It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track. s.mem persists, s.t seconds, math and random available.
+Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -2023,50 +2047,39 @@ How to play well:
 When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If the cue is absent or the next step depends on a new observation, take one action and look again.
 Reply with ONE line of commands and nothing else.'''
 
-SYSTEM_PLAN = f'''You are an expert video-game player and coach for a real-time browser game you have never seen. You get screenshots from the last seconds (oldest first, use the caption to locate NOW), the brief, your previous notes, and a log of recent inputs with how much the screen changed after each. Work out how this game is played and how to score more, then give the next inputs. The score counts in-game progress (points, money, levels, distance, ...); doing nothing scores 0.
+SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Ignore overlaid labels. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
 
 {COMMANDS}
 
-Tactics by kind of game (the score is the best value reached in the 10 minutes: after a game over start again at once and try to beat it):
-- Clicker / idle / incremental / tycoon / management: click the main resource button fast (clicks), buy every upgrade, producer or better job as soon as it is affordable, look through every tab and panel for new actions; never press reset, restart, new game or prestige.
-- Tower defence: build towers on free tiles right beside the path (near its start and at bends), upgrade the best ones with spare money, and call the next wave early (Send Next / Next Wave / Start Wave) whenever your towers stand: the wave reached is usually the score.
-- Merge / slide puzzles (2048-like): move fast with a corner strategy: alternate two directions (e.g. Down and Left), use a third when nothing moves, the fourth only when forced; a controller cycling these keys plays it well.
-- Platformer / runner: move toward the goal (usually right or up), jump over gaps, hazards and enemies, collect items; in endless runners jump or duck as each obstacle comes close.
-- Shooter / arena / space: keep firing at the nearest enemy, keep moving but stay away from walls and corners, dodge bullets, pick up power-ups.
-- Racing / driving: hold accelerate and follow the road. In top-down racers Left/Right usually ROTATE the car instead of moving it sideways: steer by the angle between the car's heading and the road ahead; when stuck off the road, reverse briefly, then turn toward it.
-- Puzzle / board / logic / grid movement: work out the rule, make deliberate moves that make progress, never repeat moves that did nothing, retry with a different plan when stuck; one tap = one move (tap KEY N), holding a key moves once.
-- Card games (solitaire): move aces and low cards to the foundations first, uncover face-down cards, build down in alternating colours, draw from the stock when nothing else moves.
-- Roguelike / adventure / exploration: explore, fight, pick up items, take exits or stairs to progress, avoid dying.
-- Sports / physics / golf: aim with care and adjust direction and power from what the last shot did. Rhythm: press each lane's key as its note reaches the line.
-- Tutorials and dialogs: read the text and do exactly what it says ("Press SPACE to continue", "Press W several times"); the game often waits until you do.
-- Title / menu / game-over screens: click Play/Start/Retry or press the key shown (Enter, Space).
+Opening hypotheses only. Replace any contradicted by observation.
+- Management: collect resources, check tabs and buy productive upgrades. Avoid erasing progress.
+- Tower defence: cover the path, upgrade and start waves when ready.
+- Merge or sliding tiles: check the scoring objective and whether moves are limited.
+- Platform: time jumps from visible terrain and hazards.
+- Shooters: aim and evade together.
+- Driving: distinguish rotation from sideways motion. Test acceleration and steering.
+- Puzzles: measure one transition, then predict and check the next.
+- Cards: uncover hidden cards and check legal destinations.
+- Adventure: compare resources and progress before committing a route.
+- Sports: adjust aim and power from outcomes.
+- Rhythm: time actions to visible cues.
+- Menus and tutorials: follow visible instructions. Avoid uncredited skips.
 
-Reflect like a coach reviewing a replay: if the score stopped rising, a life was lost or the game ended, say in LEARNED what caused it and how to avoid it; keep what worked, drop what did not. Ignore the magenta grid lines, they are not part of the game.
+Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. rgb(x,y) samples NOW in 0..999; diff_regions() compares prior to NOW. grid=(cols,rows); cell(c,r) gives center xy when available. Reuse plain def helpers via source(name); pass changing data explicitly. Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only). Keep computations short.
+SCREEN: current situation
+SCORE: visible score or ?
+LEARNED: verified rules, what actually happened and what to correct
+PLAN: next concrete tactic
+MODE: turns for deliberate moves including keyboard turns, live for autonomous or time-critical play
+ACT: one move for turns, none for live
+For live only, add CODE: none, keep or a controller."""
+OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
 
-MODE says who plays between your replies. live: the game moves on its own (action, shooters, racing, platformers, rhythm, idle and clicker games, tower defence while a wave runs), or many quick moves beat a few careful ones (2048 and other sliding-tile merge games are always live: their score grows with the number of moves): a fast player follows your PLAN several times a second until your next reply. turns: nothing on screen changes until an input is made, each move counts, and moves are made with the mouse (puzzles with few or limited moves, board and card games, turn-based strategy, golf or aiming between shots): then ONLY your ACT runs, once, exactly as written, and nothing else touches the game until your next reply, which comes as soon as the screen settles. An ACT with no click or drag always plays live. In turns mode think each move through, take positions from the NOW screenshot, chain several moves with ; only when you are sure of them, and check in LEARNED what your last ACT did. When unsure, say live.
-
-This is one conversation for the whole game: your earlier replies and your reasoning are above, and each new message shows what happened since. Build on what you established; change it where the new screenshots contradict it.
-
-{CTL_COACH}
-Either call the python tool once or answer with the fields below, never both. The control(s) restrictions above apply only to CODE.
-For a final answer use these fields, starting with SCREEN:
-SCREEN: what is on screen now
-SCORE: the score, money or level shown, or ?
-LEARNED: the rules and facts established so far in this game (carry earlier ones forward while they hold) and what your last inputs did
-PLAN: the best concrete tactic for the next 30 seconds (where to click, which keys, what to avoid)
-MODE: live or turns
-ACT: one line of commands to run now (turns: your move, played once as written)
-CODE: none, keep, or a controller in a ```python block (fast real-time games only)'''
-_TB_TIP = '''
-TURN-BASED / GRID GAMES: read the HUD first (battery, energy, steps, health, floor, score) and plan a route to the goal, exit or next pickup before moving. Never walk into walls, and never repeat a move that changed nothing: try another direction or key instead. Prefer moves that make progress (new tiles, next floor, score up).'''
-SYSTEM_ACT = SYSTEM_ACT + _TB_TIP
-SYSTEM_PLAN = SYSTEM_PLAN + _TB_TIP
-
-TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Only definitions survive; reassign local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_TOOLS = '''Settled board. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds visual IDs. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. Without predictions only the first move runs. Execution stops on mismatch.
-For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small UPPERCASE literal constants. Pass changing data explicitly.'''
+For unpredictable outcomes use repeat(choose): define choose(b) returning one action per settled board or None to stop. Plain defs capture small literal constants. Pass changing data explicitly.'''
 
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -2967,13 +2980,10 @@ def _board(frame, crop, cache, description=None):
         if np.mean(delta > 24) < (.016 if cache[2] else .002):
             return cache[2], cache
     a = np.asarray(frame)
-    raw = _line_board(a) or _detect_implicit_board_grid(a) or _tile_lattice(a)
+    raw = _gutter_grid(a, description) or _line_board(a) or _detect_implicit_board_grid(a) or _tile_lattice(a)
     sprite = raw is None
     if sprite:
         raw = _sprite_grid(a)
-    if raw is None and description:
-        raw = _gutter_grid(a, description)
-        sprite = False
     result = None
     if raw:
         l,t,r,b = crop or (0,0,*frame.size)
@@ -3950,7 +3960,12 @@ class QwenAgent:
                     if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
                         self.ctl.feedback_from = (el, self.ctl.n)
         if self.search_plan is not None:
-            if self.turn_until is not None and (el < self.turn_until or
+            fast = self.search_plan.policy and self.search_plan.entry
+            if fast and (self.search_plan.entry['change'] is None or
+                         getattr(obs,'program_left_s',0) or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons'))) and el < self.turn_t + TURN_SETTLE_MAX_S:
+                self.mode = 'turn-wait'
+                return Action('skip'), 0.0
+            if not fast and self.turn_until is not None and (el < self.turn_until or
                     (self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S)):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
@@ -4035,13 +4050,21 @@ class QwenAgent:
                     else:
                         self.search_plan.entry = self.next_entry
                     self.turn_t = el
-                self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
+                self.turn_until = (el if self.search_plan and self.search_plan.policy else
+                                   el + self.lat_est + self.last_prog_s + TURN_SETTLE_S)
                 return act, 0.0
             else:
                 if self.turn_until is not None and el >= self.turn_until + TURN_QUIET_S:
                     self.turn_live = max(self.turn_live, active)
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
+
+        # Preserve a quiet grid while the first decision is in flight. Autonomous motion releases it.
+        if (self.pending_plan and self.convo.coding and not self.convo.turns
+                and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
+                and el-self.plan_t < COACH_STALE_S):
+            self.mode = 'turn-wait'
+            return Action('skip'), 0.0
 
         # Let the timed part of the running program finish: a reply now would cut it (the model plans
         # "move, then jump"; without this only the first ~0.4 s of every program ever ran).
@@ -4312,9 +4335,7 @@ class QwenAgent:
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
         if not self.convo.turns:
-            text.append('Choose MODE from brief, controls and gameplay, not title animation. '
-                        'Limited mouse moves favor turns. Autonomous waves or speed favor live even on a grid. '
-                        'If unclear, observe a safe probe before committing.')
+            text.append(OPENING_MODE_PROMPT)
         text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
             text.append(self.ignored)
@@ -4431,7 +4452,7 @@ class QwenAgent:
         c.repeat_allowed = c.coding and turns
         # Open the long budget after a probe, never on the opening live grid
         # or during controller ownership. The output type is unknown before decoding.
-        c.deep = bool(c.coding and turns and (c.reader.pending or any(a is not None for a in c.reader.moves)))
+        c.deep = bool(c.coding and turns and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
         c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
@@ -4458,29 +4479,18 @@ class QwenAgent:
         if c.deep:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
-        if self.convo.snapshot:
-            text += ('\nStart with SCREEN: for a final answer or call python for computation. '
-                     + ('Inspect before deciding, or submit with play when offered. '
-                     if c.coding else 'One read-only computation, then give final answer. ') +
-                     'print or set result. rgb(x,y) reads raw NOW (0..999); diff_regions() reports prior vs NOW. '
-                     'grid=(cols,rows), cell(c,r) returns center xy. Plain def helpers persist this game; '
-                     'pass changing data as arguments. Imports: collections (deque, Counter, defaultdict), '
-                     'heapq, itertools, math. Limit 1s.')
-            if c.coding and turns:
-                moves = c.reader.moves
-                if any(a is not None for a in moves):
-                    guide = TURN_SEARCH
-                else:
-                    guide = ('No measured transition yet. Probe one informative target with ACT: cell c r. '
-                             'Call python with only code. Never put Python in ACT.')
-                text += '\n' + TURN_TOOLS.format(guide=guide)
-            elif c.coding:
-                text += (' Only for a static puzzle, probe with play([a]) where a is a (col,row) click, (col,row,col2,row2) drag or key name. '
-                         'Use live controls for continuous or speed-based play.')
-            if self.convo.helpers:
-                text += '\nInspect with source(name). Reusable: ' + ', '.join(src.split('def ',1)[-1].split(':')[0][:100]
-                                                    for src in self.convo.helpers.values())
-        self._convo_trim(info, el, imgs, text)
+        track = 'board' if turns and c.coding else 'manual' if turns else 'live'
+        guide = (TURN_TOOLS.format(guide=TURN_SEARCH) if track=='board' else
+                 'Take one deliberate ACT and verify its outcome.' if turns else CTL_COACH)
+        if not turns and c.coding:
+            text += '\nFor a deliberate static grid, switch to turns with a single ACT or python play([a]) using a key or cell pair.'
+        if c.helpers:
+            text += '\nReusable: ' + ', '.join(c.helpers)
+        trims = c.trims
+        self._convo_trim(info, el, imgs, text+'\n'+guide)
+        if c.guide != track or c.trims != trims:
+            text += '\n'+guide
+            c.guide = track
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
@@ -4497,11 +4507,11 @@ class QwenAgent:
         ops = parse_program('ACT: ' + act) if act else []
         busy = self.ctl is not None and self.ctl.on
         self.turn_live_prev, self.turn_live = self.turn_live, 0.0
-        # gwu-1: the coach took 2048 for a turn game (15 moves in 4 min, 620 points against 3268 live);
-        # the actor's harm in turn games came from blind clicks and drags, so turns needs a mouse move
+
+
         mouse = any(o.get('op') in ('click', 'clicks', 'drag') or (o.get('op') == 'hold' and o.get('buttons'))
                     for o in ops)
-        # Only a mouse action starts or renews turns. One explicit tap may use the existing lease.
+        # A single key probe also works on a detected board.
         waiting = self.turn_hold and ops and all(o['op'] == 'wait' for o in ops)
         single = (self.turn_hold and len(ops) == 1 and ops[0]['op'] == 'tap' and ops[0]['n'] == 1
                   and re.fullmatch(r'tap\s+(?:[^\s;|]+|[;|])(?:\s+1)?', _command_line(fields['ACT']), re.I))
@@ -4514,9 +4524,10 @@ class QwenAgent:
                                      'or give ACT: cell c r. No placeholders.')
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        if mode and mode[0].startswith('turn') and (mouse or waiting or single) and not busy:
+        keyboard = self.convo.coding and len(ops)==1 and ops[0]['op']=='tap' and ops[0]['n']==1
+        if mode and mode[0].startswith('turn') and (mouse or waiting or single or keyboard) and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
-            if mouse:
+            if mouse or keyboard:
                 self.turn_t = self.last_elapsed
         else:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
@@ -4613,6 +4624,10 @@ class QwenAgent:
             if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
                 return True
             reason = 'previous input still active'
+        elif e and plan.policy and plan.pending is None and not e.get('sampled'):
+            # Key release may precede the final animation frame. Observe once before computing.
+            e['sampled'] = True
+            return True
         elif e and self.turn_still < 3 and not plan.policy:
             reason = 'board still moving'
         else:
@@ -4656,16 +4671,10 @@ class QwenAgent:
                     elif cur != plan.start:
                         reason = 'board changed while computing'
                 else:
-                    # Animated hints or HUDs can keep pixels moving on a settled grid.
-                    if plan.policy and self.turn_still < 3:
-                        plan.samples.append(cur)
-                        if len(plan.samples)<3 or any(b!=cur for b in plan.samples):
-                            if el < self.turn_until + 2*TURN_SETTLE_MAX_S:
-                                return True
-                            self.search_report.append('Stopped: board still moving; no further action sent.')
-                            self.search_plan = self.turn_ops = None
-                            self.turn_until = el
-                            return
+                    # Speculate on changed pixels. Only dispatch after a second
+                    # observation agrees with the board used by the worker.
+                    if plan.policy and cur == plan.start and el < self.turn_t + TURN_SETTLE_MAX_S:
+                        return True
                     expected = plan.steps[plan.index][1]
                     diff = [(x,y,a,b) for y,row in enumerate(cur)
                             for x,b in enumerate(row) if (a:=plan.start[y][x])!=b]
@@ -4711,7 +4720,6 @@ class QwenAgent:
                         elif (cur,proposal.steps[0][0]) in plan.recent:
                             reason = 'repeated board and same action'
                         else:
-                            plan.samples.clear()
                             plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
                             self.turn_ops = [plan.steps[0][0]]
                     else:
@@ -4733,7 +4741,6 @@ class QwenAgent:
             out.entry, out.index = None, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
-                out.samples = deque(maxlen=3)
                 out.recent = deque(maxlen=8)
                 out.previous = self.turn_reference[0]
             self.search_plan = out
