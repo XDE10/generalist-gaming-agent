@@ -1609,10 +1609,15 @@ class FlashNextBackend:
                     answer += '\n'+str(final)+' Correct the submission.'
                     continue
                 convo.add(user, out, thought, size)
-                if isinstance(final,_DecisionError):
-                    convo.tool_error = str(final)
-                    break
-                if ch2.get('finish_reason')=='length' or not final or (_compute_request(final) and not retry):
+                # With no valid follow-up pair, persist the actual tool observation on the call.
+                if (isinstance(final,_DecisionError) or ch2.get('finish_reason')=='length'
+                        or not final or (_compute_request(final) and not retry)):
+                    src = out[_compute_request(out).end():].strip()
+                    if src and not isinstance(out,_Batch):
+                        convo.messages[-1]['_batch'] = [(src,observation)]
+                    if isinstance(final,_DecisionError):
+                        convo.tool_error = str(final)
+                        break
                     why = 'Unexpected Python call' if _compute_request(final) else 'Incomplete tool follow-up'
                     convo.tool_error = why+'. No action ran. Last Python result: '+_excerpt(answer,900)
                     final = _INCOMPLETE
@@ -1674,7 +1679,7 @@ class FlashNextBackend:
                 out = _FINAL_REQUIRED
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
-        if isinstance(out,_DecisionError):
+        if isinstance(out,_DecisionError) or out==_FINAL_REQUIRED:
             return out
         convo.add(user, out, thought, size)
         # Accept literal grid actions in ACT without evaluating Python from a text field.
@@ -6402,6 +6407,8 @@ class QwenAgent:
             return
         if isinstance(out,_DecisionError):
             self.convo.tool_error = str(out)
+            if self.turn_hold and self.turn_ops is None and self.turn_until is None:
+                self.turn_until = self.last_elapsed
             return
         if isinstance(out,_Install):
             if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
