@@ -929,7 +929,14 @@ def _new_worker(**opts):
 
 # Serialized on the Coach executor. Only preload the interpreter, never reuse a
 # process that has received game data or executed model code.
+def _check_blank():
+    child = BACKGROUND_COACH.blank
+    if child is not None and child.poll() is not None:
+        _close_blank()
+
+
 def _prime_repeat(screen=True):
+    _check_blank()
     if BACKGROUND_COACH.blank is None:
         # The preloaded process gets a private empty file descriptor, never a game file.
         fd = None
@@ -957,15 +964,39 @@ def _pixel_map(fd,size):
     return None,None
 
 
-def _run_worker(data, wall, repeat, pixels=b'', extra=b''):
+def _repeat_job(state, *args, **kwargs):
+    # Only repeat snapshots own a disposable interpreter. Never target the shared blank.
+    future = BACKGROUND_COACH.pool.submit(_compute, state, *args, **kwargs)
+    future.repeat_state = state
+    return future
+
+
+def _discard_job(future):
+    if future is None or future.cancel() or future.done():
+        return
+    state = getattr(future, 'repeat_state', None)
+    if state is not None:
+        state.discarded = True
+        child = getattr(state, 'repeat_child', None)
+        if child is not None and child.poll() is None:
+            with contextlib.suppress(ProcessLookupError):
+                child.kill()
+
+
+def _run_worker(data, wall, repeat, pixels=b'', extra=b'', state=None):
     import subprocess
     proc = None
     if repeat:
+        _check_blank()
         proc, BACKGROUND_COACH.blank = BACKGROUND_COACH.blank, None
     with (proc or _new_worker()) as child:
         fd = getattr(child,'pixel_fd',None)
         mapping = None
         try:
+            if state is not None:
+                state.repeat_child = child
+                if getattr(state,'discarded',False):
+                    raise InterruptedError('obsolete repeat')
             if repeat and pixels and (data.get('manual') or sys.platform=='win32'):
                 size = len(pixels)+len(extra)
                 try:
@@ -985,6 +1016,8 @@ def _run_worker(data, wall, repeat, pixels=b'', extra=b''):
             child.communicate()
             raise
         finally:
+            if state is not None:
+                state.repeat_child = None
             if mapping is not None: mapping.close()
             if fd is not None: os.close(fd)
         return subprocess.CompletedProcess(child.args,child.returncode,stdout,stderr)
@@ -1081,7 +1114,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
         if sensing:
             data['senses'],extra = _sense_payload(tr,box or (0,0,*frame.size))
         pixels = frame.tobytes() if needs('rgb') else b''
-        run = _run_worker(data,wall,not initial,pixels,extra)
+        run = _run_worker(data,wall,not initial,pixels,extra,None if initial else convo)
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
             if sys.platform.startswith('linux') and run.returncode == -signal.SIGXCPU:
@@ -4593,12 +4626,17 @@ BACKGROUND_COACH = BackgroundCoach(FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME
 
 
 def _close_blank():
-    if BACKGROUND_COACH.blank is not None:
-        with BACKGROUND_COACH.blank as child:
-            child.kill()
-            child.communicate()
-        if child.pixel_fd is not None: os.close(child.pixel_fd)
-        BACKGROUND_COACH.blank = None
+    child, BACKGROUND_COACH.blank = BACKGROUND_COACH.blank, None
+    if child is not None:
+        try:
+            with child:
+                if child.poll() is None:
+                    child.kill()
+                child.communicate()
+        finally:
+            if child.pixel_fd is not None:
+                os.close(child.pixel_fd)
+                child.pixel_fd = None
 
 
 import atexit
@@ -4913,6 +4951,7 @@ class QwenAgent:
         self._new_game()
 
     def _new_game(self):
+        _discard_job(getattr(getattr(self,'search_plan',None),'pending',None))
         self.game_epoch = getattr(self, 'game_epoch', 0) + 1
         print('coach thinking so far:', COACH_STATS)
         self.steps = 0
@@ -5013,7 +5052,8 @@ class QwenAgent:
             if (entry and entry.get('sampled') and entry.get('tool')=='press_key'
                     and plan.pending is None and plan.steps[0][1] is None
                     and self.plan_grid and frame.size==plan.size
-                    and entry.get('ack')=='accepted' and not receipt.get('dropped')
+                    and entry.get('ack')=='accepted' and entry.get('change') is not None
+                    and not entry.get('replaced') and not receipt.get('dropped')
                     and not getattr(obs,'program_left_s',0) and not held.get('keys') and not held.get('buttons')):
                 state = self._policy_snapshot(plan,obs.image,self.turn_reference[1])
                 preview = BACKGROUND_COACH.pool.submit(self._preview_grid,state,plan,frame)
@@ -5180,7 +5220,7 @@ class QwenAgent:
                     self.mode = 'turn-wait'
                     return Action('skip'), 0.0
             if preview is not None and self.search_plan is not plan:
-                preview.cancel()
+                _discard_job(preview)
                 preview = None
             if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid, preview):
                 self.mode = 'turn-wait'
@@ -6041,8 +6081,7 @@ class QwenAgent:
     @staticmethod
     def _next_policy(state, plan, cur, current, expected):
         state.reader.record(plan.entry['cmd'],plan.start,cur,state.snapshot[-1],expected)
-        return BACKGROUND_COACH.pool.submit(
-            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
+        return _repeat_job(state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
 
     def _preview_grid(self, state, plan, frame):
         # Work only on a detached reader. The foreground still owns all SDK checks.
@@ -6054,7 +6093,8 @@ class QwenAgent:
         cur = state.reader.read(current,grid)
         if cur is None or len(state.reader.tiles)!=known or cur==plan.start:
             return
-        job = self._next_policy(state,plan,cur,current,None)
+        # Only a visible gutter grid already passed its viewport check.
+        job = self._next_policy(state,plan,cur,current,None) if isinstance(grid,_GutterGrid) else None
         return current,cur,job
 
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None, preview=None):
@@ -6069,7 +6109,7 @@ class QwenAgent:
         # at most one speculative job, then use the normal settled-frame path.
         if plan.screen_policy and e and e.get('early') == 'pending' and plan.observed != obs.image:
             e['early'] = 'discarded'
-            plan.pending.cancel()
+            _discard_job(plan.pending)
             plan.pending = None
         if el>=598 or remaining is not None and float(remaining)<=2:
             reason = 'game budget exhausted'
@@ -6117,8 +6157,7 @@ class QwenAgent:
                 if not ready:
                     e['early'] = 'pending'
                 plan.observed = obs.image
-                plan.pending = BACKGROUND_COACH.pool.submit(
-                    _compute,state,'TOOL: python\nrepeat('+plan.policy+')',memory=plan.memory,
+                plan.pending = _repeat_job(state,'TOOL: python\nrepeat('+plan.policy+')',memory=plan.memory,
                     current=frame.crop(crop) if crop else frame,last=last)
                 plan.observed_frame = obs.frame
                 if not ready:
@@ -6198,8 +6237,7 @@ class QwenAgent:
                         state = copy.copy(self.convo)
                         state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
                         plan.previous = obs.image
-                        plan.pending = BACKGROUND_COACH.pool.submit(
-                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
+                        plan.pending = _repeat_job(state,'TOOL: python\nrepeat('+plan.policy+')',cur)
                         return True
                     elif cur != plan.start:
                         # Idle animation may cycle back. Never accept a mismatched start.
@@ -6228,7 +6266,7 @@ class QwenAgent:
                         else:
                             plan.retried = plan.pending is not None
                             plan.observed = cur
-                            plan.pending = job if ahead else self._next_policy(
+                            plan.pending = job if ahead and job is not None else self._next_policy(
                                 self._policy_snapshot(plan,obs.image,crop),plan,cur,current,expected)
                             # After release + one observation, a reactive key policy on familiar
                             # tiles can finish inside this tick. Slow jobs still need revalidation.
@@ -6278,6 +6316,12 @@ class QwenAgent:
                         plan.index += 1
                     plan.start = cur
         if reason or not self.turn_ops:
+            _discard_job(plan.pending)
+            if preview is not None and not preview.cancel():
+                def discard_preview(f):
+                    if not f.cancelled() and not f.exception() and f.result():
+                        _discard_job(f.result()[2])
+                preview.add_done_callback(discard_preview)
             if reason:
                 self.search_report.append('Stopped: '+reason.strip()+('. Not sent: '+fmt_program(self.turn_ops) if self.turn_ops else ''))
             self.search_plan = self.turn_ops = None
