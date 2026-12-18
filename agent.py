@@ -137,10 +137,14 @@ MAX_PATH = 64
 plan = []
 policy = []
 def repeat(fn):
-    if not payload['board'] or policy or plan or not callable(fn):
+    if not payload['board']:
+        raise ValueError('No action sent. repeat needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
 def play(actions, predictions=None, *, start=None, render=None):
+    if not payload['board']:
+        raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
     unverified = predictions is None
     if unverified: predictions = ()
     # A custom solver must map its own state back to observable IDs.
@@ -167,7 +171,7 @@ def play(actions, predictions=None, *, start=None, render=None):
             predictions.append(state)
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
-    if plan or not payload['board'] or not 1<=len(actions)<=MAX_PATH:
+    if plan or not 1<=len(actions)<=MAX_PATH:
         raise ValueError('need a board and one plan of 1..64 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
@@ -688,7 +692,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             error = ctl_trial(fn,src,[(0.,view)],tr)
         return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
     board = settled
-    if board is None:
+    if not convo.board_actions:
+        board = grid = None
+    elif board is None:
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
     # A plan may use spare Coach time. Per-move repeat jobs have a separate clock.
@@ -2346,13 +2352,13 @@ def coach_reads_menu(notes):
     return bool(MENU_SCREEN_RE.search(screen))
 
 
-PY_ANALYSIS = ('Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW. '
-               'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
+PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
+TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers, imports or while. math and random are built in.')
-CTL_COACH = '''LIVE. MODE: live. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
@@ -2370,7 +2376,8 @@ BIG_CHANGE = 0.22        # scene change (level / game over / menu) -> re-plan
 UNSTICK_AFTER = 6        # frozen replies before scripted probes are interleaved
 GRID_OVERLAY = True      # faint 0-999 axis grid drawn on the screenshot (axis-grid grounding scaffold)
 
-COMMANDS = '''Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom; the faint magenta lines and labels mark every 100 units; MS = milliseconds):
+_COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom'
+_COMMAND_ROWS = '''; MS = milliseconds):
   click X Y               left click
   rclick X Y              right click
   clicks X Y N            N fast left clicks on one spot (N up to 40, about 16 per second)
@@ -2383,7 +2390,9 @@ COMMANDS = '''Commands (coordinates are on a 0-999 grid over the screenshot: x 0
   wait MS                 do nothing
   clear                   clear pre-filled text in a focused input field (use before type)
   type TEXT               type letters
-Keys: single characters (w a s d r 1 2 ...) or ArrowLeft ArrowRight ArrowUp ArrowDown Space Enter Escape Shift Tab Backspace.
+Keys: single characters (w a s d r 1 2 ...) or ArrowLeft ArrowRight ArrowUp ArrowDown Space Enter Escape Shift Tab Backspace.'''
+
+COMMANDS = _COMMAND_AXES + '; the faint magenta lines and labels mark every 100 units' + _COMMAND_ROWS + '''
 Chain commands with ";" to make a short program that runs in order, e.g.
   hold ArrowRight 500; hold ArrowRight+ArrowUp 300; hold ArrowRight
   clicks 480 520 15; click 850 200
@@ -2404,9 +2413,9 @@ How to play well:
 When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If the cue is absent or the next step depends on a new observation, take one action and look again.
 Reply with ONE line of commands and nothing else.'''
 
-SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation keeps your peak across deaths and restarts, even if the HUD resets. Never idle to protect it. Restart promptly on confirmed game over if time remains. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Ignore overlaid labels. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
+SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation keeps your peak across deaths and restarts, even if the HUD resets. Never idle to protect it. Restart promptly on confirmed game over if time remains. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
 
-Coordinates use the current screenshot, 0..999 left to right and top to bottom. Ignore the magenta overlay when identifying game elements.
+Coordinates use the current screenshot, 0..999 left to right and top to bottom.
 Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
 Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
@@ -2416,10 +2425,10 @@ LEARNED: verified rules, what actually happened and what to correct
 PLAN: next tactic and predicted observable effect for a trial
 MODE: turns or live
 Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
-OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
+OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 
-TURN_GUIDE = """TURNS. MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''Settled board. grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
+TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
@@ -2438,10 +2447,10 @@ search returns (moves, predicted boards) up to 64 steps. Each move runs only aft
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join((PY_ANALYSIS, CTL_COACH, CTL_SCOPE, COMMANDS.split('In grid, puzzle')[0]))
+        return '\n'.join((PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
-    return '\n'.join((PY_ANALYSIS, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
+    return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 
 
 # ---- key normalisation -------------------------------------------------------------------------------
@@ -4935,7 +4944,7 @@ class QwenAgent:
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
-            text.append(t+' Use this turn’s tools or one ACT. A reset or skip is not proof of success.')
+            text.append(t+' For turns, use the available tools or one ACT. A reset or skip is not proof of success.')
             history = self._turn_attempts()
             if self.turn_evidence:
                 text.append(self.turn_evidence)
@@ -5034,7 +5043,7 @@ class QwenAgent:
             xs, ys = self.plan_grid
             _board_overlay(now, xs, ys)
             text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
-                     'For board targets write ACT: cell c r. Never use click with cell indices. click X Y uses 0..999 screen units.')
+                     'For turns board targets write ACT: cell c r. Never use click with cell indices. click X Y uses 0..999 screen units.')
             # Opening gestures may have a different meaning before a board is visible.
             if skip:
                 text += (f'\nControls: do not drag {self.skip_direction} to skip. Skips earn no credit. '
@@ -5043,17 +5052,19 @@ class QwenAgent:
                 text += (' Compare the last prediction with observed changes. Correct LEARNED from actual inputs, '
                          'keep useful prefixes and recheck what moves together before chaining.')
         c = self.convo
-        c.coding = bool(self.plan_grid and not (self.ctl and self.ctl.on))
+        c.coding = bool(turns and self.plan_grid)
         c.probe_board = None
-        c.repeat_allowed = c.coding and turns
+        c.repeat_allowed = c.coding
+        if c.coding:
+            c.snapshot = (*c.snapshot[:3], self.plan_grid)
         # Open the long budget after a probe, never on the opening live grid
         # or during controller ownership. The output type is unknown before decoding.
-        c.deep = bool(c.coding and turns and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
+        c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
         c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
-        if turns and c.coding:
+        if c.coding:
             xs,ys = self.plan_grid
             if (len(xs)-1)*(len(ys)-1)<=144:
                 data,crop = self.turn_reference
@@ -5075,7 +5086,7 @@ class QwenAgent:
         if c.deep:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
-        track = 'board' if turns and c.coding else 'manual' if turns else 'live'
+        track = 'board' if c.coding else 'manual' if turns else 'live'
         guide = _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
@@ -5683,7 +5694,7 @@ class QwenAgent:
                         and not e.get('replaced') and e['change'] is not None for e in entries)):
             self.convo.reader.pending.append(('; '.join(e['cmd'] for e in entries),before[0],
                                               now[1],before[1],self.plan_grid,self.fbox))
-        self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, self.plan_grid)
+        self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         self.turn_evidence = self.turn_experience.observe(
             frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
