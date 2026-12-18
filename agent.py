@@ -2841,11 +2841,35 @@ else:
 search returns (moves, predicted boards) up to 64 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
 
 
+SCREEN_REPEAT = """No grid. Use decide for one move. For visual trials use Python (planning up to 16 CPU seconds, less near deadline). repeat(choose) calls choose(None) first, then choose(last) after each accepted input settles. last has cmd, ack, start_frame, frame. Return one click (x,y), drag (x,y,x2,y2) in 0..999, or key name. Later calls get 1 CPU second each. Private mem persists within repeat. Print evidence and return None for Coach to inspect NOW.
+Examples are alternatives. First set the named mem entries from this screen in the same Python call. Pick a stable indicator independent of the cursor. Predict a visible change, not just SDK acceptance.
+1. Test a control. If the predicted indicator change is absent, revise the target once. Do not blindly retry or treat a color change as reward.
+def probe(last):
+    if last is None: return mem['first']
+    p = mem['indicator']
+    a,b = before_rgb(*p),rgb(*p)
+    print(last['cmd'],a,b,diff_regions())
+    if a == b and 'alternative' in mem:
+        return mem.pop('alternative')
+    return None
+repeat(probe)
+2. Chain only while a known visual cue matches. Set mem['steps'] to a short list of (action, check_point, expected_RGB) from prior trials. Use a measured tolerance for noisy colors.
+def advance(last):
+    steps = mem['steps']
+    if last is not None:
+        act,p,want = steps.pop(0)
+        got = rgb(*p)
+        if got != want or got == before_rgb(*p):
+            print('Recheck',act,want,got,diff_regions())
+            return None
+    return steps[0][0] if steps else None
+repeat(advance)"""
+
+
 def _mode_guide(track):
     if track == 'live':
         return '\n'.join((LIVE_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
-    planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid. For one move call decide. For repeatable visual decisions define choose(last) and call repeat(choose). First last=None. Return one click (x,y), drag (x,y,x2,y2) in 0..999 or key name. After each accepted input settles, choose runs again with a last dict with keys cmd, ack, start_frame, frame. Accepted does not prove success. Compare before_rgb(x,y) with rgb(x,y) and diff_regions() to test the prediction you saved in private mem. Adapt or print evidence and return None to hand back. 1 CPU second per subsequent move.')
+    planning = TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else SCREEN_REPEAT
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 
 
