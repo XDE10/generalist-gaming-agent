@@ -872,6 +872,37 @@ def _sense_payload(tr, box):
     return meta,b''.join(planes)
 
 
+def _new_worker():
+    import subprocess
+    return subprocess.Popen([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
+        stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+        env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
+                 OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1'),
+        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+
+
+# Serialized on the Coach executor. Only preload the interpreter, never reuse a
+# process that has received game data or executed model code.
+def _prime_repeat():
+    if BACKGROUND_COACH.blank is None:
+        BACKGROUND_COACH.blank = _new_worker()
+
+
+def _run_worker(data, wall, repeat):
+    import subprocess
+    proc = None
+    if repeat:
+        proc, BACKGROUND_COACH.blank = BACKGROUND_COACH.blank, None
+    with (proc or _new_worker()) as child:
+        try:
+            stdout,stderr = child.communicate(data,timeout=wall)
+        except BaseException:
+            child.kill()
+            child.communicate()
+            raise
+        return subprocess.CompletedProcess(child.args,child.returncode,stdout,stderr)
+
+
 def _compute(convo, out, settled=None, memory=None, current=None, last=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
@@ -944,24 +975,26 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
     cpu = min(16,max(1,int(wall-.5))) if planning else 1
-    prior = raw(prev) if prev else None
+    # Include all retained definitions, including imported aliases and indirect helpers.
+    refs = None if initial else code+'\n'+'\n'.join(convo.helpers.values())
+    def needs(name):
+        return refs is None or name in refs
+    prior = raw(prev) if prev and (needs('before_rgb') or needs('diff_regions')) else None
     data = dict(cpu=cpu, manual=manual, last=last, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
-                objects=convo.reader.describe(board) if board else {},
+                objects=convo.reader.describe(board) if board and needs('objects') else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
                 boundaries=list(convo.reader.boundaries) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
-                diff=change_report(prior,frame) if prior is not None else 'No prior frame.')
+                diff=change_report(prior,frame) if prior is not None and needs('diff_regions') else 'No prior frame.')
     if initial:
         data['scratch'] = convo.scratch
     try:
-        extra = prior.tobytes() if manual and last else b''
+        extra = prior.tobytes() if manual and last and needs('before_rgb') else b''
         if sensing:
             data['senses'],extra = _sense_payload(tr,box or (0,0,*frame.size))
-        run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-              input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
-              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ}, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1'),
-              timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        pixels = frame.tobytes() if needs('rgb') else b''
+        run = _run_worker(json.dumps(data).encode()+b'\n'+pixels+extra,wall,not initial)
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
             if sys.platform.startswith('linux') and run.returncode == -signal.SIGXCPU:
@@ -2842,14 +2875,14 @@ search returns (moves, predicted boards) up to 64 steps. Each move runs only aft
 
 
 SCREEN_REPEAT = """No grid. Use decide for one move. For visual trials use Python (planning up to 16 CPU seconds, less near deadline). repeat(choose) calls choose(None) first, then choose(last) after each accepted input settles. last has cmd, ack, start_frame, frame. Return one click (x,y), drag (x,y,x2,y2) in 0..999, or key name. Later calls get 1 CPU second each. Private mem persists within repeat. Print evidence and return None for Coach to inspect NOW.
-Examples are alternatives. First set the named mem entries from this screen in the same Python call. Pick a stable indicator independent of the cursor. Predict a visible change, not just SDK acceptance.
+Examples are alternatives. First set the named mem entries from this screen in the same Python call. Pick a stable indicator independent of the cursor. Set mem['noise'] to observed channel jitter on a stable patch. Predict a visible change, not just SDK acceptance.
 1. Test a control. If the predicted indicator change is absent, revise the target once. Do not blindly retry or treat a color change as reward.
 def probe(last):
     if last is None: return mem['first']
     p = mem['indicator']
     a,b = before_rgb(*p),rgb(*p)
     print(last['cmd'],a,b,diff_regions())
-    if a == b and 'alternative' in mem:
+    if max(abs(i-j) for i,j in zip(a,b)) <= mem['noise'] and 'alternative' in mem:
         return mem.pop('alternative')
     return None
 repeat(probe)
@@ -2859,7 +2892,8 @@ def advance(last):
     if last is not None:
         act,p,want = steps.pop(0)
         got = rgb(*p)
-        if got != want or got == before_rgb(*p):
+        old = before_rgb(*p)
+        if max(abs(i-j) for i,j in zip(got,want)) > mem['noise'] or max(abs(i-j) for i,j in zip(old,want)) <= mem['noise']:
             print('Recheck',act,want,got,diff_regions())
             return None
     return steps[0][0] if steps else None
@@ -4440,6 +4474,7 @@ class BackgroundCoach:
 
     def __init__(self, client):
         self.client = client
+        self.blank = None
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.current = None
 
@@ -4452,6 +4487,18 @@ class BackgroundCoach:
 
 
 BACKGROUND_COACH = BackgroundCoach(FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME))
+
+
+def _close_blank():
+    if BACKGROUND_COACH.blank is not None:
+        with BACKGROUND_COACH.blank as child:
+            child.kill()
+            child.communicate()
+        BACKGROUND_COACH.blank = None
+
+
+import atexit
+atexit.register(_close_blank)
 
 
 # ---- v2 additions: game-area crop, program commit window, correct effect attribution -------------------
@@ -4883,8 +4930,11 @@ class QwenAgent:
             if entry['ack'] == 'accepted':
                 entry['start'] = receipt.get('frame')
                 if (self.search_plan and self.search_plan.screen_policy and self.search_plan.entry is entry
-                        and entry['start'] == getattr(obs,'frame',-1)):
-                    self.search_plan.previous = obs.image
+                        and entry['start'] is not None):
+                    # Waiting for the SDK to start a command is not animation time.
+                    self.turn_t = max(self.turn_t, min(el, entry['start']/20))
+                    if entry['start'] == getattr(obs,'frame',-1):
+                        self.search_plan.previous = obs.image
             if receipt.get('replaced') and ran:
                 ran['replaced'] = True
         if receipt.get('dropped') and ran:
@@ -5083,6 +5133,8 @@ class QwenAgent:
                         self.search_plan = self.turn_ops = None
                     else:
                         self.search_plan.entry = self.next_entry
+                        if self.search_plan.policy:
+                            BACKGROUND_COACH.pool.submit(_prime_repeat)
                         if self.search_plan.screen_policy:
                             self.search_plan.previous = obs.image
                         if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
@@ -5858,6 +5910,7 @@ class QwenAgent:
                 return True
             reason = 'previous input still active'
         elif plan.screen_policy:
+            same_tick = plan.pending is None
             if crop != self.fbox or not self.coach_reply_can_act:
                 reason = 'viewport or scene changed'
             elif not e:
@@ -5879,8 +5932,10 @@ class QwenAgent:
                     current=frame.crop(crop) if crop else frame,last=last)
                 self.search_report = self.search_report[:1]+self.search_report[1:][-10:]
                 self.search_report.append(f"{e['cmd']} accepted f{e['start']} observed f{obs.frame}")
-                return True
-            else:
+                from concurrent.futures import wait
+                if not wait([plan.pending],timeout=max(0,min(.10,tick_deadline-time.monotonic()-.02))).done:
+                    return True
+            if not reason and e:
                 try:
                     proposal = plan.pending.result()
                 except Exception as exc:
@@ -5891,13 +5946,13 @@ class QwenAgent:
                     op = proposal.steps[0][0]
                     if proposal.note: self.search_report.append(proposal.note)
                     self.turn_ops = [op]
-                    if not self._same_view(plan.observed, frame, crop, op):
+                    if not same_tick and not self._same_view(plan.observed, frame, crop, op):
                         reason = 'screen changed during computation'
                     elif op==plan.steps[0][0] and self._same_view(plan.previous,frame,crop,op):
                         reason = 'same action proposed on unchanged screen'
                     else:
                         plan.memory,plan.steps,plan.pending = proposal.memory,proposal.steps,None
-        elif e and plan.policy and plan.pending is None and not e.get('sampled'):
+        elif e and plan.policy and plan.pending is None and not e.get('sampled') and not self.turn_still:
             # Key release may precede the final animation frame. Observe once before computing.
             e['sampled'] = True
             return True
