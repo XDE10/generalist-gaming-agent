@@ -2185,7 +2185,8 @@ class Controller:
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
-        self.observation = self.inspection = None
+        self.observation = self.inspection = self.effect = None
+        self.owner = (id(self), el)
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -2227,13 +2228,20 @@ class Controller:
         self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
 
-    def measure(self, frame, box, el, held, command, ack=None):
-        # Only compare consecutive live decisions by this controller in the same viewport.
+    def measure(self, frame, box, el, held, command, ran, started, tick):
+        # At the receipt boundary the image precedes the new input, held follows it.
         current = {q: self.focus.get(q) or hits for q, hits in self.last_seen.items()}
-        queries, self.response_queries = getattr(self, 'response_queries', {}), current
-        if (ack == 'accepted' and self.observation and self.observation[1] == box
-                and self.observation[0].size == frame.size and 0 < el - self.observation[2] <= 0.5):
-            prev, _, stamp, _, _, sent = self.observation
+        before = self.effect
+        self.effect = None
+        if (started and started.get('owner') == self.owner and started.get('single')
+                and tick is not None and started.get('start') == tick):
+            queries = {q: current[q] for q in started['queries'] if current.get(q)}
+            self.effect = started, frame, box, el, queries
+        if (before and ran is before[0] and ran.get('ack') == 'accepted'
+                and tick is not None and 0 < tick - ran['start'] <= 10
+                and before[2] == box and before[1].size == frame.size and 0 < el-before[3] <= .5):
+            _, prev, _, stamp, queries = before
+            sent = ran['cmd']
             left, top, right, bottom = box or (0, 0, *frame.size)
             matches = []
             for key in sorted(queries, key=lambda q: q[0] != 'me'):
@@ -4442,6 +4450,8 @@ class QwenAgent:
             else:
                 entry['ack'] = 'refused' if receipt.get('ok') is False else 'unconfirmed'
             entry['run_frame'] = receipt.get('run_frame')
+            if entry['ack'] == 'accepted':
+                entry['start'] = receipt.get('frame')
             if receipt.get('replaced') and ran:
                 ran['replaced'] = True
         if receipt.get('dropped') and ran:
@@ -4460,24 +4470,8 @@ class QwenAgent:
         prog = getattr(obs, 'program', None) or []
         self.ctl_tail_pending = (len(prog) > 2 and prog[-2]['keys'] and not any(p['buttons'] for p in prog)
                                  and prog[-2]['start_frame'] > (getattr(obs, 'frame', None) or receipt.get('frame') or 0))
-        self.macro_wait = False
-        for item in ((ran, self.run_entry) if ran is not self.run_entry else (ran,)):
-            if not item or 'starts' not in item or item.get('ack') != 'accepted' or item.get('run_frame') is None:
-                continue
-            if not self.ctl or item['source'] != 'Controller' or item['t'] < self.ctl.t0:
-                continue
-            replaced = item.get('replaced')
-            end = self.run_entry.get('run_frame') if replaced else getattr(obs, 'frame', None)
-            if end is None:
-                continue
-            elapsed = (end - item['run_frame']) * 50
-            n = sum(t < elapsed for t in item['starts'])
-            if replaced or (n and not (ran and ran.get('replaced'))):
-                self.macro_note = (f"SDK macro {item['t']:.1f}s {item['cmd'][:110]}: {n}/{len(item['starts'])} "
-                                   f"key/button stages had time by frame {end}; "
-                                   + ('replaced, rest unsent.' if replaced else 'game effects unverified.'))
-            if item is self.run_entry:
-                self.macro_wait = elapsed < item['commit'] * 1000
+        started = self.run_entry if self.run_entry is not ran else None
+        self._timeline(ran, started, obs, receipt, prog)
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
         self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
@@ -4497,6 +4491,10 @@ class QwenAgent:
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None)
         boundary = self._live_change(previous, small, delta, el, refused)
+        if (boundary is None or boundary) and self.ctl:
+            self.ctl.effect = None
+            self.ctl.response_note = ''
+            self.macro_note = ''
         if boundary is None:
             self.mode = 'scene-check'
             if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
@@ -4582,10 +4580,7 @@ class QwenAgent:
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
             if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
                 c = self.ctl
-                last = self.run_entry
-                ack = (last.get('ack') if last and c.observation and last['t'] == c.observation[2]
-                       and last.get('run_frame') is not None and last['run_frame'] < getattr(obs, 'frame', 0) else None)
-                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ack)
+                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
             if res is not None:
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
@@ -4742,14 +4737,13 @@ class QwenAgent:
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
         entry['source'] = ('Python' if self.search_plan is not None else 'Coach' if turn else
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
-        if len(ops) > 1 and action.tool == 'sequence':
-            starts, ms = [], 0
-            for step in action.params['steps']:
-                if step.get('keys') or step.get('buttons'):
-                    starts.append(ms)
-                ms += step.get('duration_ms', 0)
-            if starts:
-                entry['starts'] = starts
+        if entry['source'] == 'Controller' and self.ctl and action.tool != 'skip':
+            entry['owner'] = self.ctl.owner
+            if len(ops) > 1 and action.tool == 'sequence':
+                entry['stages'] = tuple(bool(s.get('keys') or s.get('buttons')) for s in action.params['steps'])
+            elif len(ops) == 1 and ops[0]['op'] in ('hold', 'tap', 'move', 'click'):
+                entry['queries'] = tuple(q for q, hits in self.ctl.last_seen.items()
+                                         if hits and q[0] in ('me', 'find'))
         if turn and self.plan_grid:
             targets = []
             for op in ops:
@@ -4780,6 +4774,48 @@ class QwenAgent:
             self.coach_reply_can_act = False
         self.next_entry = entry
         return action
+
+    def _timeline(self, ran, started, obs, receipt, prog):
+        """Use the SDK schedule, including shifts caused by the inherited input state."""
+        self.macro_wait = False
+        tick = getattr(obs, 'frame', None)
+        if not self.ctl or not self.ctl.on:
+            return
+        if tick is None or receipt.get('dropped') or receipt.get('notice') or not getattr(obs, 'image', None):
+            self.ctl.effect = None
+            return
+        if started and started.get('owner') == self.ctl.owner and started.get('ack') == 'accepted':
+            start = receipt.get('frame')
+            if start is None and prog:
+                start = prog[0]['start_frame']
+            if start == tick and prog and prog[0]['start_frame'] == start:
+                started['start'] = start
+                stages = started.get('stages')
+                if stages and len(prog) <= len(stages):
+                    # program starts at the currently held step. Earlier steps ran at this same boundary.
+                    times = [start] * (len(stages)-len(prog)) + [p['start_frame'] for p in prog]
+                    started['starts'] = [t for t, active in zip(times, stages) if active]
+                elif started.get('queries'):
+                    held = getattr(obs, 'held', None)
+                    keys = {k for p in prog for k in p['keys']}
+                    buttons = {b for p in prog for b in p['buttons']}
+                    if held and len(keys) + len(buttons) <= 1:
+                        # A move is a distinct input. Never attribute a chord to one key.
+                        move = started['cmd'].startswith('move ') and held.get('pointer') is not None
+                        started['single'] = (set(held['keys']) == keys and set(held['buttons']) == buttons
+                                             and bool(keys or buttons or move))
+        if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
+                and ran.get('starts') and tick > ran['start']):
+            n = sum(t < tick for t in ran['starts'])
+            total = len(ran['starts'])
+            tail = f"{total-n} not reached before replacement" if ran.get('replaced') else 'effects unverified'
+            self.macro_note = (f"SDK macro {ran['t']:.1f}s {ran['cmd'][:110]}: {n}/{total} "
+                               f"key/button stages had time before frame {tick}; {tail}.")
+        item = self.run_entry
+        if item and item.get('owner') == self.ctl.owner and item.get('starts') and item.get('ack') == 'accepted':
+            elapsed = (tick - item['start']) / 20
+            self.macro_wait = (elapsed < item['commit'] or
+                               (elapsed < COMMIT_MAX_S and tick < item['starts'][-1]))
 
     def _finish(self, e):
         """A program was replaced: if the screen never moved while it ran, remember it did nothing here."""
@@ -4884,7 +4920,7 @@ class QwenAgent:
             if receipts:
                 state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
                 rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
-                            f"frame={e.get('run_frame')} observed change={ch}")
+                            f"frame={e.get('start')} observed change={ch}")
                 continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
@@ -5607,6 +5643,7 @@ class QwenAgent:
             return
         if c.on:
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
+        c.effect = None
         c.on, c.stopped, c.stop_t = False, why, el
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
