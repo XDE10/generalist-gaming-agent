@@ -1006,6 +1006,14 @@ def _repeat_job(state, *args, **kwargs):
     return future
 
 
+def _discard_preview(preview):
+    def discard_inner(f):
+        if not f.cancelled() and not f.exception() and f.result():
+            _discard_job(f.result()[2])
+    if preview is not None and not preview.cancel():
+        preview.add_done_callback(discard_inner)
+
+
 def _discard_job(future):
     if future is None or future.cancel() or future.done():
         return
@@ -5286,7 +5294,7 @@ class QwenAgent:
                     self.mode = 'turn-wait'
                     return Action('skip'), 0.0
             if preview is not None and self.search_plan is not plan:
-                _discard_job(preview)
+                _discard_preview(preview)
                 preview = None
             if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid, preview):
                 self.mode = 'turn-wait'
@@ -6383,11 +6391,7 @@ class QwenAgent:
                     plan.start = cur
         if reason or not self.turn_ops:
             _discard_job(plan.pending)
-            if preview is not None and not preview.cancel():
-                def discard_preview(f):
-                    if not f.cancelled() and not f.exception() and f.result():
-                        _discard_job(f.result()[2])
-                preview.add_done_callback(discard_preview)
+            _discard_preview(preview)
             if reason:
                 self.search_report.append('Stopped: '+reason.strip()+('. Not sent: '+fmt_program(self.turn_ops) if self.turn_ops else ''))
             self.search_plan = self.turn_ops = None
