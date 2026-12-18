@@ -2216,6 +2216,13 @@ class Controller:
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
         self.frozen_frame = None
+        self.reset_review()
+
+    def reset_review(self):
+        self.first_input = None
+        self.receipts = _collections.deque(maxlen=CTL_TRACE)
+        self.effects = _collections.deque(maxlen=CTL_TRACE)
+        self.response_note = ''
 
     def call(self, cur, prev, el, tracker=None):
         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
@@ -2274,7 +2281,12 @@ class Controller:
             matches = []
             for key in sorted(queries, key=lambda q: q[0] != 'me'):
                 hits, now = queries[key], current.get(key)
-                if not sent or key[0] not in ('find', 'me') or not hits or not now:
+                if not sent or key[0] not in ('find', 'me') or not hits or key not in self.last_seen:
+                    continue
+                if not now:
+                    matches.append(f'{key} had {len(hits)} before, now empty')
+                    if len(matches) == 2:
+                        break
                     continue
                 a, z = hits[0], now[0]
                 sites = {(round(left + _clamp(a.x+i*a.w/3,0,999)*(right-left-1)/999),
@@ -2284,6 +2296,7 @@ class Controller:
                               for p in sites)
                 matches.append(f'{key} first match ({a.x},{a.y})->({z.x},{z.y}); '
                                f'{changed}/{len(sites)} old sites changed.')
+                self.effects.append((stamp, el, key, sent, bool(ran.get('chord')), changed == 0, (a.x,a.y)==(z.x,z.y)))
                 if len(matches) == 2:
                     break
             if matches:
@@ -2360,7 +2373,23 @@ class Controller:
             if self.stopped == 'frozen screen':
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
-        out = [head]
+        out = [head + f' (installed {self.t0:.1f}s)']
+        if self.receipts:
+            rows = self.receipts
+            n = sum(e.get('ack') == 'accepted' for e in rows)
+            replaced = sum(bool(e.get('replaced')) for e in rows)
+            out.append(f'{rows[0]["t"]:.1f}-{rows[-1]["t"]:.1f}s controller receipts by submit time: {n}/{len(rows)} SDK accepted, '
+                       f'{replaced} marked replaced. Check the objective in NOW.')
+        elif self.on and self.n:
+            out.append('No new controller receipt in this review. A previous hold may continue.')
+        if self.effects:
+            # Compare the same query and command, never pool opposing actions or individual keys of chords.
+            k, n = _collections.Counter(x[2:5] for x in self.effects).most_common(1)[0]
+            if n > 1:
+                group = [x for x in self.effects if x[2:5] == k]
+                out.append(f'{group[0][0]:.1f}-{group[-1][1]:.1f}s {k[0]} after {k[1][:50]!r}'
+                           f'{" (combined)" if k[2] else ""}: first match at same xy {sum(x[6] for x in group)}/{n}, '
+                           f'old samples unchanged {sum(x[5] for x in group)}/{n}. Paired hits only, identity unverified.')
         if getattr(self, 'response_note', ''):
             out.append(self.response_note)
         if self.on and self.blind():
@@ -2410,20 +2439,36 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. A rejected draft never ran. Check Recent inputs for what actually ran before judging a controller. A replaced sequence may only have started. Count each timestamped observation once. Compare the expected local effect with the next settled view. Repeated contradictions? Recheck the target, control or timing. Correct motion but no progress? Change the route or objective. Keep working reactions. A match can be scenery. Check identity across motion or color changes. Stillness, one miss or a score change alone proves little.
-When exploration needs visual judgment, hand back with a concrete cue and test. Example reply fragment:
-PLAN: Try one short move when the way opens. Check displacement relative to a nearby landmark.
+Choose who acts by phase. Let the fast player explore uncertain routes, read prompts and try short interactions. Automate predictable timing or a verified cue-to-action loop. Reassess after transitions.
+Before changing code check the input time, expected local response and objective separately. A rejected draft never ran. A replaced sequence may have executed only a prefix. Count each timestamp once. Compare the labeled earlier frame to NOW. Ignore gains before takeover. Hits can be scenery. Check motion relative to landmarks, occlusion and color changes. Use COLOURS and python rgb on NOW when uncertain. One miss, stillness or score change alone proves little. State the effect you expect in PLAN or a brief code comment. Next review, compare it with actual changes.
+Examples of decisions (adapt to observations):
+- Frequent matches stay fixed while the character moves. Recheck NOW with rgb, exclude scenery only if the target should move, then repair detection without rewriting working controls.
+- Aim responds but travel stalls against terrain. Keep working aim if you can fix steering. If a new route needs visual exploration, hand back with a test:
+PLAN: Look for a reachable opening. Try a short move and check displacement relative to a landmark.
 MODE: live
 ACT: none
 CODE: none
-Automate repeatable phases. Track evidence in s.mem. Example inside control(s) after your own observations confirm a phase transition:
-    return 'DONE'
-Opening hypotheses only, verify on screen:
-Follow tutorial prompts. Distinguish repeated taps, holding and release.
-For rhythm or avoidance check timing against contact. For shooting verify movement and aim separately from scrolling or automatic fire.
-For driving distinguish steering from lane changes. Check heading and traction if stuck.
-For building or trading verify placement or inventory after selection. Between waves check for a start prompt.
-For cards and dragging check both source and destination after release.'''
+- A moving target disappears briefly. Reacquire before giving up. Inside control(s), after deriving your own local values from observations (cue_ok, phase_ended, safe_cmd, cmd, recovery_time), a handoff pattern is:
+    if phase_ended:
+        return 'DONE'
+    if cue_ok:
+        s.mem['lost_since'] = None
+        return cmd
+    if s.mem.get('lost_since') is None:
+        s.mem['lost_since'] = s.t
+    if s.t - s.mem['lost_since'] > recovery_time:
+        return 'DONE'
+    return safe_cmd
+Set recovery_time from observed gaps. Use only if the cue is essential. Define all locals yourself. If the cue is reliable and progress continues, CODE: keep.
+Opening hypotheses only. Use the supplied brief and controls first. Test one alternative at a time if repeated observations disagree:
+* Follow prompts through tutorials, focus and start screens. Distinguish taps, holds and release. Hover, pointer movement and button presses can differ. Test a small movement if a stationary pointer stops working.
+* Rhythm: identify lanes and the hit line visually. Estimate arrival from successive positions, check taps vs sustained notes and adjust from early/late judgments. In runners or tunnels watch closing gaps and speed changes.
+* Shooting: test movement, aim and fire separately. Check auto-fire and camera motion. For avoidance predict crossings, not just nearest distance.
+* Platforms: verify takeoff, landing and whether another jump needs release. After combat check for transitions or exits.
+* Driving and sports: distinguish turning, sliding and lane changes. If stuck test braking or reversing when available. For aimed shots check drag direction, release and final resting point.
+* Building and strategy: distinguish selection, placement and cost. Watch automatic waves before starting another. Check hover, selection and edge scrolling. Quiet clearing can be normal.
+* Management: check production bottlenecks, tabs, upgrades and actual inventory or delivery. Passive income alone proves no purchase. Check consequences before resets.
+* Cards and puzzles: verify both ends of a transfer after animations. Selection alone is not success. If the world waits for each decision consider turns, even without a grid.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -4573,7 +4618,8 @@ class QwenAgent:
         boundary = self._live_change(previous, small, delta, el, refused)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
-            self.ctl.response_note = ''
+            self.ctl.reset_review()
+            self.ctl.inspection = self.ctl.observation = None
             self.macro_note = ''
         if boundary is None:
             self.mode = 'scene-check'
@@ -4875,10 +4921,14 @@ class QwenAgent:
         tick = getattr(obs, 'frame', None)
         if not self.ctl or not self.ctl.on:
             return
+        if started and started.get('owner') == self.ctl.owner:
+            self.ctl.receipts.append(started)
         if tick is None or receipt.get('dropped') or receipt.get('notice') or not getattr(obs, 'image', None):
             self.ctl.effect = None
             return
         if started and started.get('owner') == self.ctl.owner and started.get('ack') == 'accepted':
+            if self.ctl.first_input is None and receipt.get('frame') == tick:
+                self.ctl.first_input = (tick / 20, obs.image, self.fbox)
             start = receipt.get('frame')
             if start is None and prog:
                 start = prog[0]['start_frame']
@@ -5077,6 +5127,9 @@ class QwenAgent:
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
+            if self.ctl and self.convo.guide == 'live':
+                self.ctl.reset_review()
+                self.macro_note = ''
 
     def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
@@ -5805,6 +5858,9 @@ class QwenAgent:
             suffix = ' (same code)' if same_code else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
+            c.reset_review()
+            c.inspection = c.observation = None
+            self.macro_note = ''
             c.frozen_frame = None
             c.last, c.last_t = '', el  # The previous hold and inactivity window ended at pause.
         c.on, c.renewed, c.errors = True, el, 0
@@ -5903,8 +5959,15 @@ class QwenAgent:
             chosen = chosen[-1:]  # Discard redundant history before decoding it.
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
+        anchor = self.ctl.first_input if self.ctl and self.ctl.on else None
+        if anchor and anchor[2] == self.fbox and anchor[0] < el and chosen and not self.turn_hold and anchor[0] >= frames[0][0]:
+            chosen = [(anchor[0], anchor[1])]
+        else:
+            anchor = None
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
         if self.ctl and self.ctl.on:
+            if anchor:
+                earlier[0][1].info['event_label'] = f'Before controller input at {anchor[0]:.2f}s. Compare with NOW.'
             # An active controller owns this request. Re-detect on the first non-controller frame.
             self.plan_grid = self.board_cache = None
         else:
