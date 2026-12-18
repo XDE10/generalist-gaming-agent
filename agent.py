@@ -341,6 +341,21 @@ if 'senses' in payload:
         resource.setrlimit(resource.RLIMIT_CPU, (limit,limit+1))
         signal.signal(signal.SIGPROF,cpu_limit)
         signal.setitimer(signal.ITIMER_PROF,cpu)
+    if 'draft' in payload:
+        exec(payload['compiler'])
+        fn,error = ctl_compile(payload['draft'])
+        state = CtlState(view,prev,{},0.,0,'',tr)
+        try:
+            out = _limited(fn,(state,)) if fn else None
+            hits = [f'{key}: {len(bs)} hits, first {bs[:2]}' for key,bs in state.seen.items()]
+            result = json.dumps([out,error,hits])
+            if len(result)>65536: raise ValueError('Dry run output too large')
+        except BaseException as exc:
+            lines = [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename==_CTL_FILE]
+            where = f'L{_ctl_lines(payload["draft"])[lines[-1]-1][0]}: ' if lines else ''
+            result = json.dumps([None,where+type(exc).__name__+': '+str(exc)[:100],[]])
+        print(result)
+        sys.exit()
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -902,6 +917,21 @@ def _live_snapshot(tracker, el):
                            tracks=tracks, static_mask=lambda:mask, me=lambda:player)
 
 
+def _draft_api():
+    # Send trusted definitions separately from the untrusted controller source.
+    import inspect
+    if not hasattr(_draft_api,'src'):
+        _draft_api.src = ('import random as _random, sys as _sys, re as _re, ast as _ast\n'
+            f'CTL_MAX_LINES={CTL_MAX_LINES}; CTL_SRC_MAX={CTL_SRC_MAX}; _CTL_FILE={_CTL_FILE!r}\n'
+            f'_BAD_NAMES={_BAD_NAMES!r}; _IMPORT_OK=_re.compile({_IMPORT_OK.pattern!r})\n'
+            f'_BAD_NODES=tuple(getattr(_ast,k) for k in {[n.__name__ for n in _BAD_NODES]!r})\n'
+            f'_SAFE_BUILTINS={{k:getattr(builtins,k) for k in {list(_SAFE_BUILTINS)!r}}}\n'
+            '_SAFE_BUILTINS["print"]=lambda *a,**k:None\n'
+            '_MATH_NAMES={k:getattr(math,k) for k in dir(math) if not k.startswith("_")}\n'
+            + '\n'.join(inspect.getsource(f) for f in (_make_point,_Budget,_limited,_ctl_lines,ctl_compile)))
+    return _draft_api.src
+
+
 def _sense_payload(tr, box):
     # Use the same implementations in the isolated interpreter, including stable order of equal blobs.
     import inspect
@@ -1031,7 +1061,7 @@ def _run_worker(data, wall, repeat, pixels=b'', extra=b'', state=None):
 def _compute(convo, out, settled=None, memory=None, current=None, last=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
-    preview, convo.preview = getattr(convo,'preview',None), None
+    preview = getattr(convo,'preview',None)
     if not code:
         return 'No executable code received. Call python once with a nonempty code argument. No other fields.'
     if code.startswith(chr(96)*3):
@@ -1053,35 +1083,53 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
         tracker.update(ctl_view(frame),getattr(convo,'observed_t',0.))
         tr = _live_snapshot(tracker,tracker.t)
     if settled is None and last is None and re.search(r'(?m)^(?:install|preview)\s*\(',code):
-        if re.fullmatch(r'install\s*\(\s*control\s*\)',code) and live:
-            if not preview or preview[0] is not convo.snapshot:
-                return 'No current preview. Submit def control(s) then install(control).'
-            code = preview[1]+'\ninstall(control)'
+        convo.preview = None
         if getattr(convo,'guide',None)!='live':
             return 'install is only available in live mode.'
         try:
             body = _ast.parse(code).body
         except SyntaxError as exc:
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
+        if len(body)==1 and isinstance(body[0],_ast.Expr) and _ast.unparse(body[0].value)=='install(control)':
+            if not preview or preview[0] is not convo.snapshot:
+                return 'No current preview. Submit def control(s) then install(control).'
+            # This exact source already passed on this observation. Handoff checks current frames.
+            return _Install(preview[1])
         if (len(body)!=2 or not isinstance(body[0],_ast.FunctionDef) or body[0].decorator_list
                 or body[0].name!='control' or not isinstance(body[1],_ast.Expr)
                 or _ast.unparse(body[1].value) not in ('install(control)','preview(control)')):
             return 'Install rejected: submit only def control(s) then install(control) in a separate Python call.'
         src = _ast.get_source_segment(code,body[0])
-        fn, error = ctl_compile(src)
-        if fn is not None:
-            source = Image.open(io.BytesIO(now)).convert('RGB') if box else frame
-            tr.sources = [(tr.view,source,box)]
-            shadow = Controller(fn,src,0.)
-            line,error = shadow.call(tr.view,tr.prev,0.,tr)
+        # Run the actual controller with fresh state in a disposable sensing worker.
+        deadline = getattr(convo,'deadline',None)
+        wall = min(5.,deadline-time.monotonic()) if deadline is not None else 5.
+        if wall<=0:
+            return 'Controller deadline reached. Nothing installed.'
+        try:
+            meta,extra = _sense_payload(tr,box or (0,0,*frame.size))
+            data = dict(size=frame.size,senses=meta,cpu=1,objects={},moves=[],history=[],shape=[],board=None,
+                        draft=src,compiler=_draft_api())
+            run = _run_worker(data,wall,False,frame.tobytes(),extra)
+            if run.returncode:
+                return f'Controller dry run stopped (worker exit {run.returncode}). Nothing installed.'
+            out,error,hits = json.loads(run.stdout)
+            if out is not None and not isinstance(out,(dict,str)):
+                return 'Install rejected: expected a command string or dictionary.'
+            line = (_controller_line(out) or '').strip().splitlines()
+            line = line[0].strip() if line else ''
             if not error and line and not line.upper().startswith('DONE') and not parse_program(line):
                 error = 'unreadable command '+line[:60]
-            if not error and body[1].value.func.id=='preview':
-                convo.preview = (convo.snapshot,src)
-                hits = [f'{key}: {len(bs)} hits, first {bs[:2]}' for key,bs in shadow.last_seen.items()]
-                return '\n'.join([f'Dry run only. Would return {line[:120]!r}. No input sent.',*hits,
-                                  'Call install(control) alone to submit this exact draft now, or submit a revised one.'])
-        return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
+        except subprocess.TimeoutExpired:
+            return 'Controller dry run timed out. Nothing installed.'
+        except (OSError,ValueError,TypeError,AttributeError) as exc:
+            error = type(exc).__name__+': '+str(exc)[:140]
+        if error:
+            return 'Install rejected: '+error+'\n'+CTL_SCOPE
+        if body[1].value.func.id=='preview':
+            convo.preview = (convo.snapshot,src)
+            prior = ' No previous frame.' if tr.prev is None else ''
+            return '\n'.join([f'Dry run only. Would return {line[:120]!r}. No input sent.'+prior,*hits])
+        return _Install(src)
     manual = getattr(convo,'guide',None)=='manual'
     board = settled
     if not convo.board_actions:
@@ -1191,7 +1239,7 @@ class CoachConvo:
         self.guide = None
         self.programming = False
         self.repeat_allowed = False
-        self.helpers, self.snapshot, self.senses = {}, None, None
+        self.helpers, self.snapshot, self.senses, self.preview = {}, None, None, None
         self.scratch, self.stalled_tools = '{}', 0
         self.reader = BoardReader()
         self.tool_error = ''
@@ -1585,6 +1633,8 @@ class FlashNextBackend:
                         repeat_issue = 'repeat returned no action: '+_excerpt(delivered,450)
                     elif repeat_issue:
                         repeat_issue += '\nLatest Python result: '+_excerpt(delivered,900)
+                    if not planning and convo.preview:
+                        delivered = 'Preview expired. Next NOW submit full def control(s) then install(control). '+delivered
                     failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
                     convo.tool_error = (repeat_issue or failure+_excerpt(delivered,700))+' Nothing sent.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER
