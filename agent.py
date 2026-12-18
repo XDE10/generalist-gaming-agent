@@ -686,7 +686,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             view = ctl_view(frame)
             tr.sources = [(view,frame,None)]
             error = ctl_trial(fn,src,[(0.,view)],tr)
-        return 'Install rejected: '+error if error else _Install(src)
+        return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
     board = settled
     if board is None:
         convo.reader.ingest(raw,box,grid)
@@ -728,8 +728,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
-    if policy and not convo.repeat_allowed:
-        return 'Repeat needs a settled turns grid. No action sent.'
+    if (plan or policy) and not convo.board_actions:
+        return 'No action sent. play/repeat require a settled turns grid. For a discrete move reply MODE: turns with one ACT.'
     if settled is None and state:
         convo.scratch = state.pop()
     if library is not None:
@@ -753,6 +753,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
+    if re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
+        answer += '\nPython analysis has no s. Use rgb(x,y) and mem.'
     return answer + '\nRetained: ' + _signatures(convo.helpers)
 
 
@@ -791,6 +793,10 @@ class CoachConvo:
         self.deadline = None
         self.lifetime = COACH_STALE_S
         self.rate = None
+
+    @property
+    def board_actions(self):
+        return self.guide == 'board' and self.repeat_allowed
 
     def assistant(self, out, thought):
         if out.strip()=='TOOL: python':
@@ -1093,8 +1099,10 @@ class FlashNextBackend:
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
-                    instruction = ('Use the result to submit a complete def control(s) then install(control) '
+                    instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    if CTL_SCOPE not in answer:
+                        instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
@@ -1184,7 +1192,7 @@ class FlashNextBackend:
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
         # Accept literal grid actions in ACT without evaluating Python from a text field.
-        if convo.coding and re.search(r'(?im)^MODE:[ \t]*turns[ \t]*$', out):
+        if convo.board_actions and re.search(r'(?im)^MODE:[ \t]*turns[ \t]*$', out):
             act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
             if len(act)==1 and re.match(r'(play|repeat)\s*\(', act[0]):
                 try:
@@ -2338,9 +2346,14 @@ def coach_reads_menu(notes):
     return bool(MENU_SCREEN_RE.search(screen))
 
 
+PY_ANALYSIS = ('Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW. '
+               'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
+               'Reuse plain def helpers with source(name); pass changing data explicitly.')
+CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
+             'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''LIVE. MODE: live. The fast player acts on PLAN until a controller takes over. ACT: none. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, control(s) can use only s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. No imports or while. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
-s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track. s.mem persists, s.t seconds, math and random available.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
@@ -2396,7 +2409,7 @@ SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation 
 Coordinates use the current screenshot, 0..999 left to right and top to bottom. Ignore the magenta overlay when identifying game elements.
 Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
-Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. rgb(x,y) samples NOW in 0..999; diff_regions() compares prior to NOW. grid=(cols,rows); cell(c,r) gives center xy when available. Reuse plain def helpers via source(name); pass changing data explicitly. Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only). Keep computations short.
+Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
 SCREEN: current situation
 SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
@@ -2406,7 +2419,7 @@ Follow the latest mode guide for action fields. If switching to turns include on
 OPENING_MODE_PROMPT = """Choose mode from the brief, controls and first playable scene. Check move limits, autonomous progress and timing. Title effects alone are inconclusive. Use one safe probe if unclear."""
 
 TURN_GUIDE = """TURNS. MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''Settled board. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_TOOLS = '''Settled board. grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
@@ -2421,6 +2434,15 @@ else:
     p = search(board, actions, step, goal)
     if p and p[0]: play(*p)
 search returns (moves, predicted boards) up to 64 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
+
+
+def _mode_guide(track):
+    if track == 'live':
+        return '\n'.join((PY_ANALYSIS, CTL_COACH, CTL_SCOPE, COMMANDS.split('In grid, puzzle')[0]))
+    planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
+                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
+    return '\n'.join((PY_ANALYSIS, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
+
 
 # ---- key normalisation -------------------------------------------------------------------------------
 _ALIAS = {
@@ -5054,13 +5076,7 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if turns and c.coding else 'manual' if turns else 'live'
-        guide = (TURN_GUIDE + ('\n'+TURN_TOOLS.format(guide=TURN_SEARCH) if c.coding else '')
-                 if turns else CTL_COACH+'\n'+COMMANDS.split('In grid, puzzle')[0])
-
-        if turns and not c.coding and c.guide!='manual':
-            text += '\nPython planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.'
-        if c.guide != track or not c.messages:
-            text += '\nPython mem persists this game (literal dict, 32 KiB). Refresh stale keys on board or level changes.'
+        guide = _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
@@ -5396,6 +5412,9 @@ class QwenAgent:
                 self._install_controller(str(out))
             return
         if isinstance(out,_GridPlan):
+            if not self.convo.board_actions:
+                self.unsent = 'Python plan not sent: no longer on a turns grid.'
+                return
             if self.ctl and self.ctl.on:
                 self.unsent = 'Python plan not sent: controller owns input.'
                 return
@@ -5618,7 +5637,7 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = ['Python tool: print(rgb(x,y)) on NOW (no s). Only inside control(s): s.pixel(x,y). Both use 0..999, without grid.']
+        parts = ['Analysis: rgb(x,y) on NOW (no s). Inside control(s): s.pixel(x,y), s.mem, s.t. Both use 0..999.']
         try:
             self._flush_controller()
             tr = self.ctl_track
