@@ -2410,7 +2410,20 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
+Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. A rejected draft never ran. Check Recent inputs for what actually ran before judging a controller. A replaced sequence may only have started. Count each timestamped observation once. Compare the expected local effect with the next settled view. Repeated contradictions? Recheck the target, control or timing. Correct motion but no progress? Change the route or objective. Keep working reactions. A match can be scenery. Check identity across motion or color changes. Stillness, one miss or a score change alone proves little.
+When exploration needs visual judgment, hand back with a concrete cue and test. Example reply fragment:
+PLAN: Try one short move when the way opens. Check displacement relative to a nearby landmark.
+MODE: live
+ACT: none
+CODE: none
+Automate repeatable phases. Track evidence in s.mem. Example inside control(s) after your own observations confirm a phase transition:
+    return 'DONE'
+Opening hypotheses only, verify on screen:
+Follow tutorial prompts. Distinguish repeated taps, holding and release.
+For rhythm or avoidance check timing against contact. For shooting verify movement and aim separately from scrolling or automatic fire.
+For driving distinguish steering from lane changes. Check heading and traction if stuck.
+For building or trading verify placement or inventory after selection. Between waves check for a start prompt.
+For cards and dragging check both source and destination after release.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
