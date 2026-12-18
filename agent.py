@@ -354,7 +354,7 @@ def validate(tree):
 
 def standalone(fn,literals):
     # Restrict what is replayed on future turns, not what may run in this call.
-    if fn.decorator_list or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
+    if fn.decorator_list or getattr(fn,'type_params',()) or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
         return False
     fn.returns = None
     for arg in ast.walk(fn.args):
@@ -375,14 +375,16 @@ def standalone(fn,literals):
 def globals_used(code):
     # Only executable global loads count, including nested functions and comprehensions.
     names = set()
+    local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
     for op in dis.get_instructions(code):
-        if op.opname == 'LOAD_GLOBAL':
+        if op.opname == 'LOAD_GLOBAL' or (op.opname=='LOAD_NAME' and op.argval!='__name__' and op.argval not in local):
             names.add(op.argval)
         elif op.opname == 'LOAD_CONST' and isinstance(op.argval,type(code)):
             names.update(globals_used(op.argval))
     return names
 try:
     old = {}
+    prior_imports = {}
     imports = []
     provided = {**safe, **ns}
     exports = {key:vars(mod).copy() for key,mod in api.items()}
@@ -391,11 +393,13 @@ try:
             tree = ast.parse(source)
             validate(tree)
             exec(compile(tree,'retained','exec'), ns)
+            prior_imports[key] = tree.body[:-1]
             imports.extend(tree.body[:-1])
             old[key] = tree.body[-1]
         except Exception as exc:
             emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
     restored = {key:ns[key] for key in old}
+    prior = ns.copy()
     text = payload['code']
     tree = ast.parse(text)
     validate(tree)
@@ -458,10 +462,13 @@ try:
                 except (SyntaxError,ValueError,TypeError,RecursionError):
                     pass
     # A later exception may leave either the new or the restored definition live.
-    candidates = {k:fn for k,fn in old.items() if ns.get(k) is restored[k]}
+    candidates = {k:fn for k,fn in old.items() if failure or ns.get(k) is restored[k]}
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef): continue
         value = ns.get(fn.name)
+        if fn.decorator_list and value is not None and value is not restored.get(fn.name):
+            emit('Not retained: decorated function',fn.name,'use a plain def for reuse')
+            continue
         if (type(value) is not type(emit) or value.__name__!=fn.name
                 or value.__code__.co_filename!='compute' or value.__code__.co_firstlineno!=fn.lineno):
             continue
@@ -474,12 +481,30 @@ try:
         candidates[fn.name] = fn
     library = {}
     for fn in candidates.values():
+        if fn is old.get(fn.name):
+            # Old helpers keep their own imports even if this call reused the alias.
+            kept = []
+            for node in prior_imports[fn.name]:
+                alias = node.names[0]
+                key = alias.asname or alias.name
+                if ns.get(key) is not prior.get(key):
+                    fn.body.insert(0,node)
+                    emit('Retained original import for',fn.name,key)
+                else:
+                    kept.append(node)
+            library[fn.name] = ast.unparse(ast.Module(body=kept+[fn],type_ignores=[]))
+            continue
         used = globals_used(compile(ast.unparse(fn),'fn','exec'))
         # Bind only referenced constant literals, never a board or a computed plan.
-        for key in sorted(used & literals.keys()) if fn is not old.get(fn.name) else ():
-            if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
-                fn.args.kwonlyargs.append(ast.arg(arg=key))
-                fn.args.kw_defaults.append(literals[key])
+        for key in sorted(used & literals.keys()):
+            # Do not consume user keywords. Mutable captures travel in repeat's function state.
+            literal = ast.unparse(literals[key])
+            if any(isinstance(n,(ast.List,ast.Dict,ast.Set)) for n in ast.walk(literals[key])):
+                attr = fn.name+'.bound_'+key
+                bind = f'try: {key} = {attr}\nexcept AttributeError: {key} = {attr} = {literal}'
+            else:
+                bind = f'{key} = {literal}'
+            fn.body[:0] = ast.parse(bind).body
         used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
         deps = [bindings[k] for k in sorted(used & bindings.keys())]
         source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
