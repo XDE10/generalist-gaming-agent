@@ -80,7 +80,8 @@ if sys.platform.startswith('linux'):
     signal.signal(signal.SIGXCPU, cpu_limit)
     resource.setrlimit(resource.RLIMIT_AS, (192<<20,)*2)
     cpu = payload.get('cpu',1)
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
+    if 'senses' not in payload:
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
 pixels = sys.stdin.buffer.read()
@@ -289,6 +290,40 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if 'senses' in payload:
+    # Trusted detector definitions run outside the model namespace. No game or parent objects.
+    meta = payload['senses']
+    sys.path.append(meta['packages'])
+    import numpy as _np
+    _math = math
+    exec(meta['api'])
+    def plane(key,dtype):
+        shape = meta[key]
+        if not shape: return None
+        global offset
+        arr = _np.frombuffer(pixels,dtype=dtype,count=math.prod(shape),offset=offset).reshape(shape)
+        offset += arr.nbytes
+        return arr
+    offset = 3*w*h
+    view = plane('view','int16')
+    prev = plane('prev','int16')
+    mask = plane('mask','bool')
+    l,t,_,_ = meta['box']
+    def rgb_at(xy):
+        x,y = xy[0]-l,xy[1]-t
+        i = 3*(y*w+x)
+        return tuple(pixels[i:i+3])
+    raw = SimpleNamespace(getpixel=rgb_at)
+    player = Blob(*meta['player']) if meta['player'] else None
+    tr = SimpleNamespace(view=view,prev=prev,t=meta['t'],shift=meta['shift'],tracks=meta['tracks'],
+                         static_mask=lambda:mask,me=lambda:player,sources=[(view,raw,meta['box'])])
+    ns['s'] = CtlState(view,prev,ns['mem'],meta['t'],0,'',tr)
+    if sys.platform.startswith('linux'):
+        # Keep the model's CPU budget independent of the cost of loading NumPy.
+        limit = math.ceil(time.process_time()+cpu)
+        resource.setrlimit(resource.RLIMIT_CPU, (limit,limit+1))
+        signal.signal(signal.SIGPROF,cpu_limit)
+        signal.setitimer(signal.ITIMER_PROF,cpu)
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -669,9 +704,40 @@ class _GridPlan(str):
         return obj
 
 
+def _live_snapshot(tracker, el):
+    """Capture only the evidence visible at request time, never the evolving live tracker."""
+    from types import SimpleNamespace
+    player = tracker.me()
+    mask = tracker.static_mask()
+    tracks = [{k:r[k] for k in ('seen','rgb','x','y','velocity') if k in r}
+              for r in tracker.tracks if r['seen']==tracker.t]
+    return SimpleNamespace(view=tracker.view, prev=tracker.prev, t=el, shift=tracker.shift,
+                           tracks=tracks, static_mask=lambda:mask, me=lambda:player)
+
+
+def _sense_payload(tr, box):
+    # Use the same implementations in the isolated interpreter, including stable order of equal blobs.
+    import inspect
+    if not hasattr(_sense_payload,'api'):
+        constants = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n'
+        _sense_payload.api = constants + '\n'.join(inspect.getsource(fn) for fn in
+            (Blob, ctl_blobs, ctl_motion_mask, _clamp, _near_rgb, lead, CtlState))
+    b = tr.me()
+    meta = dict(api=_sense_payload.api, packages=str(Path(np.__file__).resolve().parent.parent),
+                box=box,t=tr.t,shift=tr.shift,tracks=tr.tracks,
+                player=[getattr(b,k) for k in Blob.__slots__] if b is not None else None)
+    planes = []
+    for key,arr in [('view',tr.view),('prev',tr.prev),('mask',tr.static_mask())]:
+        meta[key] = None if arr is None else arr.shape
+        if arr is not None:
+            planes.append(arr.tobytes())
+    return meta,b''.join(planes)
+
+
 def _compute(convo, out, settled=None, memory=None, current=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
+    preview, convo.preview = getattr(convo,'preview',None), None
     if not code:
         return 'No executable code received. Call python once with a nonempty code argument. No other fields.'
     if code.startswith(chr(96)*3):
@@ -686,7 +752,17 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         im = Image.open(io.BytesIO(buf)).convert('RGB')
         return im.crop(box) if box else im
     frame = raw(now) if current is None else current
-    if settled is None and re.search(r'(?m)^install\s*\(',code):
+    live = settled is None and getattr(convo,'guide',None)=='live'
+    tr = getattr(convo,'senses',None) if live else None
+    if live and tr is None:
+        tracker = CtlTracker()
+        tracker.update(ctl_view(frame),getattr(convo,'observed_t',0.))
+        tr = _live_snapshot(tracker,tracker.t)
+    if settled is None and re.search(r'(?m)^(?:install|preview)\s*\(',code):
+        if re.fullmatch(r'install\s*\(\s*control\s*\)',code) and live:
+            if not preview or preview[0] is not convo.snapshot:
+                return 'No current preview. Submit def control(s) then install(control).'
+            code = preview[1]+'\ninstall(control)'
         if getattr(convo,'guide',None)!='live':
             return 'install is only available in live mode.'
         try:
@@ -695,15 +771,22 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
         if (len(body)!=2 or not isinstance(body[0],_ast.FunctionDef) or body[0].decorator_list
                 or body[0].name!='control' or not isinstance(body[1],_ast.Expr)
-                or _ast.unparse(body[1].value)!='install(control)'):
+                or _ast.unparse(body[1].value) not in ('install(control)','preview(control)')):
             return 'Install rejected: submit only def control(s) then install(control) in a separate Python call.'
         src = _ast.get_source_segment(code,body[0])
         fn, error = ctl_compile(src)
         if fn is not None:
-            tr = CtlTracker()
-            view = ctl_view(frame)
-            tr.sources = [(view,frame,None)]
-            error = ctl_trial(fn,src,[(0.,view)],tr)
+            source = Image.open(io.BytesIO(now)).convert('RGB') if box else frame
+            tr.sources = [(tr.view,source,box)]
+            shadow = Controller(fn,src,0.)
+            line,error = shadow.call(tr.view,tr.prev,0.,tr)
+            if not error and line and not line.upper().startswith('DONE') and not parse_program(line):
+                error = 'unreadable command '+line[:60]
+            if not error and body[1].value.func.id=='preview':
+                convo.preview = (convo.snapshot,src)
+                hits = [f'{key}: {len(bs)} hits, first {bs[:2]}' for key,bs in shadow.last_seen.items()]
+                return '\n'.join([f'Dry run only. Would return {line[:120]!r}. No input sent.',*hits,
+                                  'Call install(control) alone to submit this exact draft now, or submit a revised one.'])
         return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
     board = settled
     if not convo.board_actions:
@@ -714,7 +797,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     # A plan may use spare Coach time. Per-move repeat jobs have a separate clock.
     planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
     deadline = getattr(convo,'deadline',None) if settled is None else None
-    wall = 17.5 if planning else 1.5
+    sensing = live and re.search(r'\bs\b',code+'\n'+'\n'.join(convo.helpers.values()))
+    wall = 17.5 if planning else 5. if sensing else 1.5
     if deadline is not None:
         wall = min(wall,deadline-time.monotonic()-.5)
         if wall < .15:
@@ -730,9 +814,12 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     if settled is None:
         data['scratch'] = convo.scratch
     try:
+        extra = b''
+        if sensing:
+            data['senses'],extra = _sense_payload(tr,box or (0,0,*frame.size))
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-              input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
-              env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
+              input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
+              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ}, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1'),
               timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
@@ -773,7 +860,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
-    if re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
+    if not live and re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
         answer += '\nPython analysis has no s. Use rgb(x,y) and mem.'
     return answer + '\nRetained: ' + _signatures(convo.helpers)
 
@@ -802,7 +889,7 @@ class CoachConvo:
         self.guide = None
         self.programming = False
         self.repeat_allowed = False
-        self.helpers, self.snapshot = {}, None
+        self.helpers, self.snapshot, self.senses = {}, None, None
         self.scratch, self.stalled_tools = '{}', 0
         self.reader = BoardReader()
         self.tool_error = ''
@@ -1121,6 +1208,9 @@ class FlashNextBackend:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    if convo.preview:
+                        instruction = ('If the dry run fits NOW, call install(control) alone. Otherwise submit a corrected '
+                                       'def control(s) then install(control), or give SCREEN, PLAN, MODE and CODE.')
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -1540,7 +1630,7 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL):
                         max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
                         int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,
                         *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
-                        fill=float(c) / ((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
+                        fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
     return out
 
 
@@ -2434,15 +2524,25 @@ def coach_reads_menu(notes):
 PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
-CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
+LIVE_ANALYSIS = ('Python and control(s) share s.pixel, s.find, s.nearest, s.dist, s.moving, s.me and s.lead. '
+                 'Probe NOW before installing when uncertain. Python s.t = game seconds, s.mem = game notes (mem, literal dict, 32 KiB). '
+                 'rgb(x,y) and diff_regions() still work in analysis.')
+CTL_SCOPE = ('In control(s) s.t starts at installation and s.mem starts empty. Reuse the tested expressions with fresh observations. '
              'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Choose who acts by phase. Let the fast player explore uncertain routes, read prompts and try short interactions. Automate predictable timing or a verified cue-to-action loop. Reassess after transitions.
-Before changing code check the input time, expected local response and objective separately. A rejected draft never ran. A replaced sequence may have executed only a prefix. Count each timestamp once. Compare the labeled earlier frame to NOW. Ignore gains before takeover. Hits can be scenery. Check motion relative to landmarks, occlusion and color changes. Use COLOURS and python rgb on NOW when uncertain. One miss, stillness or score change alone proves little. State the effect you expect in PLAN or a brief code comment. Next review, compare it with actual changes.
+Before changing code check the input time, expected local response and objective separately. A rejected draft never ran. A replaced sequence may have executed only a prefix. Count each timestamp once. Compare the labeled earlier frame to NOW. Ignore gains before takeover. Hits can be scenery. Check motion relative to landmarks, occlusion and color changes. Use COLOURS and s.pixel on NOW when uncertain. One miss, stillness or score change alone proves little. State the effect you expect in PLAN or a brief code comment. Next review, compare it with actual changes.
+Probe example in python, replace x,y with your observed point on NOW:
+    hue = s.pixel(x,y)
+    hits = s.find(hue)
+    p = s.nearest(hits,x,y)
+    print(hue,len(hits),p,p.rgb if p else None)
+Check the box against NOW. Reuse those expressions with the measured color and a current anchor. Avoid sampling a vacated point.
+Alternatively, to check an entire draft in python, end your self-contained def control(s) with preview(control) on a separate unindented line instead of install(control). Check the returned command and hits. If correct, call install(control) alone next. No movement occurs during preview.
 Examples of decisions (adapt to observations):
-- Frequent matches stay fixed while the character moves. Recheck NOW with rgb, exclude scenery only if the target should move, then repair detection without rewriting working controls.
+- Frequent matches stay fixed while the character moves. Recheck NOW with s.pixel, exclude scenery only if the target should move, then repair detection without rewriting working controls.
 - Aim responds but travel stalls against terrain. Keep working aim if you can fix steering. If a new route needs visual exploration, hand back with a test:
 PLAN: Look for a reachable opening. Try a short move and check displacement relative to a landmark.
 MODE: live
@@ -2555,7 +2655,7 @@ search returns (moves, predicted boards) up to 64 steps. Each move runs only aft
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join((PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join((LIVE_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
@@ -5311,6 +5411,10 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
+        tr = self.ctl_track
+        c.preview = None
+        c.observed_t = el
+        c.senses = (_live_snapshot(tr,el) if track=='live' and tr.view is not None and tr.t==el else None)
         guide = _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
@@ -5917,7 +6021,7 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = ['Analysis: rgb(x,y) on NOW (no s). Inside control(s): s.pixel(x,y), s.mem, s.t. Both use 0..999.']
+        parts = ['Test s.pixel and s.find on NOW in python. Same 0..999 API in control(s), fresh memory and clock on install.']
         try:
             self._flush_controller()
             tr = self.ctl_track
