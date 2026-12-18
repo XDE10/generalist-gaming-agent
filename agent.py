@@ -553,12 +553,73 @@ except Exception as exc:
 
 
 def _compute_request(out):
+    if isinstance(out, (_Decision, _DecisionError)):
+        return None
     return re.match(r'(?i)^\s*(?:SCREEN:\s*)?TOOL:\s*python\b', out)
 
 
 _PY_TOOL = dict(type='function',function=dict(name='python',
     description='Run Python on this observation. Pass only Python source as code. Do not combine with ACT.',
     parameters=dict(type='object',properties=dict(code=dict(type='string')),required=['code'])))
+
+
+_DECIDE_TOOL = dict(type='function',function=dict(name='decide',
+    description='Submit one decision. Live: plan for the fast player and/or keep or stop control. Turns: act. Do not combine with python.',
+    parameters=dict(type='object',properties=dict(
+        mode=dict(type='string',enum=['live','turns']),
+        plan=dict(type='string',description='Next tactic and expected visible effect.'),
+        act=dict(type='string',description='Turns command, e.g. tap KEY, click X Y or cell C R.'),
+        controller=dict(type='string',enum=['keep','none'],description='Live only. none hands back to the fast player.'),
+        screen=dict(type='string'),learned=dict(type='string'),score=dict(type='string')),required=['mode'])))
+
+
+class _Decision(str):
+    """Keep native arguments through async delivery and history. Text is for existing logs."""
+    def __new__(cls, args):
+        if not isinstance(args,dict):
+            raise ValueError('expected an object')
+        fields = {}
+        for key,value in args.items():
+            if value is None or value=='':
+                continue
+            key = key.upper()
+            if key in ('CONTROLLER','CODE'):
+                key = 'CODE'
+            if key not in ('MODE','ACT','PLAN','CODE','SCREEN','LEARNED','SCORE'):
+                raise ValueError('unknown field '+key[:60])
+            if not isinstance(value,str) and not (key=='SCORE' and isinstance(value,(int,float))):
+                raise ValueError(key+' needs text')
+            if key in fields:
+                raise ValueError('duplicate '+key)
+            fields[key] = ' '.join(str(value).splitlines()).strip()
+        mode = fields.get('MODE','').lower()
+        if mode=='turn': mode='turns'
+        act = fields.get('ACT','').lower() not in ('','none')
+        ctl = fields.get('CODE','').lower()
+        if not mode and (act or ctl):
+            mode = 'turns' if act else 'live'
+        if mode not in ('turns','live'):
+            raise ValueError('choose live or turns')
+        if mode=='turns':
+            if not act or (ctl and not _stop_code(ctl)):
+                raise ValueError('turns needs act without an active controller')
+            fields.pop('CODE',None)  # Yield only once a valid turn is ready.
+        else:
+            if act or (ctl and ctl!='keep' and not _stop_code(ctl)):
+                raise ValueError('live uses plan or controller keep/none; install via python')
+            if not fields.get('PLAN') and not ctl:
+                raise ValueError('supply a live plan or controller choice')
+            if ctl: fields['CODE'] = 'keep' if ctl=='keep' else 'none'
+        fields['MODE'] = mode
+        obj = super().__new__(cls,'\n'.join(f'{k}: {fields[k]}' for k in
+                              ('SCREEN','SCORE','LEARNED','PLAN','MODE','ACT','CODE') if k in fields))
+        obj.fields = fields
+        obj.args = args
+        return obj
+
+
+class _DecisionError(str):
+    pass
 
 
 def _tool_messages(messages):
@@ -568,6 +629,15 @@ def _tool_messages(messages):
         msg = msg.copy()
         serial = msg.pop('_serial',i)
         batch = msg.pop('_batch',None)
+        decision = msg.pop('_decision',None)
+        if decision is not None:
+            uid = f'decide_{serial}'
+            head,marker,_ = msg['content'].partition('</think>') if msg['content'].startswith('<think>') else ('','','')
+            fn = dict(name='decide',arguments=json.dumps(decision))
+            result.append(dict(msg,content=head+marker if marker else '',
+                               tool_calls=[dict(id=uid,type='function',function=fn)]))
+            result.append(dict(role='tool',tool_call_id=uid,content='Decision submitted. Check the next observation for actual execution.'))
+            continue
         text = msg.get('content')
         if msg['role']=='user' and isinstance(text,str) and text.startswith('Python observation') and result and result[-1]['role']=='tool':
             result[-1]['content'] = text
@@ -595,7 +665,18 @@ def _tool_messages(messages):
 def _native_reply(msg, text):
     calls = msg.get('tool_calls')
     if not calls:
+        if '<think>' in text and '</think>' not in text:
+            return _DecisionError('Unfinished reasoning. No action sent.')
         return _tool_reply(text.removesuffix('<|im_end|>').strip())
+    if any(isinstance(c,dict) and isinstance(c.get('function'),dict)
+           and c['function'].get('name')=='decide' for c in calls):
+        if len(calls)!=1:
+            return _DecisionError('Use decide alone or python alone. No action submitted.')
+        try:
+            args = calls[0]['function']['arguments']
+            return _Decision(json.loads(args) if isinstance(args,str) else args)
+        except (KeyError,ValueError,TypeError) as exc:
+            return _DecisionError(f'Invalid decide arguments: {str(exc)[:120]}. Nothing sent.')
     if re.search(r'(?im)^ACT:',text):
         return 'TOOL: python'
     codes = []
@@ -908,8 +989,10 @@ class CoachConvo:
     def assistant(self, out, thought):
         if out.strip()=='TOOL: python':
             return {'role':'assistant','content':'Invalid Python request. No code executed.'}
-        a = {'role': 'assistant', 'content': out}
-        if _compute_request(out):
+        a = {'role': 'assistant', 'content': str(out)}
+        if isinstance(out,_Decision):
+            a['_decision'] = out.args
+        if isinstance(out,_Decision) or _compute_request(out):
             a['_serial'] = self.turns
         if isinstance(out,_Batch):
             a['_batch'] = out.batch
@@ -986,7 +1069,7 @@ class FlashNextBackend:
         thought = (msg.get('reasoning_content') or '').strip()
         COACH_STATS['calls'] += 1
         COACH_STATS['think_chars'] += len(thought)
-        if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+        if not out or ch.get('finish_reason') == 'length':
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
             last = fb['messages'][1]['content'][-1]
@@ -994,8 +1077,6 @@ class FlashNextBackend:
                             + '\n\nNow reply in exactly the required format.')
             out = ((self._post(fb, 60).get('message') or {}).get('content') or '').strip()
         COACH_STATS['seconds'] += time.time() - t0
-        if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
-            out = prefill + ' ' + out
         return out
 
     def _post_full(self, body, timeout):
@@ -1035,7 +1116,7 @@ class FlashNextBackend:
                 raise TimeoutError('No time for another Coach call')
             def send(q, limit):
                 if convo.snapshot:
-                    q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
+                    q = dict(q,tools=[_PY_TOOL,_DECIDE_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
                 return self._post_full(q, min(timeout,limit))
             try:
                 return send(request, left)
@@ -1128,15 +1209,18 @@ class FlashNextBackend:
             if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
                 # Native arguments are outside content. Never execute a partial call or batch.
                 if resume_cap>=128:
+                    funcs = [x['function'] for x in msg['tool_calls'] if isinstance(x,dict) and isinstance(x.get('function'),dict)]
+                    decision = any(f.get('name')=='decide' for f in funcs)
                     draft = _native_reply(msg,'')
-                    if not draft.removeprefix('TOOL: python').strip():
-                        draft = str(msg['tool_calls'][0].get('function',{}).get('arguments',''))
+                    if decision or not draft.removeprefix('TOOL: python').strip():
+                        draft = str(funcs[0].get('arguments','')) if funcs else ''
                     draft = draft[:1800] + ('\n...\n'+draft[-600:] if len(draft)>2400 else draft[1800:])
                     repair = dict(request, max_tokens=resume_cap,
                                   chat_template_kwargs={**request['chat_template_kwargs'],'enable_thinking':False},
                                   messages=request['messages']+[
-                                      dict(role='assistant',content='My Python call was truncated. Nothing executed.'),
-                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft)])
+                                      dict(role='assistant',content='My tool call was truncated. Nothing executed.'),
+                                      dict(role='user',content=('Return ONE complete decide call. Truncated decision:\n' if decision else
+                                          'Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n')+draft)])
                     try:
                         ch2,u2 = post(repair,60)
                     except (OSError,TimeoutError):
@@ -1200,21 +1284,21 @@ class FlashNextBackend:
                 retry = planning and follow_cap >= 384
                 final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
-                               'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
+                               'a python tool call ending with play(...) or repeat(fn) when offered, or call decide. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
-                               f'Give a final SCREEN: answer through {final_fields}. No further tools. '
+                               f'Call decide or give final text with {final_fields}. No more python. '
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
-                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                                   'in one final python call, or call decide. No more probes.')
                     if convo.preview:
                         instruction = ('If the dry run fits NOW, call install(control) alone. Otherwise submit a corrected '
-                                       'def control(s) then install(control), or give SCREEN, PLAN, MODE and CODE.')
+                                       'def control(s) then install(control), or call decide.')
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
-                    instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
+                    instruction = ('No grid API here. Fix the computation if needed, then call decide with mode and act '
                                    'using screen coordinates or keys. Nothing sent.')
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 if retry and re.search(r'\brepeat\s*\(',out):
@@ -1279,27 +1363,25 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or final
-        if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
+        if (not out or ch.get('finish_reason')=='length') and allowance(int(max_new))<128:
             convo.add(user,_OUT_OF_TIME,thought,size)
             return _OUT_OF_TIME
-        if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+        if not out or ch.get('finish_reason') == 'length':
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
-            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
+            fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
             final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
-                            + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
+                            + '\n\nSubmit one decide call or final text with '+final_fields+'. No python.')
             ch2, usage2 = post(fb, 60)
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
             out = _native_reply(ch2.get('message') or {},out)
-            if _compute_request(out):
+            if _compute_request(out) or ch2.get('finish_reason')=='length':
                 out = _FINAL_REQUIRED
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
-        if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
-            out = prefill + ' ' + out
         convo.add(user, out, thought, size)
         # Accept literal grid actions in ACT without evaluating Python from a text field.
         if convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)):
@@ -2152,7 +2234,7 @@ def ctl_unlabelled_block(reply):
         return None
     fields = {field[1].upper() for line in reply[:match.start()].splitlines()
               if (field := _FIELD.match(line))}
-    if 'CODE' in fields or not {'SCREEN', 'PLAN', 'ACT'} <= fields:
+    if 'CODE' in fields or not {'PLAN', 'ACT'} <= fields:
         return None
     return match[0]
 
@@ -2274,6 +2356,59 @@ def lead(state, blob, seconds=0.2):
                  for q, v in zip(point, matches[0]['velocity']))
 
 
+def _controller_line(out):
+    """One structured command goes through the same grammar and limits as a text return."""
+    if not isinstance(out, dict):
+        return out
+    d = dict(out)
+    def take(name, alias):
+        if name in d and alias in d and d[name] != d[alias]:
+            raise ValueError(f'conflicting {name} and {alias}')
+        return d.pop(name, d.pop(alias, None))
+    op = str(take('op','action')).lower()
+    if op == 'done' and not d:
+        return 'DONE'
+    try:
+        if op == 'press_keys':  # AutoPILOT uses seconds. Other commands use ms.
+            op = 'hold'
+            if 'duration' in d and 'ms' not in d:
+                d['ms'] = round(1000 * float(d.pop('duration')))
+        if op == 'rclick':
+            op = 'click'
+            d.setdefault('b','right')
+        if op == 'click':
+            d['b'] = take('b','button') or 'left'
+        if op in ('tap','clicks'):
+            d.setdefault('n',1)
+        if op == 'move':
+            d.setdefault('ms',0)
+        if op == 'hold':
+            for k,alias in [('keys','key'),('buttons','button')]:
+                v = take(k,alias)
+                d[k] = v.split('+') if isinstance(v,str) else list(v or [])
+            for key in d['keys'][:]:
+                if key.lower() in _LMB | _RMB:
+                    d['buttons'].append('left' if key.lower() in _LMB else 'right')
+                    d['keys'].remove(key)
+            d['keys'] = [norm_key(k) for k in d['keys']]
+            d['buttons'] = sorted(set(d['buttons']))
+            d.setdefault('ms',None)
+        for key,x,y in [('xy','x','y'),('xy2','x2','y2')]:
+            if key not in d and x in d and y in d:
+                d[key] = d.pop(x),d.pop(y)
+            if d.get(key) is not None:
+                d[key] = tuple(d[key])
+        if op == 'hold':
+            d.setdefault('xy',None)
+        d['op'] = op
+        line = fmt_program([d])
+        if line and parse_program(line) == [d]:
+            return line
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError, AttributeError):
+        pass
+    raise ValueError(f'invalid {op} arguments; use op, xy or x/y, keys, buttons, ms')
+
+
 def ctl_trial(fn, src, samples, tracker):
     """Dry-run compiled controller on recent pixel frames before live activation."""
     if not samples:
@@ -2320,7 +2455,7 @@ class Controller:
         t0 = _time.perf_counter()
         why = ''
         try:
-            out = _limited(self.fn, (s,))
+            out = _controller_line(_limited(self.fn, (s,)))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             tb, line = e.__traceback__, None
@@ -2529,8 +2664,8 @@ LIVE_ANALYSIS = ('Python and control(s) share s.pixel, s.find, s.nearest, s.dist
                  'rgb(x,y) and diff_regions() still work in analysis.')
 CTL_SCOPE = ('In control(s) s.t starts at installation and s.mem starts empty. Reuse the tested expressions with fresh observations. '
              'No tool variables, helpers, imports or while. math and random are built in.')
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+CTL_COACH = '''For live call decide with mode=live and a plan, or use python. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one complete command string or dict, e.g. 'hold w+Mouse 610 340' or {'op':'hold','keys':['w'],'buttons':['left'],'xy':[610,340]}. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. In decide, controller=keep preserves or resumes the controller, none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Choose who acts by phase. Let the fast player explore uncertain routes, read prompts and try short interactions. Automate predictable timing or a verified cue-to-action loop. Reassess after transitions.
 Before changing code check the input time, expected local response and objective separately. A rejected draft never ran. A replaced sequence may have executed only a prefix. Count each timestamp once. Compare the labeled earlier frame to NOW. Ignore gains before takeover. Hits can be scenery. Check motion relative to landmarks, occlusion and color changes. Use COLOURS and s.pixel on NOW when uncertain. One miss, stillness or score change alone proves little. State the effect you expect in PLAN or a brief code comment. Next review, compare it with actual changes.
@@ -2544,10 +2679,7 @@ Alternatively, to check an entire draft in python, end your self-contained def c
 Examples of decisions (adapt to observations):
 - Frequent matches stay fixed while the character moves. Recheck NOW with s.pixel, exclude scenery only if the target should move, then repair detection without rewriting working controls.
 - Aim responds but travel stalls against terrain. Keep working aim if you can fix steering. If a new route needs visual exploration, hand back with a test:
-PLAN: Look for a reachable opening. Try a short move and check displacement relative to a landmark.
-MODE: live
-ACT: none
-CODE: none
+decide arguments: {"mode":"live","controller":"none","plan":"Look for a reachable opening. Try a short move and check displacement relative to a landmark."}
 - A moving target disappears briefly. Reacquire before giving up. Inside control(s), after deriving your own local values from observations (cue_ok, phase_ended, safe_cmd, cmd, recovery_time), a handoff pattern is:
     if phase_ended:
         return 'DONE'
@@ -2559,7 +2691,7 @@ CODE: none
     if s.t - s.mem['lost_since'] > recovery_time:
         return 'DONE'
     return safe_cmd
-Set recovery_time from observed gaps. Use only if the cue is essential. Define all locals yourself. If the cue is reliable and progress continues, CODE: keep.
+Set recovery_time from observed gaps. Use only if the cue is essential. Define all locals yourself. If the cue is reliable and progress continues, use decide with controller=keep.
 Opening hypotheses only. Use the supplied brief and controls first. Test one alternative at a time if repeated observations disagree:
 * Follow prompts through tutorials, focus and start screens. Distinguish taps, holds and release. Hover, pointer movement and button presses can differ. Test a small movement if a stationary pointer stops working.
 * Rhythm: identify lanes and the hit line visually. Estimate arrival from successive positions, check taps vs sustained notes and adjust from early/late judgments. In runners or tunnels watch closing gaps and speed changes.
@@ -2626,17 +2758,11 @@ SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation 
 Coordinates use the current screenshot, 0..999 left to right and top to bottom.
 Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
-Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
-SCREEN: current situation
-SCORE: visible score or ?
-LEARNED: verified rules, what actually happened and what to correct
-PLAN: next tactic and predicted observable effect for a trial
-MODE: turns or live
-Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
-OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+Use decide for a decision or python for computation and code. Never combine them in one reply. In decide, choose mode, then give a live plan or a turns act. Add screen, score or learned only when useful. Preserve verified rules and correct mistakes. Predict an observable outcome for a probe. Compute instead of guessing and print compact evidence. Legacy text fields still work."""
+OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. For decide use mode=live with plan or mode=turns with one act (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 
-TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
+TURN_GUIDE = """For turns call decide with mode=turns and act set to one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
+TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use decide with act="cell c r" for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
 play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
@@ -5263,7 +5389,7 @@ class QwenAgent:
         opening_grid = self.plan_grid and not self.convo.turns and not self.turn_hold
         turns = bool((self.turn_hold or opening_grid) and not (self.ctl and self.ctl.on))
         if turns:
-            t = ('Grid detected. Decide whether the game actually waits for input. If time-critical, reply MODE: live with a PLAN.'
+            t = ('Grid detected. Decide whether the game actually waits for input. If time-critical, call decide with mode=live and a plan.'
                  if opening_grid else f'MODE turns: {self.turn_moves} moves so far. Check which actions actually ran.')
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
@@ -5367,7 +5493,7 @@ class QwenAgent:
             xs, ys = self.plan_grid
             _board_overlay(now, xs, ys)
             text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
-                     'For turns board targets write ACT: cell c r. Never use click with cell indices. click X Y uses 0..999 screen units.')
+                     'For turns board targets use decide with act="cell c r". Never use click with cell indices. click X Y uses 0..999 screen units.')
             # Opening gestures may have a different meaning before a board is visible.
             if skip:
                 text += (f'\nControls: do not drag {self.skip_direction} to skip. Skips earn no credit. '
@@ -5424,7 +5550,7 @@ class QwenAgent:
         if c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
-        return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
+        return (SYSTEM_PLAN, [im for _, im in imgs], text, '', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
     def _stale_target(self, xy):
@@ -5489,7 +5615,7 @@ class QwenAgent:
         if self.convo.guide in ('board','manual') and not busy and (
                 not mode or turns and not valid):
             self.turn_hold = True
-            self.convo.tool_error = 'No valid ACT; nothing sent. Give one valid ACT or use python.'
+            self.convo.tool_error = 'No valid ACT; nothing sent. Call decide with a valid act or use python.'
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
         if turns and valid and not busy:
@@ -5769,6 +5895,9 @@ class QwenAgent:
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
             return
+        if isinstance(out,_DecisionError):
+            self.convo.tool_error = str(out)
+            return
         if isinstance(out,_Install):
             if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
                 self._missed('Controller not installed: no longer live.')
@@ -5799,12 +5928,15 @@ class QwenAgent:
                 self.turn_hold = True
                 self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        fields = {}
-        for line in out.splitlines():
-            m = _FIELD.match(line)
-            if m:
-                if m[1].upper()=='CODE': break
-                fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
+        if isinstance(out,_Decision):
+            fields = out.fields.copy()
+        else:
+            fields = {}
+            for line in out.splitlines():
+                m = _FIELD.match(line)
+                if m:
+                    if m[1].upper()=='CODE': break
+                    fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -5813,10 +5945,15 @@ class QwenAgent:
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
-        code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
-        fields['_passive'] = not code or _stop_code(out[code.end():])
-        if code or not _turn_mode(fields.get('MODE', '')):
-            self._ctl_advice(out)
+        if isinstance(out,_Decision):
+            fields['_passive'] = fields.get('CODE','none') == 'none'
+            if 'CODE' in fields:
+                self._ctl_advice(out)
+        else:
+            code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
+            fields['_passive'] = not code or _stop_code(out[code.end():])
+            if code or not _turn_mode(fields.get('MODE', '')):
+                self._ctl_advice(out)
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
         if (entering and self.turn_hold and self.turn_ops and self.turn_reference and self.frames
@@ -5974,12 +6111,15 @@ class QwenAgent:
 
     def _ctl_advice(self, out):
         """The coach's CODE field: none / keep / a new controller."""
-        m = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:', out)
-        rest = out[m.end():] if m else ctl_unlabelled_block(out)
-        if rest is None:
-            return
-        if not m and rest.startswith('def control('):
-            return self._install_controller(rest)
+        if isinstance(out,_Decision):
+            rest = out.fields['CODE']
+        else:
+            m = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:', out)
+            rest = out[m.end():] if m else ctl_unlabelled_block(out)
+            if rest is None:
+                return
+            if not m and rest.startswith('def control('):
+                return self._install_controller(rest)
         head = rest.strip().lower()
         if 'def control' not in rest:
             if head.startswith('keep') and self.ctl is not None:
