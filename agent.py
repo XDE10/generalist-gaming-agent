@@ -5567,6 +5567,7 @@ class QwenAgent:
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
             c.frozen_frame = None
+            c.last, c.last_t = '', el  # The previous hold and inactivity window ended at pause.
         c.on, c.renewed, c.errors = True, el, 0
 
     def _missed(self, note):
