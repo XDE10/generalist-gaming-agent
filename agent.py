@@ -1149,6 +1149,7 @@ class CoachConvo:
     def __init__(self):
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
+        self.inline_reasoning = False
         self.guide = None
         self.programming = False
         self.repeat_allowed = False
@@ -1167,6 +1168,10 @@ class CoachConvo:
     @property
     def board_actions(self):
         return self.guide == 'board' and self.repeat_allowed
+
+    def is_followup(self, i):
+        content = self.messages[i]['content']
+        return isinstance(content, str) and content.startswith('Python observation')
 
     def assistant(self, out, thought):
         if out.strip()=='TOOL: python':
@@ -1296,24 +1301,39 @@ class FlashNextBackend:
             left = deadline-time.monotonic()
             if left <= 1:
                 raise TimeoutError('No time for another Coach call')
-            def send(q, limit):
+            def send(q, limit, inline=False):
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL,_DECIDE_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
+                if inline or convo.inline_reasoning:
+                    messages = [m.copy() for m in q['messages']]
+                    for m in messages:
+                        r = m.pop('reasoning_content', None)
+                        if r:
+                            m['content'] = '<think>\n'+r+'\n</think>\n\n'+(m.get('content') or '')
+                    q = dict(q, messages=messages)
                 return self._post_full(q, min(timeout,limit))
             try:
                 return send(request, left)
             except urllib.error.HTTPError as exc:
-                if exc.code != 400:
+                if exc.code not in (400, 422):
                     raise
                 detail = exc.read(4096).lower()
-                if not re.search(rb'context (?:length|window)|maximum number of tokens|input length.*exceed',detail):
-                    raise
+                if exc.code != 400 or not re.search(rb'context (?:length|window)|maximum number of tokens|input length.*exceed',detail):
+                    # A field-specific schema rejection, never merely a 4xx echoing the payload.
+                    if (convo.inline_reasoning or deadline-time.monotonic() <= 1
+                            or not any('reasoning_content' in m for m in request['messages'])
+                            or not re.search(rb"""reasoning_content["'\] :,.]*(?:is )?(?:not (?:allowed|permitted|supported)|unsupported|unknown|extra)|(?:unsupported|unexpected|unrecognized|unknown|extra) (?:field|argument|parameter|keyword argument|input)[: "'=]+reasoning_content|extra_forbidden.{0,100}"loc"[^\]]*"reasoning_content"\s*\]""", detail)):
+                        raise
+                    reply = send(request, deadline-time.monotonic(), inline=True)
+                    convo.inline_reasoning = True
+                    COACH_STATS['think_in_content'] = 1
+                    return reply
                 # Evict only prior exchanges. Never re-run Python or orphan an observation.
                 if overflow or not old_pairs or deadline-time.monotonic() <= 1:
                     overflow = True
                     raise
                 cut = 2*((old_pairs+1)//2)
-                while cut < 2*old_pairs and isinstance(convo.messages[cut]['content'], str) and convo.messages[cut]['content'].startswith('Python observation'):
+                while cut < 2*old_pairs and convo.is_followup(cut):
                     cut += 2
                 msgs = request['messages']
                 compact = msgs[:1] + msgs[1+cut:]
@@ -1344,23 +1364,8 @@ class FlashNextBackend:
             body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
         if body['max_tokens'] < 128:
             return _OUT_OF_TIME
-        global CONVO_THINK_IN_CONTENT
         try:
             ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
-        except urllib.error.HTTPError as e:
-            COACH_STATS['errors'] += 1
-            if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
-                # the server refused the separate reasoning field: carry the reasoning inside the content
-                CONVO_THINK_IN_CONTENT = True
-                COACH_STATS['think_in_content'] = 1
-                for m in convo.messages:
-                    r = m.pop('reasoning_content', None)
-                    if r:
-                        m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
-                body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
-            else:
-                raise
         except Exception:
             COACH_STATS['errors'] += 1
             raise
@@ -5916,14 +5921,22 @@ class QwenAgent:
             reserve += 2048 + int(T('PLAN_MAX_TOKENS'))
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
             return
-        keep = n = 0
-        for cost in reversed(c.pair_tokens):
+        # Evict whole exchanges. A tool observation only makes sense with its originating user.
+        keep = 0
+        cut = len(c.pair_tokens)
+        while cut:
+            start = cut-1
+            while start and c.is_followup(2*start):
+                start -= 1
+            cost = sum(c.pair_tokens[start:cut])
             if keep and keep + cost > CONVO_KEEP_TOKENS:
                 break
             keep += cost
-            n += 1
-        kept = [json.loads(json.dumps(m)) for m in c.messages[-2 * n:]]
-        c.pair_tokens = c.pair_tokens[-n:]
+            cut = start
+        if not cut:
+            return
+        kept = [m.copy() for m in c.messages[2*cut:]]
+        c.pair_tokens = c.pair_tokens[cut:]
         head = (self._brief(info) + '\n' + self._journal_text(el) + '\n(The earlier turns of this game were '
                 'dropped to save memory; the replies listed above are yours from them.)\n\n')
         if self.play.returns:
@@ -5931,6 +5944,7 @@ class QwenAgent:
                      + '\n'.join(self.play.returns) + '\n')
         first = kept[0]
         if isinstance(first['content'], list):
+            first['content'] = [part.copy() for part in first['content']]
             for p in reversed(first['content']):
                 if p.get('type') == 'text':
                     p['text'] = head + p['text']
