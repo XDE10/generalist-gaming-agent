@@ -583,6 +583,20 @@ class _Batch(str):
     pass
 
 
+_OUT_OF_TIME = 'SCREEN: Time budget exhausted; nothing sent.'
+_INCOMPLETE = 'SCREEN: Incomplete post-tool reply; no action sent.'
+_NO_PLAN = 'SCREEN: Python did not submit a plan.'
+_NO_CONTROLLER = 'SCREEN: No controller installed.'
+_FINAL_REQUIRED = 'SCREEN: Final answer required. Python was not run; nothing sent.'
+
+def _turn_mode(mode):
+    return bool(re.match(r'^\s*\**\s*turns?\b', mode, re.I))
+
+
+def _stop_code(text):
+    return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
+
+
 class _Install(str):
     """Validated source, not tool stdout. Recheck against current frames at handoff."""
 
@@ -967,7 +981,7 @@ class FlashNextBackend:
         else:
             body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
         if body['max_tokens'] < 128:
-            return 'SCREEN: Time budget exhausted; nothing sent.'
+            return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
         try:
             ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
@@ -1123,7 +1137,7 @@ class FlashNextBackend:
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
                 if ch2.get('finish_reason')=='length' or not final or (_compute_request(final) and not retry):
                     convo.tool_error = 'Incomplete tool follow-up. No action ran. Last Python result: '+answer[:900]
-                    final = 'SCREEN: Incomplete post-tool reply; no action sent.'
+                    final = _INCOMPLETE
                     break
                 if not _compute_request(final):
                     convo.add(follow if planning else dict(follow,content=observation),
@@ -1151,7 +1165,7 @@ class FlashNextBackend:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
                     failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
                     convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
-                    delivered = 'SCREEN: Python did not submit a plan.' if planning else 'SCREEN: No controller installed.'
+                    delivered = _NO_PLAN if planning else _NO_CONTROLLER
                     break
                 body = dict(body,messages=request['messages'])
                 user,out,thought,size,answer = follow,final,reasoning,final_size,delivered
@@ -1162,8 +1176,8 @@ class FlashNextBackend:
                 convo.stalled_tools = stalls+1
             return delivered or final
         if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
-            convo.add(user,'SCREEN: Time budget exhausted; nothing sent.',thought,size)
-            return 'SCREEN: Time budget exhausted; nothing sent.'
+            convo.add(user,_OUT_OF_TIME,thought,size)
+            return _OUT_OF_TIME
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
@@ -1177,14 +1191,14 @@ class FlashNextBackend:
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
             out = _native_reply(ch2.get('message') or {},out)
             if _compute_request(out):
-                out = 'SCREEN: Final answer required. Python was not run; nothing sent.'
+                out = _FINAL_REQUIRED
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
         # Accept literal grid actions in ACT without evaluating Python from a text field.
-        if convo.coding and re.search(r'(?im)^MODE:[ \t]*turns[ \t]*$', out):
+        if convo.coding and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)):
             act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
             if len(act)==1 and re.match(r'(play|repeat)\s*\(', act[0]):
                 try:
@@ -1201,7 +1215,7 @@ class FlashNextBackend:
                 except (ValueError,SyntaxError,RecursionError) as exc:
                     result = str(exc) or 'Use the python tool with a defined function for code.'
                 convo.tool_error = 'ACT not sent. '+result[:300]
-                return 'SCREEN: Python did not submit a plan.'
+                return _NO_PLAN
         return out
 
     def warmup(self):
@@ -5074,9 +5088,10 @@ class QwenAgent:
 
     def _turn_advice(self, fields):
         """MODE: turns -> the coach's ACT is the only input until its next reply (turn-based games)."""
-        mode = re.sub(r'[^a-z]', ' ', fields.get('MODE', '').lower()).split()
+        mode = fields.get('MODE','').strip()
+        turns = _turn_mode(mode)
         act = fields.get('ACT', '')
-        if (self.convo.guide in ('board','manual') and (not mode or mode==['turns'])
+        if ((turns or (not mode and self.convo.guide in ('board','manual')))
                 and re.fullmatch(r'Arrow(?:Left|Right|Up|Down)', act.strip(), re.I)):
             act = 'tap '+act.strip()
             fields = dict(fields, ACT=act)
@@ -5094,10 +5109,10 @@ class QwenAgent:
         mouse = any(o.get('op') in ('click', 'clicks', 'drag') or (o.get('op') == 'hold' and o.get('buttons'))
                     for o in ops)
         # A single key probe also works on a detected board.
-        waiting = self.turn_hold and ops and all(o['op'] == 'wait' for o in ops)
+        waiting = (self.turn_hold or (busy and turns)) and ops and all(o['op'] == 'wait' for o in ops)
         single = (self.turn_hold and len(ops) == 1 and ops[0]['op'] == 'tap' and ops[0]['n'] == 1
                   and re.fullmatch(r'tap\s+(?:[^\s;|]+|[;|])(?:\s+1)?', _command_line(fields['ACT']), re.I))
-        if (self.turn_hold and fields.get('_passive') and mode == ['turns']
+        if (self.turn_hold and fields.get('_passive') and turns
                 and [o['op'] for o in ops] == ['wait', 'tap'] and ops[1]['n'] == 1):
             canonical = fmt_program(ops).lower()
             single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
@@ -5105,14 +5120,20 @@ class QwenAgent:
         # A bare single-key probe inherits an already established turns session.
         if (single and 'MODE' not in fields and fields.get('_passive') and not busy
                 and self.convo.guide in ('board','manual')):
-            mode = ['turns']
-        if self.convo.guide in ('board','manual') and not busy and (not mode or
-                mode == ['turns'] and not (mouse or waiting or single or keyboard)):
+            turns = True
+        valid = mouse or waiting or single or keyboard
+        # Yield only when a real turn is ready. A malformed ACT cannot evict working code.
+        if busy and turns and valid and fields.get('_passive'):
+            self._ctl_stop('coach switched to turns', self.last_elapsed)
+            self.turn_t = self.last_elapsed
+            busy = False
+        if self.convo.guide in ('board','manual') and not busy and (
+                not mode or turns and not valid):
             self.turn_hold = True
             self.convo.tool_error = 'No valid ACT; nothing sent. Give one valid ACT or use python.'
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        if mode and mode[0].startswith('turn') and (mouse or waiting or single or keyboard) and not busy:
+        if turns and valid and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
             if keyboard and fields.get('PLAN'):
                 ops[0]['hypothesis'] = fields['PLAN'][:160]
@@ -5409,10 +5430,12 @@ class QwenAgent:
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
             self.turn_ops = [op for op,_ in out.steps]
             return
-        if (self.turn_hold or self.convo.repeat_allowed) and self.convo.tool_error and out.startswith((
-                'SCREEN: Incomplete post-tool reply', 'SCREEN: Python did not submit')):
-            self.turn_hold = True  # A failed computation is not a request for live play.
-            self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
+        # Transport/tool diagnostics are not observations, tactics or requests to switch modes.
+        if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _NO_CONTROLLER, _FINAL_REQUIRED):
+            self.convo.tool_error = self.convo.tool_error or out.removeprefix('SCREEN: ')
+            if self.turn_hold or self.convo.repeat_allowed:
+                self.turn_hold = True
+                self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
         fields = {}
         for line in out.splitlines():
@@ -5429,8 +5452,8 @@ class QwenAgent:
         if notes:
             self.notes = '\n'.join(notes)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
-        fields['_passive'] = not code or out[code.end():].strip().lower() == 'none'
-        if code or not fields.get('MODE', '').lower().startswith('turn'):
+        fields['_passive'] = not code or _stop_code(out[code.end():])
+        if code or not _turn_mode(fields.get('MODE', '')):
             self._ctl_advice(out)
         self._turn_advice(fields)
         if self.turn_ops or not self.turn_hold:
@@ -5585,7 +5608,7 @@ class QwenAgent:
                 self._ctl_resume()
                 if not self.ctl.on:
                     self._missed('CODE keep not resumed: screen still frozen.')
-            elif head in ('none','no','stop','n/a','-'):
+            elif _stop_code(head):
                 if self.ctl is not None:
                     self._ctl_stop('the coach said none', self.last_elapsed)
                     self.ctl = None
