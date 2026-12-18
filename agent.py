@@ -4325,8 +4325,7 @@ class QwenAgent:
         self.pointer = None
         self.use_sequence = True
         self.seq_refusals = 0
-        self.last_tool = None
-        self.noop = {}                      # screen_key -> set of commands that changed nothing there
+        self.noop = {}                      # screen_key -> commands with low visual change
         self.unstick_i = 0
         self.last_action = 'none'
         self.thought_s = 0.0
@@ -4439,15 +4438,16 @@ class QwenAgent:
         skey = _screen_key(small)
 
         refused = _refusal(getattr(obs, 'last_action', None))
-        if refused and self.last_tool == 'sequence':
-            self.seq_refusals += 1
-            if self.seq_refusals >= 3:
-                self.use_sequence = False      # harness keeps refusing programs: degrade to single tools
-        elif self.last_tool == 'sequence':
-            self.seq_refusals = 0
+        submitted = self.run_entry if self.run_entry is not ran else None
+        if submitted and submitted['tool'] == 'sequence':
+            if submitted['ack'] == 'refused':
+                self.seq_refusals += 1
+                if self.seq_refusals >= 3:
+                    self.use_sequence = False
+            elif submitted['ack'] == 'accepted':
+                self.seq_refusals = 0
 
         self._update_crop(frame, W, H)
-        submitted = self.run_entry if self.run_entry is not ran else None
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None)
         boundary = self._live_change(previous, small, delta, el, refused)
@@ -4474,6 +4474,8 @@ class QwenAgent:
             self.unstick_i += 1
             return self._send(ops, W, H, el, None), 1.0
 
+        if self.turn_hold or (self.ctl and self.ctl.on):
+            self.frozen = 0  # Only count consecutive Actor decision windows.
         since = None if self.plan_t is None else el - self.plan_t
         need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
                                                else T('PLAN_EVERY_S'))
@@ -4684,7 +4686,6 @@ class QwenAgent:
         action = comp.compile(ops, self.use_sequence)
         self.last_prog_s = comp.committed_ms / 1000.0
         self.pointer = (comp.px, comp.py)
-        self.last_tool = action.tool
         cmd = fmt_program(ops) or 'skip'
         self.last_action = f'[{self.mode}] {cmd}'
         entry = {'t': el, 'cmd': cmd, 'tool': action.tool, 'change': None, 'active': 0.0, 'key': skey if ops else None,
@@ -4724,8 +4725,9 @@ class QwenAgent:
         return action
 
     def _finish(self, e):
-        """A program was replaced: if the screen never moved while it ran, remember it did nothing here."""
-        if e is not None and e['key'] and e['change'] is not None and e['active'] < FROZEN_EPS:
+        """Remember low visible change only for acknowledged, uninterrupted Actor input."""
+        if (e and e.get('ops') and e['key'] and e.get('ack') == 'accepted' and not e.get('replaced')
+                and e['change'] is not None and e['active'] < FROZEN_EPS):
             self.noop.setdefault(e['key'], set()).add(e['cmd'])
 
     def _last_good(self):
@@ -4835,16 +4837,15 @@ class QwenAgent:
         w = []
         if refused:
             w.append(f'The game refused your previous input: {refused}')
-        if measured:
+        if measured or self.turn_hold or (self.ctl and self.ctl.on):
             return '\n'.join(w)
         if self.frozen >= 3:
-            w.append(f'The screen has not changed for {self.frozen} replies: your inputs are not working. '
-                     'Try something different (click a visible button, Enter, Space, other keys).')
+            w.append(f'Little visible change over {self.frozen} Actor decisions. Check progress or counters.')
         if self._looping():
-            w.append('You repeated the same input 4 times with almost no effect. Change it.')
+            w.append('Same command 4 times with little visible change. Check its effect.')
         dead = sorted(self.noop.get(skey, ()))[:5]
         if dead:
-            w.append('On this screen these inputs did nothing: ' + ' | '.join(d[:60] for d in dead))
+            w.append('Previously little visible change here after: ' + ' | '.join(d[:60] for d in dead))
         return '\n'.join(w)
 
     def _time(self, info, el):
@@ -5497,7 +5498,7 @@ class QwenAgent:
             self.ctl_prev, self.ctl_cur = self.ctl_cur, (self.ctl_vnow if self.ctl_vnow is not None
                                                         else ctl_view(frame, self.fbox))
             c.still = c.still + 1 if ctl_still(self.ctl_cur, self.ctl_prev) else 0
-            self.frozen, self.win_active = c.still, 0.0
+            self.win_active = 0.0
             if c.still >= CTL_STILL:
                 why = 'frozen screen'
         if not why:
