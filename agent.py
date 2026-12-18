@@ -746,7 +746,12 @@ def _native_reply(msg, text):
     if not calls:
         if '<think>' in text and '</think>' not in text:
             return _DecisionError('Unfinished reasoning. No action sent.')
-        return _tool_reply(text.removesuffix('<|im_end|>').strip())
+        reply = _tool_reply(text.removesuffix('<|im_end|>').strip())
+        if reply.strip()=='TOOL: python' and '<tool_call>' in text:
+            return _DecisionError('Malformed tool markup. Use native decide or python. Nothing sent.')
+        if reply and not _compute_request(reply) and not any(_FIELD.match(x) for x in reply.splitlines()) and not ctl_unlabelled_block(reply):
+            return _DecisionError('No actionable fields. Use decide or a labeled PLAN, ACT or CODE. Nothing sent.')
+        return reply
     if any(isinstance(c,dict) and isinstance(c.get('function'),dict)
            and c['function'].get('name')=='decide' for c in calls):
         if len(calls)!=1:
@@ -1525,9 +1530,9 @@ class FlashNextBackend:
                     repeat_issue = 'repeat returned no action: '+_excerpt(answer,450)
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
-                request = dict(body, messages=body['messages'] + [
-                    convo.assistant(out, thought), dict(follow,content=follow['content']+
-                        ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
+                if stalled:
+                    follow['content'] += ' Two rounds without progress. Try a safe playable move and check the result.'
+                request = dict(body, messages=body['messages'] + [convo.assistant(out, thought), follow],
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
                 try:
@@ -1540,11 +1545,20 @@ class FlashNextBackend:
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
-                convo.add(user, out, thought, size)
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
+                # Correct a rejected decision against the same observation without rerunning Python.
+                if (isinstance(final,_DecisionError) and planning and retry and attempt<2
+                        and allowance(768)>=768 and final_size+6000<CONVO_WINDOW):
+                    answer += '\n'+str(final)+' Correct the submission.'
+                    continue
+                convo.add(user, out, thought, size)
+                if isinstance(final,_DecisionError):
+                    convo.tool_error = str(final)
+                    break
                 if ch2.get('finish_reason')=='length' or not final or (_compute_request(final) and not retry):
-                    convo.tool_error = 'Incomplete tool follow-up. No action ran. Last Python result: '+_excerpt(answer,900)
+                    why = 'Unexpected Python call' if _compute_request(final) else 'Incomplete tool follow-up'
+                    convo.tool_error = why+'. No action ran. Last Python result: '+_excerpt(answer,900)
                     final = _INCOMPLETE
                     break
                 if not _compute_request(final):
@@ -1602,6 +1616,8 @@ class FlashNextBackend:
                 out = _FINAL_REQUIRED
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
+        if isinstance(out,_DecisionError):
+            return out
         convo.add(user, out, thought, size)
         # Accept literal grid actions in ACT without evaluating Python from a text field.
         if convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)):
