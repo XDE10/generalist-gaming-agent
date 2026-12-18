@@ -899,8 +899,12 @@ class FlashNextBackend:
         for im in images:
             if im.info.get('event_label'):
                 label = im.info['event_label']
-                if getattr(im, '_inspection_loss', None):
-                    label += _appearance_evidence(*im._inspection_loss)
+                if hasattr(im, '_loss_checks'):
+                    snapshot = _select_inspection(*im._loss_checks)
+                    if not snapshot:
+                        continue
+                    note, im = snapshot
+                    label += ' | '+note
                 parts.append({'type': 'text', 'text': label})
             parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
         user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
@@ -2353,7 +2357,7 @@ class Controller:
         note = (f'Controller check {t:.1f}->{el:.1f}s: {reason} at {x},{y}. '
                 f'Fixed-site RGB {before.getpixel((cx,cy))}->{frame.getpixel((cx,cy))}. '
                 f'Returns {prior[:55]!r}->{command[:55]!r}; SDK held at second frame {str(held)[:130]}. '
-                f'Last image: same patch before | after. After RGB 3x3 over '
+                f'This image: same patch before | after. After RGB 3x3 over '
                 f'{"patch" if patch_only else "old footprint"} row-major {grid}. '
                 'Check motion, occlusion or colour change. '
                 'If tracking failed, revise the detector from this evidence and keep working logic.')
@@ -4080,6 +4084,27 @@ class BackgroundCoach:
         return self.current
 
 
+# Independent of inference: preserve one informative historical pair while Coach is busy.
+_LOSS_WORKER = ThreadPoolExecutor(max_workers=1)
+
+
+def _review_loss(snapshot, start):
+    note, pair, loss = snapshot
+    evidence = _appearance_evidence(*loss)
+    if evidence:
+        return (f'Historical controller installed at {start:.1f}s. Not NOW. '+note+evidence, pair)
+
+
+def _select_inspection(checks, latest):
+    # Resolve only in the Coach worker, including any check still pending at dispatch.
+    for job in checks:
+        if not job.exception() and job.result():
+            return job.result()
+    if latest:
+        note, pair, loss = latest
+        return note + (_appearance_evidence(*loss) if loss else ''), pair
+
+
 BACKGROUND_COACH = BackgroundCoach(FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME))
 
 
@@ -4433,6 +4458,7 @@ class QwenAgent:
         self.union, self.full = None, False
         self.box = self.fbox = None         # crop box in screen px / frame px, None = whole frame
         self.view_box = None
+        self.loss_checks = []
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
@@ -4561,6 +4587,7 @@ class QwenAgent:
                 return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
             return Action('skip'), 0.0
         if boundary:
+            self.loss_checks.clear()  # confirmed scene boundary, not a transient flash
             delta = max(delta, BIG_CHANGE + 1e-6)
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
@@ -4640,7 +4667,10 @@ class QwenAgent:
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
             if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
                 c = self.ctl
+                previous_inspection = c.inspection
                 c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
+                if c.inspection is not previous_inspection:
+                    self._remember_loss(c)
             if res is not None:
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
@@ -5038,6 +5068,29 @@ class QwenAgent:
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
 
+    def _remember_loss(self, c):
+        if not c.inspection or not c.inspection[2]:
+            return
+        # A bounded queue of immutable observations, never stall the action thread.
+        for job in self.loss_checks[:]:
+            if job.done():
+                if not job.exception() and job.result():
+                    return
+                self.loss_checks.remove(job)
+        if len(self.loss_checks) < 2:
+            self.loss_checks.append(_LOSS_WORKER.submit(_review_loss, c.inspection, c.owner[1]))
+
+    def _take_inspection(self):
+        latest = self.ctl.inspection if self.ctl else None
+        if not self.loss_checks and not latest:
+            return None
+        if self.ctl:
+            self.ctl.inspection = None
+        pair = (latest[1] if latest else Image.new('RGB', (640,320))).copy()
+        pair._loss_checks = self.loss_checks, latest
+        self.loss_checks = []
+        return pair
+
     def _plan_request(self, info, el, refused):
         started = time.monotonic()
         imgs = self._plan_images(el)
@@ -5148,13 +5201,8 @@ class QwenAgent:
                         'Use the full NOW grid for all actions.')
             zoom.info['event_label'] = 'NOW detail, not action coordinates'
             imgs.append((el, zoom))
-        elif not self.turn_hold and self.ctl and self.ctl.inspection:
-            note, pair, loss = self.ctl.inspection
-            if loss:
-                pair._inspection_loss = loss  # compare in the Coach worker, off the action thread
-            self.ctl.inspection = None
+        elif not self.turn_hold and (pair := self._take_inspection()):
             text[-1] = text[-1].replace("NOW (last)", "NOW")
-            text.append(note)
             pair.info['event_label'] = 'Controller inspection'
             imgs.append((el, pair))
         if self.turn_experience.panel is not None:
