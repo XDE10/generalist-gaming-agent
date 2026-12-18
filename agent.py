@@ -1091,7 +1091,7 @@ class FlashNextBackend:
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
-                if not planning and convo.guide=='live' and follow_cap>=384:
+                if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
                     instruction = ('Use the result to submit a complete def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
@@ -2016,6 +2016,17 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
 
 def ctl_unlabelled_block(reply):
     """Recover one trailing Python controller block from a structured coach reply."""
+    # A complete live install can land in final text instead of a native tool call.
+    if reply.rstrip().endswith('install(control)') and not re.search(r'(?im)^\s*(?:CODE\s*:|MODE\s*:\s*turns\b)', reply):
+        live = re.search(r'(?ims)^MODE:\s*live\s*\n(def control\(s\):.+?)^install\(control\)\s*\Z', reply)
+        if live:
+            src = live[1].strip()
+            try:
+                body = _ast.parse(src).body
+            except SyntaxError:
+                return src  # let ctl_compile report the line
+            if len(body) == 1 and isinstance(body[0], _ast.FunctionDef):
+                return src
     if reply.count('```') != 2:
         return None
     match = re.search(r'(?ims)^[ \t]*```(?:python|py)[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\s*\Z', reply)
@@ -2093,6 +2104,8 @@ def ctl_compile(src):
     for node in _ast.walk(tree):
         if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
             return None, 'dir is not allowed'
+        if isinstance(node, _ast.While):
+            return None, 'while is not allowed; use a bounded for loop or arithmetic instead'
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
@@ -5564,6 +5577,8 @@ class QwenAgent:
         rest = out[m.end():] if m else ctl_unlabelled_block(out)
         if rest is None:
             return
+        if not m and rest.startswith('def control('):
+            return self._install_controller(rest)
         head = rest.strip().lower()
         if 'def control' not in rest:
             if head.startswith('keep') and self.ctl is not None:
