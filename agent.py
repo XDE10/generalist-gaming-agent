@@ -590,6 +590,13 @@ except Exception as exc:
     detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
     if output: detail += '\nBefore exception:\n'+output[-1800:]
     print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
+if payload.get('memory') is not None:
+    # The one-shot policy process owns no persistent resources. Flush the complete
+    # reply before exiting without the cost of Python module teardown.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    import os
+    os._exit(0)
 '''
 
 
@@ -3841,11 +3848,17 @@ class _GutterGrid(tuple):
 
     def visible(self, frame):
         # Recheck both edges of every gutter at their original screen positions.
-        a = np.asarray(frame)
-        for image,(edges,minimum) in zip((a,a.transpose(1,0,2)),self.edges):
-            d = image[::3,edges].astype(np.int16) - image[::3,edges-1]
-            if (np.abs(d).max(2)>8).sum(0).min() < minimum:
-                return False
+        w,h = frame.size
+        for axis,(edges,minimum) in enumerate(self.edges):
+            # Copy only the two RGB columns/rows at each edge, preserving the
+            # exact every-third-pixel contrast check on both axes.
+            for x in edges:
+                x = int(x)
+                strip = frame.crop((0,x-1,w,x+1) if axis else (x-1,0,x+1,h))
+                a = np.asarray(strip,dtype=np.int16)
+                d = a[1,::3]-a[0,::3] if axis else a[::3,1]-a[::3,0]
+                if (np.abs(d).max(1)>8).sum() < minimum:
+                    return False
         return True
 
 def _gutter_grid(a, description):
@@ -4118,7 +4131,10 @@ class BoardReader:
         for p,col,contrast in zip(patches,colors,patches.std(1)):
             n = len(self.tiles)
             if n:
-                candidates = np.flatnonzero(np.abs(bank[:n,-3:]-col).max(1)<20)
+                colors_ok = np.abs(bank[:n,-3]-col[0]) < 20
+                colors_ok &= np.abs(bank[:n,-2]-col[1]) < 20
+                colors_ok &= np.abs(bank[:n,-1]-col[2]) < 20
+                candidates = np.flatnonzero(colors_ok)
                 if len(candidates):
                     templates = bank[candidates,:-3]
                     err = ((templates-p)**2).mean(1)
@@ -4523,6 +4539,7 @@ UNSTICK = [
 
 
 from concurrent.futures import ThreadPoolExecutor
+_INTERVAL_IMAGES = ThreadPoolExecutor(max_workers=1)
 
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0
@@ -4584,7 +4601,10 @@ def content_box(frame):
     bg = np.median(ring, axis=0)
     if (np.abs(ring - bg).max(1) > CROP_TOL).mean() > 0.03:
         return None
-    mask = np.abs(a - bg).max(2) > CROP_TOL
+    # Channel medians are integral or half-integral. Keep the comparison exact.
+    mask = np.zeros((h,w),dtype=bool)
+    for i in range(3):
+        mask |= np.abs(a[:,:,i]*2-int(bg[i]*2)) > 2*CROP_TOL
     rows = np.flatnonzero(mask.sum(1) >= 2)
     cols = np.flatnonzero(mask.sum(0) >= 2)
     if rows.size == 0 or cols.size == 0:
@@ -4960,6 +4980,12 @@ class QwenAgent:
         repeat = self.search_plan and self.search_plan.policy
         cached = self.repeat_frame if repeat else None
         preview = None
+        recent = list(getattr(obs, 'frames', None) or [])
+        prior = None
+        if len(recent)>=2:
+            a,b = _jpeg_of(recent[0]),_jpeg_of(recent[-1])
+            if repeat and a and b and a!=b and (not cached or a!=cached[0]):
+                prior = _INTERVAL_IMAGES.submit(lambda raw: _small(Image.open(io.BytesIO(raw))), a)
         if cached and cached[0] == obs.image:
             _,frame,small = cached
         else:
@@ -4985,11 +5011,12 @@ class QwenAgent:
         window = self.turn_window if self.turn_hold else None
         local_motion = window is not None and diff is not None and np.count_nonzero(diff[window] > 0.02) >= 2
         motion = 0.0
-        recent = list(getattr(obs, 'frames', None) or [])
         if len(recent) >= 2:
-            a, b = _jpeg_of(recent[0]), _jpeg_of(recent[-1])
             if a and b and (not repeat or a != b):
-                before = cached[2] if cached and a == cached[0] else _small(Image.open(io.BytesIO(a)))
+                if prior is not None:
+                    before = prior.result()
+                else:
+                    before = cached[2] if cached and a == cached[0] else _small(Image.open(io.BytesIO(a)))
                 after = small if repeat and b == obs.image else _small(Image.open(io.BytesIO(b)))
                 span = np.abs(after - before)
                 motion = float(span.mean())
@@ -6101,7 +6128,7 @@ class QwenAgent:
             grid = early_grid or self.plan_grid
             ahead = preview.result() if preview is not None and not preview.cancel() else None
             if early_grid is None and not (plan.policy and isinstance(grid,_GutterGrid) and (ahead or grid.visible(frame))):
-                grid,_ = _board(frame,crop,self.board_cache,self.desc)
+                grid,self.board_cache = _board(frame,crop,self.board_cache,self.desc)
             # During a slide the tiles can briefly cover the gutters. Never
             # act on the cached matrix; wait for a readable current frame.
             if not grid and el < (self.turn_until if e else self.turn_t) + TURN_SETTLE_MAX_S:
@@ -6119,31 +6146,40 @@ class QwenAgent:
                 if cur is None:
                     reason = 'visual ID budget exhausted'
                 elif not e:
-                    if plan.policy and plan.pending is not None:
-                        try:
-                            proposal = plan.pending.result()
-                        except Exception as exc:
-                            proposal = 'Policy error: '+str(exc)[:160]
+                    if plan.policy and cur != plan.start:
+                        # An idle animation can change again during a replan. Re-evaluate
+                        # from BEFORE the first call; never advance mem for an unsent move.
+                        if plan.pending is None or plan.observed != cur:
+                            if plan.pending is not None and el-self.turn_t >= TURN_SETTLE_MAX_S:
+                                reason = 'opening board kept changing; no input sent'
+                            else:
+                                state = self._policy_snapshot(plan,obs.image,crop)
+                                plan.observed = cur
+                                plan.pending = BACKGROUND_COACH.pool.submit(
+                                    _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,
+                                    '('+state.scratch+', {})',current)
+                                if not wait([plan.pending],timeout=max(0,tick_deadline-time.monotonic()-.02)).done:
+                                    return True
+                        if not reason:
+                            try:
+                                proposal = plan.pending.result()
+                            except Exception as exc:
+                                proposal = 'Policy error: '+str(exc)[:160]
+                            plan.pending = None
+                            if (isinstance(proposal,_GridPlan) and proposal.policy==plan.policy
+                                    and proposal.start==cur):
+                                plan.start,plan.steps,plan.memory = cur,proposal.steps,proposal.memory
+                                plan.options = proposal.options
+                                plan.previous = obs.image
+                                self.turn_ops = [plan.steps[0][0]]
+                                self.search_report.append('Recomputed first action on current board.')
+                            else:
+                                reason = 'opening policy stopped: '+str(proposal)[:160]
+                    elif plan.policy:
                         plan.pending = None
-                        if (isinstance(proposal,_GridPlan) and proposal.policy==plan.policy
-                                and proposal.start==cur):
-                            plan.start, plan.steps, plan.memory = cur, proposal.steps, proposal.memory
-                            plan.options = proposal.options
-                            self.turn_ops = [plan.steps[0][0]]
-                            self.search_report.append('Recomputed first action on current board.')
-                        else:
-                            reason = 'unstable first board or policy stopped: '+str(proposal)[:160]
-                    elif cur != plan.start and plan.policy:
-                        import copy
-                        state = copy.copy(self.convo)
-                        state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
-                        plan.previous = obs.image
-                        plan.pending = BACKGROUND_COACH.pool.submit(
-                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
-                        return True
                     elif cur != plan.start:
                         # Idle animation may cycle back. Never accept a mismatched start.
-                        if plan.index==0 and el-self.turn_t < 1.0:
+                        if plan.index==0 and el-self.turn_t < TURN_SETTLE_MAX_S:
                             return True
                         reason = 'board changed while computing'
                 else:
@@ -6162,8 +6198,8 @@ class QwenAgent:
                         reason = 'mismatch (col,row,predicted,seen) '+str(mismatch[:5])
                     ranked_retry = not diff and plan.policy and plan.options is not None and not reason
                     if plan.policy and not reason and not ranked_retry and (plan.pending is None or cur!=plan.observed):
-                        # A late cascade invalidates the unsent decision. Retry once on fresh pixels.
-                        if plan.pending is not None and plan.retried:
+                        # A late cascade invalidates the unsent decision. Retry on fresh pixels within the settle budget.
+                        if plan.pending is not None and el-self.turn_t >= TURN_SETTLE_MAX_S:
                             reason = 'board kept changing during calculation'
                         else:
                             plan.retried = plan.pending is not None
