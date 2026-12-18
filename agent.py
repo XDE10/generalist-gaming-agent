@@ -2229,12 +2229,15 @@ class Controller:
 
     def measure(self, frame, box, el, held, command, ack=None):
         # Only compare consecutive live decisions by this controller in the same viewport.
+        current = {q: self.focus.get(q) or hits for q, hits in self.last_seen.items()}
+        queries, self.response_queries = getattr(self, 'response_queries', {}), current
         if (ack == 'accepted' and self.observation and self.observation[1] == box
                 and self.observation[0].size == frame.size and 0 < el - self.observation[2] <= 0.5):
-            prev, _, stamp, queries, _, sent = self.observation
+            prev, _, stamp, _, _, sent = self.observation
             left, top, right, bottom = box or (0, 0, *frame.size)
-            for key, hits in queries.items():
-                now = (self.focus or self.last_seen).get(key)
+            matches = []
+            for key in sorted(queries, key=lambda q: q[0] != 'me'):
+                hits, now = queries[key], current.get(key)
                 if not sent or key[0] not in ('find', 'me') or not hits or not now:
                     continue
                 a, z = hits[0], now[0]
@@ -2243,11 +2246,14 @@ class Controller:
                          for i in (-1,0,1) for j in (-1,0,1)}
                 changed = sum(max(abs(v-w) for v,w in zip(prev.getpixel(p), frame.getpixel(p))) > CTL_TOL
                               for p in sites)
+                matches.append(f'{key} first match ({a.x},{a.y})->({z.x},{z.y}); '
+                               f'{changed}/{len(sites)} old sites changed.')
+                if len(matches) == 2:
+                    break
+            if matches:
                 self.response_note = (f'{stamp:.1f}->{el:.1f}s SDK accepted {sent[:50]!r}. '
-                                      f'{key} first match ({a.x},{a.y})->({z.x},{z.y}); '
-                                      f'{changed}/{len(sites)} old sites changed. '
-                                      'Matches can differ. If motion was intended but absent, recheck target.')
-                break
+                                      + ' '.join(matches)
+                                      + ' Matches can differ. If motion was intended but absent, recheck target.')
         old = self.observation
         self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command
         if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
@@ -4361,6 +4367,7 @@ class QwenAgent:
         self.box = self.fbox = None         # crop box in screen px / frame px, None = whole frame
         self.view_box = None
         self.ctl = None                     # the coach's running controller (Controller) or None
+        self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
         self.ctl_handoff = None
@@ -4457,6 +4464,8 @@ class QwenAgent:
         for item in ((ran, self.run_entry) if ran is not self.run_entry else (ran,)):
             if not item or 'starts' not in item or item.get('ack') != 'accepted' or item.get('run_frame') is None:
                 continue
+            if not self.ctl or item['source'] != 'Controller' or item['t'] < self.ctl.t0:
+                continue
             replaced = item.get('replaced')
             end = self.run_entry.get('run_frame') if replaced else getattr(obs, 'frame', None)
             if end is None:
@@ -4467,7 +4476,7 @@ class QwenAgent:
                 self.macro_note = (f"SDK macro {item['t']:.1f}s {item['cmd'][:110]}: {n}/{len(item['starts'])} "
                                    f"key/button stages had time by frame {end}; "
                                    + ('replaced, rest unsent.' if replaced else 'game effects unverified.'))
-            if item is self.run_entry and item['source'] == 'Controller':
+            if item is self.run_entry:
                 self.macro_wait = elapsed < item['commit'] * 1000
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
@@ -5604,6 +5613,7 @@ class QwenAgent:
         if drop:
             self.ctl_note = self.ctl_note or f'your last controller was dropped: {why}'
             self.ctl = None
+            self.macro_note = ''
 
     def _ctl_resume(self, same_code=False):
         c = self.ctl
@@ -5641,6 +5651,7 @@ class QwenAgent:
                 if self.ctl is not None:
                     self._ctl_stop('the coach said none', self.last_elapsed)
                     self.ctl = None
+                    self.macro_note = ''
             elif head:
                 why = 'no controller to keep' if head.startswith('keep') else 'missing def control(s)'
                 self._missed(f'Unparsed CODE ({why}): {rest.strip()[:220]!r}')
@@ -5664,6 +5675,7 @@ class QwenAgent:
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
         self.ctl = Controller(fn, code, el)
+        self.macro_note = ''
         self.ctl_note = ''
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
