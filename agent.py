@@ -85,11 +85,13 @@ if sys.platform.startswith('linux'):
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
 pixels = sys.stdin.buffer.read()
-def rgb(x,y):
+def sample_rgb(x,y,offset):
     if not (0 <= x <= 999 and 0 <= y <= 999):
         raise ValueError('coordinates must be 0..999')
-    i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
+    i = 3*(offset+round(y*(h-1)/999)*w+round(x*(w-1)/999))
     return tuple(pixels[i:i+3])
+def rgb(x,y):
+    return sample_rgb(x,y,0)
 def cell(c,r):
     xs,ys = payload['grid']
     if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
@@ -138,14 +140,14 @@ MAX_PATH = 64
 plan = []
 policy = []
 def repeat(fn):
-    if not payload['board']:
-        raise ValueError('No action sent. repeat needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not payload['board'] and not payload.get('manual'):
+        raise ValueError('No action sent. repeat needs a turns board or manual turns. Use MODE: turns with one ACT for a discrete move.')
     if policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
 def play(actions, predictions=None, *, start=None, render=None):
     if not payload['board']:
-        raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+        raise ValueError('No action sent. play needs a turns board. Use decide for a single move, or repeat(choose) for a screen policy in non-grid turns.')
     unverified = predictions is None
     if unverified: predictions = ()
     # A custom solver must map its own state back to observable IDs.
@@ -290,6 +292,10 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if payload.get('manual'):
+    def before_rgb(x,y):
+        return sample_rgb(x,y,w*h) if payload.get('last') else None
+    ns['before_rgb'] = before_rgb
 if 'senses' in payload:
     # Trusted detector definitions run outside the model namespace. No game or parent objects.
     meta = payload['senses']
@@ -547,7 +553,7 @@ try:
                 if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
                 if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
-        action = env[name]([row[:] for row in payload['board']])
+        action = env[name](payload.get('last') if payload.get('manual') else [row[:] for row in payload['board']])
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
             memory = repr((env['mem'],states))
@@ -558,7 +564,10 @@ try:
             except (SyntaxError,ValueError,TypeError,RecursionError):
                 raise ValueError('repeat memory needs small acyclic literal data')
         if action is not None:
-            play([action])
+            if payload.get('manual'):
+                plan.append([action,None])
+            else:
+                play([action])
         if len(plan)>1:
             raise ValueError('repeat permits one move per settled board')
         if not plan:
@@ -782,6 +791,28 @@ class _GridPlan(str):
     """Carry typed actions on the originating future, never parse actions from stdout."""
     policy = pending = memory = None
 
+    screen_policy = False
+
+    @classmethod
+    def screen(cls, action, policy, memory, note):
+        if isinstance(action,list) and len(action) in (2,4) and all(type(v) is int for v in action):
+            action = ('click ' if len(action)==2 else 'drag ')+' '.join(map(str,action))
+        if not isinstance(action,str):
+            raise ValueError('return one click, drag or key, or None')
+        cmd = action.strip()
+        if re.fullmatch(r'\w+',cmd) and norm_key(cmd):
+            cmd = 'tap '+cmd
+        if not re.fullmatch(r'(?:click\s+\d+\s+\d+|drag(?:\s+\d+){4}|tap\s+\S+)',cmd,re.I) or (
+                not cmd.lower().startswith('tap') and any(int(n)>999 for n in cmd.split()[1:])):
+            raise ValueError('one click X Y, drag X Y X2 Y2 (0..999) or tap KEY expected')
+        ops = parse_program('ACT: '+cmd)
+        if len(ops)!=1 or ops[0]['op'] not in ('click','drag','tap'):
+            raise ValueError('unrecognized command '+cmd[:80])
+        obj = str.__new__(cls,'Python proposed '+fmt_program(ops))
+        obj.steps, obj.policy, obj.memory = [(ops[0],None)], policy, memory
+        obj.screen_policy, obj.note = True, note[:180] if note and not note.startswith('No output;') else ''
+        return obj
+
     def __new__(cls, plan, grid, board, note):
         steps = []
         for action, expected in plan:
@@ -841,7 +872,7 @@ def _sense_payload(tr, box):
     return meta,b''.join(planes)
 
 
-def _compute(convo, out, settled=None, memory=None, current=None):
+def _compute(convo, out, settled=None, memory=None, current=None, last=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     preview, convo.preview = getattr(convo,'preview',None), None
@@ -865,7 +896,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         tracker = CtlTracker()
         tracker.update(ctl_view(frame),getattr(convo,'observed_t',0.))
         tr = _live_snapshot(tracker,tracker.t)
-    if settled is None and re.search(r'(?m)^(?:install|preview)\s*\(',code):
+    if settled is None and last is None and re.search(r'(?m)^(?:install|preview)\s*\(',code):
         if re.fullmatch(r'install\s*\(\s*control\s*\)',code) and live:
             if not preview or preview[0] is not convo.snapshot:
                 return 'No current preview. Submit def control(s) then install(control).'
@@ -895,6 +926,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 return '\n'.join([f'Dry run only. Would return {line[:120]!r}. No input sent.',*hits,
                                   'Call install(control) alone to submit this exact draft now, or submit a revised one.'])
         return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
+    manual = getattr(convo,'guide',None)=='manual'
     board = settled
     if not convo.board_actions:
         board = grid = None
@@ -902,8 +934,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
     # A plan may use spare Coach time. Per-move repeat jobs have a separate clock.
-    planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
-    deadline = getattr(convo,'deadline',None) if settled is None else None
+    initial = settled is None and last is None
+    planning = initial and (getattr(convo,'repeat_allowed',False) or manual)
+    deadline = getattr(convo,'deadline',None) if initial else None
     sensing = live and re.search(r'\bs\b',code+'\n'+'\n'.join(convo.helpers.values()))
     wall = 17.5 if planning else 5. if sensing else 1.5
     if deadline is not None:
@@ -911,17 +944,18 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
     cpu = min(16,max(1,int(wall-.5))) if planning else 1
-    data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+    prior = raw(prev) if prev else None
+    data = dict(cpu=cpu, manual=manual, last=last, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
                 boundaries=list(convo.reader.boundaries) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
-                diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
-    if settled is None:
+                diff=change_report(prior,frame) if prior is not None else 'No prior frame.')
+    if initial:
         data['scratch'] = convo.scratch
     try:
-        extra = b''
+        extra = prior.tobytes() if manual and last else b''
         if sensing:
             data['senses'],extra = _sense_payload(tr,box or (0,0,*frame.size))
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
@@ -942,9 +976,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
-    if (plan or policy) and not convo.board_actions:
-        return 'No action sent. play/repeat require a settled turns grid. For a discrete move reply MODE: turns with one ACT.'
-    if settled is None and state:
+    if (plan or policy) and not (convo.board_actions or (manual and policy)):
+        return 'No action sent. Use play on a settled board, repeat in turns, or decide for one move.'
+    if initial and state:
         convo.scratch = state.pop()
     if library is not None:
         convo.helpers = library
@@ -952,6 +986,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return 'Policy stopped, no action. '+answer[:500]
     if plan:
         try:
+            if manual:
+                return _GridPlan.screen(plan[0][0],policy,state[0],answer)
             # A ranked key list is a single choice, never a queued macro.
             ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and any(isinstance(k,str) for k in plan[0][0])
             if ranked:
@@ -1324,7 +1360,7 @@ class FlashNextBackend:
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
-                    instruction = ('No grid API here. Fix the computation if needed, then call decide with mode and act '
+                    instruction = ('No grid. Use repeat(choose) for visual feedback or call decide with mode and act '
                                    'using screen coordinates or keys. Nothing sent.')
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 if retry and re.search(r'\brepeat\s*\(',out):
@@ -2809,7 +2845,7 @@ def _mode_guide(track):
     if track == 'live':
         return '\n'.join((LIVE_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
+                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid. For one move call decide. For repeatable visual decisions define choose(last) and call repeat(choose). First last=None. Return one click (x,y), drag (x,y,x2,y2) in 0..999 or key name. After each accepted input settles, choose runs again with a last dict with keys cmd, ack, start_frame, frame. Accepted does not prove success. Compare before_rgb(x,y) with rgb(x,y) and diff_regions() to test the prediction you saved in private mem. Adapt or print evidence and return None to hand back. 1 CPU second per subsequent move.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 
 
@@ -4822,6 +4858,9 @@ class QwenAgent:
             entry['run_frame'] = receipt.get('run_frame')
             if entry['ack'] == 'accepted':
                 entry['start'] = receipt.get('frame')
+                if (self.search_plan and self.search_plan.screen_policy and self.search_plan.entry is entry
+                        and entry['start'] == getattr(obs,'frame',-1)):
+                    self.search_plan.previous = obs.image
             if receipt.get('replaced') and ran:
                 ran['replaced'] = True
         if receipt.get('dropped') and ran:
@@ -5020,6 +5059,8 @@ class QwenAgent:
                         self.search_plan = self.turn_ops = None
                     else:
                         self.search_plan.entry = self.next_entry
+                        if self.search_plan.screen_policy:
+                            self.search_plan.previous = obs.image
                         if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
                             self.search_plan.previous = obs.image
                     self.turn_t = el
@@ -5752,6 +5793,20 @@ class QwenAgent:
         if self.turn_still and last is not None and 0 < el-last <= .201:
             return grid
 
+    @staticmethod
+    def _same_view(image, frame, crop, op):
+        ref = Image.open(io.BytesIO(image)).convert('RGB')
+        if crop: ref,frame = ref.crop(crop),frame.crop(crop)
+        if np.abs(_small(ref)-_small(frame)).mean() >= FROZEN_EPS:
+            return False
+        for key in ('xy','xy2'):
+            if key in op:
+                x,y = (round(v*(d-1)/999) for v,d in zip(op[key],frame.size))
+                box = (x-16,y-16,x+16,y+16)
+                if np.abs(np.asarray(ref.crop(box),np.int16)-np.asarray(frame.crop(box))).mean()>DIFF_EPS:
+                    return False
+        return True
+
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
         plan = self.search_plan
         reason = ''
@@ -5778,6 +5833,46 @@ class QwenAgent:
             if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
                 return True
             reason = 'previous input still active'
+        elif plan.screen_policy:
+            if crop != self.fbox or not self.coach_reply_can_act:
+                reason = 'viewport or scene changed'
+            elif not e:
+                # A long first computation can leave even a discrete screen obsolete.
+                if not self._same_view(plan.previous, frame, crop, self.turn_ops[0]):
+                    reason = 'screen changed during planning'
+            elif self.turn_still < 2 or e.get('start') is None or (getattr(obs,'frame',0) or 0)<=e['start']:
+                if el < self.turn_t + TURN_SETTLE_MAX_S:
+                    return True
+                reason = 'no settled observation after input'
+            elif plan.pending is None:
+                import copy
+                state = copy.copy(self.convo)
+                state.snapshot = (obs.image,plan.previous,crop,None)
+                last = dict(cmd=e['cmd'],ack=e['ack'],start_frame=e['start'],frame=obs.frame)
+                plan.observed = obs.image
+                plan.pending = BACKGROUND_COACH.pool.submit(
+                    _compute,state,'TOOL: python\nrepeat('+plan.policy+')',memory=plan.memory,
+                    current=frame.crop(crop) if crop else frame,last=last)
+                self.search_report = self.search_report[:1]+self.search_report[1:][-10:]
+                self.search_report.append(f"{e['cmd']} accepted f{e['start']} observed f{obs.frame}")
+                return True
+            else:
+                try:
+                    proposal = plan.pending.result()
+                except Exception as exc:
+                    proposal = 'Policy error: '+str(exc)[:200]
+                if not isinstance(proposal,_GridPlan) or not proposal.screen_policy or proposal.policy!=plan.policy:
+                    reason = str(proposal)[:500]
+                else:
+                    op = proposal.steps[0][0]
+                    if proposal.note: self.search_report.append(proposal.note)
+                    self.turn_ops = [op]
+                    if not self._same_view(plan.observed, frame, crop, op):
+                        reason = 'screen changed during computation'
+                    elif op==plan.steps[0][0] and self._same_view(plan.previous,frame,crop,op):
+                        reason = 'same action proposed on unchanged screen'
+                    else:
+                        plan.memory,plan.steps,plan.pending = proposal.memory,proposal.steps,None
         elif e and plan.policy and plan.pending is None and not e.get('sampled'):
             # Key release may precede the final animation frame. Observe once before computing.
             e['sampled'] = True
@@ -5914,7 +6009,7 @@ class QwenAgent:
                     plan.start = cur
         if reason or not self.turn_ops:
             if reason:
-                self.search_report.append('Stopped: '+reason+'. Not sent: '+(fmt_program(self.turn_ops) if self.turn_ops else 'none'))
+                self.search_report.append('Stopped: '+reason.strip()+('. Not sent: '+fmt_program(self.turn_ops) if self.turn_ops else ''))
             self.search_plan = self.turn_ops = None
             self.turn_until = el
 
@@ -5931,8 +6026,9 @@ class QwenAgent:
                 self._install_controller(str(out))
             return
         if isinstance(out,_GridPlan):
-            if not self.convo.board_actions:
-                self.unsent = 'Python plan not sent: no longer on a turns grid.'
+            allowed = self.convo.guide=='manual' if out.screen_policy else self.convo.board_actions
+            if not allowed:
+                self.unsent = 'Python plan not sent: turns observation mode changed.'
                 return
             if self.ctl and self.ctl.on:
                 self.unsent = 'Python plan not sent: controller owns input.'
@@ -5944,6 +6040,7 @@ class QwenAgent:
                 out.previous = self.turn_reference[0]
             self.search_plan = out
             self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
+            if out.screen_policy and out.note: self.search_report.append(out.note)
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
             self.turn_ops = [op for op,_ in out.steps]
             return
