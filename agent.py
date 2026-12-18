@@ -2538,6 +2538,8 @@ def parse_program(text):
                 if not _NUM.match(args[i]):
                     args = args[:i]
                     break
+        if verb in ('hold', 'keys') and args[0] in '0123456789' and len(args[0]) == 1:
+            args[0] = f'ascii{ord(args[0]):02x}'
         nums = [float(a) for a in args if _NUM.match(a)]
         words = [a for a in args if not _NUM.match(a)]
         xy = lambda i=0: (_clamp(int(nums[i]), 0, 999), _clamp(int(nums[i + 1]), 0, 999))
@@ -2641,7 +2643,7 @@ def fmt_program(ops):
         elif k == 'tap':
             out.append(f"tap {o['key']}" + (f" {o['n']}" if o['n'] > 1 else ''))
         elif k == 'hold':
-            ks = '+'.join(o['keys'] + (['Mouse'] if 'left' in o['buttons'] else []))
+            ks = '+'.join(o['keys'] + [{'left':'Mouse','right':'RMB'}[b] for b in o['buttons']])
             s = f"hold {ks}"
             if o['xy']:
                 s += f" {o['xy'][0]} {o['xy'][1]}"
@@ -2736,6 +2738,7 @@ class Compiler:
         self.box = box or (0, 0, W, H)      # the 0-999 grid covers this box (the game area the model sees)
         px, py = pointer if pointer else (W // 2, H // 2)
         self.px, self.py = int(_clamp(px, 0, max(0, W - 1))), int(_clamp(py, 0, max(0, H - 1)))
+        self.sent = 0  # Number of operations represented in the SDK request.
         self.committed_ms = 0               # timed part of the last compiled program (not its open-ended hold)
 
     def pix(self, xy):
@@ -2766,6 +2769,9 @@ class Compiler:
         if o['op'] == 'drag' and t.has('drag'):
             props = t.props('drag')
             (x1, y1), (x2, y2) = self.pix(o['xy']), self.pix(o['xy2'])
+            if {'x', 'y', 'x2', 'y2'} <= props:
+                self.px, self.py = x2, y2
+                return Action('drag', {'x': x1, 'y': y1, 'x2': x2, 'y2': y2})
             if {'x1', 'y1', 'x2', 'y2'} <= props:
                 self.px, self.py = x2, y2
                 return Action('drag', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2})
@@ -2807,6 +2813,7 @@ class Compiler:
         for i, o in enumerate(ops):
             if total >= MAX_PROGRAM_MS or len(steps) >= cap:
                 break
+            self.sent = i + 1
             last = i == len(ops) - 1
             k = o['op']
             if k == 'click':
@@ -2889,16 +2896,23 @@ class Compiler:
         return Action('skip')
 
     def compile(self, ops, use_sequence):
+        self.sent = 0
         if not ops:
             return Action('skip')
-        if len(ops) == 1 or any(o['op'] == 'scroll' for o in ops):
-            target_op = next((o for o in ops if o['op'] == 'scroll'), ops[0])
-            a = self.single(target_op)
+        # A wheel event is a standalone SDK request. Never reorder it ahead of earlier input.
+        end = next((i for i,o in enumerate(ops) if o['op'] == 'scroll'), len(ops))
+        if not end or not use_sequence or not self.t.has('sequence'):
+            action = self.fallback(ops[0])
+            self.sent = int(action.tool != 'skip')
+            return action
+        if end == 1 and ops[0]['op'] != 'drag':  # Keep the existing timed sequence when available.
+            a = self.single(ops[0])
             if a is not None:
+                self.sent = 1
                 return a
-        if use_sequence and self.t.has('sequence'):
-            return self.sequence(ops)
-        return self.fallback(ops[0])
+        if end < len(ops) and ops[end-1]['op'] == 'hold' and ops[end-1]['ms'] is None:
+            ops = ops[:end-1] + [dict(ops[end-1], ms=300)]
+        return self.sequence(ops[:end])
 
 
 # ---- perception scaffolds ------------------------------------------------------------------------------
@@ -4684,6 +4698,15 @@ class QwenAgent:
                     u, v = x * 96 // W, y * 54 // H
                     self.turn_window = np.s_[max(0, v-3):v+4, max(0, u-3):u+4]
         action = comp.compile(ops, self.use_sequence)
+        tail = ops[comp.sent:]
+        if tail:
+            ops = ops[:comp.sent]
+            if turn and self.turn_ops:
+                tail += self.turn_ops
+                self.turn_ops = None
+            note = 'Not sent (SDK program boundary): ' + fmt_program(tail)
+            if note not in (self.unsent or ''):
+                self._missed(note)
         self.last_prog_s = comp.committed_ms / 1000.0
         self.pointer = (comp.px, comp.py)
         cmd = fmt_program(ops) or 'skip'
@@ -4703,6 +4726,8 @@ class QwenAgent:
                         targets.append('outside grid' if None in cell else str(cell))
             if targets:
                 entry['target_cells'] = ' mapped to '+','.join(targets)
+        if tail:
+            entry['unsent'] = fmt_program(tail)
         self.log.append(entry)
         if (turn and ops and ops[0]['op'] in ('click', 'drag')
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
@@ -4831,6 +4856,8 @@ class QwenAgent:
                             f"frame={e.get('run_frame')} observed change={ch}")
                 continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
+            if not receipts and e.get('unsent'):
+                rows[-1] += '; not sent: ' + e['unsent'][:90]
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
 
     def _warnings(self, refused, skey, measured=False):
