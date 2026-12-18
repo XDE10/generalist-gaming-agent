@@ -2233,7 +2233,7 @@ class Controller:
         current = {q: self.focus.get(q) or hits for q, hits in self.last_seen.items()}
         before = self.effect
         self.effect = None
-        if (started and started.get('owner') == self.owner and started.get('single')
+        if (started and started.get('owner') == self.owner and (started.get('single') or started.get('chord'))
                 and tick is not None and started.get('start') == tick):
             queries = {q: current[q] for q in started['queries'] if current.get(q)}
             self.effect = started, frame, box, el, queries
@@ -2259,7 +2259,8 @@ class Controller:
                 if len(matches) == 2:
                     break
             if matches:
-                self.response_note = (f'{stamp:.1f}->{el:.1f}s SDK accepted {sent[:50]!r}. '
+                scope = ' Combined input only; individual effects unknown.' if ran.get('chord') else ''
+                self.response_note = (f'{stamp:.1f}->{el:.1f}s SDK accepted {sent[:50]!r}.{scope} '
                                       + ' '.join(matches)
                                       + ' Matches can differ. If motion was intended but absent, recheck target.')
         old = self.observation
@@ -4799,7 +4800,17 @@ class QwenAgent:
                     held = getattr(obs, 'held', None)
                     keys = {k for p in prog for k in p['keys']}
                     buttons = {b for p in prog for b in p['buttons']}
-                    if held and len(keys) + len(buttons) <= 1:
+                    if held and len(keys) + len(buttons) > 1:
+                        # Only a simultaneous hold, never a union of successive stages.
+                        ops = parse_program(started['cmd'])
+                        p = prog[0]
+                        if (len(ops) == 1 and ops[0]['op'] == 'hold'
+                                and keys == set(ops[0]['keys']) == set(held['keys']) == set(p['keys'])
+                                and buttons == set(ops[0]['buttons']) == set(held['buttons']) == set(p['buttons'])
+                                and (not buttons or list(held.get('pointer') or []) == [p.get('x'), p.get('y')])
+                                and not any(q['keys'] or q['buttons'] for q in prog[1:])):
+                            started['chord'] = True
+                    elif held:
                         # A move is a distinct input. Never attribute a chord to one key.
                         move = started['cmd'].startswith('move ') and held.get('pointer') is not None
                         started['single'] = (set(held['keys']) == keys and set(held['buttons']) == buttons
