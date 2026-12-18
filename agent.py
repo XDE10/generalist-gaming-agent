@@ -2424,7 +2424,7 @@ IMG_SIDE = 1024          # screenshot long side handed to the processor
 FROZEN_EPS = 0.004       # mean |diff| (0..1) under which the screen counts as unchanged
 BIG_CHANGE = 0.22        # scene change (level / game over / menu) -> re-plan
 UNSTICK_AFTER = 6        # frozen replies before scripted probes are interleaved
-GRID_OVERLAY = True      # faint 0-999 axis grid drawn on the screenshot (axis-grid grounding scaffold)
+GRID_OVERLAY = False      # faint 0-999 axis grid drawn on the screenshot (axis-grid grounding scaffold)
 
 _COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom'
 _COMMAND_ROWS = '''; MS = milliseconds):
@@ -2442,7 +2442,7 @@ _COMMAND_ROWS = '''; MS = milliseconds):
   type TEXT               type letters
 Keys: single characters (w a s d r 1 2 ...) or ArrowLeft ArrowRight ArrowUp ArrowDown Space Enter Escape Shift Tab Backspace.'''
 
-COMMANDS = _COMMAND_AXES + '; the faint magenta lines and labels mark every 100 units' + _COMMAND_ROWS + '''
+COMMANDS = _COMMAND_AXES + _COMMAND_ROWS + '''
 Chain commands with ";" to make a short program that runs in order, e.g.
   hold ArrowRight 500; hold ArrowRight+ArrowUp 300; hold ArrowRight
   clicks 480 520 15; click 850 200
@@ -2459,7 +2459,6 @@ How to play well:
 - If a title, menu, pause, level-complete or game-over screen shows, get back into play: click its button (Play, Start, Retry, Continue, OK, Next) or press the key it names (often Enter or Space).
 - Click exactly on the centre of the buttons and targets you see.
 - If recent inputs caused no visible change, do something different.
-- The magenta grid lines are a coordinate aid, not part of the game.
 When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If the cue is absent or the next step depends on a new observation, take one action and look again.
 Reply with ONE line of commands and nothing else.'''
 
