@@ -66,6 +66,7 @@ CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content i
 _COMPUTE_WORKER = r'''
 import ast, sys, json, math, heapq, itertools, collections, dis, traceback, builtins, time
 from types import SimpleNamespace
+import difflib, mmap, copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
 payload = json.loads(sys.stdin.buffer.readline())
 if sys.platform.startswith('linux'):
     import resource, signal
@@ -85,7 +86,6 @@ if sys.platform.startswith('linux'):
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
 if 'pixel_map' in payload:
-    import mmap
     handle,size = payload['pixel_map']
     if sys.platform=='win32':
         pixels = mmap.mmap(-1,size,tagname=handle,access=mmap.ACCESS_READ)
@@ -111,7 +111,6 @@ def emit(*args,sep=' ',end='\n'):
     output += sep.join(map(str,args))+end
     if len(output)>12288:
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
-import copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
 # Project public numerical APIs, not module globals (some reference sys, os or file loaders).
 api = {}
 for mod in (math,cmath,itertools,collections,heapq,bisect,statistics,random,fractions,decimal,numbers,re):
@@ -122,7 +121,6 @@ api['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
     'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
 api['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if not k.startswith('_') and isinstance(v,str)})
 api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
-import difflib
 api['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher,get_close_matches=difflib.get_close_matches)
 api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
 # Report a stalled expansion only if the entire program made just one pop.
@@ -882,7 +880,9 @@ def _sense_payload(tr, box):
 
 def _new_worker(**opts):
     import subprocess
-    return subprocess.Popen([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
+    # Avoid the Windows venv redirector for this isolated stdlib-only child.
+    exe = getattr(sys,'_base_executable',None) if sys.platform=='win32' else None
+    return subprocess.Popen([exe or sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
         stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**opts,
         env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
                  OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1'),
@@ -928,7 +928,7 @@ def _run_worker(data, wall, repeat, pixels=b'', extra=b''):
         fd = getattr(child,'pixel_fd',None)
         mapping = None
         try:
-            if repeat and pixels and data.get('manual'):
+            if repeat and pixels and (data.get('manual') or sys.platform=='win32'):
                 size = len(pixels)+len(extra)
                 try:
                     mapping,handle = _pixel_map(fd,size)
@@ -4625,8 +4625,11 @@ class PlayHistory:
             self.returns.clear()
         # Keep full pictures only in the short observation ring. Store sparse
         # fingerprints for older layouts, including the beginning of the game.
-        view = frame.crop(box) if box else frame
-        small = np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
+        if self.recent and self.recent[-1][2] == jpeg:
+            small = self.recent[-1][1]
+        else:
+            view = frame.crop(box) if box else frame
+            small = np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
         down = tuple(held.get('keys') or ()) + tuple(held.get('buttons') or ())
         status = ('dropped' if receipt.get('dropped') else 'refused' if receipt.get('ok') is False
                   else 'ok' if receipt.get('ok') is True and not receipt.get('notice') else 'unconfirmed')
@@ -4964,7 +4967,9 @@ class QwenAgent:
         if len(recent) >= 2:
             a, b = _jpeg_of(recent[0]), _jpeg_of(recent[-1])
             if a and b and (not repeat or a != b):
-                span = np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a))))
+                before = cached[2] if cached and a == cached[0] else _small(Image.open(io.BytesIO(a)))
+                after = small if repeat and b == obs.image else _small(Image.open(io.BytesIO(b)))
+                span = np.abs(after - before)
                 motion = float(span.mean())
                 if window is not None:
                     local_motion |= np.count_nonzero(span[window] > 0.02) >= 2
@@ -5035,7 +5040,8 @@ class QwenAgent:
             elif submitted['ack'] == 'accepted':
                 self.seq_refusals = 0
 
-        self._update_crop(frame, W, H)
+        if not cached or cached[0] != obs.image:
+            self._update_crop(frame, W, H)
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None)
         boundary = self._live_change(previous, small, delta, el, refused)
@@ -5942,6 +5948,7 @@ class QwenAgent:
         return True
 
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
+        from concurrent.futures import wait
         plan = self.search_plan
         reason = ''
         e = plan.entry
@@ -5960,7 +5967,8 @@ class QwenAgent:
             reason = 'live controller took control'
         elif receipt.get('dropped') or (e and receipt.get('ok') is False):
             reason = 'SDK refused or dropped input'
-        elif plan.policy and plan.pending is not None and not plan.pending.done():
+        elif plan.policy and plan.pending is not None and not plan.pending.done() and (plan.screen_policy or not wait(
+                [plan.pending], timeout=max(0,min(.05,tick_deadline-time.monotonic()-.05))).done):
             return True
         elif frame.size != plan.size or (not plan.policy and len(plan.steps)>1
                 and plan.steps[0][1] is None and self.fbox != crop):
@@ -6003,7 +6011,6 @@ class QwenAgent:
                 plan.observed_frame = obs.frame
                 if not ready:
                     return True
-                from concurrent.futures import wait
                 if not wait([plan.pending],timeout=max(0,min(.10,tick_deadline-time.monotonic()-.02))).done:
                     return True
             if not reason and e:
@@ -6026,7 +6033,10 @@ class QwenAgent:
                         reason = 'same action proposed on unchanged screen'
                     else:
                         plan.memory,plan.steps,plan.pending = proposal.memory,proposal.steps,None
-        elif e and plan.policy and plan.pending is None and not e.get('sampled') and not self.turn_still:
+        elif e and plan.policy and plan.pending is None and not e.get('sampled') and (
+                not self.turn_still or (e.get('tool')=='press_key' and
+                (len(getattr(obs,'frames',()) or ()) < 3 or
+                 any(_jpeg_of(f)!=obs.image for f in obs.frames[-3:])))):
             # Key release may precede the final animation frame. Observe once before computing.
             e['sampled'] = True
             return True
@@ -6117,8 +6127,7 @@ class QwenAgent:
                             if (expected is not None or plan.retried or e.get('tool')!='press_key'
                                     or len(self.convo.reader.tiles)!=known or tick_deadline<=time.monotonic()):
                                 return True
-                            from concurrent.futures import wait
-                            if not wait([plan.pending],timeout=max(0,tick_deadline-time.monotonic())).done:
+                            if not wait([plan.pending],timeout=max(0,tick_deadline-time.monotonic()-.02)).done:
                                 return True
                     self.convo.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
                     reader = self.convo.reader
