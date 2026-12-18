@@ -828,7 +828,7 @@ def _sense_payload(tr, box):
     if not hasattr(_sense_payload,'api'):
         constants = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n'
         _sense_payload.api = constants + '\n'.join(inspect.getsource(fn) for fn in
-            (Blob, ctl_blobs, ctl_motion_mask, _clamp, _near_rgb, lead, CtlState))
+            (Blob, _blob_order, _blob_stats, ctl_blobs, ctl_motion_mask, _clamp, _near_rgb, lead, CtlState))
     b = tr.me()
     meta = dict(api=_sense_payload.api, packages=str(Path(np.__file__).resolve().parent.parent),
                 box=box,t=tr.t,shift=tr.shift,tracks=tr.tracks,
@@ -1652,6 +1652,10 @@ def ctl_view(frame, fbox=None):
     """Keep the most distinct RGB pixel per block, with bounded scratch temporaries."""
     im = frame.crop(fbox) if fbox else frame
     pixels = _np.asarray(im if im.mode=='RGB' else im.convert('RGB'))
+    return _reduce_pixels(pixels)
+
+
+def _reduce_pixels(pixels):
     h, w, _ = pixels.shape
     k = max(1, min(h, w, -(-max(w, h) // CTL_SIDE)))
     if k == 1:
@@ -1677,7 +1681,8 @@ def ctl_view(frame, fbox=None):
             _np.abs(scratch, out=scratch)
             _np.maximum(distance, scratch, out=distance)
     blocks = distance.reshape(H2 // k, k, W2 // k, k).transpose(0, 2, 1, 3).reshape(H2 // k, W2 // k, k * k)
-    by, bx = _np.divmod(blocks.argmax(-1), k)
+    peak = blocks.argmax(-1)
+    by, bx = _np.divmod(peak, k)
     yy = _np.arange(H2 // k)[:, None] * k + by
     xx = _np.arange(W2 // k)[None, :] * k + bx
     return pixels[yy, xx].astype(_np.int16)
@@ -1720,8 +1725,14 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, lab
                         stack.append(nb)
     lb = lab[rows,cols]
     cnt = _np.bincount(lb, minlength=n + 1)
-    ids = _np.flatnonzero(cnt[1:] >= min_n)+1
-    if labeler is not None and ids.size>1:
+    order = _blob_order(cnt,cm,lab,limit,min_n,labeler is not None)
+    return _blob_stats(h,w,lb,xb,yb,cnt,order,img,static)
+
+
+def _blob_order(cnt,cm,lab,limit,min_n,unordered,ids=None):
+    if ids is None:
+        ids = _np.flatnonzero(cnt[1:] >= min_n)+1
+    if unordered and ids.size>1:
         # Recover the original first-visited rank only when a returned tie depends on it.
         sizes = _np.sort(cnt[ids])[::-1][:limit+1]
         if _np.any(sizes[1:]==sizes[:-1]):
@@ -1729,6 +1740,11 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, lab
             on = set(zip(ys.tolist(), xs.tolist()))
             ids = _np.asarray([i for i in dict.fromkeys(lab[pos] for pos in on) if cnt[i]>=min_n])
     order = ids[_np.argsort(-cnt[ids],kind='stable')[:limit]].tolist()
+    return order
+
+
+def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
+    n = len(cnt)-1
     if not order:
         return []
     sx = _np.bincount(lb, weights=xb, minlength=n + 1)
@@ -1750,6 +1766,13 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, lab
            if static is not None and static.shape == (h, w) else None)
     gx, gy = 1000.0 / w, 1000.0 / h
     out = []
+    if len(order)>12:
+        # Avoid hundreds of scalar operations on NumPy objects for busy, multicolour scenes.
+        cnt,sx,sy,x0,y0,x1,y1 = (a.tolist() for a in (cnt,sx,sy,x0,y0,x1,y1))
+        if col is not None:
+            col = [a.tolist() for a in col]
+        if stc is not None:
+            stc = stc.tolist()
     for i in order:
         c = cnt[i]
         rgb = (int(col[0][i] / c), int(col[1][i] / c), int(col[2][i] / c)) if col is not None else (0, 0, 0)
@@ -1937,10 +1960,14 @@ class CtlTracker:
         self.moves += u != (0.0, 0.0)
         h, w = view.shape[:2]
         if self.prev is not None and not scene_change:
-            dx, dy, pk = ctl_scene_shift(self.prev, view, static)
+            # Static from the previous sample is frozen. Objects use the updated mask.
+            shift = _LIVE_DECODE.submit(ctl_scene_shift,self.prev,view,static)
+            objects = self._objects(view)
+            dx, dy, pk = shift.result()
             self.shift = (dx * 1000.0 / w, dy * 1000.0 / h, pk)
         else:
             self.shift = (0.0, 0.0, 0.0)
+            objects = self._objects(view)
         gx, gy, pk = self.shift
         if pk >= CTL_SHIFT_MIN:
             self.ghist.append((u[0], u[1], -gx, -gy, self.u_prev[0], self.u_prev[1]))
@@ -1949,7 +1976,7 @@ class CtlTracker:
                 # (hysteresis: once the camera is seen to follow, a few quiet observations do not undo it)
                 self.follow = (r >= 0.6 and gain >= 2.0) or (self.follow and r >= 0.35)
                 self.follow_known = True
-        self._match(self._objects(view), u)
+        self._match(objects, u)
         self.u_prev = u
 
     def _objects(self, view):
@@ -1960,15 +1987,42 @@ class CtlTracker:
         total = float(h * w)
         order = _np.argsort(-counts, kind='stable')
         out, static = [], self.static_mask()
-        for c in order[:24]:
-            nc = counts[c]
-            if nc < 3:
-                break
-            if nc > 0.2 * total:                   # the background, floors, sky: not one object
-                continue
-            out.extend(b for b in ctl_blobs(code == c, limit=12, min_n=2, img=view, static=static, labeler=getattr(_cv,'connectedComponents',None))
-                       if b.n <= 0.04 * total and b.w <= 300 and b.h <= 300)
-            if len(out) >= 80:
+        colors = [c for c in order[:24] if 3<=counts[c]<=.2*total]
+        if not colors:
+            return []
+        if _cv is None:
+            groups = (ctl_blobs(code==c,limit=12,min_n=2,img=view,static=static) for c in colors)
+        else:
+            # Pack disjoint cell maps side by side with a blank separator. One
+            # connected-component pass, still ranked independently per colour.
+            rank = _np.full(512,-1,_np.int32)
+            rank[colors] = _np.arange(len(colors))
+            group = rank[code]
+            y,x = _np.nonzero(group>=0)
+            width = -(-w//CTL_CELL)+1
+            cm = _np.zeros((-(-h//CTL_CELL),len(colors)*width),_np.uint8)
+            rows,cols = y//CTL_CELL, x//CTL_CELL+group[y,x]*width
+            cm[rows,cols] = 1
+            n,lab = _cv.connectedComponents(cm)
+            labels = lab[rows,cols]
+            cnt = _np.bincount(labels,minlength=n)
+            by_color = [[] for _ in colors]
+            # One representative column per component identifies the colour.
+            owner = _np.empty(n,_np.int32)
+            owner[labels] = group[y,x]
+            for label in (_np.flatnonzero(cnt[1:]>=2)+1).tolist():
+                by_color[owner[label]].append(label)
+            selected,ends = [],[0]
+            for r,ids in enumerate(by_color):
+                if ids:
+                    sl = slice(r*width,(r+1)*width-1)
+                    selected.extend(_blob_order(cnt,cm[:,sl],lab[:,sl],12,2,True,_np.asarray(ids)))
+                ends.append(len(selected))
+            blobs = _blob_stats(h,w,labels,x,y,cnt,selected,view,static)
+            groups = (blobs[a:b] for a,b in zip(ends,ends[1:]))
+        for group_blobs in groups:
+            out.extend(b for b in group_blobs if b.n <= 0.04*total and b.w<=300 and b.h<=300)
+            if len(out)>=80:
                 break
         return out
 
@@ -4424,6 +4478,20 @@ def _history_image(frame,box):
     view = frame.crop(box) if box else frame
     return np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
 
+def _prepare_live(data, box):
+    # Decode the SDK JPEG once. Share full RGB bytes with the reduction before wrapping for PIL.
+    if hasattr(_cv,'IMREAD_COLOR_RGB') and data[:2]==b'\xff\xd8':
+        pixels = _cv.imdecode(np.frombuffer(data,np.uint8),_cv.IMREAD_COLOR_RGB | _cv.IMREAD_IGNORE_ORIENTATION)
+        if pixels is not None:
+            area = pixels
+            if box:
+                x,y,r,b = box
+                area = pixels[y:b,x:r]
+            return _LIVE_DECODE.submit(_reduce_pixels,area), Image.fromarray(pixels)
+    frame = _live_frame(data)
+    return _LIVE_DECODE.submit(ctl_view,frame,box), frame
+
+
 def _live_frame(data):
     im = Image.open(io.BytesIO(data))
     if im.mode != 'RGB': return im.convert('RGB')
@@ -4855,14 +4923,15 @@ class QwenAgent:
             if a and b and a!=b and self.ctl and self.ctl.on:
                 before = _LIVE_DECODE.submit(lambda raw: _small(Image.open(io.BytesIO(raw))), a)
         ready = self.__dict__.pop('_prefetch',None)
-        frame = ready[1].result() if ready and ready[0] is obs.image else _live_frame(obs.image)
+        reduced, frame = (ready[1].result() if ready and ready[0] is obs.image and ready[2]==self.fbox
+                          else (None, _live_frame(obs.image)))
         W = int(info.get('width') or frame.size[0])
         H = int(info.get('height') or frame.size[1])
 
         # Start the pure pixel reduction early. Only consume it for the same crop.
         predicted_box = self.fbox
-        reduced = (_LIVE_DECODE.submit(ctl_view, frame, predicted_box)
-                   if self.ctl and self.ctl.on else None)
+        if reduced is None and self.ctl and self.ctl.on:
+            reduced = _LIVE_DECODE.submit(ctl_view, frame, predicted_box)
         # screen change in the interval that just ended
         crop = (_LIVE_DECODE.submit(content_box,frame) if reduced and CROP and not self.full else None)
         preview = _LIVE_DECODE.submit(_history_image,frame,predicted_box) if reduced else None
@@ -6429,7 +6498,8 @@ class Agent(TwoTierAgent):
         self.steps += 1
         ctl = getattr(self.gemma, 'ctl', None)
         if ctl and ctl.on:
-            self.gemma._prefetch = (obs.image, _LIVE_DECODE.submit(_live_frame, obs.image))
+            box = self.gemma.fbox
+            self.gemma._prefetch = (obs.image, _LIVE_DECODE.submit(_prepare_live,obs.image,box), box)
         scene = Scene(obs.image)
         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
