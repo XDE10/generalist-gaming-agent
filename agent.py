@@ -2619,6 +2619,8 @@ def parse_program(text):
                 if not _NUM.match(args[i]):
                     args = args[:i]
                     break
+        if verb in ('hold', 'keys') and args[0] in '0123456789' and len(args[0]) == 1:
+            args[0] = f'ascii{ord(args[0]):02x}'
         nums = [float(a) for a in args if _NUM.match(a)]
         words = [a for a in args if not _NUM.match(a)]
         xy = lambda i=0: (_clamp(int(nums[i]), 0, 999), _clamp(int(nums[i + 1]), 0, 999))
@@ -2722,7 +2724,7 @@ def fmt_program(ops):
         elif k == 'tap':
             out.append(f"tap {o['key']}" + (f" {o['n']}" if o['n'] > 1 else ''))
         elif k == 'hold':
-            ks = '+'.join(o['keys'] + (['Mouse'] if 'left' in o['buttons'] else []))
+            ks = '+'.join(o['keys'] + [{'left':'Mouse','right':'RMB'}[b] for b in o['buttons']])
             s = f"hold {ks}"
             if o['xy']:
                 s += f" {o['xy'][0]} {o['xy'][1]}"
@@ -2817,6 +2819,7 @@ class Compiler:
         self.box = box or (0, 0, W, H)      # the 0-999 grid covers this box (the game area the model sees)
         px, py = pointer if pointer else (W // 2, H // 2)
         self.px, self.py = int(_clamp(px, 0, max(0, W - 1))), int(_clamp(py, 0, max(0, H - 1)))
+        self.sent = 0  # Number of operations represented in the SDK request.
         self.committed_ms = 0               # timed part of the last compiled program (not its open-ended hold)
 
     def pix(self, xy):
@@ -2847,6 +2850,9 @@ class Compiler:
         if o['op'] == 'drag' and t.has('drag'):
             props = t.props('drag')
             (x1, y1), (x2, y2) = self.pix(o['xy']), self.pix(o['xy2'])
+            if {'x', 'y', 'x2', 'y2'} <= props:
+                self.px, self.py = x2, y2
+                return Action('drag', {'x': x1, 'y': y1, 'x2': x2, 'y2': y2})
             if {'x1', 'y1', 'x2', 'y2'} <= props:
                 self.px, self.py = x2, y2
                 return Action('drag', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2})
@@ -2888,6 +2894,7 @@ class Compiler:
         for i, o in enumerate(ops):
             if total >= MAX_PROGRAM_MS or len(steps) >= cap:
                 break
+            self.sent = i + 1
             last = i == len(ops) - 1
             k = o['op']
             if k == 'click':
@@ -2970,16 +2977,23 @@ class Compiler:
         return Action('skip')
 
     def compile(self, ops, use_sequence):
+        self.sent = 0
         if not ops:
             return Action('skip')
-        if len(ops) == 1 or any(o['op'] == 'scroll' for o in ops):
-            target_op = next((o for o in ops if o['op'] == 'scroll'), ops[0])
-            a = self.single(target_op)
+        # A wheel event is a standalone SDK request. Never reorder it ahead of earlier input.
+        end = next((i for i,o in enumerate(ops) if o['op'] == 'scroll'), len(ops))
+        if not end or not use_sequence or not self.t.has('sequence'):
+            action = self.fallback(ops[0])
+            self.sent = int(action.tool != 'skip')
+            return action
+        if end == 1 and ops[0]['op'] != 'drag':  # Keep the existing timed sequence when available.
+            a = self.single(ops[0])
             if a is not None:
+                self.sent = 1
                 return a
-        if use_sequence and self.t.has('sequence'):
-            return self.sequence(ops)
-        return self.fallback(ops[0])
+        if end < len(ops) and ops[end-1]['op'] == 'hold' and ops[end-1]['ms'] is None:
+            ops = ops[:end-1] + [dict(ops[end-1], ms=300)]
+        return self.sequence(ops[:end])
 
 
 # ---- perception scaffolds ------------------------------------------------------------------------------
@@ -4407,8 +4421,7 @@ class QwenAgent:
         self.pointer = None
         self.use_sequence = True
         self.seq_refusals = 0
-        self.last_tool = None
-        self.noop = {}                      # screen_key -> set of commands that changed nothing there
+        self.noop = {}                      # screen_key -> commands with low visual change
         self.unstick_i = 0
         self.last_action = 'none'
         self.thought_s = 0.0
@@ -4532,15 +4545,16 @@ class QwenAgent:
         skey = _screen_key(small)
 
         refused = _refusal(getattr(obs, 'last_action', None))
-        if refused and self.last_tool == 'sequence':
-            self.seq_refusals += 1
-            if self.seq_refusals >= 3:
-                self.use_sequence = False      # harness keeps refusing programs: degrade to single tools
-        elif self.last_tool == 'sequence':
-            self.seq_refusals = 0
+        submitted = self.run_entry if self.run_entry is not ran else None
+        if submitted and submitted['tool'] == 'sequence':
+            if submitted['ack'] == 'refused':
+                self.seq_refusals += 1
+                if self.seq_refusals >= 3:
+                    self.use_sequence = False
+            elif submitted['ack'] == 'accepted':
+                self.seq_refusals = 0
 
         self._update_crop(frame, W, H)
-        submitted = self.run_entry if self.run_entry is not ran else None
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None)
         boundary = self._live_change(previous, small, delta, el, refused)
@@ -4571,6 +4585,8 @@ class QwenAgent:
             self.unstick_i += 1
             return self._send(ops, W, H, el, None), 1.0
 
+        if self.turn_hold or (self.ctl and self.ctl.on):
+            self.frozen = 0  # Only count consecutive Actor decision windows.
         since = None if self.plan_t is None else el - self.plan_t
         need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
                                                else T('PLAN_EVERY_S'))
@@ -4625,7 +4641,7 @@ class QwenAgent:
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
         if need_plan or self.ctl_handoff:
-            self._request_coach(info, el, refused)
+            self._request_coach(info, el, refused, frame)
 
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
@@ -4637,7 +4653,7 @@ class QwenAgent:
             if res is not None:
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
-            self._request_coach(info, el, refused)
+            self._request_coach(info, el, refused, frame)
 
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -4780,9 +4796,17 @@ class QwenAgent:
                     u, v = x * 96 // W, y * 54 // H
                     self.turn_window = np.s_[max(0, v-3):v+4, max(0, u-3):u+4]
         action = comp.compile(ops, self.use_sequence)
+        tail = ops[comp.sent:]
+        if tail:
+            ops = ops[:comp.sent]
+            if turn and self.turn_ops:
+                tail += self.turn_ops
+                self.turn_ops = None
+            note = 'Not sent (SDK program boundary): ' + fmt_program(tail)
+            if note not in (self.unsent or ''):
+                self._missed(note)
         self.last_prog_s = comp.committed_ms / 1000.0
         self.pointer = (comp.px, comp.py)
-        self.last_tool = action.tool
         cmd = fmt_program(ops) or 'skip'
         self.last_action = f'[{self.mode}] {cmd}'
         entry = {'t': el, 'cmd': cmd, 'tool': action.tool, 'change': None, 'active': 0.0, 'key': skey if ops else None,
@@ -4809,6 +4833,8 @@ class QwenAgent:
                         targets.append('outside grid' if None in cell else str(cell))
             if targets:
                 entry['target_cells'] = ' mapped to '+','.join(targets)
+        if tail:
+            entry['unsent'] = fmt_program(tail)
         self.log.append(entry)
         if (turn and ops and ops[0]['op'] in ('click', 'drag')
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
@@ -4886,8 +4912,9 @@ class QwenAgent:
                                (elapsed < COMMIT_MAX_S and tick < item['starts'][-1]))
 
     def _finish(self, e):
-        """A program was replaced: if the screen never moved while it ran, remember it did nothing here."""
-        if e is not None and e['key'] and e['change'] is not None and e['active'] < FROZEN_EPS:
+        """Remember low visible change only for acknowledged, uninterrupted Actor input."""
+        if (e and e.get('ops') and e['key'] and e.get('ack') == 'accepted' and not e.get('replaced')
+                and e['change'] is not None and e['active'] < FROZEN_EPS):
             self.noop.setdefault(e['key'], set()).add(e['cmd'])
 
     def _last_good(self):
@@ -4991,22 +5018,23 @@ class QwenAgent:
                             f"frame={e.get('start')} observed change={ch}")
                 continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
+            if not receipts and e.get('unsent'):
+                rows[-1] += '; not sent: ' + e['unsent'][:90]
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
 
     def _warnings(self, refused, skey, measured=False):
         w = []
         if refused:
             w.append(f'The game refused your previous input: {refused}')
-        if measured:
+        if measured or self.turn_hold or (self.ctl and self.ctl.on):
             return '\n'.join(w)
         if self.frozen >= 3:
-            w.append(f'The screen has not changed for {self.frozen} replies: your inputs are not working. '
-                     'Try something different (click a visible button, Enter, Space, other keys).')
+            w.append(f'Little visible change over {self.frozen} Actor decisions. Check progress or counters.')
         if self._looping():
-            w.append('You repeated the same input 4 times with almost no effect. Change it.')
+            w.append('Same command 4 times with little visible change. Check its effect.')
         dead = sorted(self.noop.get(skey, ()))[:5]
         if dead:
-            w.append('On this screen these inputs did nothing: ' + ' | '.join(d[:60] for d in dead))
+            w.append('Previously little visible change here after: ' + ' | '.join(d[:60] for d in dead))
         return '\n'.join(w)
 
     def _time(self, info, el):
@@ -5024,27 +5052,25 @@ class QwenAgent:
         text.append('The screenshot is NOW. Your commands:')
         return '\n'.join(text)
 
-    def _request_coach(self, info, el, refused):
+    def _request_coach(self, info, el, refused, frame=None):
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
             if (600-el if remaining is None else float(remaining)) <= 5:
                 return
             self.coach_reply_can_act = True
-            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
+            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
             self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
 
-    def _plan_request(self, info, el, refused):
+    def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
-        imgs = self._plan_images(el)
+        imgs = self._plan_images(el, frame)
         now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
-        if self.convo.turns:
-            imgs = imgs[-2:]      # earlier screenshots are already in the conversation
         text = ([] if self.convo.turns else [self._brief(info)]) + [self._time(info, el)]
         if self.convo.turns:
             pass                  # the conversation holds the coach's earlier replies
@@ -5692,7 +5718,7 @@ class QwenAgent:
             self.ctl_prev, self.ctl_cur = self.ctl_cur, (self.ctl_vnow if self.ctl_vnow is not None
                                                         else ctl_view(frame, self.fbox))
             c.still = c.still + 1 if ctl_still(self.ctl_cur, self.ctl_prev) else 0
-            self.frozen, self.win_active = c.still, 0.0
+            self.win_active = 0.0
             if c.still >= CTL_STILL:
                 why = 'frozen screen'
         if not why:
@@ -5766,6 +5792,7 @@ class QwenAgent:
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
             c.frozen_frame = None
+            c.last, c.last_t = '', el  # The previous hold and inactivity window ended at pause.
         c.on, c.renewed, c.errors = True, el, 0
 
     def _missed(self, note):
@@ -5845,7 +5872,7 @@ class QwenAgent:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
 
-    def _plan_images(self, el):
+    def _plan_images(self, el, frame=None):
         """Frames ~8 s and ~3 s ago and now, all cut to the CURRENT game area, so every image (and the
         coordinates in the coach's notes) share one frame of reference with the actor's screenshot."""
         frames = list(self.frames)
@@ -5858,9 +5885,16 @@ class QwenAgent:
                 chosen.append(older[-1])
         if before and before[0] < now[0]:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
-        frame = Image.open(io.BytesIO(now[1])).convert('RGB')
+        if self.convo.turns:
+            chosen = chosen[-1:]  # Discard redundant history before decoding it.
+        if frame is None:
+            frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
-        self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
+        if self.ctl and self.ctl.on:
+            # An active controller owns this request. Re-detect on the first non-controller frame.
+            self.plan_grid = self.board_cache = None
+        else:
+            self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
         before, self.ordinary_before = self.ordinary_before, None
         entries = self.turn_experience.pending
         if (before and self.turn_hold and self.plan_grid and before[2]==self.fbox and entries
