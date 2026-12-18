@@ -366,12 +366,16 @@ def globals_used(code):
     return names
 try:
     old = {}
+    imports = []
+    provided = {**safe, **ns}
+    exports = {key:vars(mod).copy() for key,mod in api.items()}
     for key,source in payload['helpers'].items():
         try:
             tree = ast.parse(source)
             validate(tree)
             exec(compile(tree,'retained','exec'), ns)
-            old[key] = source
+            imports.extend(tree.body[:-1])
+            old[key] = tree.body[-1]
         except Exception as exc:
             emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
     restored = {key:ns[key] for key in old}
@@ -394,7 +398,22 @@ try:
         emit('Only one deque pop overall. If no solution, check successors and action format.')
     if 'result' in ns:
         emit(ns['result'])
-    imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
+    # Restore only individual aliases that still refer to the sandbox export.
+    imports.extend(n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)))
+    bindings = {}
+    for node in imports:
+        for alias in node.names:
+            key = alias.asname or alias.name
+            if isinstance(node,ast.Import):
+                expected = api.get(alias.name)
+                single = ast.Import(names=[alias])
+            else:
+                if node.level: continue
+                expected = exports.get(node.module,{}).get(alias.name)
+                single = ast.ImportFrom(module=node.module,names=[alias],level=0)
+            if expected is not None and ns.get(key) is expected:
+                bindings[key] = single
+    available = {k for k,v in provided.items() if ns.get(k,safe.get(k)) is v}
     saved = {}
     literals = {}
     for stmt in tree.body:
@@ -421,11 +440,13 @@ try:
                         literals[key] = ast.parse(value,mode='eval').body
                 except (SyntaxError,ValueError,TypeError,RecursionError):
                     pass
+    # A later exception may leave either the new or the restored definition live.
+    candidates = {k:fn for k,fn in old.items() if ns.get(k) is restored[k]}
     for fn in tree.body:
-        if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
-            continue
-        if failure and (fn.name in old or getattr(ns[fn.name],'__code__',None) is None
-                        or ns[fn.name].__code__.co_firstlineno != fn.lineno):
+        if not isinstance(fn,ast.FunctionDef): continue
+        value = ns.get(fn.name)
+        if (type(value) is not type(emit) or value.__name__!=fn.name
+                or value.__code__.co_filename!='compute' or value.__code__.co_firstlineno!=fn.lineno):
             continue
         if fn.name in safe or fn.name in reserved or len(fn.name)>48:
             emit('Not retained: reserved or long name',fn.name)
@@ -433,35 +454,40 @@ try:
         if not standalone(fn,literals):
             emit('Ran this turn only:',fn.name)
             continue
+        candidates[fn.name] = fn
+    library = {}
+    for fn in candidates.values():
         used = globals_used(compile(ast.unparse(fn),'fn','exec'))
         # Bind only referenced constant literals, never a board or a computed plan.
-        for key in sorted(used & literals.keys()):
+        for key in sorted(used & literals.keys()) if fn is not old.get(fn.name) else ():
             if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
                 fn.args.kw_defaults.append(literals[key])
         used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
-        deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
+        deps = [bindings[k] for k in sorted(used & bindings.keys())]
         source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
-        saved[fn.name] = source
-    library = {**old,**saved}
+        library[fn.name] = source
+        if fn is not old.get(fn.name):
+            saved[fn.name] = source
     while True:
         invalid, links = {}, {}
         for name,src in library.items():
             code = compile(src,'fn','exec')
             local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
-            required = globals_used(code)-local-safe.keys()-reserved
+            required = globals_used(code)-local-available
             links[name] = required & library.keys()
             missing = required-library.keys()
             if missing:
                 invalid[name] = sorted(missing)
         if not invalid: break
         for name,missing in invalid.items():
-            if name in old and library[name]!=old[name]:
-                library[name] = old[name]
-                emit('Keeping prior definition of',name)
-            else:
-                del library[name]
+            del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
+    for key in old.keys()-candidates.keys():
+        emit('Not retained: replaced or removed',key)
+    if failure:
+        for key in saved.keys() & old.keys() & library.keys():
+            emit('Retained new definition of',key)
     if len(library)>16 or sum(map(len,library.values()))>49152:
         # Pack complete dependency groups. Keep execution order and bound cyclic graphs.
         keep = set()
