@@ -2227,8 +2227,27 @@ class Controller:
         self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
 
-    def measure(self, frame, box, el, held, command):
+    def measure(self, frame, box, el, held, command, ack=None):
         # Only compare consecutive live decisions by this controller in the same viewport.
+        if (ack == 'accepted' and self.observation and self.observation[1] == box
+                and self.observation[0].size == frame.size and 0 < el - self.observation[2] <= 0.5):
+            prev, _, stamp, queries, _, sent = self.observation
+            left, top, right, bottom = box or (0, 0, *frame.size)
+            for key, hits in queries.items():
+                now = (self.focus or self.last_seen).get(key)
+                if not sent or key[0] not in ('find', 'me') or not hits or not now:
+                    continue
+                a, z = hits[0], now[0]
+                sites = {(round(left + _clamp(a.x+i*a.w/3,0,999)*(right-left-1)/999),
+                          round(top + _clamp(a.y+j*a.h/3,0,999)*(bottom-top-1)/999))
+                         for i in (-1,0,1) for j in (-1,0,1)}
+                changed = sum(max(abs(v-w) for v,w in zip(prev.getpixel(p), frame.getpixel(p))) > CTL_TOL
+                              for p in sites)
+                self.response_note = (f'{stamp:.1f}->{el:.1f}s SDK accepted {sent[:50]!r}. '
+                                      f'{key} first match ({a.x},{a.y})->({z.x},{z.y}); '
+                                      f'{changed}/{len(sites)} old sites changed. '
+                                      'Matches can differ. If motion was intended but absent, recheck target.')
+                break
         old = self.observation
         self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command
         if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
@@ -2299,6 +2318,8 @@ class Controller:
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
+        if getattr(self, 'response_note', ''):
+            out.append(self.response_note)
         if self.on and self.blind():
             out.append('30 identical commands with zero recorded blob hits. Check actual progress; repair targeting if stuck.')
         if self.trace:
@@ -4432,6 +4453,22 @@ class QwenAgent:
         prog = getattr(obs, 'program', None) or []
         self.ctl_tail_pending = (len(prog) > 2 and prog[-2]['keys'] and not any(p['buttons'] for p in prog)
                                  and prog[-2]['start_frame'] > (getattr(obs, 'frame', None) or receipt.get('frame') or 0))
+        self.macro_wait = False
+        for item in ((ran, self.run_entry) if ran is not self.run_entry else (ran,)):
+            if not item or 'starts' not in item or item.get('ack') != 'accepted' or item.get('run_frame') is None:
+                continue
+            replaced = item.get('replaced')
+            end = self.run_entry.get('run_frame') if replaced else getattr(obs, 'frame', None)
+            if end is None:
+                continue
+            elapsed = (end - item['run_frame']) * 50
+            n = sum(t < elapsed for t in item['starts'])
+            if replaced or (n and not (ran and ran.get('replaced'))):
+                self.macro_note = (f"SDK macro {item['t']:.1f}s {item['cmd'][:110]}: {n}/{len(item['starts'])} "
+                                   f"key/button stages had time by frame {end}; "
+                                   + ('replaced, rest unsent.' if replaced else 'game effects unverified.'))
+            if item is self.run_entry and item['source'] == 'Controller':
+                self.macro_wait = elapsed < item['commit'] * 1000
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
         self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
@@ -4532,10 +4569,14 @@ class QwenAgent:
 
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
+            calls = self.ctl.n
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
-            if res and self.ctl and self.ctl.on and not self.ctl.errors:
+            if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
                 c = self.ctl
-                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0])
+                last = self.run_entry
+                ack = (last.get('ack') if last and c.observation and last['t'] == c.observation[2]
+                       and last.get('run_frame') is not None and last['run_frame'] < getattr(obs, 'frame', 0) else None)
+                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ack)
             if res is not None:
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
@@ -4692,6 +4733,14 @@ class QwenAgent:
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
         entry['source'] = ('Python' if self.search_plan is not None else 'Coach' if turn else
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
+        if len(ops) > 1 and action.tool == 'sequence':
+            starts, ms = [], 0
+            for step in action.params['steps']:
+                if step.get('keys') or step.get('buttons'):
+                    starts.append(ms)
+                ms += step.get('duration_ms', 0)
+            if starts:
+                entry['starts'] = starts
         if turn and self.plan_grid:
             targets = []
             for op in ops:
@@ -5501,6 +5550,9 @@ class QwenAgent:
             if c.still >= CTL_STILL:
                 why = 'frozen screen'
         if not why:
+            if getattr(self, 'macro_wait', False) and self.run_entry['t'] == c.last_t:
+                self.last_action = '[ctl] (commit) ' + c.last
+                return Action('skip'), 0.0
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
             self.mode = 'ctl'
             if fail:
@@ -5634,6 +5686,8 @@ class QwenAgent:
         except Exception as e:
             print('ctl palette error:', repr(e)[:160])
         if self.ctl is not None:
+            if getattr(self, 'macro_note', ''):
+                parts.append(self.macro_note)
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
             parts.append('CONTROLLER: none')
