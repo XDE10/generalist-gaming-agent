@@ -1961,8 +1961,7 @@ def _reduce_pixels(pixels):
     sample = pixels[::2 * k, ::2 * k].reshape(-1, 3).astype(_np.int16)
     q = sample >> 4
     code = (q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2]
-    vals, counts = _np.unique(code, return_counts=True)
-    bg = sample[code == vals[counts.argmax()]].mean(0).astype(_np.int16)
+    bg = sample[code == _np.bincount(code).argmax()].mean(0).astype(_np.int16)
     if _cv is not None:
         # Exact L-infinity distance on bytes, with the same row-major tie-break.
         r,g,b = _cv.split(_cv.absdiff(pixels, tuple(map(int,bg))))
@@ -1977,7 +1976,8 @@ def _reduce_pixels(pixels):
             _np.abs(scratch, out=scratch)
             _np.maximum(distance, scratch, out=distance)
     blocks = distance.reshape(H2 // k, k, W2 // k, k).transpose(0, 2, 1, 3).reshape(H2 // k, W2 // k, k * k)
-    peak = blocks.argmax(-1)
+    peak = (_cv.reduceArgMax(blocks.reshape(-1, k*k), axis=1).reshape(blocks.shape[:2])
+            if hasattr(_cv, 'reduceArgMax') else blocks.argmax(-1))
     by, bx = _np.divmod(peak, k)
     yy = _np.arange(H2 // k)[:, None] * k + by
     xx = _np.arange(W2 // k)[None, :] * k + bx
@@ -5209,7 +5209,7 @@ class QwenAgent:
         self.convo = CoachConvo()
         self.search_plan = None
         self.search_report = []
-        self.repeat_frame = None
+        self.repeat_frame = self.live_frame = None
         self.ordinary_before = None
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -5283,21 +5283,23 @@ class QwenAgent:
 
         # Reuse only identical encoded observations. Keep all SDK and motion checks.
         repeat = self.search_plan and self.search_plan.policy
-        cached = self.repeat_frame if repeat else None
+        live = not repeat and self.ctl and self.ctl.on
+        cached = self.repeat_frame if repeat else self.live_frame if live else None
         recent = getattr(obs, 'frames', None) or ()
         pair = len(recent)>=2
         before = None
         if pair:
             a,b = _jpeg_of(recent[0]),_jpeg_of(recent[-1])
-            if a and b and a!=b and (repeat or (self.ctl and self.ctl.on)) and (not cached or a!=cached[0]):
+            if a and b and a!=b and a!=obs.image and (repeat or live) and (not cached or a!=cached[0]):
                 before = _LIVE_DECODE.submit(lambda raw: _small(Image.open(io.BytesIO(raw))), a)
-        ready = self.__dict__.pop('_prefetch',None)
         preview = reduced = small = None
         if cached and cached[0] == obs.image:
-            _,frame,small = cached
+            frame,small = cached[1:3]
+            if live and cached[3] == self.fbox:
+                reduced = cached[4]
         else:
-            if ready and ready[0] is obs.image and ready[2]==self.fbox:
-                reduced, frame = ready[1].result()
+            if live:
+                reduced, frame = _prepare_live(obs.image,self.fbox)
             else:
                 frame = _live_frame(obs.image)
             plan = self.search_plan
@@ -5319,11 +5321,19 @@ class QwenAgent:
         if reduced is None and self.ctl and self.ctl.on:
             reduced = _LIVE_DECODE.submit(ctl_view, frame, predicted_box)
         # screen change in the interval that just ended
-        crop = (_LIVE_DECODE.submit(content_box,frame) if reduced and CROP and not self.full else None)
-        history_preview = _LIVE_DECODE.submit(_history_image,frame,predicted_box) if reduced else None
+        crop = None
+        if reduced and CROP and not self.full:
+            crop = cached[5] if live and cached and frame is cached[1] else None
+            if crop is None:
+                crop = _LIVE_DECODE.submit(content_box,frame)
+        last_view = self.play.recent[-1] if self.play.recent else None
+        reuse = last_view and last_view[4] == predicted_box and last_view[2] == obs.image
+        history_preview = _LIVE_DECODE.submit(_history_image,frame,predicted_box) if reduced and not reuse else None
         if small is None:
             small = _small(frame)
         self.repeat_frame = (obs.image,frame,small) if repeat else None
+        # Reuse pixels only. Motion, receipts, crop votes and tracking still advance every tick.
+        self.live_frame = (obs.image,frame,small,predicted_box,reduced,crop) if live else None
         diff = None if self.prev_small is None else np.abs(small - self.prev_small)
         delta = 1.0 if diff is None else float(diff.mean())
         window = self.turn_window if self.turn_hold else None
@@ -5331,8 +5341,10 @@ class QwenAgent:
         motion = 0.0
         if pair:
             if a and b and a!=b:
-                first = cached[2] if cached and a == cached[0] else before.result() if before else _small(Image.open(io.BytesIO(a)))
-                last = small if b==obs.image else _small(Image.open(io.BytesIO(b)))
+                first = (small if a == obs.image else cached[2] if cached and a == cached[0]
+                         else before.result() if before else _small(Image.open(io.BytesIO(a))))
+                last = (small if b == obs.image else cached[2] if cached and b == cached[0]
+                        else _small(Image.open(io.BytesIO(b))))
                 span = np.abs(last-first)
                 motion = float(span.mean())
                 if window is not None:
@@ -5404,7 +5416,7 @@ class QwenAgent:
             elif submitted['ack'] == 'accepted':
                 self.seq_refusals = 0
 
-        if not cached or cached[0] != obs.image:
+        if live or not cached or cached[0] != obs.image:
             self._update_crop(frame, W, H, crop)
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None,history_preview if predicted_box==self.fbox else None)
@@ -6994,7 +7006,35 @@ MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, though
 import time
 from o1_actions import starter_options
 from o1_agent import START_PATIENCE_S, STATIC_DISTANCE, TwoTierAgent
-from o1_perception import Scene
+from o1_perception import Scene, GRID as _MENU_SIZE
+from collections import Counter as _MenuCounts
+
+
+class _MenuScene(Scene):
+    # The menu uses the JPEG decoder's scaled IDCT, not a resize of full RGB.
+    # Keep Scene's bucket order (including ties) and create RGB tuples only for
+    # probes that need them. The normal live path just compares layouts.
+    _palette = [(i >> 6, i >> 3 & 7, i & 7) for i in range(512)]
+
+    def __init__(self, jpeg):
+        with Image.open(io.BytesIO(jpeg)) as im:
+            im.draft('RGB', tuple(n*4 for n in _MENU_SIZE))
+            rgb = im if im.mode == 'RGB' else im.convert('RGB')
+            self._thumb = rgb.resize(_MENU_SIZE, Image.NEAREST)
+        r,g,b = np.asarray(self._thumb, dtype=np.uint16).reshape(-1,3).T
+        codes = (r >> 5)*64 + (g >> 5)*8 + (b >> 5)
+        self.buckets = list(map(self._palette.__getitem__, codes.tolist()))
+        self._counts = _MenuCounts(self.buckets)
+        self.background = self._counts.most_common(1)[0][0]
+        coarse = (r >> 6)*16 + (g >> 6)*4 + (b >> 6)
+        counts = np.bincount(coarse)
+        self._signature = {(i >> 4, i >> 2 & 3, i & 3): int(counts[i])/len(codes)
+                           for i in dict.fromkeys(coarse.tolist())}
+        self._salient = self._colours = self._ink = None
+
+    @property
+    def pixels(self):
+        return list(self._thumb.getdata())
 
 
 class _NoPicker:   # TwoTierAgent calls new_game() on its picker; Gemma decides in step() instead
@@ -7014,6 +7054,7 @@ class Agent(TwoTierAgent):
 
     def _new_game(self, info):
         super()._new_game(info)
+        self._scene_jpeg = None
         if getattr(self, 'gemma', None) is not None:
             if hasattr(self.gemma, 'reset_game'):
                 self.gemma.reset_game()
@@ -7029,16 +7070,23 @@ class Agent(TwoTierAgent):
         self.last_elapsed = obs.elapsed_s
         self.steps += 1
         ctl = getattr(self.gemma, 'ctl', None)
-        if ctl and ctl.on:
-            box = self.gemma.fbox
-            self.gemma._prefetch = (obs.image, _LIVE_DECODE.submit(_prepare_live,obs.image,box), box)
-        scene = Scene(obs.image)
+        # Menu state cannot issue probes during control. Overlap its distinct JPEG
+        # draft with full-resolution perception, then commit both on this tick.
+        playing = bool(ctl and ctl.on)
+        scene = self.last_scene if getattr(self, '_scene_jpeg', None) == obs.image else None
+        if playing:
+            pending = _LIVE_DECODE.submit(_MenuScene,obs.image) if scene is None else None
+            action = self.gemma.step(obs, tools)
+            if pending:
+                scene = pending.result()
+        elif scene is None:
+            scene = Scene(obs.image)
+        self._scene_jpeg = obs.image
         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
         self.last_scene = scene
         self._menu_state(obs, scene)
-        ctl = getattr(self.gemma, 'ctl', None)
-        if (self.on_menu and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
+        if (self.on_menu and not playing and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
                 and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
             option = self._start_candidate(obs)
             if option is not None:
@@ -7048,7 +7096,8 @@ class Agent(TwoTierAgent):
             if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
                 self.step_s = time.time() - began
                 return Action('skip')            # between two candidates: let the last one take effect
-        action = self.gemma.step(obs, tools)
+        if not playing:
+            action = self.gemma.step(obs, tools)
         self.previous = self.gemma.last_action
         self.step_s = time.time() - began
         return action
