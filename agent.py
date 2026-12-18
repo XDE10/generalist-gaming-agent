@@ -2914,6 +2914,17 @@ For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
 Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
+When search revisits states, cache pure values INSIDE choose for this move only. Include depth and all changing state in immutable keys. Never cache observations, random samples or side effects. Example after learning legal, advance and evaluate (immutable states, deterministic transitions):
+def choose(b):
+    from functools import lru_cache
+    @lru_cache(4096)
+    def value(state, depth):
+        if depth <= 0: return evaluate(state)
+        moves = list(legal(state))
+        return max(value(advance(state,a),depth-1) for a in moves) if moves else evaluate(state)
+    root = tuple(map(tuple,b))
+    return max(legal(root), key=lambda a: value(advance(root,a),1), default=None)
+repeat(choose)
 For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
@@ -4948,10 +4959,21 @@ class QwenAgent:
         # Reuse only identical encoded observations. Keep all SDK and motion checks.
         repeat = self.search_plan and self.search_plan.policy
         cached = self.repeat_frame if repeat else None
+        preview = None
         if cached and cached[0] == obs.image:
             _,frame,small = cached
         else:
             frame = Image.open(io.BytesIO(obs.image)).convert('RGB')
+            plan = self.search_plan
+            entry = plan.entry if repeat and not plan.screen_policy else None
+            held = getattr(obs,'held',None) or {}
+            if (entry and entry.get('sampled') and entry.get('tool')=='press_key'
+                    and plan.pending is None and plan.steps[0][1] is None
+                    and self.plan_grid and frame.size==plan.size
+                    and entry.get('ack')=='accepted' and not receipt.get('dropped')
+                    and not getattr(obs,'program_left_s',0) and not held.get('keys') and not held.get('buttons')):
+                state = self._policy_snapshot(plan,obs.image,self.turn_reference[1])
+                preview = BACKGROUND_COACH.pool.submit(self._preview_grid,state,plan,frame)
             small = _small(frame)
         self.repeat_frame = (obs.image,frame,small) if repeat else None
         W = int(info.get('width') or frame.size[0])
@@ -5114,7 +5136,10 @@ class QwenAgent:
                 if early_grid is None:
                     self.mode = 'turn-wait'
                     return Action('skip'), 0.0
-            if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid):
+            if preview is not None and self.search_plan is not plan:
+                preview.cancel()
+                preview = None
+            if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid, preview):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -5947,7 +5972,35 @@ class QwenAgent:
                     return False
         return True
 
-    def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
+    def _policy_snapshot(self, plan, image, crop):
+        import copy
+        state = copy.copy(self.convo)
+        state.reader = copy.copy(self.convo.reader)
+        for name in ('tiles','history','moves','boundaries'):
+            setattr(state.reader,name,getattr(state.reader,name).copy())
+        state.snapshot = (image,plan.previous,crop,self.plan_grid)
+        return state
+
+    @staticmethod
+    def _next_policy(state, plan, cur, current, expected):
+        state.reader.record(plan.entry['cmd'],plan.start,cur,state.snapshot[-1],expected)
+        return BACKGROUND_COACH.pool.submit(
+            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
+
+    def _preview_grid(self, state, plan, frame):
+        # Work only on a detached reader. The foreground still owns all SDK checks.
+        _,_,crop,grid = state.snapshot
+        if isinstance(grid,_GutterGrid) and not grid.visible(frame):
+            return
+        known = len(state.reader.tiles)
+        current = frame.crop(crop) if crop else frame
+        cur = state.reader.read(current,grid)
+        if cur is None or len(state.reader.tiles)!=known or cur==plan.start:
+            return
+        job = self._next_policy(state,plan,cur,current,None)
+        return current,cur,job
+
+    def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None, preview=None):
         from concurrent.futures import wait
         plan = self.search_plan
         reason = ''
@@ -6046,7 +6099,8 @@ class QwenAgent:
             # The ordinary crop can grow by a few pixels. Recheck the physical
             # grid in the original viewport used to compile the whole plan.
             grid = early_grid or self.plan_grid
-            if early_grid is None and not (plan.policy and isinstance(grid,_GutterGrid) and grid.visible(frame)):
+            ahead = preview.result() if preview is not None and not preview.cancel() else None
+            if early_grid is None and not (plan.policy and isinstance(grid,_GutterGrid) and (ahead or grid.visible(frame))):
                 grid,_ = _board(frame,crop,self.board_cache,self.desc)
             # During a slide the tiles can briefly cover the gutters. Never
             # act on the cached matrix; wait for a readable current frame.
@@ -6057,8 +6111,11 @@ class QwenAgent:
                 reason = 'grid changed or lost'
             else:
                 known = len(self.convo.reader.tiles)
-                current = frame.crop(crop) if crop else frame
-                cur = self.convo.reader.read(current, self.plan_grid if plan.policy else grid)
+                if ahead:
+                    current,cur,job = ahead
+                else:
+                    current = frame.crop(crop) if crop else frame
+                    cur = self.convo.reader.read(current, self.plan_grid if plan.policy else grid)
                 if cur is None:
                     reason = 'visual ID budget exhausted'
                 elif not e:
@@ -6109,19 +6166,10 @@ class QwenAgent:
                         if plan.pending is not None and plan.retried:
                             reason = 'board kept changing during calculation'
                         else:
-                            import copy
                             plan.retried = plan.pending is not None
                             plan.observed = cur
-                            # Never commit a provisional outcome to history until rechecked.
-                            state = copy.copy(self.convo)
-                            state.reader = copy.copy(self.convo.reader)
-                            state.reader.history = state.reader.history.copy()
-                            state.reader.moves = state.reader.moves.copy()
-                            state.reader.boundaries = state.reader.boundaries.copy()
-                            state.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
-                            state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
-                            plan.pending = BACKGROUND_COACH.pool.submit(
-                                _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
+                            plan.pending = job if ahead else self._next_policy(
+                                self._policy_snapshot(plan,obs.image,crop),plan,cur,current,expected)
                             # After release + one observation, a reactive key policy on familiar
                             # tiles can finish inside this tick. Slow jobs still need revalidation.
                             if (expected is not None or plan.retried or e.get('tool')!='press_key'
