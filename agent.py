@@ -508,6 +508,10 @@ except Exception as exc:
     lines = text.splitlines() if not frames or frames[-1].filename=='compute' else []
     stmt = lines[line-1].strip()[:160] if line and 0<line<=len(lines) else ''
     detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
+    if isinstance(exc,SyntaxError) and stmt.split()[:1]==['click']:
+        detail += '\nBare click is not Python. For a turn, use MODE: turns and ACT: click x y in a text reply.'
+    if isinstance(exc, NameError) and exc.name=='s' and 's.mem' in stmt:
+        detail += '\nUse mem in Python tools. s.mem belongs inside control(s).'
     if output: detail += '\nBefore exception:\n'+output[-1800:]
     print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
 '''
@@ -1095,6 +1099,8 @@ class FlashNextBackend:
                     retry = True
                     instruction = ('Use the result to submit a complete def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    if answer.startswith(('SyntaxError at line ', 'Install rejected:', 'NameError at line ')):
+                        instruction = 'One reply left this round. '+instruction+' Use MODE and ACT instead for turns.'
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
@@ -1150,6 +1156,11 @@ class FlashNextBackend:
                     elif repeat_issue:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
                     failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
+                    if not planning and convo.guide=='live':
+                        failure = 'Final Python call ended. No attempts left that round. '
+                        if 'print(' in final and 'install(' not in final:
+                            failure += 'Printing sends no input. To install, submit def control(s) then install(control) together. '
+                        failure += 'No new controller. Result: '
                     convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
                     delivered = 'SCREEN: Python did not submit a plan.' if planning else 'SCREEN: No controller installed.'
                     break
@@ -2085,6 +2096,11 @@ def _ctl_lines(src):
             if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
 
 
+def _scope_hint(names):
+    return (' Use s.mem for controller state.' if 'mem' in names else '') + (
+        ' Use s.t for elapsed seconds.' if 'time' in names else '')
+
+
 def ctl_compile(src):
     """(control function, '') or (None, reason). Static checks, then exec with a small set of builtins."""
     if not src or 'def control' not in src:
@@ -2105,7 +2121,23 @@ def ctl_compile(src):
         if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
             return None, 'dir is not allowed'
         if isinstance(node, _ast.While):
-            return None, 'while is not allowed; use a bounded for loop or arithmetic instead'
+            why = 'while is not allowed; use a bounded for loop or arithmetic instead'
+            # Surface independent scope mistakes on the rejected draft, without executing it.
+            import symtable
+            try:
+                table = symtable.symtable(src, _CTL_FILE, 'exec')
+                def globals_used(scope):
+                    for symbol in scope.get_symbols():
+                        if symbol.is_global() and symbol.is_referenced():
+                            yield symbol.get_name()
+                    for child in scope.get_children():
+                        yield from globals_used(child)
+                hint = _scope_hint(set(globals_used(table))-set(table.get_identifiers()))
+                if hint:
+                    why += '.'+hint
+            except (SyntaxError, RecursionError):
+                pass
+            return None, why
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
@@ -2197,6 +2229,8 @@ class Controller:
             out = _limited(self.fn, (s,))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
+            if isinstance(e, NameError) and not isinstance(e, UnboundLocalError):
+                why += _scope_hint((getattr(e, 'name', None),))
             tb, line = e.__traceback__, None
             while tb:
                 if tb.tb_frame.f_code.co_filename == _CTL_FILE:
