@@ -85,6 +85,8 @@ if sys.platform.startswith('linux'):
         resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
+if payload.get('memory') is not None:
+    print('repeat:prepare',file=sys.stderr,flush=True)
 if 'pixel_map' in payload:
     handle,size = payload['pixel_map']
     if sys.platform=='win32':
@@ -604,7 +606,11 @@ try:
                 if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
                 if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
+        if payload.get('memory') is not None:
+            print('repeat:choose',file=sys.stderr,flush=True)
         action = env[name](payload.get('last') if payload.get('manual') else [row[:] for row in payload['board']])
+        if payload.get('memory') is not None:
+            print('repeat:result',file=sys.stderr,flush=True)
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
             memory = repr((env['mem'],states))
@@ -1054,15 +1060,19 @@ def _run_worker(data, wall, repeat, pixels=b'', extra=b'', state=None):
             if isinstance(data,dict):
                 data = json.dumps(data).encode()+b'\n'+pixels+extra
             stdout,stderr = child.communicate(data,timeout=wall)
-        except BaseException:
+        except BaseException as exc:
             child.kill()
-            child.communicate()
+            _,errors = child.communicate()
+            if isinstance(exc,subprocess.TimeoutExpired):
+                exc.stderr = errors or exc.stderr
             raise
         finally:
             if state is not None:
                 state.repeat_child = None
             if mapping is not None: mapping.close()
             if fd is not None: os.close(fd)
+        if repeat and child.returncode:
+            stderr = b'\n'.join(x for x in stderr.splitlines() if not x.startswith(b'repeat:'))
         return subprocess.CompletedProcess(child.args,child.returncode,stdout,stderr)
 
 
@@ -1186,8 +1196,14 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
         if deadline is not None and time.monotonic()>=deadline:
             return 'Coach deadline reached after computation. Nothing sent.'
         answer, library, plan, policy, *state = json.loads(run.stdout)
-    except subprocess.TimeoutExpired:
-        return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
+    except subprocess.TimeoutExpired as exc:
+        phase = ''
+        if not initial:
+            log = (exc.stderr or b'').splitlines()
+            phase = (' after choose returned' if b'repeat:result' in log else
+                     ' during choose' if b'repeat:choose' in log else
+                     ' preparing policy' if b'repeat:prepare' in log else ' before policy setup')
+        return f'Compute stopped: wall time limit ({wall:.2f}s){phase}. No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
     if (plan or policy) and not (convo.board_actions or (manual and policy)):
