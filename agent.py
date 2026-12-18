@@ -84,7 +84,15 @@ if sys.platform.startswith('linux'):
         resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
-pixels = sys.stdin.buffer.read()
+if 'pixel_map' in payload:
+    import mmap
+    handle,size = payload['pixel_map']
+    if sys.platform=='win32':
+        pixels = mmap.mmap(-1,size,tagname=handle,access=mmap.ACCESS_READ)
+    else:
+        pixels = mmap.mmap(handle,size,access=mmap.ACCESS_READ)
+else:
+    pixels = sys.stdin.buffer.read()
 def sample_rgb(x,y,offset):
     if not (0 <= x <= 999 and 0 <= y <= 999):
         raise ValueError('coordinates must be 0..999')
@@ -872,10 +880,10 @@ def _sense_payload(tr, box):
     return meta,b''.join(planes)
 
 
-def _new_worker():
+def _new_worker(**opts):
     import subprocess
     return subprocess.Popen([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-        stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+        stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**opts,
         env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
                  OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1'),
         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -883,23 +891,64 @@ def _new_worker():
 
 # Serialized on the Coach executor. Only preload the interpreter, never reuse a
 # process that has received game data or executed model code.
-def _prime_repeat():
+def _prime_repeat(screen=True):
     if BACKGROUND_COACH.blank is None:
-        BACKGROUND_COACH.blank = _new_worker()
+        # The preloaded process gets a private empty file descriptor, never a game file.
+        fd = None
+        if screen and sys.platform.startswith('linux') and hasattr(os,'memfd_create'):
+            try:
+                fd = os.memfd_create('repeat-rgb')
+            except OSError:
+                pass
+        try:
+            BACKGROUND_COACH.blank = _new_worker(**({'pass_fds':(fd,)} if fd is not None else {}))
+            BACKGROUND_COACH.blank.pixel_fd = fd
+        except BaseException:
+            if fd is not None: os.close(fd)
+            raise
 
 
-def _run_worker(data, wall, repeat):
+def _pixel_map(fd,size):
+    import mmap
+    if sys.platform=='win32':
+        name = 'gga-'+os.urandom(16).hex()
+        return mmap.mmap(-1,size,tagname=name),name
+    if fd is not None:
+        os.ftruncate(fd,size)
+        return mmap.mmap(fd,size),fd
+    return None,None
+
+
+def _run_worker(data, wall, repeat, pixels=b'', extra=b''):
     import subprocess
     proc = None
     if repeat:
         proc, BACKGROUND_COACH.blank = BACKGROUND_COACH.blank, None
     with (proc or _new_worker()) as child:
+        fd = getattr(child,'pixel_fd',None)
+        mapping = None
         try:
+            if repeat and pixels and data.get('manual'):
+                size = len(pixels)+len(extra)
+                try:
+                    mapping,handle = _pixel_map(fd,size)
+                except OSError:
+                    pass  # Shared memory unavailable: keep the original pipe transport.
+                if mapping is not None:
+                    mapping.write(pixels)
+                    mapping.write(extra)
+                    data['pixel_map'] = (handle,size)
+                    pixels = extra = b''
+            if isinstance(data,dict):
+                data = json.dumps(data).encode()+b'\n'+pixels+extra
             stdout,stderr = child.communicate(data,timeout=wall)
         except BaseException:
             child.kill()
             child.communicate()
             raise
+        finally:
+            if mapping is not None: mapping.close()
+            if fd is not None: os.close(fd)
         return subprocess.CompletedProcess(child.args,child.returncode,stdout,stderr)
 
 
@@ -994,7 +1043,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
         if sensing:
             data['senses'],extra = _sense_payload(tr,box or (0,0,*frame.size))
         pixels = frame.tobytes() if needs('rgb') else b''
-        run = _run_worker(json.dumps(data).encode()+b'\n'+pixels+extra,wall,not initial)
+        run = _run_worker(data,wall,not initial,pixels,extra)
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
             if sys.platform.startswith('linux') and run.returncode == -signal.SIGXCPU:
@@ -4494,6 +4543,7 @@ def _close_blank():
         with BACKGROUND_COACH.blank as child:
             child.kill()
             child.communicate()
+        if child.pixel_fd is not None: os.close(child.pixel_fd)
         BACKGROUND_COACH.blank = None
 
 
@@ -4821,6 +4871,7 @@ class QwenAgent:
         self.convo = CoachConvo()
         self.search_plan = None
         self.search_report = []
+        self.repeat_frame = None
         self.ordinary_before = None
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -4891,12 +4942,19 @@ class QwenAgent:
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
 
-        frame = Image.open(io.BytesIO(obs.image)).convert('RGB')
+        # Reuse only identical encoded observations. Keep all SDK and motion checks.
+        repeat = self.search_plan and self.search_plan.policy
+        cached = self.repeat_frame if repeat else None
+        if cached and cached[0] == obs.image:
+            _,frame,small = cached
+        else:
+            frame = Image.open(io.BytesIO(obs.image)).convert('RGB')
+            small = _small(frame)
+        self.repeat_frame = (obs.image,frame,small) if repeat else None
         W = int(info.get('width') or frame.size[0])
         H = int(info.get('height') or frame.size[1])
 
         # screen change in the interval that just ended
-        small = _small(frame)
         diff = None if self.prev_small is None else np.abs(small - self.prev_small)
         delta = 1.0 if diff is None else float(diff.mean())
         window = self.turn_window if self.turn_hold else None
@@ -4905,7 +4963,7 @@ class QwenAgent:
         recent = list(getattr(obs, 'frames', None) or [])
         if len(recent) >= 2:
             a, b = _jpeg_of(recent[0]), _jpeg_of(recent[-1])
-            if a and b:
+            if a and b and (not repeat or a != b):
                 span = np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a))))
                 motion = float(span.mean())
                 if window is not None:
@@ -5134,7 +5192,7 @@ class QwenAgent:
                     else:
                         self.search_plan.entry = self.next_entry
                         if self.search_plan.policy:
-                            BACKGROUND_COACH.pool.submit(_prime_repeat)
+                            BACKGROUND_COACH.pool.submit(_prime_repeat, self.search_plan.screen_policy)
                         if self.search_plan.screen_policy:
                             self.search_plan.previous = obs.image
                         if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
@@ -5890,6 +5948,12 @@ class QwenAgent:
         held = getattr(obs,'held',None) or {}
         crop = self.turn_reference[1]
         remaining = (getattr(obs,'info',None) or {}).get('remaining_s')
+        # No provisional output or private state survives a changed frame. Allow
+        # at most one speculative job, then use the normal settled-frame path.
+        if plan.screen_policy and e and e.get('early') == 'pending' and plan.observed != obs.image:
+            e['early'] = 'discarded'
+            plan.pending.cancel()
+            plan.pending = None
         if el>=598 or remaining is not None and float(remaining)<=2:
             reason = 'game budget exhausted'
         elif plan.policy and self.ctl and self.ctl.on:
@@ -5911,13 +5975,17 @@ class QwenAgent:
             reason = 'previous input still active'
         elif plan.screen_policy:
             same_tick = plan.pending is None
+            ready = self.turn_still >= 2
+            can_start = (not ready and e and not e.get('early') and same_tick
+                         and len(getattr(obs,'frames',None) or []) >= 2
+                         and _jpeg_of(obs.frames[-2]) == obs.image)
             if crop != self.fbox or not self.coach_reply_can_act:
                 reason = 'viewport or scene changed'
             elif not e:
                 # A long first computation can leave even a discrete screen obsolete.
                 if not self._same_view(plan.previous, frame, crop, self.turn_ops[0]):
                     reason = 'screen changed during planning'
-            elif self.turn_still < 2 or e.get('start') is None or (getattr(obs,'frame',0) or 0)<=e['start']:
+            elif (not ready and not can_start) or e.get('start') is None or (getattr(obs,'frame',0) or 0)<=e['start']:
                 if el < self.turn_t + TURN_SETTLE_MAX_S:
                     return True
                 reason = 'no settled observation after input'
@@ -5926,16 +5994,21 @@ class QwenAgent:
                 state = copy.copy(self.convo)
                 state.snapshot = (obs.image,plan.previous,crop,None)
                 last = dict(cmd=e['cmd'],ack=e['ack'],start_frame=e['start'],frame=obs.frame)
+                if not ready:
+                    e['early'] = 'pending'
                 plan.observed = obs.image
                 plan.pending = BACKGROUND_COACH.pool.submit(
                     _compute,state,'TOOL: python\nrepeat('+plan.policy+')',memory=plan.memory,
                     current=frame.crop(crop) if crop else frame,last=last)
-                self.search_report = self.search_report[:1]+self.search_report[1:][-10:]
-                self.search_report.append(f"{e['cmd']} accepted f{e['start']} observed f{obs.frame}")
+                plan.observed_frame = obs.frame
+                if not ready:
+                    return True
                 from concurrent.futures import wait
                 if not wait([plan.pending],timeout=max(0,min(.10,tick_deadline-time.monotonic()-.02))).done:
                     return True
             if not reason and e:
+                self.search_report = self.search_report[:1]+self.search_report[1:][-10:]
+                self.search_report.append(f"{e['cmd']} accepted f{e['start']} observed f{plan.observed_frame}")
                 try:
                     proposal = plan.pending.result()
                 except Exception as exc:
@@ -5946,7 +6019,8 @@ class QwenAgent:
                     op = proposal.steps[0][0]
                     if proposal.note: self.search_report.append(proposal.note)
                     self.turn_ops = [op]
-                    if not same_tick and not self._same_view(plan.observed, frame, crop, op):
+                    identical = self.repeat_frame and frame is self.repeat_frame[1] and plan.observed == obs.image
+                    if not (same_tick or identical) and not self._same_view(plan.observed, frame, crop, op):
                         reason = 'screen changed during computation'
                     elif op==plan.steps[0][0] and self._same_view(plan.previous,frame,crop,op):
                         reason = 'same action proposed on unchanged screen'
