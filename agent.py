@@ -898,7 +898,10 @@ class FlashNextBackend:
         parts = []
         for im in images:
             if im.info.get('event_label'):
-                parts.append({'type': 'text', 'text': im.info['event_label']})
+                label = im.info['event_label']
+                if getattr(im, '_inspection_loss', None):
+                    label += _appearance_evidence(*im._inspection_loss)
+                parts.append({'type': 'text', 'text': label})
             parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
         user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
@@ -1867,7 +1870,7 @@ class CtlTracker:
         return '  player: no object followed the movement keys (s.me() is None; find it by colour)'
 
 
-def ctl_palette(cur, prev=None, k=9, tracker=None):
+def ctl_palette(cur, prev=None, k=9, tracker=None, palette=None):
     """Text for the coach: the main colours of the game area with their largest blobs (static ones marked), what
     moved, and (with a tracker) which object is the player."""
     h, w, _ = cur.shape
@@ -1894,6 +1897,8 @@ def ctl_palette(cur, prev=None, k=9, tracker=None):
         if not bl:
             continue
         shown += 1
+        if palette is not None:
+            palette.extend(((r,g,b), obj) for obj in bl[:6])
         more = f' (+{len(bl) - 6} more)' if len(bl) > 6 else ''
         lines.append(f'  ({r},{g},{b}) {100 * share:.1f}%: ' + ' '.join(map(repr, bl[:6])) + more)
     if prev is not None and prev.shape == cur.shape:
@@ -2001,6 +2006,12 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
     def tracer(frame, event, arg):
         if frame.f_code.co_filename != _CTL_FILE:
             return None                               # helpers (s.find ...) run untraced
+        if event == 'return' and args and type(args[0]) is CtlState and frame.f_code is getattr(fn, '__code__', None):
+            state = args[0]
+            if any(q[0] in ('find', 'me') for q in state.seen):
+                # Only record shape and absence, never stringify controller objects.
+                state._decision = (frame.f_lineno, tuple((name, None if v is None else len(v))
+                    for name, v in frame.f_locals.items() if v is None or type(v) is list)[:6])
         if event == 'line':
             left[0] -= 1
             if left[0] < 0:
@@ -2174,6 +2185,32 @@ def ctl_trial(fn, src, samples, tracker):
         prev = view
     return error
 
+def _appearance_evidence(before, after, lost, query):
+    """Compare displayed palette entries only when packaging an existing inspection."""
+    palette = []
+    ctl_palette(after, palette=palette)
+    options = []
+    for rgb, obj in palette:
+        distance = abs(obj.x-lost.x) + abs(obj.y-lost.y)
+        if (distance > min(CTL_TRACK_R, 2*max(lost.w,lost.h)) or
+                not (lost.w <= 2*obj.w <= 4*lost.w and lost.h <= 2*obj.h <= 4*lost.h) or
+                max(abs(x-y) for x,y in zip(rgb,query[1])) <= query[2]):
+            continue
+        options.append((distance, rgb, obj))
+    shown = []
+    for _,rgb,obj in sorted(options, key=lambda x:x[0])[:2]:
+        # Exclude colours already present at that location in the earlier view.
+        old = ctl_blobs(_np.abs(before - _np.asarray(rgb, dtype=_np.int16)).max(-1) <= CTL_TOL)
+        if not any(abs(b.x-obj.x)<=max(b.w,obj.w) and abs(b.y-obj.y)<=max(b.h,obj.h) for b in old):
+            hits = ctl_blobs(_np.abs(after - _np.asarray(rgb, dtype=_np.int16)).max(-1) <= CTL_TOL)
+            for rank, hit in enumerate(hits, 1):
+                if abs(hit.x-obj.x)*2 <= obj.w and abs(hit.y-obj.y)*2 <= obj.h:
+                    shown.append(f'{obj!r} RGB{rgb} (default find rank {rank}/{len(hits)})')
+                    break
+    return (' Nearby after, similar size: '+', '.join(shown)+
+            '. Identity unverified. Compare shape and motion across frames, not just the first hit. If confirmed, revise and install(control).') if shown else ''
+
+
 class Controller:
     """A compiled controller and its run state."""
 
@@ -2185,6 +2222,8 @@ class Controller:
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
         self.last_seen = {}
+        self.decisions = _collections.deque(maxlen=CTL_TRACE)
+        self.last_view = None
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
         self.frozen_frame = None
@@ -2213,6 +2252,8 @@ class Controller:
             why = f'call took {dt * 1000:.0f} ms'
         if not why and out is not None and not isinstance(out, str):
             why = f'returned {type(out).__name__}, not a command line'
+        self.last_view = cur
+        self.decisions.append(getattr(s,'_decision',None) if not why else None)
         self.last_seen = s.seen
         self.samples = s.samples
         self.focus = {q: [b for b in bs if id(b) in s.chosen] for q, bs in s.seen.items()} if s.chosen else {}
@@ -2264,10 +2305,10 @@ class Controller:
                                       + ' '.join(matches)
                                       + ' Matches can differ. If motion was intended but absent, recheck target.')
         old = self.observation
-        self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command
+        self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command, self.last_view
         if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
             return
-        before, _, t, seen, points, prior = old
+        before, _, t, seen, points, prior, prior_view = old
         l, u, r, b = box or (0, 0, *frame.size)
         def pos(x, y):
             return round(l + x*(r-l-1)/999), round(u + y*(b-u-1)/999)
@@ -2316,7 +2357,10 @@ class Controller:
                 f'{"patch" if patch_only else "old footprint"} row-major {grid}. '
                 'Check motion, occlusion or colour change. '
                 'If tracking failed, revise the detector from this evidence and keep working logic.')
-        self.inspection = note, pair.resize((640,320), Image.NEAREST)
+        loss = None
+        if not patch_only and q[0]=='find' and prior_view is not None and self.last_view is not None:
+            loss = prior_view, self.last_view, obj, q
+        self.inspection = note, pair.resize((640,320), Image.NEAREST), loss
 
     def blind(self, count=30):
         recent = list(self.trace)[-count:]
@@ -2347,9 +2391,23 @@ class Controller:
                 name = (f's.find({q[1]}, tol={q[2]})' if q[0] == 'find' else 's.me()' if q[0] == 'me' else
                         f's.moving(tol={q[1]})')
                 last = self.last_seen.get(q)
-                shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
+                shown = (' '.join(f'{b!r} n={b.n} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
                          if last else 'nothing')
                 out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
+            if self.on and self.decisions and self.decisions[-1]:
+                decisions = [d for d in self.decisions if d]
+                lines = _ctl_lines(self.src)
+                at = _collections.Counter(n for n,_ in decisions)
+                last = self.decisions[-1][1]
+                absent = []
+                for name, value in last:
+                    if value is None or value == 0:
+                        count = sum((name,value) in row for _,row in decisions)
+                        absent.append(f'{name[:24]}={"None" if value is None else "[]"} {count}/{len(decisions)}')
+                if absent:
+                    branches = ', '.join(f'L{lines[n-1][0]} x{k}' for n,k in at.most_common(3) if 0<n<=len(lines))
+                    out.append('At control return: '+', '.join(absent[:3])+'. Returns: '+branches+
+                               '. Check raw hits vs filters. Verify identity and action effects before revising; a target can be offscreen.')
             cmds = _collections.Counter(c for c, _ in self.trace)
             out.append(f'  commands (last {len(self.trace)} calls): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
@@ -4494,6 +4552,7 @@ class QwenAgent:
         boundary = self._live_change(previous, small, delta, el, refused)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
+            self.ctl.observation = self.ctl.inspection = None
             self.ctl.response_note = ''
             self.macro_note = ''
         if boundary is None:
@@ -5090,7 +5149,9 @@ class QwenAgent:
             zoom.info['event_label'] = 'NOW detail, not action coordinates'
             imgs.append((el, zoom))
         elif not self.turn_hold and self.ctl and self.ctl.inspection:
-            note, pair = self.ctl.inspection
+            note, pair, loss = self.ctl.inspection
+            if loss:
+                pair._inspection_loss = loss  # compare in the Coach worker, off the action thread
             self.ctl.inspection = None
             text[-1] = text[-1].replace("NOW (last)", "NOW")
             text.append(note)
