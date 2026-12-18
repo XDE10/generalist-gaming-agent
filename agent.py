@@ -1233,8 +1233,8 @@ class FlashNextBackend:
         return out
 
     def warmup(self):
-        # Pre-compile SGLang ViT/prefill kernels for both GGA 16:10 and 16:9 1024px Actor frames
-        for w, h in ((1024, 640), (1024, 576)):
+        # Pre-compile SGLang ViT/prefill kernels for both GGA 16:10 and 16:9 Coach and Actor frames
+        for w, h in ((1024, 640), (1024, 576), (ACTOR_SIDE, ACTOR_SIDE * 5 // 8), (ACTOR_SIDE, ACTOR_SIDE * 9 // 16)):
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
 
@@ -2420,6 +2420,7 @@ def T(key):
 
 TRAIL_HOLD_MS = 1600     # a final open-ended hold lasts this long (covers the next think time, then releases)
 MAX_PROGRAM_MS = 5000
+ACTOR_SIDE = 640
 IMG_SIDE = 1024          # screenshot long side handed to the processor
 FROZEN_EPS = 0.004       # mean |diff| (0..1) under which the screen counts as unchanged
 BIG_CHANGE = 0.22        # scene change (level / game over / menu) -> re-plan
@@ -4986,7 +4987,8 @@ class QwenAgent:
         if side < UPSCALE_TO:
             k = min(3, -(-UPSCALE_TO // side))
             im = im.resize((im.size[0] * k, im.size[1] * k), Image.NEAREST)
-        im.thumbnail((IMG_SIDE, IMG_SIDE))
+        limit = IMG_SIDE if coach else ACTOR_SIDE
+        im.thumbnail((limit, limit))
         self.view_box = self.box
         return grid_overlay(im) if GRID_OVERLAY and not coach else im
 
