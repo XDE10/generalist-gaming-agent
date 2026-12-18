@@ -151,7 +151,15 @@ def repeat(fn):
     if policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
+cut = ''
 def play(actions, predictions=None, *, start=None, render=None):
+    global cut
+    if plan: raise ValueError('one plan per call')
+    cut = ''
+    def prefix(n,why):
+        global cut
+        cut = f'Unsent tail: {len(actions)-n} starting at #{n+1} {str(actions[n])[:50]} ({why}).'
+        return actions[:n]
     if not payload['board']:
         raise ValueError('No action sent. play needs a turns board. Use decide for a single move, or repeat(choose) for a screen policy in non-grid turns.')
     unverified = predictions is None
@@ -173,8 +181,7 @@ def play(actions, predictions=None, *, start=None, render=None):
         for a in actions[:MAX_PATH]:
             state = advance(step,state,tuple(a) if isinstance(a,list) else a)
             if state is None:
-                emit('Your step returned None on visual IDs; check the input representation. Unsent:',actions[len(predictions):])
-                actions = actions[:len(predictions)]
+                actions = prefix(len(predictions),'step returned None on visual IDs')
                 if not actions: return
                 break
             predictions.append(state)
@@ -186,11 +193,9 @@ def play(actions, predictions=None, *, start=None, render=None):
         raise ValueError('more predictions than actions')
     if unverified:
         if len(actions)>8:
-            emit('Unpredicted sequence capped at 8. Unsent tail:',actions[8:])
-            actions = actions[:8]
+            actions = prefix(8,'unpredicted limit 8')
     elif len(predictions)<len(actions)-1:
-        emit('No further verified moves. Unsent tail:',actions[len(predictions)+1:])
-        actions = actions[:len(predictions)+1]
+        actions = prefix(len(predictions)+1,'no further predictions')
     for i,a in enumerate(actions):
         after = predictions[i] if i<len(predictions) else None
         if not unverified and after is None and i+1<len(actions):
@@ -580,6 +585,7 @@ try:
             emit('Policy returned None; hand back to Coach.')
     if len(json.dumps(plan))>65536:
         raise ValueError('plan too large')
+    if cut: output = cut+'\n'+output
     print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
@@ -591,6 +597,13 @@ except Exception as exc:
     if output: detail += '\nBefore exception:\n'+output[-1800:]
     print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
 '''
+
+
+def _excerpt(text,limit):
+    if len(text)<=limit:
+        return text
+    tail = limit//3
+    return text[:limit-tail-5]+' ... '+text[-tail:]
 
 
 def _compute_request(out):
@@ -816,7 +829,7 @@ class _GridPlan(str):
             raise ValueError('unrecognized command '+cmd[:80])
         obj = str.__new__(cls,'Python proposed '+fmt_program(ops))
         obj.steps, obj.policy, obj.memory = [(ops[0],None)], policy, memory
-        obj.screen_policy, obj.note = True, note[:180] if note and not note.startswith('No output;') else ''
+        obj.screen_policy, obj.note = True, _excerpt(note,180) if note and not note.startswith('No output;') else ''
         return obj
 
     def __new__(cls, plan, grid, board, note):
@@ -1065,7 +1078,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
     if library is not None:
         convo.helpers = library
     if policy and not plan:
-        return 'Policy stopped, no action. '+answer[:500]
+        return 'Policy stopped, no action. '+_excerpt(answer,500)
     if plan:
         try:
             if manual:
@@ -1078,7 +1091,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
                     raise ValueError('rank 1..8 key names')
                 options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
                 plan = [(keys[0],None)]
-            proposal = _GridPlan(plan,grid,board,answer[:300])
+            proposal = _GridPlan(plan,grid,board,_excerpt(answer,300))
             proposal.options = options[1:] if ranked else None
             proposal.policy = policy
             proposal.memory = state[0] if state else None
@@ -1446,7 +1459,7 @@ class FlashNextBackend:
                                    'using screen coordinates or keys. Nothing sent.')
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 if retry and re.search(r'\brepeat\s*\(',out):
-                    repeat_issue = 'repeat returned no action: '+answer[:450]
+                    repeat_issue = 'repeat returned no action: '+_excerpt(answer,450)
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
                 request = dict(body, messages=body['messages'] + [
@@ -1468,7 +1481,7 @@ class FlashNextBackend:
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
                 if ch2.get('finish_reason')=='length' or not final or (_compute_request(final) and not retry):
-                    convo.tool_error = 'Incomplete tool follow-up. No action ran. Last Python result: '+answer[:900]
+                    convo.tool_error = 'Incomplete tool follow-up. No action ran. Last Python result: '+_excerpt(answer,900)
                     final = _INCOMPLETE
                     break
                 if not _compute_request(final):
@@ -1492,11 +1505,11 @@ class FlashNextBackend:
                 if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size)
                     if re.search(r'\brepeat\s*\(',final):
-                        repeat_issue = 'repeat returned no action: '+delivered[:450]
+                        repeat_issue = 'repeat returned no action: '+_excerpt(delivered,450)
                     elif repeat_issue:
-                        repeat_issue += '\nLatest Python result: '+delivered[:900]
+                        repeat_issue += '\nLatest Python result: '+_excerpt(delivered,900)
                     failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
-                    convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
+                    convo.tool_error = (repeat_issue or failure+_excerpt(delivered,700))+' Nothing sent.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER
                     break
                 body = dict(body,messages=request['messages'])
@@ -5420,9 +5433,11 @@ class QwenAgent:
                 and ran.get('starts') and tick > ran['start']):
             n = sum(t < tick for t in ran['starts'])
             total = len(ran['starts'])
-            tail = f"{total-n} not reached before replacement" if ran.get('replaced') else 'effects unverified'
-            self.macro_note = (f"SDK macro {ran['t']:.1f}s {ran['cmd'][:110]}: {n}/{total} "
-                               f"key/button stages had time before frame {tick}; {tail}.")
+            tail = f"{total-n} not reached before replacement" if ran.get('replaced') and n<total else 'effects unverified'
+            note = (f"SDK macro {ran['t']:.1f}s {ran['cmd'][:110]}: {n}/{total} "
+                    f"key/button stages had time before frame {tick}; {tail}.")
+            cuts = [line for line in self.macro_note.splitlines() if 'not reached before replacement' in line]
+            self.macro_note = '\n'.join(cuts[-2:]+[note])
         item = self.run_entry
         if (item and item.get('owner') == self.ctl.owner and item.get('drag')
                 and item.get('ack') == 'accepted' and item.get('start') is not None):
@@ -5440,7 +5455,8 @@ class QwenAgent:
 
     def _last_good(self):
         for e in reversed(list(self.log)[-5:]):
-            if e['ops'] and e['change'] is not None and e['active'] >= FROZEN_EPS:
+            if (e['ops'] and e.get('ack')=='accepted' and not e.get('replaced') and not e.get('unsent')
+                    and e['change'] is not None and e['active'] >= FROZEN_EPS):
                 return e['ops']
         return None
 
@@ -5468,7 +5484,7 @@ class QwenAgent:
         # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
         tried = []
         for e in self.log:
-            if ('board' in e and e.get('accepted') and e['box'] == self.plan_box and e['change'] is not None
+            if ('board' in e and e.get('accepted') and not e.get('replaced') and e['box'] == self.plan_box and e['change'] is not None
                     and np.max(np.abs(e['board'] - self.prev_small)) < 32 / 255):
                 tried.append(e['cmd'])
         if not tried:
@@ -5537,9 +5553,11 @@ class QwenAgent:
                 state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
                 rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
                             f"frame={e.get('start')} observed change={ch}")
-                continue
-            rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
-            if not receipts and e.get('unsent'):
+            else:
+                issue = 'replaced' if e.get('replaced') else e.get('ack','pending')
+                suffix = '' if issue=='accepted' else f' [{issue}]'
+                rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]}{suffix} -> screen change while it ran: {ch}")
+            if e.get('unsent'):
                 rows[-1] += '; not sent: ' + e['unsent'][:90]
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
 
@@ -6028,7 +6046,9 @@ class QwenAgent:
             reason = 'viewport changed'
         elif e and (e.get('ack')!='accepted' or e.get('replaced') or e['change'] is None
                     or receipt.get('dropped') or e.get('accepted') is False):
-            reason = 'unverified SDK execution: '+str(e.get('ack'))
+            state = ('dropped' if receipt.get('dropped') else 'replaced before completion' if e.get('replaced')
+                     else 'outcome not observed' if e.get('ack')=='accepted' else e.get('ack','unknown'))
+            reason = f"unverified SDK execution: {e['cmd']} ({state})"
         elif held.get('keys') or held.get('buttons') or getattr(obs,'program_left_s',0):
             # Let a preceding program finish before validating the first board.
             if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
@@ -6068,7 +6088,8 @@ class QwenAgent:
                     return True
             if not reason and e:
                 self.search_report = self.search_report[:1]+self.search_report[1:][-10:]
-                self.search_report.append(f"{e['cmd']} accepted f{e['start']} observed f{plan.observed_frame}")
+                self.search_report.append(f"{e['cmd']} accepted f{e['start']} observed f{plan.observed_frame}; "
+                                          f"screen delta {e['change']:.1%}")
                 try:
                     proposal = plan.pending.result()
                 except Exception as exc:
