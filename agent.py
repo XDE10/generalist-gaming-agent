@@ -4544,7 +4544,7 @@ class QwenAgent:
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
         if need_plan or self.ctl_handoff:
-            self._request_coach(info, el, refused)
+            self._request_coach(info, el, refused, frame)
 
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
@@ -4555,7 +4555,7 @@ class QwenAgent:
             if res is not None:
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
-            self._request_coach(info, el, refused)
+            self._request_coach(info, el, refused, frame)
 
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
@@ -4890,26 +4890,24 @@ class QwenAgent:
         text.append('The screenshot is NOW. Your commands:')
         return '\n'.join(text)
 
-    def _request_coach(self, info, el, refused):
+    def _request_coach(self, info, el, refused, frame=None):
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
             if (600-el if remaining is None else float(remaining)) <= 5:
                 return
             self.coach_reply_can_act = True
-            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
+            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
             self.plan_t = el
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
 
-    def _plan_request(self, info, el, refused):
+    def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
-        imgs = self._plan_images(el)
+        imgs = self._plan_images(el, frame)
         now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
-        if self.convo.turns:
-            imgs = imgs[-2:]      # earlier screenshots are already in the conversation
         text = ([] if self.convo.turns else [self._brief(info)]) + [self._time(info, el)]
         if self.convo.turns:
             pass                  # the conversation holds the coach's earlier replies
@@ -5670,7 +5668,7 @@ class QwenAgent:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
 
-    def _plan_images(self, el):
+    def _plan_images(self, el, frame=None):
         """Frames ~8 s and ~3 s ago and now, all cut to the CURRENT game area, so every image (and the
         coordinates in the coach's notes) share one frame of reference with the actor's screenshot."""
         frames = list(self.frames)
@@ -5683,9 +5681,16 @@ class QwenAgent:
                 chosen.append(older[-1])
         if before and before[0] < now[0]:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
-        frame = Image.open(io.BytesIO(now[1])).convert('RGB')
+        if self.convo.turns:
+            chosen = chosen[-1:]  # Discard redundant history before decoding it.
+        if frame is None:
+            frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
-        self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
+        if self.ctl and self.ctl.on:
+            # An active controller owns this request. Re-detect on the first non-controller frame.
+            self.plan_grid = self.board_cache = None
+        else:
+            self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
         before, self.ordinary_before = self.ordinary_before, None
         entries = self.turn_experience.pending
         if (before and self.turn_hold and self.plan_grid and before[2]==self.fbox and entries
