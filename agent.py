@@ -4350,6 +4350,7 @@ class QwenAgent:
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
         self.last_prog_s = 0.0
+        self.actor_advanced = False
         self.plan_t = None
         self.pending_plan = None
         self.coach_reply_can_act = False
@@ -4472,6 +4473,12 @@ class QwenAgent:
         self.ctl_tail_pending = (len(prog) > 2 and prog[-2]['keys'] and not any(p['buttons'] for p in prog)
                                  and prog[-2]['start_frame'] > (getattr(obs, 'frame', None) or receipt.get('frame') or 0))
         started = self.run_entry if self.run_entry is not ran else None
+        # The newly accepted input cannot explain the picture at its own start frame.
+        if (self.pending_plan and not self.turn_hold and ran and ran['source'] == 'Actor'
+                and ran.get('ack') == 'accepted' and ran.get('start') is not None
+                and ran['t'] >= self.plan_t and ran['start'] < obs.frame
+                and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
+            self.actor_advanced = True
         self._timeline(ran, started, obs, receipt, prog)
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
@@ -4742,6 +4749,8 @@ class QwenAgent:
             entry['owner'] = self.ctl.owner
             if len(ops) > 1 and action.tool == 'sequence':
                 entry['stages'] = tuple(bool(s.get('keys') or s.get('buttons')) for s in action.params['steps'])
+            elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
+                entry['drag'] = True
             elif len(ops) == 1 and ops[0]['op'] in ('hold', 'tap', 'move', 'click'):
                 entry['queries'] = tuple(q for q, hits in self.ctl.last_seen.items()
                                          if hits and q[0] in ('me', 'find'))
@@ -4823,6 +4832,9 @@ class QwenAgent:
             self.macro_note = (f"SDK macro {ran['t']:.1f}s {ran['cmd'][:110]}: {n}/{total} "
                                f"key/button stages had time before frame {tick}; {tail}.")
         item = self.run_entry
+        if (item and item.get('owner') == self.ctl.owner and item.get('drag')
+                and item.get('ack') == 'accepted' and item.get('start') is not None):
+            self.macro_wait = any(p['buttons'] and p['end_frame'] > tick for p in prog)
         if item and item.get('owner') == self.ctl.owner and item.get('starts') and item.get('ack') == 'accepted':
             elapsed = (tick - item['start']) / 20
             self.macro_wait = (elapsed < item['commit'] or
@@ -4974,6 +4986,7 @@ class QwenAgent:
                 return
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused)), self.game_epoch)
+            self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
@@ -5176,6 +5189,24 @@ class QwenAgent:
             c.guide = track
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
+
+    def _stale_target(self, xy):
+        data, crop = self.turn_reference
+        before = Image.open(io.BytesIO(data)).convert('RGB')
+        now = Image.open(io.BytesIO(self.frames[-1][1])).convert('RGB')
+        if crop:
+            before = before.crop(crop)
+        if self.fbox:
+            now = now.crop(self.fbox)
+        if np.abs(_small(before) - _small(now)).mean() < 2 * TURN_LIVE_EPS:
+            return False
+        # Ignore a cursor or distant animation. Compare the same normalized patch.
+        def patch(im):
+            x, y = (round(v*(n-1)/999) for v,n in zip(xy,im.size))
+            r = max(1, min(im.size)//24)
+            area = max(0,x-r), max(0,y-r), min(im.width,x+r+1), min(im.height,y+r+1)
+            return np.asarray(im.crop(area).resize((32,32)), np.int16)
+        return (np.abs(patch(before)-patch(now)).max(-1) > CTL_TOL).mean() > .5
 
     def _turn_advice(self, fields):
         """MODE: turns -> the coach's ACT is the only input until its next reply (turn-based games)."""
@@ -5537,7 +5568,13 @@ class QwenAgent:
         fields['_passive'] = not code or out[code.end():].strip().lower() == 'none'
         if code or not fields.get('MODE', '').lower().startswith('turn'):
             self._ctl_advice(out)
+        entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
+        if (entering and self.turn_hold and self.turn_ops and self.turn_reference and self.frames
+                and self.turn_ops[0]['op'] in ('click', 'clicks', 'drag')
+                and self._stale_target(self.turn_ops[0]['xy'])):
+            self.unsent = 'Not sent (view and target changed during Actor play). Recheck NOW: '+fmt_program(self.turn_ops)
+            self.turn_ops, self.turn_until = None, self.last_elapsed
         if self.turn_ops or not self.turn_hold:
             self.convo.stalled_tools = 0
         act = fields.get('ACT','')
