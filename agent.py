@@ -2379,7 +2379,7 @@ class Controller:
                          if last else 'nothing')
                 out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
             cmds = _collections.Counter(c for c, _ in self.trace)
-            out.append(f'  commands (last {len(self.trace)} calls): '
+            out.append(f'  Controller returns (last {len(self.trace)} calls, see Recent inputs for sends): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
         if self.err:
             out.append(f'  last error: {self.err}')
@@ -5654,6 +5654,7 @@ class QwenAgent:
                 and self._stale_target(self.turn_ops[0]['xy'])):
             self.unsent = 'Not sent (view and target changed during Actor play). Recheck NOW: '+fmt_program(self.turn_ops)
             self.turn_ops, self.turn_until = None, self.last_elapsed
+            return  # Valid ACT already reported as stale.
         if self.turn_ops or not self.turn_hold:
             self.convo.stalled_tools = 0
         act = fields.get('ACT','')
