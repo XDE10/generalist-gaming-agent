@@ -134,6 +134,8 @@ class ObservedQueue(collections.deque):
         return item
 api['collections'].deque = ObservedQueue
 def load(name, globals=None, locals=None, fromlist=(), level=0):
+    if name == 'PIL':
+        raise ImportError('No PIL imports. Use rgb(x,y) on the current image directly.')
     if level or name not in api:
         raise ImportError('available: '+', '.join(api))
     return api[name]
@@ -343,6 +345,11 @@ if 'senses' in payload:
         resource.setrlimit(resource.RLIMIT_CPU, (limit,limit+1))
         signal.signal(signal.SIGPROF,cpu_limit)
         signal.setitimer(signal.ITIMER_PROF,cpu)
+    def read_blob(obj,key,*default):
+        if type(obj) is not Blob or type(key) is not str or key.startswith('_'):
+            raise ValueError('getattr supports public Blob fields only')
+        return getattr(obj,key,*default)
+    safe['getattr'] = read_blob
     if 'draft' in payload:
         exec(payload['compiler'])
         fn,error = ctl_compile(payload['draft'])
@@ -366,6 +373,9 @@ def validate(tree):
             raise ValueError('private or indirect attribute '+node.attr)
         if isinstance(node,ast.Name) and node.id.startswith('__'):
             raise ValueError('private name')
+        if isinstance(node,ast.ImportFrom) and node.module=='math' and not node.level:
+            if len(node.names)==1 and node.names[0].name=='*':
+                continue  # load() returns only the projected public math namespace.
         if isinstance(node,(ast.Import,ast.ImportFrom)) and any(a.name.startswith('_') or a.name=='*' for a in node.names):
             raise ValueError('explicit public imports only')
 
@@ -1120,7 +1130,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
     if settled is None and last is None and re.search(r'(?m)^(?:install|preview)\s*\(',code):
         convo.preview = None
         if getattr(convo,'guide',None)!='live':
-            return 'install is only available in live mode.'
+            return ('install is only available in live mode. Use decide(mode="live", plan=...) to switch first, '
+                    'then preview or install on the next live frame. For a single turns action use decide(mode="turns", act=...).')
         try:
             body = _ast.parse(code).body
         except SyntaxError as exc:
@@ -1221,8 +1232,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, last=None):
                      ' during choose' if b'repeat:choose' in log else
                      ' preparing policy' if b'repeat:prepare' in log else ' before policy setup')
         return f'Compute stopped: wall time limit ({wall:.2f}s){phase}. No action sent; prior helpers unchanged.'
-    except (OSError,ValueError) as exc:
-        return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
+    except (OSError,ValueError,TypeError,AttributeError,StopIteration) as exc:
+        return f'Compute worker failure ({type(exc).__name__}: {str(exc)[:160]}). No input sent; prior helpers unchanged.'
     if (plan or policy) and not (convo.board_actions or (manual and policy)):
         return 'No action sent. Use play on a settled board, repeat in turns, or decide for one move.'
     if initial and state:
@@ -1316,8 +1327,13 @@ class CoachConvo:
             a['reasoning_content'] = thought
         return a
 
-    def add(self, user, out, thought, size):
-        self.messages += [user, self.assistant(out, thought)]
+    def add(self, user, out, thought, size, observation=None):
+        reply = self.assistant(out, thought)
+        if observation is not None and not isinstance(out,_Batch):
+            src = out[_compute_request(out).end():].strip()
+            if src:
+                reply['_batch'] = [(src,observation)]
+        self.messages += [user, reply]
         self.turns += 1
         # After a trim the first usage includes the reinserted brief, journal and system.
         growth = size - self.tokens - (sum(self.pair_tokens) if not self.tokens else 0)
@@ -1661,13 +1677,10 @@ class FlashNextBackend:
                         and allowance(768)>=768 and final_size+6000<CONVO_WINDOW):
                     answer += '\n'+str(final)+' Correct the submission.'
                     continue
-                convo.add(user, out, thought, size)
-                # With no valid follow-up pair, persist the actual tool observation on the call.
-                if (isinstance(final,_DecisionError) or ch2.get('finish_reason')=='length'
-                        or not final or (_compute_request(final) and not retry)):
-                    src = out[_compute_request(out).end():].strip()
-                    if src and not isinstance(out,_Batch):
-                        convo.messages[-1]['_batch'] = [(src,observation)]
+                incomplete = (isinstance(final,_DecisionError) or ch2.get('finish_reason')=='length'
+                              or not final or (_compute_request(final) and not retry))
+                convo.add(user, out, thought, size, observation if incomplete else None)
+                if incomplete:
                     if isinstance(final,_DecisionError):
                         convo.tool_error = str(final)
                         break
@@ -1694,7 +1707,8 @@ class FlashNextBackend:
                     break
                 draft = convo.preview or re.search(r'(?m)^(?:install|preview)\s*\(',final)
                 if not (planning or draft) or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
-                    convo.add(follow, final, reasoning, final_size)
+                    convo.add(follow, final, reasoning, final_size,
+                              'Python observation (no actions sent): '+delivered)
                     if re.search(r'\brepeat\s*\(',final):
                         repeat_issue = 'repeat returned no action: '+_excerpt(delivered,450)
                     elif repeat_issue:
@@ -2750,6 +2764,14 @@ def ctl_compile(src):
             if node.id == 'dir' and binds_dir:
                 continue
             return None, f'{node.id} is not allowed'
+    # A probe copied into control should sample this callback's frame, never the draft.
+    for fn in tree.body:
+        if isinstance(fn,_ast.FunctionDef) and fn.name=='control' and fn.args.args:
+            names = [n for n in _ast.walk(fn) if isinstance(n,_ast.Name) and n.id=='rgb']
+            if (names and all(isinstance(n.ctx,_ast.Load) for n in names)
+                    and not any(isinstance(n,(_ast.arg,_ast.FunctionDef)) and
+                                getattr(n,'arg',getattr(n,'name',None))=='rgb' for n in _ast.walk(tree))):
+                fn.body.insert(0,_ast.parse('rgb = '+fn.args.args[0].arg+'.pixel').body[0])
     g = dict(_MATH_NAMES)
     g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
     try:
@@ -2961,7 +2983,7 @@ class Controller:
                         break
                     continue
                 a, z = hits[0], now[0]
-                if label == 'pointer':
+                if point is None:
                     point, label = (a.x,a.y), 'first '+str(key)
                 sites = {(round(left + _clamp(a.x+i*a.w/3,0,999)*(right-left-1)/999),
                           round(top + _clamp(a.y+j*a.h/3,0,999)*(bottom-top-1)/999))
