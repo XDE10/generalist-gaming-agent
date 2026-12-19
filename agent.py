@@ -133,7 +133,7 @@ safe = {k:getattr(builtins,k) for k in (
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
 safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj), __name__='compute')
-MAX_PATH = 64
+MAX_PATH = 256
 plan = []
 policy = []
 def repeat(fn):
@@ -152,7 +152,7 @@ def play(actions, predictions=None, *, start=None, render=None):
         if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
             raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
         if not isinstance(actions,(list,tuple)) or not 1<=len(actions)<=MAX_PATH:
-            raise ValueError('need 1..64 actions')
+            raise ValueError('need 1..256 actions')
         step, predictions, state = predictions, [], start
         for a in actions:
             state = step(state,a)
@@ -172,7 +172,7 @@ def play(actions, predictions=None, *, start=None, render=None):
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
     if plan or not 1<=len(actions)<=MAX_PATH:
-        raise ValueError('need a board and one plan of 1..64 actions')
+        raise ValueError('need a board and one plan of 1..256 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
     if unverified:
@@ -282,7 +282,7 @@ def search(start,actions,transition,goal):
                     break
                 queue.append((nxt,depth+1))
     stats()
-    emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
+    emit('No path found within 256 steps under this model. Recheck rules or try a subgoal.')
     return None
 
 ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
@@ -1165,7 +1165,7 @@ class FlashNextBackend:
                             literal = _ast.literal_eval(path[1])
                         except (SyntaxError,ValueError,RecursionError):
                             literal = None
-                        if isinstance(literal,list) and 0<len(literal)<=64:
+                        if isinstance(literal,list) and 0<len(literal)<=256:
                             final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
                 delivered = _run_calls(convo,final)
                 if isinstance(delivered,(_GridPlan,_Install)):
@@ -2301,6 +2301,7 @@ class Controller:
         self.last_seen = {}
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
+        self.executed = _collections.deque(maxlen=CTL_TRACE)
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -2432,6 +2433,21 @@ class Controller:
                 'If tracking failed, revise the detector from this evidence and keep working logic.')
         self.inspection = note, pair.resize((640,320), Image.NEAREST)
 
+    def record(self, entry, tick):
+        spans = []
+        for step in entry.get('schedule', ()):
+            n = min(tick, step['end_frame']) - step['start_frame']
+            if n > 0:
+                state = '+'.join(step['keys'] + step['buttons']) or 'no buttons/keys'
+                spans.append(f'{state}:{n}')
+        if not spans and entry.get('tool') == 'move':
+            spans.append('pointer event')
+        if not spans:
+            return
+        if self.executed and self.executed[-1][0] == entry['start']:
+            self.executed.pop()
+        self.executed.append((entry['start'], entry['cmd'][:60], ','.join(spans)[:90]))
+
     def blind(self, count=30):
         recent = list(self.trace)[-count:]
         return (len(recent)==count and bool(recent[0][0]) and
@@ -2447,6 +2463,15 @@ class Controller:
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
+        if self.executed:
+            counts = _collections.Counter((cmd,span) for _,cmd,span in self.executed)
+            top = counts.most_common(2)
+            last = self.executed[-1][1:]
+            if last not in dict(top):
+                top.append((last,counts[last]))
+            out.append(f'SDK from frame {self.executed[0][0]} (20 fps), {len(self.executed)} accepted programs, '
+                       'common observed prefixes (input:frames, not proof of success): ' +
+                       '; '.join(f'{cmd} -> {span} x{n}' for (cmd,span),n in top))
         if getattr(self, 'response_note', ''):
             out.append(self.response_note)
         if self.on and self.blind():
@@ -2496,7 +2521,7 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
+Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Compare the observed input frames and visible outcome with your intent. Different timings may run identically. Keep effective routines. If outcomes contradict your prediction, change the assumption or give Actor a concrete experiment via PLAN, MODE: live, ACT: none, CODE: none (separate lines).'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -2567,7 +2592,7 @@ TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (t
 TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
-play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
+play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For long solutions submit play(path,step) directly (up to 256, stops on mismatch). Printing or copying moves into text wastes time. Start with a working short horizon and deepen after seeing it run.
 For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. Each repeat takes a private copy of mem that persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. Changes in repeat stay private. Use play for verified paths.'''
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
@@ -2578,7 +2603,7 @@ if bad: print(bad[0], changes(bad[0][0]))
 else:
     p = search(board, actions, step, goal)
     if p and p[0]: play(*p)
-search returns (moves, predicted boards) up to 64 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
+search returns (moves, predicted boards) up to 256 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
 
 
 def _mode_guide(track):
@@ -4720,6 +4745,7 @@ class QwenAgent:
         boundary = self._live_change(previous, small, delta, el, refused)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
+            self.ctl.executed.clear()
             self.ctl.response_note = ''
             self.macro_note = ''
         if boundary is None:
@@ -5031,6 +5057,7 @@ class QwenAgent:
                 start = prog[0]['start_frame']
             if start == tick and prog and prog[0]['start_frame'] == start:
                 started['start'] = start
+                started['schedule'] = prog
                 stages = started.get('stages')
                 if stages and len(prog) <= len(stages):
                     # program starts at the currently held step. Earlier steps ran at this same boundary.
@@ -5055,6 +5082,10 @@ class QwenAgent:
                         move = started['cmd'].startswith('move ') and held.get('pointer') is not None
                         started['single'] = (set(held['keys']) == keys and set(held['buttons']) == buttons
                                              and bool(keys or buttons or move))
+        if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
+                and ran.get('schedule') and tick > ran['start']):
+            # Count only observed schedule prefixes. A continuing program updates one row.
+            self.ctl.record(ran, tick)
         if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
                 and ran.get('starts') and tick > ran['start']):
             n = sum(t < tick for t in ran['starts'])
