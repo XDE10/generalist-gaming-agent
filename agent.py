@@ -312,7 +312,7 @@ if 'sense' in payload:
         return rgb(_clamp(x,0,999), _clamp(y,0,999))
     ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, find=state.find, moving=state.moving, me=state.me,
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
-                             shift=state.shift, W=state.W, H=state.H, t=state.t)
+                             shift=state.shift, W=state.W, H=state.H, t=state.t, opening=meta.get('opening',False))
 if payload.get('coarse'):
     ns['coarse'] = payload['coarse']
 reserved = set(ns)
@@ -858,6 +858,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
             player = snap.me() if snap else None
             data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
+                                 opening=getattr(snap,'opening',False),
                                  shape=view.shape, mask=mask is not None, prev=prior is not None,
                                  time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
                                  player=[getattr(player,k) for k in Blob.__slots__] if player else None,
@@ -2191,6 +2192,7 @@ class CtlState:
         self.seen = {}                                # query -> blobs it found in this call (trace)
         self.samples, self.chosen = [], set()
         self._tracker = tracker if tracker is not None and tracker.view is cur else None
+        self.opening = getattr(self._tracker,'opening',False)
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)   # camera moved
@@ -2474,6 +2476,7 @@ class _TrialView:
     def __init__(self, tr, t):
         import copy
         self.t, self.view, self.prev = t, tr.view, tr.prev
+        self.opening = getattr(tr,'opening',False)
         self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
         self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view)
         # Freeze just the current candidates used by lead(), including ambiguous matches.
@@ -4387,6 +4390,12 @@ def _screen_key(small):
     return hashlib.md5(q.tobytes()).hexdigest()[:12]
 
 
+def _opening_match(ref, small):
+    # Compare the original ink, not the shared background or moving scenery.
+    indices, values = ref
+    return float(np.mean(np.abs(small.ravel()[indices]-values)<.1))
+
+
 def _jpeg_of(item):
     if isinstance(item, (bytes, bytearray)):
         return bytes(item)
@@ -4819,6 +4828,7 @@ class QwenAgent:
         self.coach_reply_can_act = False
         self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
+        self.opening_ref = None
         self.prev_small = None
         self.live_boundary = None
         self.frozen = 0
@@ -5018,6 +5028,7 @@ class QwenAgent:
             delta = 0.0  # returned to the pre-flash view
         held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
         self._observe_controller(frame, el, held, delta > BIG_CHANGE, reduced if predicted_box==self.fbox else None)
+        self.ctl_track.opening = bool(self.opening_ref and _opening_match(self.opening_ref,small)>.25)
         self.steps += 1
 
         if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
@@ -6372,6 +6383,16 @@ class QwenAgent:
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
         parts = ['Analysis: s.pixel(x,y) or rgb(x,y) on NOW. Coordinates 0..999.']
+        if self.opening and not self.opening_ref and self.prev_small is not None:
+            first = _small(Image.open(io.BytesIO(self.opening[0][3])))
+            ink = np.flatnonzero(np.abs(first-np.median(first))>.15)
+            if len(ink) >= .01*first.size:
+                ref = ink,first.ravel()[ink]
+                if _opening_match(ref,self.prev_small)<.1:
+                    self.opening_ref = ref
+        if self.opening_ref:
+            parts.append(f's.opening is True when the opening layout matches (now {getattr(self.ctl_track,"opening",False)}). '
+                         'If that was a menu, return its start command when s.opening, then resume normal play.')
         try:
             self._flush_controller()
             tr = self.ctl_track
