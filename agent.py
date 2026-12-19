@@ -137,7 +137,10 @@ safe = {k:getattr(builtins,k) for k in (
         'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
-safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj), __name__='compute')
+def public_hasattr(obj, name):
+    return type(name) is str and not name.startswith('_') and hasattr(obj, name)
+safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj),
+            hasattr=public_hasattr, __name__='compute')
 MAX_PATH = 64
 plan = []
 policy = []
@@ -921,6 +924,10 @@ class CoachConvo:
         self.tokens = size or sum(self.pair_tokens)
 
 
+class _NoBudget(Exception):
+    """Not enough time to send another useful request."""
+
+
 class FlashNextBackend:
     """Qwen3.8-Flash-Next (125B MoE, 6B active) behind SGLang's OpenAI-compatible API; thinking off, greedy."""
     name = 'flashnext'
@@ -1013,6 +1020,12 @@ class FlashNextBackend:
         convo.snapshot = (buf,convo.snapshot[0] if box==convo.snapshot[2] else None,box,None)
 
     def _converse(self, convo, system, images, text, prefill, max_new):
+        try:
+            return self._coach_round(convo, system, images, text, prefill, max_new)
+        except _NoBudget:
+            return _OUT_OF_TIME
+
+    def _coach_round(self, convo, system, images, text, prefill, max_new):
         t0 = time.time()
         parts = []
         for im in images:
@@ -1033,7 +1046,7 @@ class FlashNextBackend:
             nonlocal overflow
             left = deadline-time.monotonic()
             if left <= 1:
-                raise TimeoutError('No time for another Coach call')
+                raise _NoBudget
             def send(q, limit):
                 # Keep time for a short final answer even when the model uses all its thinking.
                 closing = q.get('continue_final_message') or not q['chat_template_kwargs'].get('enable_thinking')
@@ -1048,7 +1061,9 @@ class FlashNextBackend:
                     rate = convo.rate or 105
                     reserve = min(10.,limit*.28) if not closing else 0.
                 allowance = int(max(0.,limit-reserve-1.) * rate * .85)
-                q = dict(q,max_tokens=min(q['max_tokens'],max(1,allowance)))
+                if allowance < 512:
+                    raise _NoBudget
+                q = dict(q,max_tokens=min(q['max_tokens'],allowance))
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
                 start = time.monotonic()
@@ -1101,6 +1116,8 @@ class FlashNextBackend:
         global CONVO_THINK_IN_CONTENT
         try:
             ch, usage = post(body)
+        except _NoBudget:
+            raise
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
             if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
@@ -1470,9 +1487,9 @@ CTL_TOL = 30            # default colour tolerance (largest |difference| over R,
 CTL_MAX_S = 75.0        # a controller runs at most this long (game time) without the coach renewing it
 CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dropped
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
-CTL_MAX_LINES = 20000   # lines of controller code one call may execute
+CTL_MAX_LINES = 120000  # lines of controller code one call may execute
 CTL_RESEND_S = 1.0      # an unchanged command is re-sent after this long (open-ended holds last 1.6 s)
-CTL_SRC_MAX = 3000      # longest controller source accepted (characters, without comment lines)
+CTL_SRC_MAX = 8000      # longest controller source accepted (characters, without comment lines)
 CTL_STILL = 8           # calls (0.2 s each) without a changed pixel in the game area before handing back
 CTL_STILL_PX = 4        # fewer changed pixels (|diff| > CTL_TOL) than this between two calls = no change
 CTL_TRACE = 50          # recent calls summarised for the coach (what each query found, what was sent)
@@ -1486,13 +1503,14 @@ CTL_SHIFT_MIN = 0.12    # phase-correlation peak below which the scene's shift i
 _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'abs', 'min', 'max', 'len', 'range', 'sorted', 'enumerate', 'zip', 'int', 'float', 'round', 'sum', 'any', 'all',
     'list', 'dict', 'tuple', 'set', 'bool', 'str', 'isinstance', 'reversed', 'map', 'filter', 'divmod', 'pow',
-    'hasattr', 'callable', 'next', 'iter', 'ord', 'chr', 'repr', 'format', 'frozenset', 'slice', 'hex', 'bin',
+    'callable', 'next', 'iter', 'ord', 'chr', 'repr', 'format', 'frozenset', 'slice', 'hex', 'bin',
     'Exception', 'ValueError', 'IndexError', 'KeyError', 'ZeroDivisionError', 'TypeError',
     'ArithmeticError', 'OverflowError', 'NameError', 'LookupError', 'AttributeError', 'StopIteration', 'RuntimeError', 'AssertionError')}
 _SAFE_BUILTINS['print'] = lambda *a, **k: None
+_SAFE_BUILTINS['hasattr'] = lambda obj, name: type(name) is str and not name.startswith('_') and hasattr(obj, name)
 _BAD_NAMES = {'eval', 'exec', 'compile', 'open', 'input', 'globals', 'locals', 'vars', 'getattr', 'setattr',
               'delattr', 'breakpoint', 'exit', 'quit', 'help', 'memoryview', 'type', 'object', 'super', 'dir'}
-_BAD_NODES = (_ast.Import, _ast.ImportFrom, _ast.While, _ast.AsyncFunctionDef, _ast.Await, _ast.Yield,
+_BAD_NODES = (_ast.Import, _ast.ImportFrom, _ast.AsyncFunctionDef, _ast.Await, _ast.Yield,
               _ast.YieldFrom, _ast.Global, _ast.Nonlocal, _ast.ClassDef, _ast.With, _ast.AsyncWith, _ast.AsyncFor)
 _MATH_NAMES = {k: getattr(_math, k) for k in dir(_math) if not k.startswith('_')}
 _IMPORT_OK = _re.compile(r'^\s*(import\s+(math|random)(\s+as\s+\w+)?|from\s+(math|random)\s+import\s+[\w\s,*]+)\s*$')
@@ -2196,21 +2214,26 @@ class CtlState:
         return tuple(int(v) for v in self._cur[py, px])
 
 
-class _Budget(Exception):
+class _Budget(BaseException):
     pass
 
 
 def _limited(fn, args, max_lines=CTL_MAX_LINES):
-    """Run fn(*args), counting only lines of controller code; too many raises _Budget inside it."""
-    left = [max_lines]
+    """Interrupt Python loops during execution, including those inside a dry run."""
+    left = max_lines
+    # Leave time to unwind and report the error before the outer wall-time check.
+    deadline = _time.perf_counter() + CTL_SLOW_S - 0.005
 
     def tracer(frame, event, arg):
+        nonlocal left
         if frame.f_code.co_filename != _CTL_FILE:
             return None                               # helpers (s.find ...) run untraced
         if event == 'line':
-            left[0] -= 1
-            if left[0] < 0:
+            left -= 1
+            if left < 0:
                 raise _Budget('too many steps (a loop that does not end?)')
+        if _time.perf_counter() >= deadline:
+            raise _Budget(f'controller reached its {CTL_SLOW_S*1000:.0f} ms budget')
         return tracer
     old = _sys.gettrace()
     _sys.settrace(tracer)
@@ -2294,6 +2317,10 @@ def _ctl_lines(src):
             if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
 
 
+_CTL_RETURN = ('control(s) must return an action string, e.g. "hold s+d 200", "" to keep or "DONE" to hand back. '
+               's has no press/release/click/key methods. Read perception, write s.mem, return commands.')
+
+
 def ctl_compile(src):
     """(control function, '') or (None, reason). Static checks, then exec with a small set of builtins."""
     if not src or 'def control' not in src:
@@ -2312,9 +2339,10 @@ def ctl_compile(src):
                     for n in _ast.walk(tree))
     for node in _ast.walk(tree):
         if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
-            return None, 'dir is not allowed'
-        if isinstance(node, _ast.While):
-            return None, 'while is not allowed; use a bounded for loop or arithmetic instead'
+            return None, 'dir is not allowed. ' + _CTL_RETURN
+        if isinstance(node, _ast.ExceptHandler) and node.type is None:
+            # A bare except must not consume the interrupt and disable tracing.
+            node.type = _ast.copy_location(_ast.Name(id='Exception', ctx=_ast.Load()), node)
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
@@ -2322,7 +2350,7 @@ def ctl_compile(src):
         if isinstance(node, _ast.Name) and (node.id in _BAD_NAMES or node.id.startswith('__')):
             if node.id == 'dir' and binds_dir:
                 continue
-            return None, f'{node.id} is not allowed'
+            return None, f'{node.id} is not allowed' + ('. ' + _CTL_RETURN if node.id in ('dir','getattr') else '')
     g = dict(_MATH_NAMES)
     g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
     try:
@@ -2394,9 +2422,11 @@ def _trial_report(fn, src, history):
             counts['error'] += 1
             shadow = Controller(fn, src, snap.t)
         else:
-            counts[cmd or '(keep)'] += 1
+            counts['(None)' if shadow.returned_none else cmd or '(keep)'] += 1
             if cmd:
                 shadow.last = cmd
+    if counts['(None)'] == len(history):
+        return f'All {len(history)} trials returned None. ' + _CTL_RETURN, ''
     report = ('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
                 '; '+', '.join(f'{n}× {cmd[:50]}' for cmd,n in counts.most_common()))
     if len(history)>=3 and not counts['error']:
@@ -2431,8 +2461,10 @@ def ctl_trial(fn, src, samples, tracker):
     shadow = Controller(fn, src, samples[0][0])
     prev = None
     error = ''
+    missing = 0
     for t, view in samples:
         text, error = shadow.call(view, prev, t, tracker)
+        missing += shadow.returned_none
         if text and not text.upper().startswith('DONE') and not parse_program(text):
             error = 'unreadable command ' + text[:60]
         if error:
@@ -2440,7 +2472,7 @@ def ctl_trial(fn, src, samples, tracker):
         elif text:
             shadow.last = text
         prev = view
-    return error
+    return 'All trials returned None. ' + _CTL_RETURN if missing == len(samples) else error
 
 class Controller:
     """A compiled controller and its run state."""
@@ -2470,6 +2502,8 @@ class Controller:
             out = _limited(self.fn, (s,))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
+            if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):
+                why += '. ' + _CTL_RETURN
             tb, line = e.__traceback__, None
             while tb:
                 if tb.tb_frame.f_code.co_filename == _CTL_FILE:
@@ -2480,6 +2514,7 @@ class Controller:
                 if 0 < line <= len(kept):
                     why = f'L{kept[line - 1][0]}: {why}'
         dt = _time.perf_counter() - t0
+        self.returned_none = out is None and not why
         self.n += 1
         if not why and dt > CTL_SLOW_S:
             why = f'call took {dt * 1000:.0f} ms'
@@ -2756,11 +2791,19 @@ PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions()
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds since install). '
-             'No tool variables, helpers, imports or while. math and random are built in.')
-CTL_COACH = '''If live: MODE: live. ACT: none, or one click/tap/drag to start or probe before takeover. Stay live for this. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Try a short baseline early. Fresh images and s.mem['log'] follow about every 6s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+             'No tool variables, helpers or imports. math and random are built in.')
+CTL_COACH = '''If live: MODE: live. ACT: none, or one startup/probe click, tap or drag. The fast player follows PLAN until takeover. Drafts send nothing.
+Try a short baseline early. Use s.t and s.mem for timing, fresh observations for moving targets. Submit via python or fenced CODE: (omit install there). Every 0.2s return the entire desired input as one string, e.g. "hold w+Mouse 610 340". s senses, it has no input methods. Python example for pointing at motion only:
+def control(s):
+    p = s.nearest(s.moving(), 500, 500)
+    if p is None: return "DONE"
+    color = s.pixel(p.x,p.y)
+    s.mem['log'] = (p.x, p.y, len(s.find(color)))
+    return f"move {p.x} {p.y}"
+install(control)
+Semicolons separate steps. New commands can replace unfinished steps. "wait 100" releases. "" keeps input until expiry. "DONE" hands back. CODE: keep preserves or resumes the controller. Fresh images and s.mem['log'] follow about every 6s.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Test direction and target with contrasting inputs when useful. Set s.mem['log'] each tick to a short measured value (e.g. target x or error). Compare before/after, camera shift and progress on NOW. If wrong, revise, restore (CODE: v1), or send Actor a test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
+Test direction and target with contrasting inputs. Log short measurements. Compare before/after, camera shift and progress on NOW. Revise, restore (CODE: v1), or hand back via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
