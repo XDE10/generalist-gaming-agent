@@ -928,6 +928,19 @@ class _NoBudget(Exception):
     """Not enough time to send another useful request."""
 
 
+def _coach_allowance(limit, speed, live, closing=False):
+    # End-to-end speed includes prefill. Weight it more near the deadline.
+    if live:
+        slack = min(1., limit/85.)
+        rate = 95*slack + min(95, speed or 95)*(1-slack)
+        reserve = min(5., limit*.2)
+    else:
+        rate = speed or 105
+        reserve = min(10., limit*.28)
+    tokens = int(max(0., limit - (0. if closing else reserve) - 1.) * rate * .85)
+    return tokens if tokens >= 512 else 0
+
+
 class FlashNextBackend:
     """Qwen3.8-Flash-Next (125B MoE, 6B active) behind SGLang's OpenAI-compatible API; thinking off, greedy."""
     name = 'flashnext'
@@ -1050,18 +1063,8 @@ class FlashNextBackend:
             def send(q, limit):
                 # Keep time for a short final answer even when the model uses all its thinking.
                 closing = q.get('continue_final_message') or not q['chat_template_kwargs'].get('enable_thinking')
-                # Only ration near the real deadline. End-to-end latency includes prefill;
-                # it is useful for closing out a game, not a per-token decoding speed.
-                if live:
-                    # Use the observed end-to-end rate increasingly close to the deadline.
-                    slack = min(1.,limit/85.)
-                    rate = 95*slack + min(95,convo.rate or 95)*(1-slack)
-                    reserve = 0. if closing else min(5.,limit*.2)
-                else:
-                    rate = convo.rate or 105
-                    reserve = min(10.,limit*.28) if not closing else 0.
-                allowance = int(max(0.,limit-reserve-1.) * rate * .85)
-                if allowance < 512:
+                allowance = _coach_allowance(limit, convo.rate, live, closing)
+                if not allowance:
                     raise _NoBudget
                 q = dict(q,max_tokens=min(q['max_tokens'],allowance))
                 if convo.snapshot:
@@ -5558,7 +5561,9 @@ class QwenAgent:
     def _request_coach(self, info, el, refused, frame=None):
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
-            if (600-el if remaining is None else float(remaining)) <= 5:
+            left = 600-el if remaining is None else min(600-el, float(remaining))
+            # Don't assemble images and wake the worker if neither mode can send a request.
+            if left <= 5 or not any(_coach_allowance(left-2, self.convo.rate, live) for live in (True, False)):
                 return
             self.coach_reply_can_act = True
             self.convo.update = None
