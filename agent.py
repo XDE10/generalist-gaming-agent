@@ -2369,6 +2369,7 @@ class Controller:
         self.last_seen = {}
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
+        self.effects = _collections.deque(maxlen=CTL_TRACE)
         self.executed = _collections.deque(maxlen=CTL_TRACE)
         self.version = None
         self.frozen_frame = None
@@ -2398,6 +2399,7 @@ class Controller:
         if not why and out is not None and not isinstance(out, str):
             why = f'returned {type(out).__name__}, not a command line'
         self.last_seen = s.seen
+        self.motion = s.shift
         self.samples = s.samples
         self.focus = {q: [b for b in bs if id(b) in s.chosen] for q, bs in s.seen.items()} if s.chosen else {}
         if why:
@@ -2415,38 +2417,61 @@ class Controller:
     def measure(self, frame, box, el, held, command, ran, started, tick):
         # At the receipt boundary the image precedes the new input, held follows it.
         current = {q: self.focus.get(q) or hits for q, hits in self.last_seen.items()}
+        # The controller can expose its own measurement, including custom pixel logic.
+        log = self.mem.get('log')
+        signal = str(log)[:48] if type(log) in (int, float, str, bool) else ''
         before = self.effect
         self.effect = None
         if (started and started.get('owner') == self.owner and (started.get('single') or started.get('chord'))
                 and tick is not None and started.get('start') == tick):
             queries = {q: current[q] for q in started['queries'] if current.get(q)}
-            self.effect = started, frame, box, el, queries
+            self.effect = started, frame, box, el, queries, signal, tuple(self.samples)
         if (before and ran is before[0] and ran.get('ack') == 'accepted'
                 and tick is not None and 0 < tick - ran['start'] <= 10
                 and before[2] == box and before[1].size == frame.size and 0 < el-before[3] <= .5):
-            _, prev, _, stamp, queries = before
+            _, prev, _, stamp, queries, prior_signal, probes = before
             sent = ran['cmd']
             left, top, right, bottom = box or (0, 0, *frame.size)
             matches = []
             for key in sorted(queries, key=lambda q: q[0] != 'me'):
                 hits, now = queries[key], current.get(key)
-                if not sent or key[0] not in ('find', 'me') or not hits or not now:
+                if not sent or key[0] not in ('find', 'me') or not hits:
                     continue
+                if not now:
+                    matches.append(f'{key} now '+('empty' if key in current else 'not queried'))
+                    break
                 a, z = hits[0], now[0]
                 sites = {(round(left + _clamp(a.x+i*a.w/3,0,999)*(right-left-1)/999),
                           round(top + _clamp(a.y+j*a.h/3,0,999)*(bottom-top-1)/999))
                          for i in (-1,0,1) for j in (-1,0,1)}
                 changed = sum(max(abs(v-w) for v,w in zip(prev.getpixel(p), frame.getpixel(p))) > CTL_TOL
                               for p in sites)
-                matches.append(f'{key} first match ({a.x},{a.y})->({z.x},{z.y}); '
-                               f'{changed}/{len(sites)} old sites changed.')
+                matches.append(f'{key} first ({a.x},{a.y})->({z.x},{z.y}) {changed}/{len(sites)} changed')
                 if len(matches) == 2:
                     break
+            if prior_signal and signal:
+                matches.insert(0, f'your log {prior_signal}->{signal}')
+            points = probes
+            if sent.startswith(('click ', 'move ')):
+                points = [op['xy'] for op in parse_program(sent) if op.get('xy')]
+                points = [(x+i,y+j) for x,y in points for i in (-8,0,8) for j in (-8,0,8)]
+            if points:
+                pixels = {(round(left+_clamp(x,0,999)*(right-left-1)/999),
+                           round(top+_clamp(y,0,999)*(bottom-top-1)/999)) for x,y in points}
+                changes = sum(max(abs(v-w) for v,w in zip(prev.getpixel(p),frame.getpixel(p)))>CTL_TOL
+                              for p in pixels)
+                matches.append(f'{changes}/{len(pixels)} sampled sites changed')
+            if points or matches:
+                ref = [(left+(2*i+1)*(right-left)//8, top+(2*j+1)*(bottom-top)//8)
+                       for i in range(4) for j in range(4)]
+                n = sum(max(abs(v-w) for v,w in zip(prev.getpixel(p),frame.getpixel(p))) > CTL_TOL for p in ref)
+                matches.insert(0,f'field {n}/16 changed')
+            if self.motion != (0,0):
+                matches.insert(0,f'scene shift {self.motion}')
             if matches:
-                scope = ' Combined input only; individual effects unknown.' if ran.get('chord') else ''
-                self.response_note = (f'{stamp:.1f}->{el:.1f}s SDK accepted {sent[:50]!r}.{scope} '
-                                      + ' '.join(matches)
-                                      + ' Matches can differ. If motion was intended but absent, recheck target.')
+                # Compare distinct physical inputs before comparing duration variants.
+                kind = re.sub(r'\s+\d+$','',sent) if sent.startswith('hold ') else sent
+                self.effects.append((stamp, el, sent, '; '.join(matches[:4]), kind))
         old = self.observation
         self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command
         if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
@@ -2541,8 +2566,15 @@ class Controller:
             out.append(f'SDK from frame {self.executed[0][0]} (20 fps), {len(self.executed)} observed programs, {sum(x[3] for x in self.executed)} replaced, '
                        'common observed prefixes (input:frames, not proof of success): ' +
                        '; '.join(f'{cmd} -> {span} x{n}' for (cmd,span),n in top))
-        if getattr(self, 'response_note', ''):
-            out.append(self.response_note)
+        if self.effects and el-self.effects[-1][1] <= CTL_PLAN_EVERY_S:
+            last = self.effects[-1]
+            other = [x for x in reversed(self.effects) if x[2]!=last[2] and el-x[1]<=2*CTL_PLAN_EVERY_S]
+            pair = [last]
+            if other:
+                pair.append(next((x for x in other if x[4]!=last[4]),other[0]))
+            for start,end,cmd,note,_ in reversed(pair):
+                out.append(f'{start:.1f}->{end:.1f}s SDK {cmd[:50]}: {note}')
+            out.append('Whole inputs only; matches may differ. '+('Compare effects against field motion.' if other else 'Only one input sampled. Try a contrast if safe.'))
         if self.on and self.blind():
             out.append('30 identical commands with zero recorded blob hits. Check actual progress; repair targeting if stuck.')
         if self.trace:
@@ -2590,7 +2622,7 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Compare the observed input frames and visible outcome with your intent. Different timings may run identically. Keep effective routines. If wrong, revise, restore (CODE: v1), or give Actor a concrete test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
+Test direction and target with contrasting inputs when useful. Set s.mem['log'] each tick to a short measured value (e.g. target x or error). Compare before/after, camera shift and progress on NOW. If wrong, revise, restore (CODE: v1), or send Actor a test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -4817,7 +4849,7 @@ class QwenAgent:
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
             self.ctl.executed.clear()
-            self.ctl.response_note = ''
+            self.ctl.effects.clear()
             self.macro_note = ''
         if boundary is None:
             self.mode = 'scene-check'
@@ -6066,6 +6098,7 @@ class QwenAgent:
         if c.on:
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
         c.effect = None
+        c.effects.clear()
         c.on, c.stopped, c.stop_t = False, why, el
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
