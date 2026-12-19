@@ -132,7 +132,10 @@ safe = {k:getattr(builtins,k) for k in (
         'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
-safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj), __name__='compute')
+def public_hasattr(obj, name):
+    return type(name) is str and not name.startswith('_') and hasattr(obj, name)
+safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj),
+            hasattr=public_hasattr, __name__='compute')
 MAX_PATH = 64
 plan = []
 policy = []
@@ -145,14 +148,14 @@ def repeat(fn):
 def play(actions, predictions=None, *, start=None, render=None):
     if not payload['board']:
         raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not isinstance(actions,(list,tuple)) or not actions or plan:
+        raise ValueError('need one nonempty play plan')
     unverified = predictions is None
     if unverified: predictions = ()
     # A custom solver must map its own state back to observable IDs.
     if start is not None or render is not None:
         if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
             raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
-        if not isinstance(actions,(list,tuple)) or not 1<=len(actions)<=MAX_PATH:
-            raise ValueError('need 1..64 actions')
         step, predictions, state = predictions, [], start
         for a in actions:
             state = step(state,a)
@@ -161,7 +164,7 @@ def play(actions, predictions=None, *, start=None, render=None):
             predictions.append(freeze(render(state)))
     if callable(predictions) and isinstance(actions,(list,tuple)):
         step, predictions, state = predictions, [], freeze(payload['board'])
-        for a in actions[:MAX_PATH]:
+        for a in actions:
             state = advance(step,state,tuple(a) if isinstance(a,list) else a)
             if state is None:
                 emit('Your step returned None on visual IDs; check the input representation. Unsent:',actions[len(predictions):])
@@ -171,8 +174,6 @@ def play(actions, predictions=None, *, start=None, render=None):
             predictions.append(state)
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
-    if plan or not 1<=len(actions)<=MAX_PATH:
-        raise ValueError('need a board and one plan of 1..64 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
     if unverified:
@@ -289,6 +290,29 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if 'sense' in payload:
+    meta = payload['sense']
+    sys.path.append(meta['packages'])
+    import numpy as _np
+    _math = math
+    exec(meta['api'])
+    shape = meta['shape']
+    view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
+    offset = w*h*3+view.nbytes
+    prev = None
+    if meta['prev']:
+        prev = _np.frombuffer(pixels,_np.int16,view.size,offset).reshape(shape)
+        offset += view.nbytes
+    mask = _np.frombuffer(pixels,bool,offset=offset).reshape(shape[:2]) if meta['mask'] else None
+    player = Blob(*meta['player']) if meta['player'] else None
+    track = SimpleNamespace(view=view, t=meta['time'], shift=meta['shift'], tracks=meta['tracks'],
+                            me=lambda:player, static_mask=lambda:mask)
+    state = CtlState(view,prev,{},meta['time'],0,'',track)
+    def pixel(x,y):
+        return rgb(_clamp(x,0,999), _clamp(y,0,999))
+    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, find=state.find, moving=state.moving, me=state.me,
+                             nearest=state.nearest, dist=state.dist, lead=state.lead,
+                             shift=state.shift, W=state.W, H=state.H, t=state.t)
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -502,8 +526,14 @@ try:
             raise ValueError('repeat permits one move per settled board')
         if not plan:
             emit('Policy returned None; hand back to Coach.')
-    if len(json.dumps(plan))>65536:
-        raise ValueError('plan too large')
+    size = 0
+    for i,item in enumerate(plan):
+        size += len(json.dumps(item))+2
+        if size>65536:
+            if not i: raise ValueError('first prediction exceeds plan byte budget')
+            output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
+            del plan[i:]
+            break
     print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
@@ -512,6 +542,8 @@ except Exception as exc:
     lines = text.splitlines() if not frames or frames[-1].filename=='compute' else []
     stmt = lines[line-1].strip()[:160] if line and 0<line<=len(lines) else ''
     detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
+    if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
+        detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
     if output: detail += '\nBefore exception:\n'+output[-1800:]
     print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
 '''
@@ -654,7 +686,8 @@ class _GridPlan(str):
             elif isinstance(action,str) and re.fullmatch(r'\w+',action) and norm_key(action):
                 cmd = 'tap '+norm_key(action)
             else:
-                raise ValueError('expected (col,row), (col,row,col2,row2) or key name')
+                raise ValueError('expected (col,row), (col,row,col2,row2) or key name. '
+                                 'For UI outside the board reply MODE: turns and ACT: click X Y (screen 0..999).')
             ops = parse_program('ACT: '+cmd)
             if len(ops)!=1 or ops[0]['op'] not in ('click','tap','drag'):
                 raise ValueError('unsupported move')
@@ -663,10 +696,17 @@ class _GridPlan(str):
                             all(type(v) is int for v in row) for row in expected)):
                 raise ValueError('each prediction must match board dimensions and contain integer IDs')
             steps.append((ops[0],expected))
-        obj = super().__new__(cls,'Python proposed '+fmt_program([op for op,_ in steps])+
+        obj = super().__new__(cls,'Python proposed '+(f'{len(steps)} steps. '+note[:180]+' ' if len(steps)>64 else '')+fmt_program([op for op,_ in steps[:64]])+
                               ('. '+note if note and note!='No output; use print or result.' else ''))
         obj.steps, obj.start = steps,board
         return obj
+
+    def batch(self):
+        return [op for op,_ in self.steps[self.index:self.index+64]]
+
+    def progress(self):
+        return (f'Plan: {self.sent} sent, {self.index} checked, '
+                f'{len(self.steps)-self.sent} unsent of {len(self.steps)}.')
 
 
 def _compute(convo, out, settled=None, memory=None, current=None):
@@ -693,18 +733,57 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             body = _ast.parse(code).body
         except SyntaxError as exc:
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
-        if (len(body)!=2 or not isinstance(body[0],_ast.FunctionDef) or body[0].decorator_list
-                or body[0].name!='control' or not isinstance(body[1],_ast.Expr)
-                or _ast.unparse(body[1].value)!='install(control)'):
-            return 'Install rejected: submit only def control(s) then install(control) in a separate Python call.'
-        src = _ast.get_source_segment(code,body[0])
+        # An optional literal print after install has no effect on the submitted function.
+        if len(body)>2 and _ast.unparse(body[-2])=='install(control)':
+            tail = body[-1]
+            if isinstance(tail,_ast.Expr) and isinstance(tail.value,_ast.Call):
+                call = tail.value
+                if isinstance(call.func,_ast.Name) and call.func.id=='print' and not call.keywords and all(isinstance(a,_ast.Constant) for a in call.args):
+                    body.pop()
+        # Recognize a literal function wrapper as data. Never run exec or evaluate expressions.
+        if (len(body)==3 and isinstance(body[0],_ast.Assign) and len(body[0].targets)==1
+                and isinstance(body[0].targets[0],_ast.Name) and isinstance(body[0].value,_ast.Constant)
+                and isinstance(body[0].value.value,str) and isinstance(body[1],_ast.Expr)
+                and _ast.unparse(body[1])=='exec('+body[0].targets[0].id+')'):
+            try:
+                inner = _ast.parse(body[0].value.value).body
+            except SyntaxError as exc:
+                return 'Install rejected: '+exc.msg
+            if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
+                code, body = body[0].value.value, [inner[0],body[2]]
+        if (len(body)<2 or not isinstance(body[-2],_ast.FunctionDef) or body[-2].decorator_list
+                or body[-2].name!='control' or _ast.unparse(body[-1])!='install(control)'):
+            return 'Install rejected: end with a standalone def control(s) then install(control).'
+        src = _ast.get_source_segment(code,body[-2])
+        probe = ''
+        if len(body)>2:
+            import symtable
+            prefix = '\n'.join(code.splitlines()[:body[-2].lineno-1])
+            if re.search(r'(?m)^install\s*\(',prefix):
+                return 'Install rejected: use one final install(control).'
+            try:
+                table = symtable.symtable(src,'controller','exec')
+            except SyntaxError as exc:
+                return 'Install rejected: '+exc.msg
+            def external(t):
+                return {x.get_name() for x in t.get_symbols() if x.is_referenced() and x.is_global()}.union(
+                    *(external(child) for child in t.get_children()))
+            missing = external(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control'}
+            if missing:
+                return 'Install rejected: define inside control(s): '+', '.join(sorted(missing)[:6])
+            probe = _compute(convo,'TOOL: python\n'+prefix)
         fn, error = ctl_compile(src)
         if fn is not None:
             tr = CtlTracker()
             view = ctl_view(frame)
             tr.sources = [(view,frame,None)]
             error = ctl_trial(fn,src,[(0.,view)],tr)
-        return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
+        if error:
+            return 'Install rejected: '+error+'\n'+CTL_SCOPE
+        candidate = _Install(src)
+        if probe:
+            candidate.probe = 'Analysis before install: ' + probe[:320]
+        return candidate
     board = settled
     if not convo.board_actions:
         board = grid = None
@@ -729,10 +808,41 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
     if settled is None:
         data['scratch'] = convo.scratch
+    extra = b''
+    if not planning and settled is None and getattr(convo,'guide',None)=='live':
+        data['live'] = True
+        if re.search(r'\bs\b', code+'\n'+'\n'.join(convo.helpers.values())):
+            # NumPy loads only in snapshot workers. Count import time against the
+            # Coach deadline, not the model's short computation window.
+            wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
+            if not hasattr(_compute,'sense_api'):
+                # The evaluation loader may execute the agent without registering
+                # its module. Extract these definitions once from the agent file.
+                src = Path(__file__).read_text(encoding='utf-8-sig')
+                lines = src.splitlines(keepends=True)
+                names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState',
+                         'ctl_motion_mask', 'lead', '_clamp', '_near_rgb'}
+                _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n' + '\n'.join(
+                    ''.join(lines[n.lineno-1:n.end_lineno]) for n in _ast.parse(src).body
+                    if isinstance(n, (_ast.FunctionDef, _ast.ClassDef)) and n.name in names)
+            snap = getattr(convo,'sense',None)
+            view = ctl_view(frame)
+            if snap and not _np.array_equal(snap.view,view):
+                snap = None  # never attach a track or motion history to a different picture
+            mask = snap.mask if snap else None
+            prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
+            player = snap.me() if snap else None
+            data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
+                                 shape=view.shape, mask=mask is not None, prev=prior is not None,
+                                 time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
+                                 player=[getattr(player,k) for k in Blob.__slots__] if player else None,
+                                 tracks=getattr(snap,'tracks',()))
+            extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
+                mask.astype(bool).tobytes() if mask is not None else b'')
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-              input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
-              env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
+              input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
+              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
               timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
@@ -938,7 +1048,8 @@ class FlashNextBackend:
             if seconds <= 1:
                 return 0
             rate = convo.rate or (105 if convo.deep else 65)
-            return min(cap, int(seconds * rate * .8))
+            budget = int(seconds * rate * .8)
+            return min(cap, budget) if budget>=512 else 0
         old_pairs = len(convo.messages)//2
         overflow = False
         def post(request, timeout):
@@ -1378,9 +1489,9 @@ CTL_TOL = 30            # default colour tolerance (largest |difference| over R,
 CTL_MAX_S = 75.0        # a controller runs at most this long (game time) without the coach renewing it
 CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dropped
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
-CTL_MAX_LINES = 20000   # lines of controller code one call may execute
+CTL_MAX_LINES = 120000  # lines of controller code one call may execute
 CTL_RESEND_S = 1.0      # an unchanged command is re-sent after this long (open-ended holds last 1.6 s)
-CTL_SRC_MAX = 3000      # longest controller source accepted (characters, without comment lines)
+CTL_SRC_MAX = 8000      # longest controller source accepted (characters, without comment lines)
 CTL_STILL = 8           # calls (0.2 s each) without a changed pixel in the game area before handing back
 CTL_STILL_PX = 4        # fewer changed pixels (|diff| > CTL_TOL) than this between two calls = no change
 CTL_TRACE = 50          # recent calls summarised for the coach (what each query found, what was sent)
@@ -1394,13 +1505,14 @@ CTL_SHIFT_MIN = 0.12    # phase-correlation peak below which the scene's shift i
 _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'abs', 'min', 'max', 'len', 'range', 'sorted', 'enumerate', 'zip', 'int', 'float', 'round', 'sum', 'any', 'all',
     'list', 'dict', 'tuple', 'set', 'bool', 'str', 'isinstance', 'reversed', 'map', 'filter', 'divmod', 'pow',
-    'hasattr', 'callable', 'next', 'iter', 'ord', 'chr', 'repr', 'format', 'frozenset', 'slice', 'hex', 'bin',
+    'callable', 'next', 'iter', 'ord', 'chr', 'repr', 'format', 'frozenset', 'slice', 'hex', 'bin',
     'Exception', 'ValueError', 'IndexError', 'KeyError', 'ZeroDivisionError', 'TypeError',
     'ArithmeticError', 'OverflowError', 'NameError', 'LookupError', 'AttributeError', 'StopIteration', 'RuntimeError', 'AssertionError')}
 _SAFE_BUILTINS['print'] = lambda *a, **k: None
+_SAFE_BUILTINS['hasattr'] = lambda obj, name: type(name) is str and not name.startswith('_') and hasattr(obj, name)
 _BAD_NAMES = {'eval', 'exec', 'compile', 'open', 'input', 'globals', 'locals', 'vars', 'getattr', 'setattr',
               'delattr', 'breakpoint', 'exit', 'quit', 'help', 'memoryview', 'type', 'object', 'super', 'dir'}
-_BAD_NODES = (_ast.Import, _ast.ImportFrom, _ast.While, _ast.AsyncFunctionDef, _ast.Await, _ast.Yield,
+_BAD_NODES = (_ast.Import, _ast.ImportFrom, _ast.AsyncFunctionDef, _ast.Await, _ast.Yield,
               _ast.YieldFrom, _ast.Global, _ast.Nonlocal, _ast.ClassDef, _ast.With, _ast.AsyncWith, _ast.AsyncFor)
 _MATH_NAMES = {k: getattr(_math, k) for k in dir(_math) if not k.startswith('_')}
 _IMPORT_OK = _re.compile(r'^\s*(import\s+(math|random)(\s+as\s+\w+)?|from\s+(math|random)\s+import\s+[\w\s,*]+)\s*$')
@@ -2104,21 +2216,26 @@ class CtlState:
         return tuple(int(v) for v in self._cur[py, px])
 
 
-class _Budget(Exception):
+class _Budget(BaseException):
     pass
 
 
 def _limited(fn, args, max_lines=CTL_MAX_LINES):
-    """Run fn(*args), counting only lines of controller code; too many raises _Budget inside it."""
-    left = [max_lines]
+    """Interrupt Python loops during execution, including those inside a dry run."""
+    left = max_lines
+    # Leave time to unwind and report the error before the outer wall-time check.
+    deadline = _time.perf_counter() + CTL_SLOW_S - 0.005
 
     def tracer(frame, event, arg):
+        nonlocal left
         if frame.f_code.co_filename != _CTL_FILE:
             return None                               # helpers (s.find ...) run untraced
         if event == 'line':
-            left[0] -= 1
-            if left[0] < 0:
+            left -= 1
+            if left < 0:
                 raise _Budget('too many steps (a loop that does not end?)')
+        if _time.perf_counter() >= deadline:
+            raise _Budget(f'controller reached its {CTL_SLOW_S*1000:.0f} ms budget')
         return tracer
     old = _sys.gettrace()
     _sys.settrace(tracer)
@@ -2183,6 +2300,8 @@ def ctl_source(text):
     body = [l[lead:] for l in body]
     while body and not body[-1].strip():
         body.pop()
+    if body and _re.fullmatch(r'install\s*\(\s*control\s*\)\s*(?:#.*)?', body[-1]):
+        body.pop()
     for cut in range(min(12, len(body))):             # drop prose written after the code until it parses
         src = '\n'.join(body[:len(body) - cut]).rstrip()
         try:
@@ -2197,6 +2316,10 @@ def _ctl_lines(src):
     # Compile as before but preserve the mapping to the coach's original source.
     return [(i, l) for i, l in enumerate(src.splitlines(), 1)
             if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
+
+
+_CTL_RETURN = ('control(s) must return an action string, e.g. "hold s+d 200", "" to keep or "DONE" to hand back. '
+               's has no press/release/click/key methods. Read perception, write s.mem, return commands.')
 
 
 def ctl_compile(src):
@@ -2215,11 +2338,19 @@ def ctl_compile(src):
     # A bound direction variable is ordinary data. The builtin is not exposed.
     binds_dir = any(isinstance(n, _ast.Name) and n.id == 'dir' and isinstance(n.ctx, _ast.Store)
                     for n in _ast.walk(tree))
+    unused_time = set()
     for node in _ast.walk(tree):
         if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
-            return None, 'dir is not allowed'
-        if isinstance(node, _ast.While):
-            return None, 'while is not allowed; use a bounded for loop or arithmetic instead'
+            return None, 'dir is not allowed. ' + _CTL_RETURN
+        if isinstance(node, _ast.ExceptHandler) and node.type is None:
+            # A bare except must not consume the interrupt and disable tracing.
+            node.type = _ast.copy_location(_ast.Name(id='Exception', ctx=_ast.Load()), node)
+        if isinstance(node, _ast.Import) and len(node.names)==1 and node.names[0].name=='time':
+            binding = node.names[0].asname or 'time'
+            if any(isinstance(v,_ast.Name) and v.id==binding and isinstance(v.ctx,_ast.Load) for v in _ast.walk(tree)):
+                return None, 'Use s.t (seconds since install) instead of importing time.'
+            unused_time.add(node)
+            continue
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
@@ -2227,7 +2358,12 @@ def ctl_compile(src):
         if isinstance(node, _ast.Name) and (node.id in _BAD_NAMES or node.id.startswith('__')):
             if node.id == 'dir' and binds_dir:
                 continue
-            return None, f'{node.id} is not allowed'
+            return None, f'{node.id} is not allowed' + ('. ' + _CTL_RETURN if node.id in ('dir','getattr') else '')
+    if unused_time:
+        class StripTime(_ast.NodeTransformer):
+            def visit_Import(self, node):
+                return _ast.copy_location(_ast.Pass(),node) if node in unused_time else node
+        StripTime().visit(tree)
     g = dict(_MATH_NAMES)
     g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
     try:
@@ -2277,8 +2413,10 @@ def ctl_trial(fn, src, samples, tracker):
     shadow = Controller(fn, src, samples[0][0])
     prev = None
     error = ''
+    missing = 0
     for t, view in samples:
         text, error = shadow.call(view, prev, t, tracker)
+        missing += shadow.returned_none
         if text and not text.upper().startswith('DONE') and not parse_program(text):
             error = 'unreadable command ' + text[:60]
         if error:
@@ -2286,7 +2424,25 @@ def ctl_trial(fn, src, samples, tracker):
         elif text:
             shadow.last = text
         prev = view
-    return error
+    return 'All trials returned None. ' + _CTL_RETURN if missing == len(samples) else error
+
+class _TrialView:
+    """A tracker observation, never the mutable live tracker."""
+    def __init__(self, tr, t):
+        import copy
+        self.t, self.view, self.prev = t, tr.view, tr.prev
+        self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
+        self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view)
+        # Freeze just the current candidates used by lead(), including ambiguous matches.
+        self.tracks = [dict(seen=t, x=b['x'], y=b['y'], rgb=b['rgb'], velocity=b.get('velocity'))
+                       for b in getattr(tr,'tracks',()) if b['seen']==tr.t]
+
+    def me(self):
+        return self.player
+
+    def static_mask(self):
+        return self.mask
+
 
 class Controller:
     """A compiled controller and its run state."""
@@ -2294,6 +2450,7 @@ class Controller:
     def __init__(self, fn, src, el):
         self.fn, self.src = fn, src
         self.t0 = self.renewed = el
+        self.cut = ''
         self.feedback_from = (el, 0)
         self.mem, self.n, self.errors, self.still = {}, 0, 0, 0
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
@@ -2312,6 +2469,8 @@ class Controller:
             out = _limited(self.fn, (s,))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
+            if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):
+                why += '. ' + _CTL_RETURN
             tb, line = e.__traceback__, None
             while tb:
                 if tb.tb_frame.f_code.co_filename == _CTL_FILE:
@@ -2322,6 +2481,7 @@ class Controller:
                 if 0 < line <= len(kept):
                     why = f'L{kept[line - 1][0]}: {why}'
         dt = _time.perf_counter() - t0
+        self.returned_none = out is None and not why
         self.n += 1
         if not why and dt > CTL_SLOW_S:
             why = f'call took {dt * 1000:.0f} ms'
@@ -2437,6 +2597,25 @@ class Controller:
         return (len(recent)==count and bool(recent[0][0]) and
                 all(cmd==recent[0][0] and seen and not any(seen.values()) for cmd,seen in recent))
 
+    def _signal(self):
+        # Snapshot only model-authored measurements, including in-place edits.
+        v = self.mem.get('log')
+        def scalar(x, depth=0):
+            if x is None: return "None"
+            if depth<3 and type(x) in (list,tuple,dict):
+                if type(x) is dict:
+                    from itertools import islice
+                    return '{'+', '.join(scalar(k,3)+'='+scalar(y,depth+1) for k,y in islice(x.items(),5))+'}'
+                return '['+', '.join(scalar(y,depth+1) for y in x[-6:])+']'
+            if type(x) is float:
+                return str(round(x,2))
+            if type(x) is str:
+                return x[:64]
+            if type(x) in (bool, float) or type(x) is int and x.bit_length()<256:
+                return str(x)
+            return '…'
+        return scalar(v)[:200] if v is not None else ''
+
     def status(self, el):
         """For the coach: running / paused, what each query found in the recent calls, what was sent."""
         if self.on:
@@ -2447,6 +2626,8 @@ class Controller:
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
+        if self.cut: out.append(self.cut)
+        if 'log' in self.mem: out.append('Last s.mem log: '+self._signal())
         if getattr(self, 'response_note', ''):
             out.append(self.response_note)
         if self.on and self.blind():
@@ -2492,9 +2673,9 @@ PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions()
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
-             'No tool variables, helpers, imports or while. math and random are built in.')
+             'No tool variables, helpers or imports. math and random are built in.')
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
@@ -2564,26 +2745,26 @@ Follow the latest mode guide for action fields. If switching to turns include on
 OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 
 TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
-Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
+TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. click X Y uses screen coordinates. Separate cells with semicolons.
+grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
-play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
-For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. Each repeat takes a private copy of mem that persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. Changes in repeat stay private. Use play for verified paths.'''
+play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
+When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Use private persistent mem for predictions and observations. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
+Plain defs and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
 
-TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
-Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
-For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
+TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
 else:
     p = search(board, actions, step, goal)
     if p and p[0]: play(*p)
-search returns (moves, predicted boards) up to 64 steps. Each move runs only after the previous prediction is checked. If a test contradicts a normal move, correct step first. Treat a reset or new level as a possible boundary: inspect bad before deciding which tests apply. If writing your own search, print a sample first action, legal successor count and visited count on failure. If only one state was visited, check action format before changing rules. If no path, test an unresolved interaction with one probe. Reuse and revise the model across levels.'''
+search returns (moves, predicted boards) up to 64 steps. Reuse working functions across levels. If stuck, check the first mismatch or an untested interaction. With limited moves, try alternatives in Python before spending a move. If a plan no longer fits, compare alternatives with a fresh attempt where available.
+For uncertain rules, play([a]) can test a prediction. Learn from the actual result. For budgeted choices consider DP. For varying outcomes consider expected value over possible replies (expectimax). Test stronger ideas as evidence accumulates.'''
 
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join((PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(('Analysis s has the same perception, game time and separate mem. rgb and diff_regions available.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
@@ -4865,9 +5046,11 @@ class QwenAgent:
                 act = self._send(ops, W, H, el, skey)
                 if self.search_plan is not None:
                     if act.tool=='skip' or self.next_entry is None:
+                        if not self.search_plan.policy: self.search_report.append(self.search_plan.progress())
                         self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
                         self.search_plan = self.turn_ops = None
                     else:
+                        self.search_plan.sent += 1
                         self.search_plan.entry = self.next_entry
                         if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
                             self.search_plan.previous = obs.image
@@ -4981,6 +5164,8 @@ class QwenAgent:
             elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
                 entry['drag'] = True
             elif len(ops) == 1 and ops[0]['op'] in ('hold', 'tap', 'move', 'click'):
+                if ops[0]['op']=='hold' and ops[0].get('ms'):
+                    entry['hold_ms'] = ops[0]['ms']
                 entry['queries'] = tuple(q for q, hits in self.ctl.last_seen.items()
                                          if hits and q[0] in ('me', 'find'))
         if turn and self.plan_grid:
@@ -5031,6 +5216,7 @@ class QwenAgent:
                 start = prog[0]['start_frame']
             if start == tick and prog and prog[0]['start_frame'] == start:
                 started['start'] = start
+                if started.get('hold_ms'): started['hold_until'] = prog[0]['end_frame']
                 stages = started.get('stages')
                 if stages and len(prog) <= len(stages):
                     # program starts at the currently held step. Earlier steps ran at this same boundary.
@@ -5055,6 +5241,13 @@ class QwenAgent:
                         move = started['cmd'].startswith('move ') and held.get('pointer') is not None
                         started['single'] = (set(held['keys']) == keys and set(held['buttons']) == buttons
                                              and bool(keys or buttons or move))
+        if (ran and ran.get('owner')==self.ctl.owner and ran.get('start',tick)<tick<ran.get('hold_until',tick)
+                and started and started.get('start')==tick and started.get('owner')==self.ctl.owner):
+            released = (receipt.get('replaced') or {}).get('released',{})
+            lost = list(released.get('keys',())) + list(released.get('buttons',()))
+            if lost:
+                n = tick-ran['start']
+                self.ctl.cut = f"SDK f{tick}: {ran['cmd'][:60]} cut short by {started['cmd'][:60]}. {'+'.join(lost)} released after {n}f ({n*50}ms of {ran['hold_ms']}ms)."
         if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
                 and ran.get('starts') and tick > ran['start']):
             n = sum(t < tick for t in ran['starts'])
@@ -5218,13 +5411,15 @@ class QwenAgent:
     def _request_coach(self, info, el, refused, frame=None):
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
-            if (600-el if remaining is None else float(remaining)) <= 5:
+            left = (600-el if remaining is None else float(remaining)) - 2
+            if (left-1)*(self.convo.rate or 105)*.8 < 512:
                 return
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
             self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
+            if self.ctl: self.ctl.cut = ''
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
 
@@ -5718,6 +5913,8 @@ class QwenAgent:
                     seen = next((i for i,(_,b,_) in reversed(list(enumerate(reader.history))) if diff and b==cur),None)
                     tag = f' matches board before #{seen}' if seen is not None else ''
                     self.search_report.append(f'#{len(reader.moves)-1} {reader.moves[-1]} ok changes {diff[:5]}{tag}')
+                    if not plan.policy and len(self.search_report)>14:
+                        self.search_report[1:-12] = [f'{plan.index} earlier moves checked; last changes:']
                     if not reason and not plan.policy and expected is None and self.turn_ops:
                         loop = seen is not None and seen >= len(reader.history)-1-plan.index
                         if loop or reader.boundaries[-1] or reader._boundary(plan.start,cur,plan.start):
@@ -5751,9 +5948,14 @@ class QwenAgent:
                             plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
                             self.turn_ops = [plan.steps[0][0]]
                     else:
-                        plan.index += 1
+                        if not reason:
+                            plan.index += 1
+                            if not self.turn_ops:
+                                self.turn_ops = plan.batch()
                     plan.start = cur
         if reason or not self.turn_ops:
+            if not plan.policy:
+                self.search_report.append(plan.progress())
             if reason:
                 self.search_report.append('Stopped: '+reason+'. Not sent: '+(fmt_program(self.turn_ops) if self.turn_ops else 'none'))
             self.search_plan = self.turn_ops = None
@@ -5767,6 +5969,8 @@ class QwenAgent:
                 self._missed('Controller not installed: no longer live.')
             else:
                 self._install_controller(str(out))
+                if getattr(out,'probe',''):
+                    self.ctl_note += '\n'+out.probe
             return
         if isinstance(out,_GridPlan):
             if not self.convo.board_actions:
@@ -5775,7 +5979,7 @@ class QwenAgent:
             if self.ctl and self.ctl.on:
                 self.unsent = 'Python plan not sent: controller owns input.'
                 return
-            out.entry, out.index = None, 0
+            out.entry, out.index, out.sent = None, 0, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
                 out.recent = deque(maxlen=8)
@@ -5783,7 +5987,7 @@ class QwenAgent:
             self.search_plan = out
             self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
-            self.turn_ops = [op for op,_ in out.steps]
+            self.turn_ops = out.batch()
             return
         # Transport/tool diagnostics are not observations, tactics or requests to switch modes.
         if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _NO_CONTROLLER, _FINAL_REQUIRED):
@@ -6015,7 +6219,7 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = ['Analysis: rgb(x,y) on NOW (no s). Inside control(s): s.pixel(x,y), s.mem, s.t. Both use 0..999.']
+        parts = ['Analysis: s.pixel(x,y) or rgb(x,y) on NOW. Coordinates 0..999.']
         try:
             self._flush_controller()
             tr = self.ctl_track
@@ -6070,6 +6274,9 @@ class QwenAgent:
                         and not e.get('replaced') and e['change'] is not None for e in entries)):
             self.convo.reader.pending.append(('; '.join(e['cmd'] for e in entries),before[0],
                                               now[1],before[1],self.plan_grid,self.fbox))
+        self.convo.snapshot_time = now[0]
+        tr = self.ctl_track
+        self.convo.sense = _TrialView(tr, tr.t) if not self.turn_hold and getattr(tr,'view',None) is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         self.turn_evidence = self.turn_experience.observe(
