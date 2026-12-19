@@ -48,7 +48,7 @@ def show_log_tail(*args, **kwargs):
 # From GGA: QwenFN agent by nihilisticneuralnet (Version 4): https://www.kaggle.com/code/nihilisticneuralnet/gga-qwenfn-agent?scriptVersionId=373376666
 # 3. Model backend: Qwen3.8-Flash-Next over SGLang's OpenAI-compatible API, plus a manager that waits for the server
 #    and relaunches it if it dies.
-import base64, contextlib, io, json, os, re, signal, threading, time, urllib.request
+import base64, contextlib, copy, io, json, os, re, signal, threading, time, urllib.request
 from PIL import Image
 
 
@@ -668,6 +668,8 @@ def _tool_reply(text):
 class _GridPlan(str):
     """Carry typed actions on the originating future, never parse actions from stdout."""
     policy = pending = memory = None
+    review = trial = None
+    review_note = ''
 
     def __new__(cls, plan, grid, board, note):
         steps = []
@@ -765,6 +767,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     board = settled
     if not convo.board_actions:
         board = grid = None
+    elif board is None and getattr(convo,'reviewing',False):
+        board = convo.probe_board
     elif board is None:
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
@@ -837,6 +841,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         convo.helpers = library
     if policy and not plan:
         return 'Policy stopped, no action. '+answer[:500]
+    if plan and not policy and getattr(convo,'reviewing',False):
+        return 'Snapshot only. Play continues. To replace the running policy submit repeat(fn).'
     if plan:
         try:
             # A ranked key list is a single choice, never a queued macro.
@@ -886,6 +892,7 @@ class CoachConvo:
         self.guide = None
         self.programming = False
         self.repeat_allowed = False
+        self.reviewing = False
         self.helpers, self.snapshot = {}, None
         self.scratch, self.stalled_tools = '{}', 0
         self.reader = BoardReader()
@@ -1229,7 +1236,9 @@ class FlashNextBackend:
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
-                if not planning and convo.guide=='live':
+                if convo.reviewing:
+                    instruction = 'Use the evidence to improve the running policy with repeat(fn), or reply SCREEN: keep.'
+                elif not planning and convo.guide=='live':
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
@@ -2806,7 +2815,7 @@ def control(s):
 install(control)
 Semicolons separate steps. New commands can replace unfinished steps. "wait 100" releases. "" keeps input until expiry. "DONE" hands back. CODE: keep preserves or resumes the controller. Fresh images and s.mem['log'] follow about every 6s.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Test direction and target with contrasting inputs. Log short measurements. Compare before/after, camera shift and progress on NOW. Revise, restore (CODE: v1), or hand back via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
+Test direction and target with contrasting inputs. Log short measurements. Compare before/after, camera shift and progress on NOW. If you see a stronger approach, test it and upgrade. Revise, restore (CODE: v1), or hand back via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -2881,7 +2890,7 @@ play([a]) probes once. play(path,step) calls step(board,action). For private sta
 For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. Each repeat takes a private copy of mem that persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. Changes in repeat stay private. Use play for verified paths.'''
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
-Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. Combine methods only when justified. Verify actual reward, not just arrival.
+Choose by evidence: shortest path for fixed targets; for many choices under a budget use DP over progress, position and remaining resources, pruning dominated states. If outcomes vary, estimate possible replies from observations and use shallow expectimax (maximize expected return), replanning after each observation. If you see a stronger approach, test it and upgrade. Repeat keeps playing during reviews. Verify actual reward, not just arrival.
 For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
@@ -4492,12 +4501,16 @@ class BackgroundCoach:
     def __init__(self, client):
         self.client = client
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.reviews = ThreadPoolExecutor(max_workers=1)
         self.current = None
 
     def available(self):
         return self.current is None or self.current.done()
 
     def start(self, request):
+        if callable(request):
+            # A review must never queue ahead of the next repeat tick or a new board.
+            return self.reviews.submit(lambda: self.client.generate(*request()))
         self.current = self.pool.submit(self.client.generate, *request)
         return self.current
 
@@ -5959,6 +5972,89 @@ class QwenAgent:
         if self.turn_still and last is not None and 0 < el-last <= .201:
             return grid
 
+    def _review_repeat(self, plan, obs, el, board):
+        """Freeze only confirmed evidence. Rendering and inference run off the action thread."""
+        if plan.review or plan.trial or el < plan.next_review:
+            return
+        info = dict(getattr(obs, 'info', None) or {})
+        left = min(600.-el, float(info.get('remaining_s') or 600.-el)) - 2
+        if not _coach_allowance(left, self.convo.rate, False):
+            return
+        snap = copy.copy(self)
+        c = snap.convo = copy.copy(self.convo)
+        c.messages = [msg.copy() for msg in c.messages]
+        c.pair_tokens = c.pair_tokens.copy()
+        c.helpers = c.helpers.copy()
+        c.reader = copy.copy(c.reader)
+        for key in ('history', 'moves', 'boundaries', 'pending', 'tiles'):
+            setattr(c.reader, key, getattr(c.reader, key).copy())
+        c.snapshot = (obs.image, plan.previous, self.turn_reference[1], self.plan_grid)
+        c.probe_board, c.deep, c.reviewing = board, True, True
+        c.deadline = time.monotonic() + min(SEARCH_LIFETIME, left)
+        snap.fbox = c.snapshot[2]
+        name, sent, note, trims = plan.policy, plan.sent, plan.review_note, c.trims
+        recent = self.search_report[-4:]
+
+        def render():
+            im = snap._view(Image.open(io.BytesIO(c.snapshot[0])).convert('RGB'), coach=True)
+            im.info['event_label'] = f'Review snapshot at {el:.1f}s. Play continues.'
+            text = (f'Background review at {el:.1f}s, {left:.0f}s available. repeat({name}) running, {sent} moves sent. {note}\n'
+                    + '\n'.join(recent) + '\nBoard now: ' + str(board) +
+                    f'\nUse history and source("{name}") to check decisions. Test a stronger strategy if available. '
+                    'Submit repeat(fn) for a fresh-board trial, or SCREEN: keep. No snapshot action will be sent.')
+            snap._convo_trim(info, el, [(el, im)], text)
+            if c.trims != trims:
+                text = c.recovery_head + '\n' + text
+            return SYSTEM_PLAN, [im], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan', None, c
+
+        plan.review = BACKGROUND_COACH.start(render), c
+
+    def _try_revision(self, plan, state, board, current, el):
+        """A draft's action belongs to an old image. Re-run its helpers with the per-tick budget."""
+        if not plan.review or not plan.review[0].done():
+            return
+        future, c = plan.review
+        plan.review = None
+        plan.next_review = el + T('PLAN_EVERY_S')
+        try:
+            draft = future.result()
+        except Exception as exc:
+            plan.review_note = f'Review failed: {str(exc)[:120]}. Original still running.'
+            return
+        # Append the actual conversation even for a keep. Never roll back the live reader or memory.
+        for key in ('messages', 'turns', 'tokens', 'trims', 'pair_tokens', 'rate'):
+            setattr(self.convo, key, getattr(c, key))
+        if not isinstance(draft, _GridPlan) or not draft.policy:
+            plan.review_note = 'No replacement. ' + c.tool_error[:180]
+            return
+        if draft.policy == plan.policy and c.helpers == self.convo.helpers:
+            plan.review_note = 'Same code, kept running state.'
+            return
+        test = copy.copy(state)
+        test.helpers = c.helpers
+        trial = BACKGROUND_COACH.reviews.submit(_compute, test, 'TOOL: python\nrepeat('+draft.policy+')',
+                                                board, '('+c.scratch+', {})', current)
+        plan.trial = trial, c, draft.policy
+
+    def _pick_revision(self, plan, original, board, tick_deadline):
+        trial, c, name = plan.trial
+        plan.trial = None
+        try:
+            # Use only spare time in the current SDK slot. The original decision is already ready.
+            fresh = trial.result(timeout=max(0.,tick_deadline-time.monotonic()-.02))
+            if (isinstance(fresh, _GridPlan) and fresh.policy == name and fresh.start == board
+                    and (board, fresh.steps[0][0]) not in plan.recent):
+                self.convo.helpers, self.convo.scratch = c.helpers, c.scratch
+                plan.policy = name
+                plan.review_note = f'Replaced policy at move {plan.sent+1} after fresh-board validation.'
+                return fresh
+            reason = str(fresh)[:160]
+        except Exception as exc:
+            trial.cancel()
+            reason = type(exc).__name__ + ' ' + str(exc)[:120]
+        plan.review_note = 'Trial not used, original still running: ' + reason
+        return original
+
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
         plan = self.search_plan
         reason = ''
@@ -6060,6 +6156,10 @@ class QwenAgent:
                         else:
                             import copy
                             plan.retried = plan.pending is not None
+                            if plan.retried and plan.trial:
+                                plan.trial[0].cancel()
+                                plan.trial = None
+                                plan.review_note = 'Trial discarded after a late board change.'
                             plan.observed = cur
                             # Never commit a provisional outcome to history until rechecked.
                             state = copy.copy(self.convo)
@@ -6071,6 +6171,7 @@ class QwenAgent:
                             state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
                             plan.pending = BACKGROUND_COACH.pool.submit(
                                 _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
+                            self._try_revision(plan, state, cur, current, el)
                             # After release + one observation, a reactive key policy on familiar
                             # tiles can finish inside this tick. Slow jobs still need revalidation.
                             if (expected is not None or plan.retried or e.get('tool')!='press_key'
@@ -6110,11 +6211,22 @@ class QwenAgent:
                                 proposal = plan.pending.result()
                         except Exception as exc:
                             proposal = 'Policy error: '+str(exc)[:200]
+                        if reader.boundaries[-1]:
+                            if plan.review:
+                                plan.review[0].cancel()
+                                plan.review = None
+                            plan.next_review = el + T('PLAN_EVERY_S')
+                        if plan.trial and (ranked_retry or reader.boundaries[-1]):
+                            plan.trial[0].cancel()
+                            plan.trial = None
+                        if plan.trial:
+                            proposal = self._pick_revision(plan,proposal,cur,tick_deadline)
                         if not isinstance(proposal,_GridPlan) or proposal.policy!=plan.policy:
                             reason = str(proposal)[:500]
                         elif (cur,proposal.steps[0][0]) in plan.recent:
                             reason = 'repeated board and same action'
                         else:
+                            self._review_repeat(plan,obs,el,cur)
                             plan.memory,plan.options = proposal.memory,proposal.options
                             plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
                             self.turn_ops = [plan.steps[0][0]]
@@ -6152,6 +6264,7 @@ class QwenAgent:
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
                 out.recent = deque(maxlen=8)
+                out.next_review = self.last_elapsed + T('PLAN_EVERY_S')
                 out.previous = self.turn_reference[0]
             self.search_plan = out
             self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
