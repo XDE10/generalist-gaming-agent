@@ -3288,7 +3288,7 @@ Coordinates use the current screenshot, 0..999 left to right and top to bottom.
 Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
 Use decide for a decision or python for computation and code. Never combine them in one reply. In decide, choose mode, then give a live plan or a turns act. Add screen, score or learned only when useful. Preserve verified rules and correct mistakes. Predict an observable outcome for a probe. Compute instead of guessing and print compact evidence. Legacy text fields still work."""
-OPENING_MODE_PROMPT = """Does waiting cost playable time? Prefer live for ongoing motion, production or timed waves even when building on a grid or between waves. The fast player can handle occasional choices without a controller. Prefer turns when the world waits for a deliberate move. Check brief, controls and actual changes, not menu animation. For decide use mode=live with plan or mode=turns with one act (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+OPENING_MODE_PROMPT = """Does waiting cost playable time? A stationary start or waiting for a launch does not make continuous play turn-based. Read how the controls work AFTER launch. Prefer live for ongoing motion, production or timed waves even when building on a grid or between waves. The fast player can handle occasional choices without a controller. Prefer turns when the world waits for a deliberate move. Check brief, controls and actual changes, not menu animation. For decide use mode=live with plan or mode=turns with one act (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 
 TURN_GUIDE = """For turns call decide with mode=turns and act set to one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use decide with act="cell c r" for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
@@ -5264,6 +5264,35 @@ class PlayHistory:
         return '\n'.join(lines)
 
 
+def _motion_evidence(old, now):
+    """Match distinctive local contrast, separate from diffuse scene changes."""
+    from PIL import ImageFilter
+    if old.size != now.size:
+        return []
+    def marks(im):
+        im = im.convert('L').resize((384,240),Image.BILINEAR)
+        a = np.asarray(im,dtype=np.int16)
+        d = a - np.asarray(im.filter(ImageFilter.GaussianBlur(2)))
+        return a, [p for p in ctl_blobs(abs(d)>24,limit=32,min_n=8,cell=2,img=np.repeat(a[:,:,None],3,axis=2))
+                if max(p.w,p.h)<200]
+    (a,before),(b,after) = marks(old),marks(now)
+    delta = abs(a-b)
+    def changed(p):
+        x,y = round(p.x*383/999),round(p.y*239/999)
+        return delta[max(0,y-2):y+3,max(0,x-2):x+3].mean()>DIFF_EPS
+    def similar(p,q):
+        return (abs(p.r-q.r)<32 and all(abs(i-j)<=max(5,.3*max(i,j))
+                for i,j in ((p.w,q.w),(p.h,q.h),(p.n,q.n))))
+    out=[]
+    for p in after:
+        matches=[q for q in before if similar(p,q)]
+        if len(matches)!=1:continue
+        q=matches[0]
+        if (6<max(abs(p.x-q.x),abs(p.y-q.y))<250 and changed(p) and changed(q)
+                and sum(similar(q,z) for z in after)==1):
+            out.append((q,p))
+    return out[:3]
+
 def change_report(before, after):
     """Compact observed component changes, in the same grid as actions."""
     if before.size != after.size:
@@ -5334,6 +5363,7 @@ class QwenAgent:
         self.coach_reply_can_act = False
         self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
         self.actor_clicks = deque(maxlen=16)
+        self.opening_sample = None
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
         self.prev_small = None
         self.live_boundary = None
@@ -5388,7 +5418,8 @@ class QwenAgent:
         desc = str(info.get('description', ''))
         receipt = getattr(obs, 'last_action', None) or {}
         restarted = any(d.get('code') in ('reload', 'relaunch') for d in (receipt.get('dropped') or []))
-        if restarted or el < self.last_elapsed - 0.5 or (self.desc is not None and desc != self.desc):
+        # reset_game already initialized this epoch. Do not erase the pre-Actor observation.
+        if restarted or (self.steps and el < self.last_elapsed - 0.5) or (self.desc is not None and desc != self.desc):
             self._new_game()
         self.desc = desc
         self.last_elapsed = el
@@ -6206,6 +6237,18 @@ class QwenAgent:
     def _render_request(self,info,el,started,imgs,text,turns,event,bb,since):
         text = [item() if callable(item) else item for item in text]
         now = imgs[-1][1]
+        if not (event or bb or self.plan_grid or self.ctl):
+            prior = imgs[-2] if len(imgs)>1 else None
+            if prior is None and self.opening_sample and not self.convo.turns:
+                stamp, data = self.opening_sample
+                prior = stamp, self._view(Image.open(io.BytesIO(data)).convert('RGB'),coach=True)
+            if prior and prior[0]<el:
+                matches = _motion_evidence(prior[1],now)
+                if matches:
+                    text.append(f'Local motion {prior[0]:.2f}->{el:.2f}s, possible matches on 0..999: '+
+                                ' | '.join(f'({q.x},{q.y})->({p.x},{p.y}) size {p.w}x{p.h}' for q,p in matches)+
+                                '. Compare with stationary objects. Which motion fits the controls? Test a change of direction '
+                                'and verify displacement before trusting an identity. Motion alone could be animation.')
         if event:
             # Transients can hide a version change between two Coach observations.
             handoff = self.ctl.first_input if self.ctl and self.ctl.on and not turns else None
@@ -7262,6 +7305,9 @@ class Agent(TwoTierAgent):
                 scene = pending.result()
         elif scene is None:
             scene = Scene(obs.image)
+        if not playing and not getattr(self.gemma,"steps",1) and self._scene_jpeg:
+            self.gemma.opening_sample = self._scene_time, self._scene_jpeg
+        self._scene_time = obs.elapsed_s
         self._scene_jpeg = obs.image
         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
