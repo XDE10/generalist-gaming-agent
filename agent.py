@@ -52,7 +52,7 @@ import base64, contextlib, io, json, os, re, signal, threading, time, urllib.req
 from PIL import Image
 
 
-COACH_THINK = 2000   # tokens of coach reasoning per call (0: thinking off)
+COACH_TOKENS = 12288  # shared by Coach first replies, tool results, repairs and fallbacks
 COACH_STATS = {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0}
 
 
@@ -828,8 +828,7 @@ class CoachConvo:
         self.remaining = None
         self.deep = False
         self.deadline = None
-        self.lifetime = COACH_STALE_S
-        self.rate = None
+        self.lifetime = SEARCH_LIFETIME
 
     @property
     def board_actions(self):
@@ -863,7 +862,7 @@ class FlashNextBackend:
     name = 'flashnext'
     # 6B active params + MTP drafting -> far faster replies than a dense 31B: more decisions, more planning
     timing = dict(ACT_SECONDS=0.25, PLAN_SECONDS=2.5, PLAN_EVERY_S=15.0, PLAN_MIN_GAP_S=6.0,
-                  ACT_MAX_TOKENS=56, PLAN_MAX_TOKENS=1000)
+                  ACT_MAX_TOKENS=56, PLAN_MAX_TOKENS=COACH_TOKENS)
 
     def __init__(self, url, model):
         self.url, self.model = url.rstrip('/'), model
@@ -882,17 +881,17 @@ class FlashNextBackend:
         body = {
             'model': self.model,
             'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': content}],
-            'temperature': 0.0, 'top_p': 1.0, 'top_k': 1, 'max_tokens': int(max_new),
+            'temperature': 0.0, 'top_p': 1.0, 'top_k': 1, 'max_tokens': COACH_TOKENS if mode == 'plan' else int(max_new),
             'chat_template_kwargs': {'enable_thinking': False},
             'skip_special_tokens': True,
         }
         if mode == 'line':
             body['stop'] = ['\n']
-        if mode == 'plan' and COACH_THINK > 0:
+        if mode == 'plan':
             return self._think_plan(body, prefill, max_new)
         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=15 if mode == 'line' else 60) as r:   # a hung actor call must not freeze a game for a minute
+        with urllib.request.urlopen(req, timeout=15 if mode == 'line' else SEARCH_LIFETIME) as r:   # a hung actor call must not freeze a game for a minute
             msg = json.loads(r.read())['choices'][0]['message']
         out = (msg.get('content') or msg.get('reasoning_content') or '').strip()
         out = re.sub(r'(?s)<think>.*?</think>', '', out).strip()
@@ -908,9 +907,9 @@ class FlashNextBackend:
 
     def _think_plan(self, body, prefill, max_new):
         t0 = time.time()
-        tb = dict(body, temperature=0.6, top_p=0.95, top_k=20, max_tokens=COACH_THINK + int(max_new),
+        tb = dict(body, temperature=0.6, top_p=0.95, top_k=20,
                   chat_template_kwargs={'enable_thinking': True})
-        ch = self._post(tb, 150)
+        ch = self._post(tb, SEARCH_LIFETIME)
         msg = ch.get('message') or {}
         out = re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip()
         thought = (msg.get('reasoning_content') or '').strip()
@@ -922,7 +921,7 @@ class FlashNextBackend:
             last = fb['messages'][1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nNow reply in exactly the required format.')
-            out = ((self._post(fb, 60).get('message') or {}).get('content') or '').strip()
+            out = ((self._post(fb, SEARCH_LIFETIME).get('message') or {}).get('content') or '').strip()
         COACH_STATS['seconds'] += time.time() - t0
         if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
@@ -945,20 +944,13 @@ class FlashNextBackend:
             parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
         user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
-                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
+                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': COACH_TOKENS, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
-        live = convo.guide == 'live'
-        deadline = convo.deadline or time.monotonic()+COACH_STALE_S
-        def allowance(cap):
-            seconds = deadline - time.monotonic()
-            if seconds <= 1:
-                return 0
-            rate = convo.rate or (105 if convo.deep else 65)
-            return min(cap, int(seconds * rate * .8))
+        deadline = convo.deadline or time.monotonic()+SEARCH_LIFETIME
         old_pairs = len(convo.messages)//2
         overflow = False
-        def post(request, timeout):
+        def post(request):
             nonlocal overflow
             left = deadline-time.monotonic()
             if left <= 1:
@@ -966,7 +958,7 @@ class FlashNextBackend:
             def send(q, limit):
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
-                return self._post_full(q, min(timeout,limit))
+                return self._post_full(q, limit)
             try:
                 return send(request, left)
             except urllib.error.HTTPError as exc:
@@ -1004,18 +996,11 @@ class FlashNextBackend:
                 convo.trims += 1
                 COACH_STATS['trims'] += 1
                 return reply
-        if live:
-            body['max_tokens'] = SEARCH_TOKENS if deadline-time.monotonic()>1 else 0
-        elif convo.deep:
-            budget = allowance(SEARCH_TOKENS+2200)
-            body['max_tokens'] = budget - min(2200, budget//4)
-        else:
-            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
-        if body['max_tokens'] < 128:
+        if deadline-time.monotonic() <= 1:
             return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
         try:
-            ch, usage = post(body, SEARCH_LIFETIME if live or convo.deep else 150)
+            ch, usage = post(body)
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
             if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
@@ -1027,18 +1012,13 @@ class FlashNextBackend:
                     if r:
                         m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = post(body, SEARCH_LIFETIME if live or convo.deep else 150)
+                ch, usage = post(body)
             else:
                 raise
         except Exception:
             COACH_STATS['errors'] += 1
             raise
-        generated = int(usage.get('completion_tokens') or 0)
-        elapsed = time.time()-t0
-        if convo.coding and generated>=512 and elapsed>=1:
-            rate = generated/elapsed
-            convo.rate = rate if convo.rate is None else (convo.rate+rate)/2
-        def decode(request, ch, usage, reserve=None):
+        def decode(request, ch, usage):
             msg = ch.get('message') or {}
             raw = msg.get('content') or ''
             split = msg.get('reasoning_content') or ''
@@ -1054,38 +1034,36 @@ class FlashNextBackend:
             else:
                 thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
             size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
-            if reserve is None:
-                reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
-            resume_cap = allowance(min(reserve, CONVO_WINDOW - size - 64))
+            can_resume = deadline-time.monotonic() > 1
             if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
                 # Native arguments are outside content. Never execute a partial call or batch.
-                if resume_cap>=128:
+                if can_resume:
                     draft = _native_reply(msg,'')
                     if not draft.removeprefix('TOOL: python').strip():
                         draft = str(msg['tool_calls'][0].get('function',{}).get('arguments',''))
                     draft = draft[:1800] + ('\n...\n'+draft[-600:] if len(draft)>2400 else draft[1800:])
-                    repair = dict(request, max_tokens=resume_cap,
+                    repair = dict(request,
                                   chat_template_kwargs={**request['chat_template_kwargs'],'enable_thinking':False},
                                   messages=request['messages']+[
                                       dict(role='assistant',content='My Python call was truncated. Nothing executed.'),
                                       dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft)])
                     try:
-                        ch2,u2 = post(repair,60)
+                        ch2,u2 = post(repair)
                     except (OSError,TimeoutError):
                         COACH_STATS['errors'] += 1
                     else:
                         COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes',0)+1
                         text = (ch2.get('message') or {}).get('content') or ''
                         return thought,text.rpartition('</think>')[-1].strip(),ch2,u2,int(u2.get('prompt_tokens') or 0)+int(u2.get('completion_tokens') or 0)
-            elif ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
+            elif ch.get('finish_reason') == 'length' and raw and can_resume:
                 if not marker:
                     thought = raw.removeprefix('<think>').strip()
                 # Close reasoning only. Preserve partial code/fields byte for byte.
                 suffix = '' if marker else '\n</think>\n\n'
-                resume = dict(request, continue_final_message=True, max_tokens=resume_cap,
+                resume = dict(request, continue_final_message=True,
                               messages=request['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
                 try:
-                    ch2, usage2 = post(resume, 60)
+                    ch2, usage2 = post(resume)
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
                     if not marker:
@@ -1117,7 +1095,7 @@ class FlashNextBackend:
                       if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
             draft = None
             if (isinstance(answer,_Install) and getattr(answer,'report','') and not planning
-                    and allowance(3400)>=3400 and size+5000<CONVO_WINDOW):
+                    and deadline-time.monotonic() >= 65 and size+5000<CONVO_WINDOW):
                 draft, answer = answer, answer.report
             if isinstance(answer,(_GridPlan,_Install)):
                 convo.add(user,out,thought,size)
@@ -1128,19 +1106,14 @@ class FlashNextBackend:
             delivered = None
             repeat_issue = ''
             for attempt in range(3 if planning else 1):
-                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
-                room = CONVO_WINDOW - size - len(answer.encode()) - 512
-                total = allowance(min(target, max(0, room)))
-                repair_reserve = min(2200 if convo.deep else 1000, total//2)
-                follow_cap = min(SEARCH_TOKENS, room) if live else total - repair_reserve
-                retry = planning and follow_cap >= 384
-                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+                retry = planning
+                final_fields = 'MODE and ACT' if planning else 'PLAN, MODE and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                                'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
-                if not planning and convo.guide=='live' and follow_cap>=128:
+                if not planning and convo.guide=='live':
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
@@ -1160,16 +1133,15 @@ class FlashNextBackend:
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), dict(follow,content=follow['content']+
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
-                    max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
                 try:
                     if not retry:
                         request.update(temperature=0.0, top_k=1, top_p=1.0)
-                    ch2, u = post(request, SEARCH_LIFETIME if live else 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
+                    ch2, u = post(request)
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
                     ch2, u = {}, {}
-                reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
+                reasoning, final, ch2, u, final_size = decode(request, ch2, u)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
                 convo.add(user, out, thought, size)
@@ -1198,7 +1170,7 @@ class FlashNextBackend:
                 if isinstance(delivered,(_GridPlan,_Install)):
                     convo.add(follow, final, reasoning, final_size)
                     break
-                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                if not planning or attempt==2 or deadline-time.monotonic() <= 1 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size)
                     if re.search(r'\brepeat\s*\(',final):
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
@@ -1216,19 +1188,19 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or final
-        if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
+        if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and deadline-time.monotonic() <= 1:
             convo.add(user,_OUT_OF_TIME,thought,size)
             return _OUT_OF_TIME
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
-            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
+            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1,
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
             final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
-            ch2, usage2 = post(fb, 60)
+            ch2, usage2 = post(fb)
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
             out = _native_reply(ch2.get('message') or {},out)
             if _compute_request(out):
@@ -4342,7 +4314,6 @@ def _live_frame(data):
     return im
 
 
-SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0
 COACH_STALE_S = 75.0   # coach replies older than this (game time since the request started) are dropped
 
@@ -5060,7 +5031,7 @@ class QwenAgent:
         # Use the request's board ownership until completion or autonomous motion.
         if (self.pending_plan and self.convo.repeat_allowed
                 and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
-                and el-self.plan_t < COACH_STALE_S):
+                and el-self.plan_t < self.convo.lifetime):
             self.mode = 'turn-wait'
             return Action('skip'), 0.0
 
@@ -5563,7 +5534,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep or not turns else COACH_STALE_S)
+        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -5593,7 +5564,7 @@ class QwenAgent:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
         trims = c.trims
-        self._convo_trim(info, el, imgs, text+'\n'+guide, live=not turns)
+        self._convo_trim(info, el, imgs, text+'\n'+guide)
         if c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
@@ -5675,19 +5646,13 @@ class QwenAgent:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
             self.turn_before = self.turn_window = None
 
-    def _convo_trim(self, info, el, imgs, text, live=False):
+    def _convo_trim(self, info, el, imgs, text):
         """Use actual history usage and reserve for new visual tokens, reasoning and continuation."""
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
-        reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
-        if c.deep:
-            reserve += SEARCH_TOKENS - 2800 + 4400
-        elif live:
-            reserve += SEARCH_TOKENS - 2800
-        if c.coding:
-            reserve += 2200 + (4800 if c.repeat_allowed and not c.deep else 2800) - 2*int(T("PLAN_MAX_TOKENS"))
+        reserve = visual + len(text.encode()) // 2 + 4096 + COACH_TOKENS
         if c.snapshot:
-            reserve += 2048 + int(T('PLAN_MAX_TOKENS'))
+            reserve += 2048
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
             return
         keep = n = 0
