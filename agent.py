@@ -2538,6 +2538,7 @@ class CtlState:
         self._cur, self._prev, self._cache = cur, prev, {}
         self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
         self.mem, self.t, self.n, self.last = mem, t, n, last
+        self.applied = self._before = None
         self.W = self.H = 1000
         self.seen = {}                                # query -> blobs it found in this call (trace)
         self.samples, self.chosen = [], set()
@@ -2595,19 +2596,28 @@ class CtlState:
     def lead(self, blob, seconds=0.2):
         return lead(self, blob, seconds)
 
+    def before_pixel(self, x, y):
+        return self._sample(self._before,x,y) if self._before else None
+
+    @staticmethod
+    def _sample(source, x, y):
+        im, box = source
+        l, t, r, b = box or (0, 0, im.width, im.height)
+        return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
+                            round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
+
     def pixel(self, x, y):
         if len(self.samples) < 24:
             self.samples.append((int(_clamp(x, 0, 999)), int(_clamp(y, 0, 999))))
         # Inspect the unmarked observation, never the max-contrast block used by find().
         if self._pixels is not None:
-            im, box = self._pixels
-            l, t, r, b = box or (0, 0, im.width, im.height)
-            return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
-                                round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
+            return self._sample(self._pixels,x,y)
         h, w, _ = self._cur.shape
         px = int(min(w - 1, max(0, x * w / 1000.0)))
         py = int(min(h - 1, max(0, y * h / 1000.0)))
         return tuple(int(v) for v in self._cur[py, px])
+
+    rgb = pixel
 
 
 class _Budget(Exception):
@@ -2866,18 +2876,28 @@ class Controller:
         self.last_seen = {}
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
+        self.takeover = None
         self.frozen_frame = None
         self.reset_review()
 
     def reset_review(self):
-        self.first_input = None
+        self.first_input = self.response_pair = None
         self.receipts = _collections.deque(maxlen=CTL_TRACE)
         self.effects = _collections.deque(maxlen=CTL_TRACE)
         self.response_note = ''
 
-    def call(self, cur, prev, el, tracker=None):
+    def paired(self, ran, tick, frame, box, el):
+        before = self.effect
+        if (before and ran is before[0] and ran.get('ack') == 'accepted'
+                and tick is not None and 0 < tick - ran['start'] <= 10
+                and before[2] == box and before[1].size == frame.size and 0 < el-before[3] <= .5):
+            return before
+
+    def call(self, cur, prev, el, tracker=None, paired=None):
         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker)
+        if paired and s._pixels is not None:
+            s.applied, s._before = paired[0]['cmd'], paired[1:3]
         t0 = _time.perf_counter()
         why = ''
         try:
@@ -2918,19 +2938,19 @@ class Controller:
     def measure(self, frame, box, el, held, command, ran, started, tick):
         # At the receipt boundary the image precedes the new input, held follows it.
         current = {q: self.focus.get(q) or hits for q, hits in self.last_seen.items()}
-        before = self.effect
+        before = self.paired(ran, tick, frame, box, el)
         self.effect = None
         if (started and started.get('owner') == self.owner and (started.get('single') or started.get('chord'))
                 and tick is not None and started.get('start') == tick):
             queries = {q: current[q] for q in started['queries'] if current.get(q)}
             self.effect = started, frame, box, el, queries
-        if (before and ran is before[0] and ran.get('ack') == 'accepted'
-                and tick is not None and 0 < tick - ran['start'] <= 10
-                and before[2] == box and before[1].size == frame.size and 0 < el-before[3] <= .5):
+        if before:
             _, prev, _, stamp, queries = before
             sent = ran['cmd']
             left, top, right, bottom = box or (0, 0, *frame.size)
             matches = []
+            point = ran.get('pointer_xy')
+            label = 'pointer'
             for key in sorted(queries, key=lambda q: q[0] != 'me'):
                 hits, now = queries[key], current.get(key)
                 if not sent or key[0] not in ('find', 'me') or not hits or key not in self.last_seen:
@@ -2941,6 +2961,8 @@ class Controller:
                         break
                     continue
                 a, z = hits[0], now[0]
+                if label == 'pointer':
+                    point, label = (a.x,a.y), 'first '+str(key)
                 sites = {(round(left + _clamp(a.x+i*a.w/3,0,999)*(right-left-1)/999),
                           round(top + _clamp(a.y+j*a.h/3,0,999)*(bottom-top-1)/999))
                          for i in (-1,0,1) for j in (-1,0,1)}
@@ -2951,6 +2973,9 @@ class Controller:
                 self.effects.append((stamp, el, key, sent, bool(ran.get('chord')), changed == 0, (a.x,a.y)==(z.x,z.y)))
                 if len(matches) == 2:
                     break
+            if point is not None:
+                self.response_pair = (prev,frame,box,point,
+                    f'{stamp:.2f}->{el:.2f}s {sent[:48]!r}, {label} at {point}.')
             if matches:
                 scope = ' Combined input only; individual effects unknown.' if ran.get('chord') else ''
                 self.response_note = (f'{stamp:.1f}->{el:.1f}s SDK accepted {sent[:50]!r}.{scope} '
@@ -3028,6 +3053,8 @@ class Controller:
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head + f' (installed {self.t0:.1f}s)']
+        if self.takeover is not None:
+            out.append(f'First observed SDK input of this version at {self.takeover:.2f}s. Earlier progress belongs to the prior interval.')
         if self.receipts:
             rows = self.receipts
             n = sum(e.get('ack') == 'accepted' for e in rows)
@@ -3102,7 +3129,7 @@ LIVE_ANALYSIS = ('Python and control(s) share s.pixel, s.find, s.nearest, s.dist
 CTL_SCOPE = ('In control(s) s.t starts at installation and s.mem starts empty. Reuse the tested expressions with fresh observations. '
              'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''For live call decide with mode=live and a plan, or use python. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one complete command string or dict, e.g. 'hold w+Mouse 610 340' or {'op':'hold','keys':['w'],'buttons':['left'],'xy':[610,340]}. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. In decide, controller=keep preserves or resumes the controller, none stops it.
+Use short timed sequences for repeatable timing. Use s.n (zero-based call count) for sequences, s.t for seconds. Inside control(s), if s.applied (SDK command across the previous interval, else None), compare s.before_pixel(x,y) with s.pixel(x,y) to test a predicted effect before continuing. Movement can be unrelated. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one complete command string or dict, e.g. 'hold w+Mouse 610 340' or {'op':'hold','keys':['w'],'buttons':['left'],'xy':[610,340]}. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. In decide, controller=keep preserves or resumes the controller, none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Choose who acts by phase. Let the fast player explore uncertain routes, read prompts and try short interactions. Automate predictable timing or a verified cue-to-action loop. Reassess after transitions.
 Before changing code check the input time, expected local response and objective separately. A rejected draft never ran. A replaced sequence may have executed only a prefix. Count each timestamp once. Compare the labeled earlier frame to NOW. Ignore gains before takeover. Hits can be scenery. Check motion relative to landmarks, occlusion and color changes. Use COLOURS and s.pixel on NOW when uncertain. One miss, stillness or score change alone proves little. State the effect you expect in PLAN or a brief code comment. Next review, compare it with actual changes.
@@ -5232,6 +5259,7 @@ class QwenAgent:
         self.pending_plan = None
         self.coach_reply_can_act = False
         self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
+        self.actor_clicks = deque(maxlen=16)
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
         self.prev_small = None
         self.live_boundary = None
@@ -5412,6 +5440,12 @@ class QwenAgent:
                 and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
             self.actor_advanced = True
         self._timeline(ran, started, obs, receipt, prog)
+        if (started and started['ack']=='accepted' and started.get('start') is not None and started['start']==getattr(obs,'frame',-1)
+                and not receipt.get('dropped') and started['tool']=='click'):
+            if started.get('source')=='Actor':
+                self.actor_clicks.append(started)
+            elif 'target' in started:
+                started['click_frame'] = obs.image
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
         self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
@@ -5527,7 +5561,8 @@ class QwenAgent:
         # The coach's controller plays every grid point between model replies (variant C).
         if self.ctl is not None and self.ctl.on:
             calls = self.ctl.n
-            res = self._ctl_step(frame, el, delta, refused, W, H, skey)
+            paired = self.ctl.paired(ran, getattr(obs,'frame',None), frame, self.fbox, el)
+            res = self._ctl_step(frame, el, delta, refused, W, H, skey, paired)
             if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
                 c = self.ctl
                 lost = c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
@@ -5709,6 +5744,7 @@ class QwenAgent:
             elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
                 entry['drag'] = True
             elif len(ops) == 1 and ops[0]['op'] in ('hold', 'tap', 'move', 'click'):
+                entry['pointer_xy'] = ops[0].get('xy')
                 entry['queries'] = tuple(q for q, hits in self.ctl.last_seen.items()
                                          if hits and q[0] in ('me', 'find'))
         if turn and self.plan_grid:
@@ -5758,6 +5794,8 @@ class QwenAgent:
         if started and started.get('owner') == self.ctl.owner and started.get('ack') == 'accepted':
             if self.ctl.first_input is None and receipt.get('frame') == tick:
                 self.ctl.first_input = (tick / 20, obs.image, self.fbox)
+                if self.ctl.takeover is None:
+                    self.ctl.takeover = tick / 20
             start = receipt.get('frame')
             if start is None and prog:
                 start = prog[0]['start_frame']
@@ -5768,7 +5806,7 @@ class QwenAgent:
                     # program starts at the currently held step. Earlier steps ran at this same boundary.
                     times = [start] * (len(stages)-len(prog)) + [p['start_frame'] for p in prog]
                     started['starts'] = [t for t, active in zip(times, stages) if active]
-                elif started.get('queries'):
+                elif 'queries' in started:
                     held = getattr(obs, 'held', None)
                     keys = {k for p in prog for k in p['keys']}
                     buttons = {b for p in prog for b in p['buttons']}
@@ -5818,6 +5856,18 @@ class QwenAgent:
                 return e['ops']
         return None
 
+    @staticmethod
+    def _comparison(old, new, bounds, xy, size):
+        # Mark a copy of the input boundary only. Perception and NOW use clean pixels.
+        from PIL import ImageDraw
+        pair = Image.new('RGB',(size*2,size))
+        for x,im in ((0,old),(size,new)):
+            pair.paste(im.crop(bounds).resize((size,size), Image.NEAREST),(x,0))
+        u,v = ((round(q*(n-1)/999)-offset+.5)*size/(end-offset)
+               for q,n,offset,end in zip(xy,old.size,bounds,bounds[2:]))
+        ImageDraw.Draw(pair).ellipse((u-9,v-9,u+9,v+9),outline='red',width=2)
+        return pair
+
     def _inspect_target(self):
         """A native crop after a visually ineffective turn, anchored to the same action grid."""
         entry = self.log[-1] if self.log else {}
@@ -5836,7 +5886,13 @@ class QwenAgent:
         bounds = (left, top, left + side, top + side)
         grid = tuple(round(999 * a / max(1, b - 1)) for a, b in
                      zip((left, top, left + side - 1, top + side - 1), (w, h, w, h)))
-        return im.crop(bounds).resize((512, 512), Image.NEAREST), grid
+        if entry.get('click_frame') and not entry.get('replaced') and entry.get('ack')=='accepted':
+            old = Image.open(io.BytesIO(entry['click_frame'])).convert('RGB')
+            if self.fbox:
+                old = old.crop(self.fbox)
+            if old.size == im.size:
+                return self._comparison(old, im, bounds, (x,y), 512), grid
+        return im.crop(bounds).resize((512,512), Image.NEAREST), grid
 
     def _turn_attempts(self):
         # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
@@ -5909,7 +5965,10 @@ class QwenAgent:
             ch = 'not seen yet' if e['change'] is None else f"{100 * e['change']:.1f}%"
             if receipts:
                 state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
-                rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
+                source = e.get('source','')
+                if e.get('owner'):
+                    source += f"@{e['owner'][1]:.1f}s"
+                rows.append(f"  {e['t']:.2f}s {source} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
                             f"frame={e.get('start')} observed change={ch}")
             else:
                 issue = 'replaced' if e.get('replaced') else e.get('ack','pending')
@@ -5959,6 +6018,7 @@ class QwenAgent:
             request = self._plan_request(info, el, refused, frame, defer=defer)
             self.pending_plan = (BACKGROUND_COACH.start(request), self.game_epoch)
             self.actor_advanced = False
+            self.actor_clicks.clear()
             self.plan_t = el
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
@@ -5982,6 +6042,13 @@ class QwenAgent:
         if not self.convo.turns:
             text.append(OPENING_MODE_PROMPT)
         text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
+        earlier = [f"{e['start']/20:.2f}s {e['cmd'][:64]}" for e in self.actor_clicks
+                   if e['start']<round(el*20) and e['ack']=='accepted' and not any(e is row for row in self.log)]
+        if earlier:
+            text.append('Earlier Actor clicks accepted since last request (effect unknown): '+'; '.join(earlier[-6:]))
+        if self.plan_t is not None and self.ctl and self.ctl.t0 >= self.plan_t:
+            text.append(f'Previous Coach snapshot {self.plan_t:.2f}s; installed {self.ctl.t0:.2f}s '
+                        f'({self.ctl.t0-self.plan_t:.1f}s later). Check which inputs actually ran.')
         if self.ignored:
             text.append(self.ignored)
         if self.plan_t is not None and not any(e['t'] >= self.plan_t for e in self.log):
@@ -6065,7 +6132,12 @@ class QwenAgent:
         text = [item() if callable(item) else item for item in text]
         now = imgs[-1][1]
         if event:
+            # Transients can hide a version change between two Coach observations.
+            handoff = self.ctl.first_input if self.ctl and self.ctl.on and not turns else None
             before, transient, after, evidence = event
+            anchored = (handoff and handoff[0] == self.ctl.takeover and handoff[2] == self.fbox
+                        and len(imgs)>1 and imgs[0][0] == handoff[0] and imgs[0][0]<el)
+            prior = imgs[0]
             imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB'), coach=True))
                     for r in (before, transient, after) if r[0] < el] + imgs[-1:]
             labels = ['Approach', 'During change', 'After event (historical)'][:len(imgs)-1]
@@ -6073,6 +6145,9 @@ class QwenAgent:
                 im.info['event_label'] = f'{label} at {t:.2f}s'
             text.append(self.play.describe(event, el))
             text.append('Approach to transient only. ' + change_report(imgs[0][1], imgs[1][1]))
+            if anchored and all(t!=prior[0] for t,_ in imgs):
+                imgs.append(prior)
+                imgs.sort(key=lambda item:item[0])
         elif bb and bb[2] > since:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'), coach=True)), imgs[-1]]
             text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. If the attempt ended, '
@@ -6091,9 +6166,10 @@ class QwenAgent:
         if detail is not None:
             zoom, bounds = detail
             text[-1] = text[-1].replace("NOW (last)", "NOW")
-            text.append(f'Extra detail of NOW near last input, bounds x1,y1,x2,y2={bounds}. '
+            text.append(f'Input detail, bounds x1,y1,x2,y2={bounds}. '
                         'Use the full NOW grid for all actions.')
-            zoom.info['event_label'] = 'NOW detail, not action coordinates'
+            zoom.info['event_label'] = ('Before SDK click (red ring) | NOW at same location. Check aim before repeating.'
+                                        if zoom.width>zoom.height else 'NOW detail, not action coordinates')
             imgs.append((el, zoom))
         elif not self.turn_hold and self.loss_check:
             owner, stamp, (note, pair) = self.loss_check
@@ -6110,6 +6186,17 @@ class QwenAgent:
             text.append(note)
             pair.info['event_label'] = 'Controller inspection'
             imgs.append((el, pair))
+        elif not turns and self.ctl and self.ctl.response_pair:
+            old, new, box, xy, note = self.ctl.response_pair
+            if box == self.fbox:
+                if box:
+                    old, new = old.crop(box), new.crop(box)
+                side = min(256,*old.size)
+                x,y = (max(0,min(n-side,round(q*(n-1)/999)-side//2)) for q,n in zip(xy,old.size))
+                pair = self._comparison(old,new,(x,y,x+side,y+side),xy,256)
+                pair.info['event_label'] = note+' SDK interval: before (ring) | after, same area. Not NOW or proof of cause.'
+                text[-1] = text[-1].replace('NOW (last)', 'NOW')
+                imgs.append((el,pair))
         if self.turn_experience.panel is not None:
             text = [s.replace('NOW (last).','NOW.') for s in text]
             text.append('Last image: changed margins only, timestamped BEFORE above AFTER for each input. '
@@ -6785,7 +6872,7 @@ class QwenAgent:
                 print('ctl tracker error:', repr(e)[:160])
                 self.ctl_vnow = None
 
-    def _ctl_step(self, frame, el, delta, refused, W, H, skey):
+    def _ctl_step(self, frame, el, delta, refused, W, H, skey, paired=None):
         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
         c = self.ctl
         why = ('scene change' if delta > BIG_CHANGE else
@@ -6804,7 +6891,7 @@ class QwenAgent:
                 return Action('skip'), 0.0
             # A fresh controller has no prior commands, but the scene has a prior view.
             prev = self.ctl_track.prev if self.ctl_track.view is self.ctl_cur else self.ctl_prev
-            text, fail = c.call(self.ctl_cur, prev, el, self.ctl_track)
+            text, fail = c.call(self.ctl_cur, prev, el, self.ctl_track, paired)
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:
@@ -6983,7 +7070,7 @@ class QwenAgent:
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         anchor = self.ctl.first_input if self.ctl and self.ctl.on else None
-        if anchor and anchor[2] == self.fbox and anchor[0] < el and chosen and not self.turn_hold and anchor[0] >= frames[0][0]:
+        if anchor and anchor[2] == self.fbox and anchor[0] < el and not self.turn_hold:
             chosen = [(anchor[0], anchor[1])]
         else:
             anchor = None
