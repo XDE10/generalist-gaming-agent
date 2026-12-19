@@ -2912,6 +2912,7 @@ class Controller:
 
     def reset_review(self):
         self.first_input = self.response_pair = None
+        self.aim_samples = _collections.deque(maxlen=CTL_TRACE)
         self.receipts = _collections.deque(maxlen=CTL_TRACE)
         self.effects = _collections.deque(maxlen=CTL_TRACE)
         self.response_note = ''
@@ -2981,6 +2982,13 @@ class Controller:
             matches = []
             point = ran.get('pointer_xy')
             label = 'pointer'
+            if point is not None:
+                # Measure where we actually pointed, independently of blob order or the controller's filters.
+                x,y = point
+                px = left + round(x*(right-left-1)/999)
+                py = top + round(y*(bottom-top-1)/999)
+                a,b = prev.getpixel((px,py)),frame.getpixel((px,py))
+                self.aim_samples.append((stamp,el,x,y,max(abs(i-j) for i,j in zip(a,b)) > CTL_TOL))
             for key in sorted(queries, key=lambda q: q[0] != 'me'):
                 hits, now = queries[key], current.get(key)
                 if not sent or key[0] not in ('find', 'me') or not hits or key not in self.last_seen:
@@ -3093,6 +3101,12 @@ class Controller:
                        f'{replaced} marked replaced. Check the objective in NOW.')
         elif self.on and self.n:
             out.append('No new controller receipt in this review. A previous hold may continue.')
+        if len(self.aim_samples) > 1:
+            rows = self.aim_samples
+            ts,ends,xs,ys,changes = zip(*rows)
+            out.append(f'{ts[0]:.2f}-{ends[-1]:.2f}s paired pointer inputs (0..999): x={min(xs)}..{max(xs)}, '
+                       f'y={min(ys)}..{max(ys)}. Pixel under aim changed {sum(changes)}/{len(rows)}. '
+                       'Verify the intended object vs UI or scenery in NOW. A stationary target may be valid.')
         if self.effects:
             # Compare the same query and command, never pool opposing actions or individual keys of chords.
             k, n = _collections.Counter(x[2:5] for x in self.effects).most_common(1)[0]
@@ -3253,7 +3267,7 @@ Coordinates use the current screenshot, 0..999 left to right and top to bottom.
 Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
 Use decide for a decision or python for computation and code. Never combine them in one reply. In decide, choose mode, then give a live plan or a turns act. Add screen, score or learned only when useful. Preserve verified rules and correct mistakes. Predict an observable outcome for a probe. Compute instead of guessing and print compact evidence. Legacy text fields still work."""
-OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. For decide use mode=live with plan or mode=turns with one act (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+OPENING_MODE_PROMPT = """Does waiting cost playable time? Prefer live for ongoing motion, production or timed waves even when building on a grid or between waves. The fast player can handle occasional choices without a controller. Prefer turns when the world waits for a deliberate move. Check brief, controls and actual changes, not menu animation. For decide use mode=live with plan or mode=turns with one act (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 
 TURN_GUIDE = """For turns call decide with mode=turns and act set to one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use decide with act="cell c r" for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
@@ -7085,6 +7099,11 @@ class QwenAgent:
             if getattr(self, 'macro_note', ''):
                 parts.append(self.macro_note)
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
+            if self.ctl.on and self.ctl.receipts:
+                parts.append('Review only progress AFTER takeover. Compare the prior objective with NOW. '
+                             'Keep what worked. Test one changed assumption if the effect disagrees. '
+                             'If repeated fixes fail or the next objective needs exploration, try decide(mode="live", '
+                             'controller="none", plan="...") with a concrete alternative for the fast player.')
         else:
             parts.append('CONTROLLER: none')
         if self.ctl_note:
