@@ -948,7 +948,7 @@ class FlashNextBackend:
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
-        # Only settled grid turns can spend a long call without the Actor moving.
+        live = convo.guide == 'live'
         deadline = convo.deadline or time.monotonic()+COACH_STALE_S
         def allowance(cap):
             seconds = deadline - time.monotonic()
@@ -1004,7 +1004,9 @@ class FlashNextBackend:
                 convo.trims += 1
                 COACH_STATS['trims'] += 1
                 return reply
-        if convo.deep:
+        if live:
+            body['max_tokens'] = SEARCH_TOKENS if deadline-time.monotonic()>1 else 0
+        elif convo.deep:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
@@ -1013,7 +1015,7 @@ class FlashNextBackend:
             return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
         try:
-            ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+            ch, usage = post(body, SEARCH_LIFETIME if live or convo.deep else 150)
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
             if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
@@ -1025,7 +1027,7 @@ class FlashNextBackend:
                     if r:
                         m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+                ch, usage = post(body, SEARCH_LIFETIME if live or convo.deep else 150)
             else:
                 raise
         except Exception:
@@ -1130,7 +1132,7 @@ class FlashNextBackend:
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
-                follow_cap = total - repair_reserve
+                follow_cap = min(SEARCH_TOKENS, room) if live else total - repair_reserve
                 retry = planning and follow_cap >= 384
                 final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
@@ -1163,7 +1165,7 @@ class FlashNextBackend:
                 try:
                     if not retry:
                         request.update(temperature=0.0, top_k=1, top_p=1.0)
-                    ch2, u = post(request, 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
+                    ch2, u = post(request, SEARCH_LIFETIME if live else 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
                     ch2, u = {}, {}
@@ -5561,7 +5563,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep or not turns else COACH_STALE_S)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -5591,7 +5593,7 @@ class QwenAgent:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
         trims = c.trims
-        self._convo_trim(info, el, imgs, text+'\n'+guide)
+        self._convo_trim(info, el, imgs, text+'\n'+guide, live=not turns)
         if c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
@@ -5673,13 +5675,15 @@ class QwenAgent:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
             self.turn_before = self.turn_window = None
 
-    def _convo_trim(self, info, el, imgs, text):
+    def _convo_trim(self, info, el, imgs, text, live=False):
         """Use actual history usage and reserve for new visual tokens, reasoning and continuation."""
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
         if c.deep:
             reserve += SEARCH_TOKENS - 2800 + 4400
+        elif live:
+            reserve += SEARCH_TOKENS - 2800
         if c.coding:
             reserve += 2200 + (4800 if c.repeat_allowed and not c.deep else 2800) - 2*int(T("PLAN_MAX_TOKENS"))
         if c.snapshot:
