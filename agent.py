@@ -1293,6 +1293,7 @@ class CoachConvo:
         self.repeat_allowed = False
         self.helpers, self.snapshot, self.senses, self.preview = {}, None, None, None
         self.scratch, self.stalled_tools = '{}', 0
+        self.actor_intervals = ()
         self.reader = BoardReader()
         self.tool_error = ''
         self.probe_board = None
@@ -1664,6 +1665,8 @@ class FlashNextBackend:
                 if retry and re.search(r'\brepeat\s*\(',out):
                     repeat_issue = 'repeat returned no action: '+_excerpt(answer,450)
                 observation = 'Python observation (no actions sent): ' + answer
+                if not planning and convo.actor_intervals:
+                    observation += _actor_evidence(convo.actor_intervals)
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
                 if stalled:
                     follow['content'] += ' Two rounds without progress. Try a safe playable move and check the result.'
@@ -1966,7 +1969,7 @@ class Blob:
         return (self.r, self.g, self.b)
 
     def __repr__(self):
-        return f'({self.x},{self.y} {self.w}x{self.h}{" static" if self.static else ""})'
+        return f'({self.x},{self.y} {self.w}x{self.h} n={self.n}{" static" if self.static else ""})'
 
     # controllers written for (x, y) tuples work too: p[0], p[1] (p[2], p[3] = w, h), x, y = p, p['x']
     def __getitem__(self, k):
@@ -3195,7 +3198,7 @@ CTL_SCOPE = ('In control(s) s.t starts at installation and s.mem starts empty. R
              'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''For live call decide with mode=live and a plan, or use python. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. Use s.n (zero-based call count) for sequences, s.t for seconds. Inside control(s), if s.applied (SDK command across the previous interval, else None), compare s.before_pixel(x,y) with s.pixel(x,y) to test a predicted effect before continuing. Movement can be unrelated. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one complete command string or dict, e.g. 'hold w+Mouse 610 340' or {'op':'hold','keys':['w'],'buttons':['left'],'xy':[610,340]}. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. In decide, controller=keep preserves or resumes the controller, none stops it.
-s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
+s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n sampled pixels (NOT w*h; inspect actual n before filtering), fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Choose who acts by phase. Let the fast player explore uncertain routes, read prompts and try short interactions. Automate predictable timing or a verified cue-to-action loop. Reassess after transitions.
 Before changing code check the input time, expected local response and objective separately. A rejected draft never ran. A replaced sequence may have executed only a prefix. Count each timestamp once. Compare the labeled earlier frame to NOW. Ignore gains before takeover. Hits can be scenery. Check motion relative to landmarks, occlusion and color changes. Use COLOURS and s.pixel on NOW when uncertain. One miss, stillness or score change alone proves little. State the effect you expect in PLAN or a brief code comment. Next review, compare it with actual changes.
 Probe example in python, replace x,y with your observed point on NOW:
@@ -5264,6 +5267,25 @@ class PlayHistory:
         return '\n'.join(lines)
 
 
+def _actor_evidence(intervals):
+    rows = []
+    for (stamp,before),end,after,box,cmd in intervals:
+        def view(data):
+            im = Image.open(io.BytesIO(data)).convert('RGB')
+            if box:
+                im = im.crop(box)
+            im.thumbnail((IMG_SIDE,IMG_SIDE))
+            return im
+        matches = _motion_evidence(view(before),view(after))
+        if matches:
+            paths = ' '.join(f'({q.x},{q.y})->({p.x},{p.y})' for q,p in matches)
+            rows.append(f'{stamp:.2f}-{end:.2f}s {cmd[:48]}: {paths}')
+    if not rows:
+        return ''
+    return ('\nLater Actor SDK intervals, possible local motion, not proof of control. Python still sees the original snapshot. '
+            'Compare displacement with your predicted response. If ambiguous, ask the fast player via decide to test '
+            'opposite inputs briefly where safe before coding.\n'+'\n'.join(rows))
+
 def _motion_evidence(old, now):
     """Match distinctive local contrast, separate from diffuse scene changes."""
     from PIL import ImageFilter
@@ -5567,6 +5589,7 @@ class QwenAgent:
             elif submitted['ack'] == 'accepted':
                 self.seq_refusals = 0
 
+        actor_box = self.fbox
         if live or not cached or cached[0] != obs.image:
             self._update_crop(frame, W, H, crop)
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
@@ -5589,6 +5612,15 @@ class QwenAgent:
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
+        if boundary or self.ctl or self.turn_hold or actor_box != self.fbox:
+            self.convo.actor_intervals = ()
+        elif (self.pending_plan and ran and ran.get('source')=='Actor' and ran.get('ack')=='accepted'
+              and ran.get('start') is not None and self.frames and not receipt.get('dropped')
+              and ran['start']==round(self.frames[-1][0]*20) and ran['start']<obs.frame
+              and len(ran.get('ops') or ())==1 and el-self.frames[-1][0]<=1):
+            # Immutable JPEG references; compute evidence only off the live path on a tool follow-up.
+            row = (self.frames[-1],el,obs.image,self.fbox,ran['cmd'])
+            self.convo.actor_intervals = (*self.convo.actor_intervals[-3:], row)
         self.frames.append((el, obs.image))
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
@@ -6122,6 +6154,7 @@ class QwenAgent:
             self.coach_reply_can_act = True
             defer = bool(self.ctl and self.ctl.on and not self.turn_hold and self.convo.guide=='live')
             request = self._plan_request(info, el, refused, frame, defer=defer)
+            self.convo.actor_intervals = ()
             self.pending_plan = (BACKGROUND_COACH.start(request), self.game_epoch)
             self.actor_advanced = False
             self.actor_clicks.clear()
