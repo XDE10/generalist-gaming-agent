@@ -145,14 +145,14 @@ def repeat(fn):
 def play(actions, predictions=None, *, start=None, render=None):
     if not payload['board']:
         raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not isinstance(actions,(list,tuple)) or not actions or plan:
+        raise ValueError('need one nonempty play plan')
     unverified = predictions is None
     if unverified: predictions = ()
     # A custom solver must map its own state back to observable IDs.
     if start is not None or render is not None:
         if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
             raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
-        if not isinstance(actions,(list,tuple)) or not 1<=len(actions)<=MAX_PATH:
-            raise ValueError('need 1..64 actions')
         step, predictions, state = predictions, [], start
         for a in actions:
             state = step(state,a)
@@ -161,7 +161,7 @@ def play(actions, predictions=None, *, start=None, render=None):
             predictions.append(freeze(render(state)))
     if callable(predictions) and isinstance(actions,(list,tuple)):
         step, predictions, state = predictions, [], freeze(payload['board'])
-        for a in actions[:MAX_PATH]:
+        for a in actions:
             state = advance(step,state,tuple(a) if isinstance(a,list) else a)
             if state is None:
                 emit('Your step returned None on visual IDs; check the input representation. Unsent:',actions[len(predictions):])
@@ -171,8 +171,6 @@ def play(actions, predictions=None, *, start=None, render=None):
             predictions.append(state)
     if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
         raise ValueError('play expects a list of actions and a list of predictions')
-    if plan or not 1<=len(actions)<=MAX_PATH:
-        raise ValueError('need a board and one plan of 1..64 actions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
     if unverified:
@@ -502,8 +500,14 @@ try:
             raise ValueError('repeat permits one move per settled board')
         if not plan:
             emit('Policy returned None; hand back to Coach.')
-    if len(json.dumps(plan))>65536:
-        raise ValueError('plan too large')
+    size = 0
+    for i,item in enumerate(plan):
+        size += len(json.dumps(item))+2
+        if size>65536:
+            if not i: raise ValueError('first prediction exceeds plan byte budget')
+            output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
+            del plan[i:]
+            break
     print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
@@ -663,10 +667,17 @@ class _GridPlan(str):
                             all(type(v) is int for v in row) for row in expected)):
                 raise ValueError('each prediction must match board dimensions and contain integer IDs')
             steps.append((ops[0],expected))
-        obj = super().__new__(cls,'Python proposed '+fmt_program([op for op,_ in steps])+
+        obj = super().__new__(cls,'Python proposed '+(f'{len(steps)} steps. '+note[:180]+' ' if len(steps)>64 else '')+fmt_program([op for op,_ in steps[:64]])+
                               ('. '+note if note and note!='No output; use print or result.' else ''))
         obj.steps, obj.start = steps,board
         return obj
+
+    def batch(self):
+        return [op for op,_ in self.steps[self.index:self.index+64]]
+
+    def progress(self):
+        return (f'Plan: {self.sent} sent, {self.index} checked, '
+                f'{len(self.steps)-self.sent} unsent of {len(self.steps)}.')
 
 
 def _compute(convo, out, settled=None, memory=None, current=None):
@@ -2650,7 +2661,7 @@ TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (t
 TURN_TOOLS = '''For a settled turns board, grid=(cols,rows); cell(c,r) gives center xy. Python planning has at most 16 CPU seconds per call, less near deadline. Test one transition before expensive search. Replay a solution and check the actual goal independently of the heuristic before submitting. On timeout keep a verified prefix or smaller subgoal. Use ACT: cell c r for one grid click, zero-based column then row. Separate multiple cells with semicolons (click X Y means screen coordinates, NOT cells). For computation call python with code only, e.g. print(moves[-1:]). Reuse saved definitions; recompute local variables on retry. Coordinates are (col,row), board[row][col] holds appearance labels, NOT values. Zero need not be empty. Distinct symbols may share an ID; check NOW. objects[id] gives cells, rgb, shape and relative rotation.
 Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new). A level change or reset may hide the last move.
 {guide}
-play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). For longer paths supply predictions; stops on mismatch. Printing a path does not play it.
+play([a]) probes once. play(path,step) calls step(board,action). For private states use play(path,step,start=state,render=to_board) where to_board(state) returns the visual ID matrix. For a confident short sequence call play(actions) directly (up to 8, stops on no change or suspected reset). Submit long paths once with play(path,step); verified batches continue automatically until mismatch. Printing does not execute.
 For unpredictable outcomes use repeat(choose): choose(b) receives board (2D list of integer visual IDs, NOT the objects dict). Return one action or None to stop. Later moves have 1 CPU second each (aim below 0.3s), not the planning budget of up to 16s. You may return ranked key names [best,backup,...] (up to 8). If a key has no effect, the next ranked key is tried, or choose sees unchanged history once more. Check moves[-1] and changes() and avoid the ineffective key. Plain defs capture small literal constants. Each repeat takes a private copy of mem that persists across moves, e.g. mem['prev']=b. Mutable defaults and function attributes also persist. Store small literal data only. Changes in repeat stay private. Use play for verified paths.'''
 
 TURN_SEARCH = '''Test before optimizing. Appearance or motion alone cannot establish an object's role. For an uncertain interaction that changes your plan, predict two competing outcomes and submit a short low-risk distinguishing trial NOW. Compare messages, counters and motion with a similar turn without the interaction. Revise or leave unresolved. Check a movement prediction on a fresh turn before committing a long route.
@@ -4951,9 +4962,11 @@ class QwenAgent:
                 act = self._send(ops, W, H, el, skey)
                 if self.search_plan is not None:
                     if act.tool=='skip' or self.next_entry is None:
+                        if not self.search_plan.policy: self.search_report.append(self.search_plan.progress())
                         self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
                         self.search_plan = self.turn_ops = None
                     else:
+                        self.search_plan.sent += 1
                         self.search_plan.entry = self.next_entry
                         if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
                             self.search_plan.previous = obs.image
@@ -5809,6 +5822,8 @@ class QwenAgent:
                     seen = next((i for i,(_,b,_) in reversed(list(enumerate(reader.history))) if diff and b==cur),None)
                     tag = f' matches board before #{seen}' if seen is not None else ''
                     self.search_report.append(f'#{len(reader.moves)-1} {reader.moves[-1]} ok changes {diff[:5]}{tag}')
+                    if not plan.policy and len(self.search_report)>14:
+                        self.search_report[1:-12] = [f'{plan.index} earlier moves checked; last changes:']
                     if not reason and not plan.policy and expected is None and self.turn_ops:
                         loop = seen is not None and seen >= len(reader.history)-1-plan.index
                         if loop or reader.boundaries[-1] or reader._boundary(plan.start,cur,plan.start):
@@ -5842,9 +5857,14 @@ class QwenAgent:
                             plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
                             self.turn_ops = [plan.steps[0][0]]
                     else:
-                        plan.index += 1
+                        if not reason:
+                            plan.index += 1
+                            if not self.turn_ops:
+                                self.turn_ops = plan.batch()
                     plan.start = cur
         if reason or not self.turn_ops:
+            if not plan.policy:
+                self.search_report.append(plan.progress())
             if reason:
                 self.search_report.append('Stopped: '+reason+'. Not sent: '+(fmt_program(self.turn_ops) if self.turn_ops else 'none'))
             self.search_plan = self.turn_ops = None
@@ -5868,7 +5888,7 @@ class QwenAgent:
             if self.ctl and self.ctl.on:
                 self.unsent = 'Python plan not sent: controller owns input.'
                 return
-            out.entry, out.index = None, 0
+            out.entry, out.index, out.sent = None, 0, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
                 out.recent = deque(maxlen=8)
@@ -5876,7 +5896,7 @@ class QwenAgent:
             self.search_plan = out
             self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
-            self.turn_ops = [op for op,_ in out.steps]
+            self.turn_ops = out.batch()
             return
         # Transport/tool diagnostics are not observations, tactics or requests to switch modes.
         if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _NO_CONTROLLER, _FINAL_REQUIRED):
