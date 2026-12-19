@@ -1161,11 +1161,11 @@ class FlashNextBackend:
                     if not draft.removeprefix('TOOL: python').strip():
                         draft = str(msg['tool_calls'][0].get('function',{}).get('arguments',''))
                     draft = draft[:1800] + ('\n...\n'+draft[-600:] if len(draft)>2400 else draft[1800:])
-                    repair = dict(request, max_tokens=resume_cap,
-                                  chat_template_kwargs={**request['chat_template_kwargs'],'enable_thinking':False},
+                    repair = dict(request, max_tokens=resume_cap, continue_final_message=True,
                                   messages=request['messages']+[
                                       dict(role='assistant',content='My Python call was truncated. Nothing executed.'),
-                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft)])
+                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft),
+                                      dict(role='assistant',content='<think>\n</think>\n\n')])
                     try:
                         ch2,u2 = post(repair,60)
                     except (OSError,TimeoutError):
@@ -4081,28 +4081,45 @@ class TurnExperience:
         im = frame.crop(box).convert('L').resize((cols*12, rows*12), Image.BILINEAR)
         return np.asarray(im, dtype=np.int16).reshape(rows,12,cols,12).transpose(0,2,1,3)[:,:,1:-1,1:-1].copy()
 
-    def feedback(self,frame,grid,crop):
+    def feedback(self,frame,grid,crop,opening=(),reader=None):
         self.panel = None
         probes = list(self.probes)
         self.probes.clear()
+        # Opening taps can be separated by Actor deliberation or other inputs.
+        # Pair each one with its own next observation, never with a later NOW.
+        if grid and opening:
+            probes = [(dict(t=t,cmd=cmd[6:],ack='accepted',after=after),raw,grid,crop)
+                      for cmd,_,t,raw,_,_,after in opening
+                      if re.fullmatch(r'\[act\] tap \S+',cmd)][-3:]
         if not probes or not grid:
             return ''
         lines = []
         prev = frame.crop(crop) if crop else frame
-        last = _marks(prev,grid)
+        current = last = _marks(prev,grid)
         strips, batch = [], []
         for e,data,old,box in reversed(probes):
             if (box!=crop or not old or e.get('ack')!='accepted' or e.get('replaced')
-                    or e.get('change') is None or e.get('accepted') is False
+                    or ('after' not in e and e.get('change') is None) or e.get('accepted') is False
                     or any(len(a)!=len(b) or max(abs(x-y) for x,y in zip(a,b))>.01 for a,b in zip(old,grid))):
                 break
             image = Image.open(io.BytesIO(data))
             if image.size!=frame.size:
                 break
             view = (image.crop(box) if box else image).convert('RGB')
+            if 'after' in e:
+                post = Image.open(io.BytesIO(e['after']))
+                if post.size != frame.size:
+                    break
+                prev = (post.crop(box) if box else post).convert('RGB')
+                last = _marks(prev,grid)
             first = _marks(view,grid)
             events = []
             diff = _probe_changes(first,last,len(grid[0])-1,events)
+            if 'after' in e:
+                if diff.startswith('broad') or (np.abs(last-current).max(1)>45).mean()>.3:
+                    break
+                reader.pending.appendleft((e['cmd'],data,e['after'],grid,grid,crop))
+                diff = diff or 'no clear local match'
             batch.append((e['t'],events,e['cmd'],diff))
             pairs = _margin_delta(view,prev,grid)
             if pairs:
@@ -5030,7 +5047,9 @@ class QwenAgent:
             # Let the Actor play instead of asking the Coach about a title frame.
             age = el - self.frames[0][0]
             trials = {x[0] for x in self.opening if x[0].startswith('[act]')}
-            need_plan = age >= 8 or (age >= 6 and len(trials) >= 2) or (info.get('remaining_s') or 600) < 18
+            limited = re.search(r'\b(?:limited moves|move limit|\d+ (?:moves|attempts) (?:left|only)|to skip)\b',
+                                str(info.get('controls',''))+' '+str(self.desc), re.I)
+            need_plan = limited or age >= 8 or (age >= 6 and len(trials) >= 2) or (info.get('remaining_s') or 600) < 18
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -5664,7 +5683,7 @@ class QwenAgent:
             c.snapshot = (*c.snapshot[:3], self.plan_grid)
         # Open the long budget after a probe, never on the opening live grid
         # or during controller ownership. The output type is unknown before decoding.
-        c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
+        c.deep = bool(c.coding and self.plan_t is not None and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
         c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
@@ -6373,7 +6392,8 @@ class QwenAgent:
         tr = self.ctl_track
         self.convo.sense = _TrialView(tr, tr.t) if not self.turn_hold and getattr(tr,'view',None) is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
-        self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
+        self.probe_feedback = self.turn_experience.feedback(
+            frame,self.plan_grid if self.turn_hold or self.opening else None,self.fbox,self.opening,self.convo.reader)
         self.turn_evidence = self.turn_experience.observe(
             frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
             self.plan_grid if self.turn_hold else None)
