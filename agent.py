@@ -310,7 +310,7 @@ if 'sense' in payload:
     state = CtlState(view,prev,{},meta['time'],0,'',track)
     def pixel(x,y):
         return rgb(_clamp(x,0,999), _clamp(y,0,999))
-    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, find=state.find, moving=state.moving, me=state.me,
+    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
                              shift=state.shift, W=state.W, H=state.H, t=state.t, opening=meta.get('opening',False))
 if payload.get('coarse'):
@@ -757,7 +757,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         except SyntaxError as exc:
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
         # An optional literal print after install has no effect on the submitted function.
-        if len(body)>2 and _ast.unparse(body[-2])=='install(control)':
+        if len(body)>2 and isinstance(body[-3],_ast.FunctionDef) and _ast.unparse(body[-2])==f'install({body[-3].name})':
             tail = body[-1]
             if isinstance(tail,_ast.Expr) and isinstance(tail.value,_ast.Call):
                 call = tail.value
@@ -775,9 +775,12 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
                 code, body = body[0].value.value, [inner[0],body[2]]
         if (len(body)<2 or not isinstance(body[-2],_ast.FunctionDef) or body[-2].decorator_list
-                or body[-2].name!='control' or _ast.unparse(body[-1])!='install(control)'):
+                or _ast.unparse(body[-1])!=f'install({body[-2].name})'):
             return 'Install rejected: end with a standalone def control(s) then install(control).'
         src = _ast.get_source_segment(code,body[-2])
+        if body[-2].name!='control':
+            # Normalize only the explicitly installed definition, never execute the wrapper.
+            src = re.sub(r'^def\s+\w+', 'def control', src, count=1)
         probe = ''
         if len(body)>2:
             import symtable
@@ -2259,6 +2262,8 @@ class CtlState:
         px = int(min(w - 1, max(0, x * w / 1000.0)))
         py = int(min(h - 1, max(0, y * h / 1000.0)))
         return tuple(int(v) for v in self._cur[py, px])
+
+    rgb = pixel
 
 
 class _Budget(BaseException):
