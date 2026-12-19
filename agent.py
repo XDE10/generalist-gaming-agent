@@ -4731,6 +4731,8 @@ class QwenAgent:
         self.last_prog_s = 0.0
         self.actor_advanced = False
         self.plan_t = None
+        self.opening = []
+        self.open_start = None
         self.pending_plan = None
         self.coach_reply_can_act = False
         self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
@@ -4997,6 +4999,11 @@ class QwenAgent:
                 need_plan = False
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
+        if need_plan and self.plan_t is None:
+            # Let the Actor play instead of asking the Coach about a title frame.
+            age = el - self.frames[0][0]
+            trials = {x[0] for x in self.opening if x[0].startswith('[act]')}
+            need_plan = age >= 8 or (age >= 6 and len(trials) >= 2) or (info.get('remaining_s') or 600) < 18
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -5424,6 +5431,19 @@ class QwenAgent:
         text.append('The screenshot is NOW. Your commands:')
         return '\n'.join(text)
 
+    def observe_opening(self, obs, receipt, command):
+        """At a replacement boundary the picture still belongs to the preceding input."""
+        tick = getattr(obs,'frame',None)
+        if self.plan_t is not None or tick is None or not obs.image:
+            return
+        if self.open_start and tick > self.open_start[1]:
+            if not receipt.get('dropped'):
+                self.opening.append((*self.open_start, tick, obs.elapsed_s, obs.image))
+            self.open_start = None
+        if (receipt.get('ok') and receipt.get('tool') not in (None,'skip')
+                and not receipt.get('notice') and not receipt.get('dropped') and receipt.get('frame') == tick):
+            self.open_start = (str(command)[:100], tick, obs.elapsed_s, obs.image)
+
     def _request_coach(self, info, el, refused, frame=None):
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
@@ -5434,6 +5454,8 @@ class QwenAgent:
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
             self.actor_advanced = False
             self.plan_t = el
+            self.opening.clear()
+            self.open_start = None
             self.ignored = ''
             if self.ctl: self.ctl.cut = ''
             self.ctl_note = ''  # consume only after submitting the request
@@ -5454,6 +5476,13 @@ class QwenAgent:
             text.append('Your previous notes:\n' + self.notes)
         if not self.convo.turns:
             text.append(OPENING_MODE_PROMPT)
+            if self.opening:
+                groups = {}
+                for cmd,start,t,raw,end,u,after in self.opening:
+                    groups.setdefault(cmd,[]).append((start,end))
+                text.append('Opening inputs with later observations (not proof of effect). Compare the frames before choosing a strategy:\n' +
+                            '\n'.join(f'{len(v)}x {cmd}  first f{v[0][0]}→{v[0][1]}, last f{v[-1][0]}→{v[-1][1]}'
+                                      for cmd,v in groups.items()))
         text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
             text.append(self.ignored)
@@ -5508,7 +5537,24 @@ class QwenAgent:
         if review:
             text.append(review)
         event = self.play.take_event(max(since, action) if action is not None else since, action)
-        if event:
+        if not self.convo.turns and self.opening:
+            # Reuse the first request's two history slots for a time-aligned sample.
+            trials = [x for x in self.opening if x[0].startswith('[act]')] or self.opening
+            # Prefer an observed local change over an identical frame or a full transition.
+            change = {e.get('start'):e['change'] or 0 for e in self.log}
+            def relevance(x):
+                delta = change.get(x[1],0)
+                return (0 < delta < BIG_CHANGE, x[3] != x[6], delta)
+            cmd,start,t,raw,end,u,after = max(trials,key=relevance)
+            imgs = []
+            for data,at,label in [(raw,t,'Before'),(after,u,'After')]:
+                if at < el:
+                    im = self._view(Image.open(io.BytesIO(data)).convert('RGB'), coach=True)
+                    im.info['event_label'] = f'{label} {cmd} f{start}→{end} at {at:.2f}s'
+                    imgs.append((at,im))
+            imgs.append((el,now))
+            text.append(change_report(imgs[0][1],imgs[1][1]))
+        elif event:
             before, transient, after, evidence = event
             imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB'), coach=True))
                     for r in (before, transient, after) if r[0] < el] + imgs[-1:]
@@ -6267,7 +6313,7 @@ class QwenAgent:
         now = frames[-1]
         chosen = []
         before = self.turn_before if self.turn_hold else None
-        for age in ((8.0,) if before else (8.0, 3.0)):
+        for age in (() if self.opening else (8.0,) if before else (8.0, 3.0)):
             older = [f for f in frames[:-1] if f[0] <= el - age + 0.6]
             if older and all(older[-1][0] != c[0] for c in chosen):
                 chosen.append(older[-1])
@@ -6368,6 +6414,8 @@ class Agent(TwoTierAgent):
             self._new_game(obs.info)
         self.last_elapsed = obs.elapsed_s
         self.steps += 1
+        if getattr(self.gemma,'plan_t',0) is None:
+            self.gemma.observe_opening(obs, la, getattr(self,'previous','startup'))
         ctl = getattr(self.gemma, 'ctl', None)
         # Menu state cannot issue probes during control. Overlap its distinct JPEG
         # draft with full-resolution perception, then commit both on this tick.
