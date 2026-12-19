@@ -84,11 +84,16 @@ if sys.platform.startswith('linux'):
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
 pixels = sys.stdin.buffer.read()
+probe = []
 def rgb(x,y):
     if not (0 <= x <= 999 and 0 <= y <= 999):
         raise ValueError('coordinates must be 0..999')
     i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
-    return tuple(pixels[i:i+3])
+    value = tuple(pixels[i:i+3])
+    if payload.get('live') and len(probe)<128:
+        if not probe or (x,y)!=probe[-1][:2]:
+            probe.append((x,y,value))
+    return value
 def cell(c,r):
     xs,ys = payload['grid']
     if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
@@ -287,6 +292,18 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if 'sense' in payload:
+    meta = payload['sense']
+    sys.path.append(meta['packages'])
+    import numpy as _np
+    _math = math
+    exec(meta['api'])
+    shape = meta['shape']
+    view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
+    state = CtlState(view,None,{},0.,0,'')
+    if meta['mask']:
+        state._static = _np.frombuffer(pixels,bool,offset=w*h*3+view.nbytes).reshape(shape[:2])
+    ns['s'] = SimpleNamespace(pixel=rgb,find=state.find,nearest=state.nearest,dist=state.dist)
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -508,6 +525,8 @@ try:
             output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
             del plan[i:]
             break
+    if payload.get('live'):
+        extra.append(probe)
     print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
@@ -683,6 +702,23 @@ class _GridPlan(str):
                 f'{len(self.steps)-self.sent} unsent of {len(self.steps)}.')
 
 
+def _probe_hint(frame, samples):
+    # Only report measured contrasts in the original sample columns, never on a newer frame.
+    if len(samples)<2 or not all(v==samples[0][2] for x,y,v in samples):
+        return ''
+    w,h = frame.size
+    pixels = _np.asarray(frame)
+    rows = _np.rint(_np.arange(1000)*(h-1)/999).astype(int)
+    cols = sorted({round(x) for x,y,v in samples})
+    xs = [round(x*(w-1)/999) for x in cols]
+    delta = _np.abs(pixels[rows[:,None],xs].astype(_np.int16)-samples[0][2]).max(-1)
+    ys = _np.flatnonzero(delta.max(1)>CTL_TOL)
+    if not len(ys):
+        return ''
+    y = int(ys[_np.abs(ys-_np.mean([y for x,y,v in samples])).argmin()])
+    x = cols[delta[y].argmax()]
+    return f'\nSample frame: first {len(samples)} probes identical. Contrast in sampled columns at ({x},{y}) RGB {frame.getpixel((round(x*(w-1)/999),int(rows[y])))}.'
+
 def _compute(convo, out, settled=None, memory=None, current=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
@@ -714,11 +750,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         src = _ast.get_source_segment(code,body[0])
         fn, error = ctl_compile(src)
         if fn is not None and getattr(convo,'trial_views',()):
-            error, report = _trial_report(fn,src,convo.trial_views)
+            error, _ = _trial_report(fn,src,convo.trial_views)
             if not error:
-                draft = _Install(src)
-                draft.report = report
-                return draft
+                return _Install(src)
         elif fn is not None:
             tr = CtlTracker()
             view = ctl_view(frame)
@@ -749,10 +783,27 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
     if settled is None:
         data['scratch'] = convo.scratch
+    extra = b''
+    if not planning and settled is None and convo.guide=='live':
+        data['live'] = True
+        if re.search(r'\bs\b', code+'\n'+'\n'.join(convo.helpers.values())):
+            # NumPy loads only in snapshot workers. Count import time against the
+            # Coach deadline, not the model's short computation window.
+            wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
+            import inspect
+            if not hasattr(_compute,'sense_api'):
+                _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n'+ '\n'.join(
+                    inspect.getsource(fn) for fn in (Blob,_blob_order,_blob_stats,ctl_blobs,CtlState))
+            snap = getattr(convo,'sense',None)
+            view = ctl_view(frame)
+            mask = snap.mask if snap and _np.array_equal(snap.view,view) else None
+            data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
+                                 shape=view.shape,mask=mask is not None)
+            extra = view.tobytes() + (mask.astype(bool).tobytes() if mask is not None else b'')
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-              input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
-              env={k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},
+              input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
+              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
               timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
@@ -764,6 +815,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         if deadline is not None and time.monotonic()>=deadline:
             return 'Coach deadline reached after computation. Nothing sent.'
         answer, library, plan, policy, *state = json.loads(run.stdout)
+        if data.get('live') and state and isinstance(state[-1],list):
+            answer += _probe_hint(frame,state.pop())
     except subprocess.TimeoutExpired:
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
@@ -793,7 +846,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
-    if re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
+    if not data.get('live') and re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
         answer += '\nPython analysis has no s. Use rgb(x,y) and mem.'
     return answer + '\nRetained: ' + _signatures(convo.helpers)
 
@@ -940,35 +993,6 @@ class FlashNextBackend:
             d = json.loads(r.read())
         return d['choices'][0], d.get('usage') or {}
 
-    def _converse(self, convo, system, images, text, prefill, max_new):
-        out = self._exchange(convo,system,images,text,prefill,max_new)
-        if convo.guide != 'live' or not getattr(convo,'trial_views',None):
-            return out
-        native = isinstance(out,_Install)
-        if native:
-            report = getattr(out,'report','')
-        else:
-            code = ctl_source(out) if 'def control' in out else ''
-            if not code:
-                return out
-            fn,err = ctl_compile(code)
-            if not fn:
-                return out
-            _,report = _trial_report(fn,code,convo.trial_views)
-        if not getattr(report,'check',False):
-            return out
-        # One opportunity to amend a draft. The running controller still owns input.
-        note = ('Python observation (no actions sent): ' if native else '') + report + (
-            '\nDraft pending. If intentional reply SCREEN: confirmed then CODE: run on a new line. '
-            'Otherwise revise via install(control), keep current CODE: keep or give Actor CODE: none.')
-        if convo.deadline and convo.deadline-time.monotonic() < 2:
-            convo.tool_error = note.split('If intentional')[0]+'No time to confirm. Not installed.'
-            return _NO_CONTROLLER
-        final = self._exchange(convo,system,[],note,prefill,1800,review=True)
-        if not isinstance(final,_Install) and re.search(r'(?im)^CODE:[ \t]*run[.!]?[ \t]*$',final):
-            return out
-        return final
-
     def _append_update(self,convo,follow,fresh):
         el, buf, box, rows, views, marks = fresh
         im = Image.open(io.BytesIO(buf)).convert('RGB')
@@ -979,9 +1003,10 @@ class FlashNextBackend:
             dict(type='text',text=f'Later NOW {el:.2f}s. Python used earlier image. Recent SDK starts and observed screen changes:\n'+
                  '\n'.join(rows)+_mark_queries(im,marks)),
             dict(type='image_url',image_url=dict(url=self._data_url(im)))]
+        convo.sense = views[-1] if views else None
         convo.snapshot = (buf,convo.snapshot[0] if box==convo.snapshot[2] else None,box,None)
 
-    def _exchange(self, convo, system, images, text, prefill, max_new, review=False):
+    def _converse(self, convo, system, images, text, prefill, max_new):
         t0 = time.time()
         parts = []
         for im in images:
@@ -989,10 +1014,6 @@ class FlashNextBackend:
                 parts.append({'type': 'text', 'text': im.info['event_label']})
             parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
         user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
-        if review:
-            user['content'] = text
-            if convo.update and convo.snapshot[0] is not convo.update[1]:
-                self._append_update(convo,user,convo.update)
         live = convo.guide == 'live'
         cap = 6144 if live else COACH_TOKENS if convo.deep else 3500
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
@@ -1010,10 +1031,16 @@ class FlashNextBackend:
             def send(q, limit):
                 # Keep time for a short final answer even when the model uses all its thinking.
                 closing = q.get('continue_final_message') or not q['chat_template_kwargs'].get('enable_thinking')
+                # Only ration near the real deadline. End-to-end latency includes prefill;
+                # it is useful for closing out a game, not a per-token decoding speed.
                 if live:
-                    limit = min(limit,48.)
-                reserve = min(10.,limit*.28) if not closing else 0.
-                rate = convo.rate or (95 if live else 105)
+                    # Use the observed end-to-end rate increasingly close to the deadline.
+                    slack = min(1.,limit/85.)
+                    rate = 95*slack + min(95,convo.rate or 95)*(1-slack)
+                    reserve = 0. if closing else min(5.,limit*.2)
+                else:
+                    rate = convo.rate or 105
+                    reserve = min(10.,limit*.28) if not closing else 0.
                 allowance = int(max(0.,limit-reserve-1.) * rate * .85)
                 q = dict(q,max_tokens=min(q['max_tokens'],max(1,allowance)))
                 if convo.snapshot:
@@ -1165,10 +1192,6 @@ class FlashNextBackend:
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
-            if review:
-                convo.add(user,out,thought,size)
-                convo.tool_error = 'Pending controller not installed: '+answer[:600]
-                return _NO_CONTROLLER
             # Continue only on a settled board. Reuse the same observation and absolute deadline.
             delivered = None
             repeat_issue = ''
@@ -2246,6 +2269,9 @@ def ctl_source(text):
     body = [l[lead:] for l in body]
     while body and not body[-1].strip():
         body.pop()
+    # Fenced code is already an install request. Accept the same final call as the tool.
+    if body and _re.fullmatch(r'install\s*\(\s*control\s*\)\s*(?:#.*)?', body[-1]):
+        body.pop()
     for cut in range(min(12, len(body))):             # drop prose written after the code until it parses
         src = '\n'.join(body[:len(body) - cut]).rstrip()
         try:
@@ -2347,16 +2373,12 @@ class _TrialView:
         return self.mask
 
 
-class _TrialReport(str):
-    check = False
-
-
 def _trial_report(fn, src, history):
     history = history[-5:]
     if not history:
         return '', ''
     shadow = Controller(fn, src, history[0].t)
-    counts, hits, commands = _collections.Counter(), [], []
+    counts, hits = _collections.Counter(), []
     for snap in history:
         cmd, error = shadow.call(snap.view, snap.prev, snap.t, snap)
         hits.append(f"{sum(bool(v) for v in shadow.last_seen.values())}/{len(shadow.last_seen)}")
@@ -2367,14 +2389,11 @@ def _trial_report(fn, src, history):
             shadow = Controller(fn, src, snap.t)
         else:
             counts[cmd or '(keep)'] += 1
-            commands.append(cmd or '(keep)')
             if cmd:
                 shadow.last = cmd
-    report = _TrialReport('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
+    report = ('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
                 '; '+', '.join(f'{n}× {cmd[:50]}' for cmd,n in counts.most_common()))
     if len(history)>=3 and not counts['error']:
-        constant = len(counts)==1 and next(iter(counts)) not in ('(keep)','DONE')
-        visual = any(h!='0/0' for h in hits)
         down = None
         for cmd in counts:
             ops = parse_program(cmd)
@@ -2384,11 +2403,7 @@ def _trial_report(fn, src, history):
             keys = set(ops[0]['keys']+ops[0]['buttons'])
             down = keys if down is None else down & keys
         if down:
-            report = _TrialReport(report+'; 0 predicted releases at 200ms cadence for '+','.join(sorted(down)))
-        check = bool(down or visual and (constant or all(h.startswith('0/') for h in hits)))
-        if check and len(counts)>1:
-            report = _TrialReport(report+'; order: '+' / '.join(cmd[:48] for cmd in commands))
-        report.check = check
+            report += '; 0 predicted releases at 200ms cadence for '+','.join(sorted(down))
     return '', report
 
 
@@ -2437,7 +2452,7 @@ class Controller:
         self.effects = _collections.deque(maxlen=CTL_TRACE)
         self.executed = _collections.deque(maxlen=CTL_TRACE)
         self.down_since = {}
-        self.version = None
+        self.version, self.keeps = None, 0
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -2737,7 +2752,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''If live: MODE: live. ACT: none, or one click/tap/drag to start or probe before takeover. Stay live for this. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Expect fresh images and s.mem['log'] about every 6s after install. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Try a short baseline early. Fresh images and s.mem['log'] follow about every 6s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Test direction and target with contrasting inputs when useful. Set s.mem['log'] each tick to a short measured value (e.g. target x or error). Compare before/after, camera shift and progress on NOW. If wrong, revise, restore (CODE: v1), or send Actor a test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
@@ -2826,7 +2841,7 @@ search returns (moves, predicted boards) up to 64 steps. Each move runs only aft
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join((PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(('Analysis on NOW: rgb(x,y) or s.pixel, s.find, s.nearest, s.dist. diff_regions() compares prior to NOW.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
@@ -4799,12 +4814,12 @@ class QwenAgent:
         self.union, self.full = None, False
         self.box = self.fbox = None         # crop box in screen px / frame px, None = whole frame
         self.view_box = None
-        self.versions, self.version_id = {}, 0
+        self.versions, self.runs = {}, []
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
         self.query_marks = None
-        self.live_probe = None
+        self.live_probe = self.resume_probe = None
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
         self.ctl_handoff = None
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
@@ -4952,6 +4967,10 @@ class QwenAgent:
 
         refused = _refusal(getattr(obs, 'last_action', None))
         submitted = self.run_entry if self.run_entry is not ran else None
+        if (submitted and submitted.get('ack')=='accepted' and self.ctl and self.runs
+                and submitted.get('owner')==self.ctl.owner):
+            self.runs[-1][2] = el
+            self.runs[-1][3] += 1
         if submitted and submitted['tool'] == 'sequence':
             if submitted['ack'] == 'refused':
                 self.seq_refusals += 1
@@ -4992,6 +5011,11 @@ class QwenAgent:
             self.unstick_i += 1
             return self._send(ops, W, H, el, None), 1.0
 
+        if self.run_entry and self.run_entry.get('resume'):
+            waiting = self._after_probe(self.run_entry, obs.frame, el)
+            if waiting:
+                self.mode = 'probe-wait'
+                return Action('skip'), 0.0
         if self.turn_hold or (self.ctl and self.ctl.on):
             self.frozen = 0  # Only count consecutive Actor decision windows.
         since = None if self.plan_t is None else el - self.plan_t
@@ -5053,7 +5077,11 @@ class QwenAgent:
         if getattr(self,'live_probe',None):
             ops, self.live_probe = self.live_probe, None
             self.mode = 'probe'
-            return self._send(ops,W,H,el,skey), 0.0
+            action = self._send(ops,W,H,el,skey)
+            if self.resume_probe and self.next_entry and action.tool!='skip':
+                self.next_entry['resume'] = self.resume_probe
+            self.resume_probe = None
+            return action, 0.0
         if ask and not (self.ctl and self.ctl.on):
             self._request_coach(info, el, refused, frame)
 
@@ -5790,7 +5818,15 @@ class QwenAgent:
                 break
             keep += cost
             n += 1
-        kept = [json.loads(json.dumps(m)) for m in c.messages[-2 * n:]]
+        # Eviction already changes the prefix. Preserve the newest exchange and old
+        # tool text, including its native tool-call pairing, without re-prefilling old images.
+        kept = [m.copy() for m in c.messages[-2 * n:]]
+        for i,msg in enumerate(kept):
+            for key in ('content','_update'):
+                if isinstance(msg.get(key),list):
+                    msg[key] = [dict(type='text',text='[old image omitted]')
+                                if i<len(kept)-2 and p.get('type')=='image_url' else p.copy()
+                                for p in msg[key]]
         c.pair_tokens = c.pair_tokens[-n:]
         head = (self._brief(info) + '\n' + self._journal_text(el) + '\n(The earlier turns of this game were '
                 'dropped to save memory; the replies listed above are yours from them.)\n\n')
@@ -6091,8 +6127,15 @@ class QwenAgent:
             self.notes = '\n'.join(notes)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
+        probe = None
+        if (fields.get('MODE','').strip().lower()=='live' and fields.get('ACT')
+                and not (self.ctl and self.ctl.on)):
+            ops = parse_program('ACT: '+fields['ACT'])
+            if len(ops)==1 and ops[0]['op'] in ('click','clicks','tap','drag') and (
+                    ops[0]['op']=='clicks' or ops[0].get('n',1)==1):
+                probe = ops
         if code or not _turn_mode(fields.get('MODE', '')):
-            self._ctl_advice(out)
+            self._ctl_advice(out,probe)
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
         if (entering and self.turn_hold and self.turn_ops and self.turn_reference and self.frames
@@ -6105,11 +6148,9 @@ class QwenAgent:
             self.convo.stalled_tools = 0
         act = fields.get('ACT','')
         if act and act.lower()!='none' and not self.turn_ops:
-            if fields.get('MODE','').strip().lower()=='live' and not (self.ctl and self.ctl.on):
-                ops = parse_program('ACT: '+act)
-                if len(ops)==1 and ops[0]['op'] in ('click','tap','drag') and ops[0].get('n',1)==1:
-                    self.live_probe = ops
-                    return
+            if probe and not (self.ctl and self.ctl.on):
+                self.live_probe = probe
+                return
             why = ('controller active' if self.ctl and self.ctl.on else
                    'live player owns input' if fields.get('MODE','').lower()=='live' else
                    'invalid or unsupported turn command')
@@ -6197,15 +6238,10 @@ class QwenAgent:
                 if self.convo.update and self.convo.update[0]==el:
                     self.convo.update = (*self.convo.update[:-1],marks)
             if not fail and c.version is None:
-                key = next((k for k,v in self.versions.items() if v[0]==c.src), None)
-                if key is None:
-                    self.version_id += 1
-                    key = f'v{self.version_id}'
-                self.versions.pop(key, None)
-                self.versions[key] = (c.src,el)
-                if len(self.versions)>3:
-                    del self.versions[next(iter(self.versions))]
-                c.version = key
+                key = next((k for k,v in self.versions.items() if v==c.src), None)
+                c.version = key or f'v{len(self.versions)+1}'
+                self.versions[c.version] = c.src
+                self.runs.append([c.version,el,el,0])
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:
@@ -6261,6 +6297,27 @@ class QwenAgent:
             self.ctl = None
             self.macro_note = ''
 
+    def _after_probe(self, entry, frame, el):
+        c = self.ctl
+        if not c or c.on or c.owner!=entry['resume'] or self.turn_hold:
+            entry.pop('resume')
+            return False
+        start = entry.get('start')
+        if entry.get('ack')!='accepted' or start is None:
+            why = 'probe unconfirmed'
+        elif frame>start and c.frozen_frame is not None and np.abs(self.prev_small-c.frozen_frame).mean()>=FROZEN_EPS:
+            entry.pop('resume')
+            self._ctl_resume()
+            c.feedback_from = el,c.n
+            return False
+        elif el-entry['t'] < self.last_prog_s + self.lat_est + TURN_SETTLE_S:
+            return True
+        else:
+            why = 'no visible change after probe'
+        entry.pop('resume')
+        self._missed('CODE keep not resumed: '+why)
+        return False
+
     def _ctl_resume(self, same_code=False):
         c = self.ctl
         el = self.last_elapsed
@@ -6281,7 +6338,7 @@ class QwenAgent:
     def _missed(self, note):
         self.unsent = (self.unsent+'\n' if self.unsent else '') + note
 
-    def _ctl_advice(self, out):
+    def _ctl_advice(self, out, probe=None):
         """The coach's CODE field: none / keep / a new controller."""
         m = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:', out)
         rest = out[m.end():] if m else ctl_unlabelled_block(out)
@@ -6295,10 +6352,14 @@ class QwenAgent:
             if version:
                 saved = self.versions.get(version[1])
                 if saved:
-                    self._install_controller(saved[0], fresh=True)
+                    self._install_controller(saved, fresh=True)
                 else:
                     self._missed('Unknown controller '+version[1]+'. Available: '+', '.join(self.versions))
             elif head.startswith('keep') and self.ctl is not None:
+                self.ctl.keeps += 1
+                if probe and not self.ctl.on and self.ctl.stopped=='frozen screen':
+                    self.resume_probe = self.ctl.owner
+                    return
                 self._ctl_resume()
                 if not self.ctl.on:
                     self._missed('CODE keep not resumed: screen still frozen.')
@@ -6342,10 +6403,11 @@ class QwenAgent:
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
-        parts = ['Analysis: rgb(x,y) on NOW (no s). Inside control(s): s.pixel(x,y), s.mem, s.t. Both use 0..999.']
+        parts = ['Analysis: rgb(x,y) or s.find on NOW. Inside control(s): s.pixel(x,y), s.mem, s.t. Both use 0..999.']
         try:
             self._flush_controller()
             self.convo.trial_views = tuple(self.trial_views)
+            self.convo.sense = self.trial_views[-1] if self.trial_views else None
             tr = self.ctl_track
             if tr.view is not None:
                 cur, prev = tr.view, tr.prev
@@ -6364,9 +6426,12 @@ class QwenAgent:
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
             parts.append('CONTROLLER: none')
-        if self.versions:
+        if self.runs:
             parts.append('Input now: '+(self.ctl.version or 'new' if self.ctl and self.ctl.on else 'Actor')+
-                         '. Restore fresh with CODE: vN. Ran: '+', '.join(f'{k}@{t:.1f}s' for k,(_,t) in self.versions.items()))
+                         '. Restore with CODE: vN. First call..last SDK accept (s) / count, not score: '+
+                         ', '.join(f'{k}@{t:.1f}..{end:.1f}/{n}' if n else f'{k}@{t:.1f}/0' for k,t,end,n in self.runs))
+        if self.ctl and self.ctl.keeps>=2:
+            parts.append(f'{self.ctl.keeps} consecutive keeps. What changed during THIS run? Test an alternative if progress is unclear.')
         if self.ctl_note:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
