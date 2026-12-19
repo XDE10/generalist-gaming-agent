@@ -303,7 +303,7 @@ if 'sense' in payload:
     state = CtlState(view,None,{},0.,0,'')
     if meta['mask']:
         state._static = _np.frombuffer(pixels,bool,offset=w*h*3+view.nbytes).reshape(shape[:2])
-    ns['s'] = SimpleNamespace(pixel=rgb,find=state.find,nearest=state.nearest,dist=state.dist)
+    ns['s'] = SimpleNamespace(pixel=rgb,find=state.find,nearest=state.nearest,dist=state.dist,t=meta["time"])
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -803,7 +803,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             view = ctl_view(frame)
             mask = snap.mask if snap and _np.array_equal(snap.view,view) else None
             data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
-                                 shape=view.shape,mask=mask is not None)
+                                 shape=view.shape,mask=mask is not None,time=getattr(convo,'snapshot_time',None))
             extra = view.tobytes() + (mask.astype(bool).tobytes() if mask is not None else b'')
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
@@ -1009,6 +1009,7 @@ class FlashNextBackend:
                  '\n'.join(rows)+_mark_queries(im,marks)),
             dict(type='image_url',image_url=dict(url=self._data_url(im)))]
         convo.sense = views[-1] if views else None
+        convo.snapshot_time = el
         convo.snapshot = (buf,convo.snapshot[0] if box==convo.snapshot[2] else None,box,None)
 
     def _converse(self, convo, system, images, text, prefill, max_new):
@@ -2754,7 +2755,7 @@ def coach_reads_menu(notes):
 PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
-CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
+CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds since install). '
              'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''If live: MODE: live. ACT: none, or one click/tap/drag to start or probe before takeover. Stay live for this. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Try a short baseline early. Fresh images and s.mem['log'] follow about every 6s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
@@ -2846,7 +2847,7 @@ search returns (moves, predicted boards) up to 64 steps. Each move runs only aft
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join(('Analysis on NOW: rgb(x,y) or s.pixel, s.find, s.nearest, s.dist. diff_regions() compares prior to NOW.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(('Analysis on NOW (s.t = game seconds): rgb(x,y) or s.pixel, s.find, s.nearest, s.dist. diff_regions() compares prior to NOW.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
@@ -6471,6 +6472,7 @@ class QwenAgent:
                         and not e.get('replaced') and e['change'] is not None for e in entries)):
             self.convo.reader.pending.append(('; '.join(e['cmd'] for e in entries),before[0],
                                               now[1],before[1],self.plan_grid,self.fbox))
+        self.convo.snapshot_time = now[0]
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         self.turn_evidence = self.turn_experience.observe(
