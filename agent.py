@@ -790,10 +790,15 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             # NumPy loads only in snapshot workers. Count import time against the
             # Coach deadline, not the model's short computation window.
             wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
-            import inspect
             if not hasattr(_compute,'sense_api'):
-                _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n'+ '\n'.join(
-                    inspect.getsource(fn) for fn in (Blob,_blob_order,_blob_stats,ctl_blobs,CtlState))
+                # The evaluation loader may execute the agent without registering
+                # its module. Extract these definitions once from the agent file.
+                src = Path(__file__).read_text(encoding='utf-8-sig')
+                lines = src.splitlines(keepends=True)
+                names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState'}
+                _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n' + '\n'.join(
+                    ''.join(lines[n.lineno-1:n.end_lineno]) for n in _ast.parse(src).body
+                    if isinstance(n, (_ast.FunctionDef, _ast.ClassDef)) and n.name in names)
             snap = getattr(convo,'sense',None)
             view = ctl_view(frame)
             mask = snap.mask if snap and _np.array_equal(snap.view,view) else None
