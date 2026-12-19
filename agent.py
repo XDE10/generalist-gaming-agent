@@ -1259,7 +1259,8 @@ class FlashNextBackend:
                 target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
-                repair_reserve = min(2200 if convo.deep else 1000, total//2)
+                # Don't split one usable final call into two undersized drafts.
+                repair_reserve = min(2200 if convo.deep else 1000, total//2) if total>=1024 else 0
                 follow_cap = total - repair_reserve
                 retry = planning and follow_cap >= 384
                 final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
