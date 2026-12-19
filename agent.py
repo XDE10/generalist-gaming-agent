@@ -52,7 +52,7 @@ import base64, contextlib, io, json, os, re, signal, threading, time, urllib.req
 from PIL import Image
 
 
-COACH_TOKENS = 12288  # shared by Coach first replies, tool results, repairs and fallbacks
+COACH_TOKENS = 12288  # settled turns search only
 COACH_STATS = {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0}
 
 
@@ -561,6 +561,8 @@ def _tool_messages(messages):
                 result.extend(replies)
                 continue
         result.append(msg)
+        if update:
+            result.append(dict(role='user',content=update))
     return result
 
 
@@ -938,7 +940,47 @@ class FlashNextBackend:
         return d['choices'][0], d.get('usage') or {}
 
     def _converse(self, convo, system, images, text, prefill, max_new):
-        """A coach call inside the game's conversation (STATEFUL); the turn and reply are appended to it."""
+        out = self._exchange(convo,system,images,text,prefill,max_new)
+        if convo.guide != 'live' or not getattr(convo,'trial_views',None):
+            return out
+        native = isinstance(out,_Install)
+        if native:
+            report = getattr(out,'report','')
+        else:
+            code = ctl_source(out) if 'def control' in out else ''
+            if not code:
+                return out
+            fn,err = ctl_compile(code)
+            if not fn:
+                return out
+            _,report = _trial_report(fn,code,convo.trial_views)
+        if not getattr(report,'check',False):
+            return out
+        # One opportunity to amend a draft. The running controller still owns input.
+        note = ('Python observation (no actions sent): ' if native else '') + report + (
+            '\nDraft pending. If intentional reply SCREEN: confirmed then CODE: run on a new line. '
+            'Otherwise revise via install(control), keep current CODE: keep or give Actor CODE: none.')
+        if convo.deadline and convo.deadline-time.monotonic() < 2:
+            convo.tool_error = note.split('If intentional')[0]+'No time to confirm. Not installed.'
+            return _NO_CONTROLLER
+        final = self._exchange(convo,system,[],note,prefill,1800,review=True)
+        if not isinstance(final,_Install) and re.search(r'(?im)^CODE:[ \t]*run[.!]?[ \t]*$',final):
+            return out
+        return final
+
+    def _append_update(self,convo,follow,fresh):
+        el, buf, box, rows, views, marks = fresh
+        im = Image.open(io.BytesIO(buf)).convert('RGB')
+        if box:
+            im = im.crop(box)
+        im.thumbnail((IMG_SIDE, IMG_SIDE))
+        follow['_update'] = [
+            dict(type='text',text=f'Later NOW {el:.2f}s. Python used earlier image. Recent SDK starts and observed screen changes:\n'+
+                 '\n'.join(rows)+_mark_queries(im,marks)),
+            dict(type='image_url',image_url=dict(url=self._data_url(im)))]
+        convo.snapshot = (buf,convo.snapshot[0] if box==convo.snapshot[2] else None,box,None)
+
+    def _exchange(self, convo, system, images, text, prefill, max_new, review=False):
         t0 = time.time()
         parts = []
         for im in images:
@@ -946,8 +988,14 @@ class FlashNextBackend:
                 parts.append({'type': 'text', 'text': im.info['event_label']})
             parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
         user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
+        if review:
+            user['content'] = text
+            if convo.update and convo.snapshot[0] is not convo.update[1]:
+                self._append_update(convo,user,convo.update)
+        live = convo.guide == 'live'
+        cap = COACH_TOKENS if convo.deep and not live else (1800 if review else 2400 if live else 3500)
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
-                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': COACH_TOKENS, 'separate_reasoning': False,
+                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': cap, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
         deadline = convo.deadline or time.monotonic()+SEARCH_LIFETIME
@@ -959,6 +1007,10 @@ class FlashNextBackend:
             if left <= 1:
                 raise TimeoutError('No time for another Coach call')
             def send(q, limit):
+                if live:
+                    limit = min(limit, 30 if q is body else 24)
+                    if q is not body:
+                        q = dict(q,max_tokens=min(q['max_tokens'],1800))
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
                 return self._post_full(q, limit)
@@ -1101,6 +1153,10 @@ class FlashNextBackend:
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
+            if review:
+                convo.add(user,out,thought,size)
+                convo.tool_error = 'Pending controller not installed: '+answer[:600]
+                return _NO_CONTROLLER
             # Continue only on a settled board. Reuse the same observation and absolute deadline.
             delivered = None
             repeat_issue = ''
@@ -1126,19 +1182,8 @@ class FlashNextBackend:
                     repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
-                fresh = convo.update if not planning else None
-                if fresh:
-                    el, buf, box, rows, views, marks = fresh
-                    im = Image.open(io.BytesIO(buf)).convert('RGB')
-                    if box:
-                        im = im.crop(box)
-                    im.thumbnail((IMG_SIDE, IMG_SIDE))
-                    follow['_update'] = [
-                        dict(type='text',text=f'Later NOW {el:.2f}s. Python used earlier image. Recent SDK starts and observed screen changes:\n'+
-                             '\n'.join(rows)+_mark_queries(im,marks)),
-                        dict(type='image_url',image_url=dict(url=self._data_url(im)))]
-                    convo.snapshot = (buf,convo.snapshot[0] if box==convo.snapshot[2] else None,box,None)
-                    convo.trial_views = views
+                if not planning and convo.update:
+                    self._append_update(convo,follow,convo.update)
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), dict(follow,content=follow['content']+
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
@@ -2290,6 +2335,10 @@ class _TrialView:
         return self.mask
 
 
+class _TrialReport(str):
+    check = False
+
+
 def _trial_report(fn, src, history):
     history = history[-5:]
     if not history:
@@ -2308,8 +2357,23 @@ def _trial_report(fn, src, history):
             counts[cmd or '(keep)'] += 1
             if cmd:
                 shadow.last = cmd
-    return '', ('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
+    report = _TrialReport('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
                 '; '+', '.join(f'{n}× {cmd[:50]}' for cmd,n in counts.most_common()))
+    if len(history)>=3 and not counts['error']:
+        constant = len(counts)==1 and next(iter(counts)) not in ('(keep)','DONE')
+        visual = any(h!='0/0' for h in hits)
+        down = None
+        for cmd in counts:
+            ops = parse_program(cmd)
+            if len(ops)!=1 or ops[0]['op']!='hold' or (ops[0]['ms'] or 0)<200:
+                down = set()
+                break
+            keys = set(ops[0]['keys']+ops[0]['buttons'])
+            down = keys if down is None else down & keys
+        if down:
+            report = _TrialReport(report+'; 0 predicted releases at 200ms cadence for '+','.join(sorted(down)))
+        report.check = bool(down or visual and (constant or all(h.startswith('0/') for h in hits)))
+    return '', report
 
 
 def _mark_queries(im, marks):
@@ -2319,8 +2383,8 @@ def _mark_queries(im, marks):
     for kind, coords in marks:
         x,y,u,v = coords
         draw.rectangle((x*(im.width-1)/999,y*(im.height-1)/999,u*(im.width-1)/999,v*(im.height-1)/999),
-                       outline='cyan' if kind=='me' else 'orange',width=2)
-    return '\nNOW outlines: cyan me, orange query hits (identity unverified).'
+                       outline={'me':'cyan','raw':'yellow'}.get(kind,'orange'),width=2)
+    return '\nNOW outlines: cyan me, orange nearest, yellow raw nonstatic hits BEFORE script filters (not selected targets).'
 
 
 def ctl_trial(fn, src, samples, tracker):
@@ -2356,6 +2420,7 @@ class Controller:
         self.owner = (id(self), el)
         self.effects = _collections.deque(maxlen=CTL_TRACE)
         self.executed = _collections.deque(maxlen=CTL_TRACE)
+        self.down_since = {}
         self.version = None
         self.frozen_frame = None
 
@@ -2402,18 +2467,20 @@ class Controller:
     def _signal(self):
         # Snapshot only model-authored measurements, including in-place edits.
         v = self.mem.get('log')
-        def scalar(x):
+        def scalar(x, depth=0):
+            if depth<2 and type(x) in (list,tuple,dict):
+                if type(x) is dict:
+                    from itertools import islice
+                    return '{'+', '.join(scalar(k,2)+'='+scalar(y,depth+1) for k,y in islice(x.items(),5))+'}'
+                return '['+', '.join(scalar(y,depth+1) for y in x[-6:])+']'
+            if type(x) is float:
+                return str(round(x,2))
             if type(x) is str:
                 return x[:64]
             if type(x) in (bool, float) or type(x) is int and x.bit_length()<256:
                 return str(x)
             return '…'
-        if type(v) is dict:
-            from itertools import islice
-            return ', '.join(scalar(k)+'='+scalar(x) for k,x in islice(v.items(),5))[:96]
-        if type(v) in (list, tuple):
-            return '['+', '.join(map(scalar,v[:6]))[:94]+']'
-        return scalar(v) if v is not None else ''
+        return scalar(v)[:200] if v is not None else ''
 
     def measure(self, frame, box, el, held, command, ran, started, tick):
         # At the receipt boundary the image precedes the new input, held follows it.
@@ -2534,6 +2601,10 @@ class Controller:
             if n > 0:
                 state = '+'.join(step['keys'] + step['buttons']) or 'no buttons/keys'
                 spans.append(f'{state}:{n}')
+                start = step['start_frame']
+                self.down_since = {k:(since if end==start or old==start else start,start,start+n)
+                                   for k in step['keys']+step['buttons']
+                                   for since,old,end in [self.down_since.get(k,(start,start,start))]}
         if not spans and entry.get('tool') == 'move':
             spans.append('pointer event')
         if not spans:
@@ -2565,7 +2636,7 @@ class Controller:
         if len(runs)<3 or not any(b-a > .3 for a,b,*_ in runs):
             return ''
         return 'Your log across SDK inputs (not causal proof): ' + ' | '.join(
-            f'{a:.1f}-{b:.1f}s {cmd[:34]} {x[:36]}->{y[:36]}' for a,b,cmd,x,y in reversed(runs))
+            f'{a:.1f}-{b:.1f}s {cmd[:34]} {x}->{y}' for a,b,cmd,x,y in reversed(runs))
 
     def status(self, el):
         """For the coach: running / paused, what each query found in the recent calls, what was sent."""
@@ -2586,6 +2657,9 @@ class Controller:
             out.append(f'SDK from frame {self.executed[0][0]} (20 fps), {len(self.executed)} observed programs, {sum(x[3] for x in self.executed)} replaced, '
                        'common observed prefixes (input:frames, not proof of success): ' +
                        '; '.join(f'{cmd} -> {span} x{n}' for (cmd,span),n in top))
+        for k,(start,_,end) in self.down_since.items():
+            if end-start>=12:
+                out.append(f'{k} held continuously without release f{start}..{end-1} ({end-start} frames).')
         if self.mem.get('log') is not None:
             out.append('Your last stored log (may be stale): '+self._signal())
         if self.effects and el-self.effects[-1][1] <= CTL_PLAN_EVERY_S:
@@ -2646,7 +2720,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers, imports or while. math and random are built in.')
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+CTL_COACH = '''If live: MODE: live. ACT: none, or one click/tap/drag to start or probe before takeover. Stay live for this. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Test direction and target with contrasting inputs when useful. Set s.mem['log'] each tick to a short measured value (e.g. target x or error). Compare before/after, camera shift and progress on NOW. If wrong, revise, restore (CODE: v1), or send Actor a test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
@@ -4714,6 +4788,7 @@ class QwenAgent:
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
         self.query_marks = None
+        self.live_probe = None
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
         self.ctl_handoff = None
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
@@ -4959,6 +5034,10 @@ class QwenAgent:
         if self.pending_plan and not self.turn_hold and self.convo.guide == 'live':
             self._live_update(obs, el)
         ask = need_plan or self.ctl_handoff
+        if getattr(self,'live_probe',None):
+            ops, self.live_probe = self.live_probe, None
+            self.mode = 'probe'
+            return self._send(ops,W,H,el,skey), 0.0
         if ask and not (self.ctl and self.ctl.on):
             self._request_coach(info, el, refused, frame)
 
@@ -5398,10 +5477,11 @@ class QwenAgent:
             self.ctl_handoff = None
 
     def _live_update(self, obs, el):
+        self.convo.trial_views = tuple(self.trial_views)  # immutable window at draft time, not request time
         tick = getattr(obs, 'frame', None)
         rows = tuple(f"{e['source']} f{e['start']} {e['cmd'][:72]} Δ{e['change']:.2%}" +
                      (' replaced' if e.get('replaced') else '') for e in self.log
-                     if e['t'] >= self.plan_t and e['source'] in ('Actor','Controller')
+                     if e['t'] >= self.plan_t and e['source'] in ('Actor','Controller','probe')
                      and e.get('ack')=='accepted' and e.get('start') is not None and tick is not None
                      and e['start'] < tick and e['change'] is not None and e['tool']!='skip')
         if rows or self.convo.update:
@@ -5567,7 +5647,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME)
+        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if turns else 60.)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -5683,7 +5763,7 @@ class QwenAgent:
         """Use actual history usage and reserve for new visual tokens, reasoning and continuation."""
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
-        reserve = visual + len(text.encode()) // 2 + 4096 + COACH_TOKENS
+        reserve = visual + len(text.encode()) // 2 + 4096 + (COACH_TOKENS if c.deep else 3500)
         if c.snapshot:
             reserve += 2048
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
@@ -6009,6 +6089,11 @@ class QwenAgent:
             self.convo.stalled_tools = 0
         act = fields.get('ACT','')
         if act and act.lower()!='none' and not self.turn_ops:
+            if fields.get('MODE','').strip().lower()=='live' and not (self.ctl and self.ctl.on):
+                ops = parse_program('ACT: '+act)
+                if len(ops)==1 and ops[0]['op'] in ('click','tap','drag') and ops[0].get('n',1)==1:
+                    self.live_probe = ops
+                    return
             why = ('controller active' if self.ctl and self.ctl.on else
                    'live player owns input' if fields.get('MODE','').lower()=='live' else
                    'invalid or unsupported turn command')
@@ -6088,7 +6173,10 @@ class QwenAgent:
             if c.last_seen and (fail or not all(c.last_seen.values()) or
                                 (len(c.trace)>=3 and len({x for x,_ in list(c.trace)[-3:]})==1)):
                 marks = tuple((q[0],(b.x0,b.y0,b.x1,b.y1)) for q,bs in c.last_seen.items()
-                              for b in (c.focus.get(q) or bs)[:3])[:8]
+                              for b in (bs if q[0]=='me' else c.focus.get(q,()))[:3])[:8]
+                if not marks:
+                    marks = tuple(('raw',(b.x0,b.y0,b.x1,b.y1)) for bs in c.last_seen.values()
+                                  for b in bs if not b.static)[:8]
                 self.query_marks = (el,marks)
                 if self.convo.update and self.convo.update[0]==el:
                     self.convo.update = (*self.convo.update[:-1],marks)
@@ -6230,6 +6318,7 @@ class QwenAgent:
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
         self.ctl = Controller(fn, code, el)
+        self.ctl_handoff = None
         self.macro_note = ''
         self.ctl_note = report
         self.ctl_cur = self.ctl_prev = None
