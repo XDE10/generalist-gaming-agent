@@ -1230,8 +1230,8 @@ class FlashNextBackend:
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
-                    instruction = ('Use the result to submit only def control(s) then install(control) '
-                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    instruction = ('Use the result now. Give SCREEN, PLAN, MODE and CODE (none for the fast player), '
+                                   'or submit def control(s) then install(control) in one final python call.')
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -2674,7 +2674,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers or imports. math and random are built in.')
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+CTL_COACH = '''If live: reply MODE: live and ACT: none. For menus, management, placement or uncertain targets, give the fast player a precise PLAN and CODE: none. It can play throughout. Take over for repeatable fast actions.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
@@ -2760,6 +2760,22 @@ else:
     if p and p[0]: play(*p)
 search returns (moves, predicted boards) up to 64 steps. Reuse working functions across levels. If stuck, check the first mismatch or an untested interaction. With limited moves, try alternatives in Python before spending a move. If a plan no longer fits, compare alternatives with a fresh attempt where available.
 For uncertain rules, play([a]) can test a prediction. Learn from the actual result. For budgeted choices consider DP. For varying outcomes consider expected value over possible replies (expectimax). Test stronger ideas as evidence accumulates.'''
+
+
+GAME_HINTS = """Opening hypotheses. Follow visible instructions and test against play.
+Tutorials: perform the requested gesture or repeated keypress.
+Menus: focus, start, retry after game over.
+Management: check tabs, income and upgrade payoff. Avoid Reset or Prestige while progressing.
+Tower defence: build along paths, upgrade, check Start/Next Wave after building and clearing waves.
+Driving: top-down steering often rotates relative to heading. Look ahead, reverse if stuck.
+Platformers: time jumps and landings. Distinguish taps from holds.
+Shooters: test aiming and firing separately, dodge while firing.
+Exploration: check pickups, interactions and exits.
+Rhythm: match lanes and timing lines, adjust from early/late feedback.
+Sports: calibrate aim, power and release from the last shot.
+Cards: check legal destinations and reveal hidden cards.
+Merge: preserve space and high pieces together.
+Grid puzzles: test one transition, plan ahead. Prefer separate taps when holding moves once."""
 
 
 def _mode_guide(track):
@@ -5603,7 +5619,7 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
-        guide = _mode_guide(track)
+        guide = GAME_HINTS + '\n' + _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
