@@ -537,9 +537,12 @@ def _tool_messages(messages):
         msg = msg.copy()
         serial = msg.pop('_serial',i)
         batch = msg.pop('_batch',None)
+        update = msg.pop('_update',None)
         text = msg.get('content')
         if msg['role']=='user' and isinstance(text,str) and text.startswith('Python observation') and result and result[-1]['role']=='tool':
             result[-1]['content'] = text
+            if update:
+                result.append(dict(role='user',content=update))
             continue
         if msg['role']=='assistant' and i+1<len(messages) and isinstance(text,str):
             thought,marker,out = text.partition('</think>')
@@ -565,8 +568,6 @@ def _native_reply(msg, text):
     calls = msg.get('tool_calls')
     if not calls:
         return _tool_reply(text.removesuffix('<|im_end|>').strip())
-    if re.search(r'(?im)^ACT:',text):
-        return 'TOOL: python'
     codes = []
     for call in calls:
         try:
@@ -815,6 +816,8 @@ class CoachConvo:
 
     def __init__(self):
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
+        self.update = None
+        self.opening = []
         self.pair_tokens = []
         self.guide = None
         self.programming = False
@@ -1093,10 +1096,6 @@ class FlashNextBackend:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
-            draft = None
-            if (isinstance(answer,_Install) and getattr(answer,'report','') and not planning
-                    and deadline-time.monotonic() >= 65 and size+5000<CONVO_WINDOW):
-                draft, answer = answer, answer.report
             if isinstance(answer,(_GridPlan,_Install)):
                 convo.add(user,out,thought,size)
                 COACH_STATS['seconds'] += time.time()-t0
@@ -1117,10 +1116,7 @@ class FlashNextBackend:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
-                    if draft is not None:
-                        instruction = ('Revise with install(control), or MODE: live and CODE: run to use this draft, '
-                                       'CODE: keep for current, CODE: none with PLAN for Actor.')
-                    elif CTL_SCOPE not in answer:
+                    if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
@@ -1130,6 +1126,19 @@ class FlashNextBackend:
                     repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
+                fresh = convo.update if not planning else None
+                if fresh:
+                    el, buf, box, rows, views, marks = fresh
+                    im = Image.open(io.BytesIO(buf)).convert('RGB')
+                    if box:
+                        im = im.crop(box)
+                    im.thumbnail((IMG_SIDE, IMG_SIDE))
+                    follow['_update'] = [
+                        dict(type='text',text=f'Later NOW {el:.2f}s. Python used earlier image. Recent SDK starts and observed screen changes:\n'+
+                             '\n'.join(rows)+_mark_queries(im,marks)),
+                        dict(type='image_url',image_url=dict(url=self._data_url(im)))]
+                    convo.snapshot = (buf,convo.snapshot[0] if box==convo.snapshot[2] else None,box,None)
+                    convo.trial_views = views
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), dict(follow,content=follow['content']+
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
@@ -1153,8 +1162,6 @@ class FlashNextBackend:
                     break
                 if not _compute_request(final):
                     convo.add(follow, final, reasoning, final_size)
-                    if draft is not None and re.search(r'(?im)^CODE:\s*run[.!]?\s*$',final) and not re.search(r'(?im)^MODE:\s*turn',final):
-                        delivered = draft
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
                 if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
@@ -2284,32 +2291,36 @@ class _TrialView:
 
 
 def _trial_report(fn, src, history):
-    # Historical inputs are sparse, not a simulation of how the game would react.
+    history = history[-5:]
     if not history:
         return '', ''
     shadow = Controller(fn, src, history[0].t)
-    rows = []
+    counts, hits = _collections.Counter(), []
     for snap in history:
         cmd, error = shadow.call(snap.view, snap.prev, snap.t, snap)
+        hits.append(f"{sum(bool(v) for v in shadow.last_seen.values())}/{len(shadow.last_seen)}")
         if error or (cmd and not cmd.upper().startswith('DONE') and not parse_program(cmd)):
             if snap is history[-1]:
                 return error or 'unreadable command '+cmd[:60], ''
+            counts['error'] += 1
             shadow = Controller(fn, src, snap.t)
-            continue
-        if cmd:
-            shadow.last = cmd
-        hits = sum(map(len, shadow.last_seen.values()))
-        if not shadow.last_seen or shadow.samples or hits or not cmd or cmd.upper().startswith(('WAIT','DONE')):
-            continue
-        rows.append((snap.t, cmd, tuple(shadow.last_seen)))
-    if len(rows)!=len(history) or len(rows)<3 or len({c for _,c,_ in rows})!=1:
-        return '', ''
-    ops = parse_program(cmd)
-    ms = ops[0].get('ms') if len(ops)==1 and ops[0]['op']=='hold' else None
-    timing = f' (~{round(ms/50)} frames nominal)' if ms else ''
-    return '', ('Historical dry run at '+','.join(f'{t:.1f}' for t,_,_ in rows)
-                +f's: all blob queries empty (last {str(rows[-1][2])[:100]}), always {cmd[:70]}{timing}. '
-                'No game actions tested.')
+        else:
+            counts[cmd or '(keep)'] += 1
+            if cmd:
+                shadow.last = cmd
+    return '', ('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
+                '; '+', '.join(f'{n}× {cmd[:50]}' for cmd,n in counts.most_common()))
+
+
+def _mark_queries(im, marks):
+    if not marks:
+        return ''
+    draw = ImageDraw.Draw(im)
+    for kind, coords in marks:
+        x,y,u,v = coords
+        draw.rectangle((x*(im.width-1)/999,y*(im.height-1)/999,u*(im.width-1)/999,v*(im.height-1)/999),
+                       outline='cyan' if kind=='me' else 'orange',width=2)
+    return '\nNOW outlines: cyan me, orange query hits (identity unverified).'
 
 
 def ctl_trial(fn, src, samples, tracker):
@@ -4702,6 +4713,7 @@ class QwenAgent:
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
+        self.query_marks = None
         self.ctl_note = ''                  # why the last controller was rejected or dropped (told to the coach)
         self.ctl_handoff = None
         self.ctl_events = []                # start / stop / reject events (diagnostic logs)
@@ -4944,7 +4956,10 @@ class QwenAgent:
                 need_plan = False
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
-        if need_plan or self.ctl_handoff:
+        if self.pending_plan and not self.turn_hold and self.convo.guide == 'live':
+            self._live_update(obs, el)
+        ask = need_plan or self.ctl_handoff
+        if ask and not (self.ctl and self.ctl.on):
             self._request_coach(info, el, refused, frame)
 
         # The coach's controller plays every grid point between model replies (variant C).
@@ -4955,6 +4970,8 @@ class QwenAgent:
                 c = self.ctl
                 c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
             if res is not None:
+                if ask:
+                    self._request_coach(info, el, refused, frame)
                 return res
             # The controller stopped on this tick. A busy coach gets the reason at its next free slot.
             self._request_coach(info, el, refused, frame)
@@ -5372,12 +5389,23 @@ class QwenAgent:
             if (600-el if remaining is None else float(remaining)) <= 5:
                 return
             self.coach_reply_can_act = True
+            self.convo.update = None
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
             self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
             self.ctl_handoff = None
+
+    def _live_update(self, obs, el):
+        tick = getattr(obs, 'frame', None)
+        rows = tuple(f"{e['source']} f{e['start']} {e['cmd'][:72]} Δ{e['change']:.2%}" +
+                     (' replaced' if e.get('replaced') else '') for e in self.log
+                     if e['t'] >= self.plan_t and e['source'] in ('Actor','Controller')
+                     and e.get('ack')=='accepted' and e.get('start') is not None and tick is not None
+                     and e['start'] < tick and e['change'] is not None and e['tool']!='skip')
+        if rows or self.convo.update:
+            self.convo.update = el, obs.image, self.fbox, rows or self.convo.update[3], tuple(self.trial_views), ()
 
     def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
@@ -5394,7 +5422,10 @@ class QwenAgent:
             text.append('Your previous notes:\n' + self.notes)
         if not self.convo.turns:
             text.append(OPENING_MODE_PROMPT)
-        text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
+        if not self.convo.turns and self.convo.opening:
+            text.append('Opening inputs (screen differences, not causality):\n'+'\n'.join(self.convo.opening))
+        else:
+            text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
             text.append(self.ignored)
         if self.plan_t is not None and not any(e['t'] >= self.plan_t for e in self.log):
@@ -5500,6 +5531,8 @@ class QwenAgent:
                         'Compare visible counters with the same input and nearby lost/new marks. Ignore unrelated animation.')
             self.turn_experience.panel.info['event_label'] = 'Counters: before above after, paired by time'
             imgs.append((el,self.turn_experience.panel))
+        if not turns and self.query_marks and self.query_marks[0]==el:
+            text.append(_mark_queries(now,self.query_marks[1]))
         for t, im in imgs:
             im.info.setdefault('event_label', f'{"NOW" if im is now else "History"} at {t:.2f}s')
         text = '\n'.join(text)
@@ -5921,8 +5954,6 @@ class QwenAgent:
                 self._missed('Controller not installed: no longer live.')
             else:
                 self._install_controller(str(out))
-                if self.ctl and self.ctl.src == out and getattr(out,'report',''):
-                    self.ctl_note = out.report
             return
         if isinstance(out,_GridPlan):
             if not self.convo.board_actions:
@@ -6054,6 +6085,13 @@ class QwenAgent:
                 self.last_action = '[ctl] (commit) ' + c.last
                 return Action('skip'), 0.0
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
+            if c.last_seen and (fail or not all(c.last_seen.values()) or
+                                (len(c.trace)>=3 and len({x for x,_ in list(c.trace)[-3:]})==1)):
+                marks = tuple((q[0],(b.x0,b.y0,b.x1,b.y1)) for q,bs in c.last_seen.items()
+                              for b in (c.focus.get(q) or bs)[:3])[:8]
+                self.query_marks = (el,marks)
+                if self.convo.update and self.convo.update[0]==el:
+                    self.convo.update = (*self.convo.update[:-1],marks)
             if not fail and c.version is None:
                 key = next((k for k,v in self.versions.items() if v[0]==c.src), None)
                 if key is None:
@@ -6176,7 +6214,9 @@ class QwenAgent:
         fn, err = ctl_compile(code)
         if fn is not None and (fresh or self.ctl is None or self.ctl.src != code):
             self._flush_controller()
-            t_err = ctl_trial(fn, code, list(self.ctl_samples)[-1:], self.ctl_track)
+            t_err, report = _trial_report(fn, code, tuple(self.trial_views))
+            if not self.trial_views:
+                t_err = ctl_trial(fn, code, list(self.ctl_samples)[-1:], self.ctl_track)
             if not t_err:
                 fn, err = ctl_compile(code)  # discard dry-run defaults and globals
             if t_err:
@@ -6191,7 +6231,7 @@ class QwenAgent:
             return
         self.ctl = Controller(fn, code, el)
         self.macro_note = ''
-        self.ctl_note = ''
+        self.ctl_note = report
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
 
@@ -6317,6 +6357,7 @@ class Agent(TwoTierAgent):
     def _new_game(self, info):
         super()._new_game(info)
         self._scene_jpeg = None
+        self.probe_sent = self.probe_started = None
         if getattr(self, 'gemma', None) is not None:
             if hasattr(self.gemma, 'reset_game'):
                 self.gemma.reset_game()
@@ -6344,6 +6385,8 @@ class Agent(TwoTierAgent):
         elif scene is None:
             scene = Scene(obs.image)
         self._scene_jpeg = obs.image
+        if not self.gemma.steps:
+            self._observe_probe(obs, scene, la)
         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
         self.last_scene = scene
@@ -6354,6 +6397,8 @@ class Agent(TwoTierAgent):
             option = self._start_candidate(obs)
             if option is not None:
                 self.previous = option.label
+                if not self.gemma.steps:
+                    self.probe_sent = option.label
                 self.step_s = time.time() - began
                 return self.inputs.play(option, int((obs.info or {}).get('width') or 640), int((obs.info or {}).get('height') or 640), scene, self.world)
             if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
@@ -6364,6 +6409,20 @@ class Agent(TwoTierAgent):
         self.previous = self.gemma.last_action
         self.step_s = time.time() - began
         return action
+
+    def _observe_probe(self, obs, scene, receipt):
+        tick = getattr(obs, 'frame', None)
+        if self.probe_started and tick is not None:
+            label, start, before = self.probe_started
+            if tick > start:
+                delta = np.abs(np.asarray(scene.pixels, float)-np.asarray(before.pixels, float)).mean()/255
+                self.gemma.convo.opening.append(f'{label} accepted f{start}→{tick} image Δ{delta:.2%}')
+                self.probe_started = None
+        start = receipt.get('frame')
+        if (self.probe_sent and start is not None and receipt.get('ok')
+                and not receipt.get('notice') and not receipt.get('dropped')):
+            self.probe_started = self.probe_sent, start, scene if tick==start else self.last_scene
+        self.probe_sent = None
 
     # what the Play cell prints
     last_action = property(lambda self: self.previous)
