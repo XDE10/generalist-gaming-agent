@@ -699,7 +699,13 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return 'Install rejected: submit only def control(s) then install(control) in a separate Python call.'
         src = _ast.get_source_segment(code,body[0])
         fn, error = ctl_compile(src)
-        if fn is not None:
+        if fn is not None and getattr(convo,'trial_views',()):
+            error, report = _trial_report(fn,src,convo.trial_views)
+            if not error:
+                draft = _Install(src)
+                draft.report = report
+                return draft
+        elif fn is not None:
             tr = CtlTracker()
             view = ctl_view(frame)
             tr.sources = [(view,frame,None)]
@@ -1096,6 +1102,10 @@ class FlashNextBackend:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
+            draft = None
+            if (isinstance(answer,_Install) and getattr(answer,'report','') and not planning
+                    and allowance(3400)>=3400 and size+5000<CONVO_WINDOW):
+                draft, answer = answer, answer.report
             if isinstance(answer,(_GridPlan,_Install)):
                 convo.add(user,out,thought,size)
                 COACH_STATS['seconds'] += time.time()-t0
@@ -1121,7 +1131,10 @@ class FlashNextBackend:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
-                    if CTL_SCOPE not in answer:
+                    if draft is not None:
+                        instruction = ('Revise with install(control), or MODE: live and CODE: run to use this draft, '
+                                       'CODE: keep for current, CODE: none with PLAN for Actor.')
+                    elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
@@ -1154,8 +1167,9 @@ class FlashNextBackend:
                     final = _INCOMPLETE
                     break
                 if not _compute_request(final):
-                    convo.add(follow if planning else dict(follow,content=observation),
-                              final, reasoning if planning else '', final_size)
+                    convo.add(follow, final, reasoning, final_size)
+                    if draft is not None and re.search(r'(?im)^CODE:\s*run[.!]?\s*$',final) and not re.search(r'(?im)^MODE:\s*turn',final):
+                        delivered = draft
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
                 if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
@@ -2268,6 +2282,49 @@ def lead(state, blob, seconds=0.2):
     dt = min(0.45, max(0.0, float(seconds)))
     return tuple(int(_clamp(round(q + _clamp(dt * v, -100, 100)), 0, 999))
                  for q, v in zip(point, matches[0]['velocity']))
+
+
+class _TrialView:
+    """A tracker observation, never the mutable live tracker."""
+    def __init__(self, tr, t):
+        import copy
+        self.t, self.view, self.prev = t, tr.view, tr.prev
+        self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
+
+    def me(self):
+        return self.player
+
+    def static_mask(self):
+        return self.mask
+
+
+def _trial_report(fn, src, history):
+    # Historical inputs are sparse, not a simulation of how the game would react.
+    if not history:
+        return '', ''
+    shadow = Controller(fn, src, history[0].t)
+    rows = []
+    for snap in history:
+        cmd, error = shadow.call(snap.view, snap.prev, snap.t, snap)
+        if error or (cmd and not cmd.upper().startswith('DONE') and not parse_program(cmd)):
+            if snap is history[-1]:
+                return error or 'unreadable command '+cmd[:60], ''
+            shadow = Controller(fn, src, snap.t)
+            continue
+        if cmd:
+            shadow.last = cmd
+        hits = sum(map(len, shadow.last_seen.values()))
+        if not shadow.last_seen or shadow.samples or hits or not cmd or cmd.upper().startswith(('WAIT','DONE')):
+            continue
+        rows.append((snap.t, cmd, tuple(shadow.last_seen)))
+    if len(rows)!=len(history) or len(rows)<3 or len({c for _,c,_ in rows})!=1:
+        return '', ''
+    ops = parse_program(cmd)
+    ms = ops[0].get('ms') if len(ops)==1 and ops[0]['op']=='hold' else None
+    timing = f' (~{round(ms/50)} frames nominal)' if ms else ''
+    return '', ('Historical dry run at '+','.join(f'{t:.1f}' for t,_,_ in rows)
+                +f's: all blob queries empty (last {str(rows[-1][2])[:100]}), always {cmd[:70]}{timing}. '
+                'No game actions tested.')
 
 
 def ctl_trial(fn, src, samples, tracker):
@@ -4567,6 +4624,7 @@ class QwenAgent:
         self.ctl_vnow = None                # controller view of this observation (the tracker's)
         self.ctl_track.sources = deque(maxlen=3)
         self.ctl_deferred = deque(maxlen=3)
+        self.trial_views = deque(maxlen=6)
         self.ctl_samples = deque(maxlen=3)  # recent views for compile-time controller dry-run
 
     # -- public interface ------------------------------------------------------------------------------
@@ -5767,6 +5825,8 @@ class QwenAgent:
                 self._missed('Controller not installed: no longer live.')
             else:
                 self._install_controller(str(out))
+                if self.ctl and self.ctl.src == out and getattr(out,'report',''):
+                    self.ctl_note = out.report
             return
         if isinstance(out,_GridPlan):
             if not self.convo.board_actions:
@@ -5855,6 +5915,7 @@ class QwenAgent:
             self.ctl_track.reset()
             self.ctl_track.sources.clear()
             self.ctl_samples.clear()
+            self.trial_views.clear()
             self.ctl_vnow = None
         self.ctl_deferred.append((frame, self.fbox, el, held, changed))
         if not defer:
@@ -5872,6 +5933,9 @@ class QwenAgent:
                 self.ctl_track.update(self.ctl_vnow, el, held, scene_change=changed)
                 if changed:
                     self.ctl_track.prev = None
+                    self.trial_views.clear()
+                if not self.trial_views or not _np.array_equal(self.trial_views[-1].view, self.ctl_vnow):
+                    self.trial_views.append(_TrialView(self.ctl_track, el))
             except Exception as e:
                 print('ctl tracker error:', repr(e)[:160])
                 self.ctl_vnow = None
@@ -5996,7 +6060,9 @@ class QwenAgent:
         fn, err = ctl_compile(code)
         if fn is not None and (self.ctl is None or self.ctl.src != code):
             self._flush_controller()
-            t_err = ctl_trial(fn, code, list(self.ctl_samples), self.ctl_track)
+            t_err = ctl_trial(fn, code, list(self.ctl_samples)[-1:], self.ctl_track)
+            if not t_err:
+                fn, err = ctl_compile(code)  # discard dry-run defaults and globals
             if t_err:
                 fn, err = None, t_err
         if fn is None:
@@ -6018,6 +6084,7 @@ class QwenAgent:
         parts = ['Analysis: rgb(x,y) on NOW (no s). Inside control(s): s.pixel(x,y), s.mem, s.t. Both use 0..999.']
         try:
             self._flush_controller()
+            self.convo.trial_views = tuple(self.trial_views)
             tr = self.ctl_track
             if tr.view is not None:
                 cur, prev = tr.view, tr.prev
