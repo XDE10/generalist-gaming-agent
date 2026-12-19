@@ -289,6 +289,8 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if payload.get('coarse'):
+    ns['coarse'] = payload['coarse']
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -729,6 +731,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
     if settled is None:
         data['scratch'] = convo.scratch
+    if (board and grid and len(board)*len(board[0])>144
+            and ('coarse' in code or any('coarse' in src for src in convo.helpers.values()))):
+        data['coarse'] = convo.reader.coarse(frame, grid)
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes(),capture_output=True,
@@ -3562,6 +3567,7 @@ class BoardReader:
     """Visual labels only. A label describes a tile's appearance, not its meaning."""
     def __init__(self):
         self.tiles = []
+        self.palette = ()
         self.shape = None
         self.history = deque(maxlen=160)
         self.pending = deque(maxlen=3)
@@ -3696,6 +3702,27 @@ class BoardReader:
                     poses[k] = norm
             objects[k] = dict(cells=xy,rgb=tuple(map(round,tile[-3:])),shape=family,rotation=rot)
         return objects
+
+    def coarse(self, image, grid):
+        """A second view of dense grids. Never used to validate actions or merge board IDs."""
+        xs,ys = grid
+        h,w = len(ys)-1,len(xs)-1
+        bounds = tuple(round(p*n) for p,n in zip((xs[0],ys[0],xs[-1],ys[-1]),image.size*2))
+        im = image.crop(bounds).resize((w*16,h*16),Image.BILINEAR)
+        cells = np.asarray(im).reshape(h,16,w,16,3).transpose(0,2,1,3,4)
+        core = cells[:,:,1:-1,1:-1].reshape(h*w,-1,3)
+        colors = np.column_stack((core.mean(1),core.max(1)))
+        symbols = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+        labels = np.full(h*w,'?',dtype='U1')
+        palette = list(self.palette)
+        for i,ch in enumerate(symbols):
+            left = np.flatnonzero(labels=='?')
+            if not left.size: break
+            if i==len(palette):
+                palette.append(colors[left[0]].copy())
+            labels[left[np.max(np.abs(colors[left]-palette[i]),axis=1)<=32]] = ch
+        self.palette = tuple(palette)
+        return [''.join(row) for row in labels.reshape(h,w)]
 
     def read(self, image, grid):
         xs,ys = grid
@@ -5449,7 +5476,13 @@ class QwenAgent:
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
-            if (len(xs)-1)*(len(ys)-1)<=144:
+            if (len(xs)-1)*(len(ys)-1)>144:
+                raw,crop = self.turn_reference
+                im = frame if frame is not None else Image.open(io.BytesIO(raw)).convert('RGB')
+                rows = c.reader.coarse(im.crop(crop) if crop else im,self.plan_grid)
+                text += ('\ncoarse[row][col] groups similar colors, not rules. ? = ungrouped. '
+                         'Compare with NOW and test changes. board keeps exact visual IDs.\n'+'\n'.join(rows))
+            else:
                 data,crop = self.turn_reference
                 def view(buf):
                     raw = Image.open(io.BytesIO(buf)).convert('RGB')
