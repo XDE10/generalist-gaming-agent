@@ -2140,7 +2140,7 @@ class CtlTracker:
         return '  player: no object followed the movement keys (s.me() is None; find it by colour)'
 
 
-def ctl_palette(cur, prev=None, k=9, tracker=None):
+def ctl_palette(cur, prev=None, k=9, tracker=None, colors=None):
     """Text for the coach: the main colours of the game area with their largest blobs (static ones marked), what
     moved, and (with a tracker) which object is the player."""
     h, w, _ = cur.shape
@@ -2167,6 +2167,8 @@ def ctl_palette(cur, prev=None, k=9, tracker=None):
         if not bl:
             continue
         shown += 1
+        if colors is not None:
+            colors.append((r,g,b))
         more = f' (+{len(bl) - 6} more)' if len(bl) > 6 else ''
         lines.append(f'  ({r},{g},{b}) {100 * share:.1f}%: ' + ' '.join(map(repr, bl[:6])) + more)
     if prev is not None and prev.shape == cur.shape:
@@ -2270,7 +2272,7 @@ class _Budget(BaseException):
     pass
 
 
-def _limited(fn, args, max_lines=CTL_MAX_LINES):
+def _limited(fn, args, max_lines=CTL_MAX_LINES, record=None):
     """Interrupt Python loops during execution, including those inside a dry run."""
     left = max_lines
     # Leave time to unwind and report the error before the outer wall-time check.
@@ -2284,6 +2286,8 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
             left -= 1
             if left < 0:
                 raise _Budget('too many steps (a loop that does not end?)')
+        elif event == 'return' and record is not None and frame.f_code is fn.__code__:
+            record.return_line = frame.f_lineno
         if _time.perf_counter() >= deadline:
             raise _Budget(f'controller reached its {CTL_SLOW_S*1000:.0f} ms budget')
         return tracer
@@ -2509,6 +2513,8 @@ class Controller:
         self.last_seen = {}
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
+        self.return_line = None
+        self.observed_returns = _collections.deque(maxlen=CTL_TRACE)
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -2517,7 +2523,7 @@ class Controller:
         t0 = _time.perf_counter()
         why = ''
         try:
-            out = _limited(self.fn, (s,))
+            out = _limited(self.fn, (s,), record=self)
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):
@@ -2699,6 +2705,14 @@ class Controller:
             cmds = _collections.Counter(c for c, _ in self.trace)
             out.append(f'  Controller returns (last {len(self.trace)} calls, see Recent inputs for sends): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
+        if self.observed_returns:
+            lines = _ctl_lines(self.src)
+            counts = _collections.Counter(self.observed_returns)
+            sites = [f'L{lines[i-1][0]} {lines[i-1][1].strip()[:54]} x{n}'
+                     for i,n in counts.most_common(3) if 0<i<=len(lines)]
+            if sites:
+                out.append(f'  Last {len(self.observed_returns)} accepted inputs with later frames: '+', '.join(sites)
+                           + ('. Only this return ran for these inputs; do not credit other branches.' if len(counts)==1 else ''))
         if self.err:
             out.append(f'  last error: {self.err}')
         return '\n'.join(out)
@@ -2727,9 +2741,8 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
              'No tool variables, helpers or imports. math and random are built in.')
 CTL_COACH = '''If live: reply MODE: live and ACT: none. For menus, management, placement or uncertain targets, give the fast player a precise PLAN and CODE: none. It can play throughout. Take over for repeatable fast actions.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
-s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.me() requires a confirmed track.
-For moving threats or targets, x,y = s.lead(blob,0.2) predicts next tick (current center if uncertain). Compare candidate moves by where paths cross during that tick. Aim ahead. Check against the next frame.
-Use measured colors and account for camera motion. A missed detection can mean a color change. Check actual inputs before revising.'''
+s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
+Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -4402,6 +4415,28 @@ def _opening_match(ref, small):
     return float(np.mean(np.abs(small.ravel()[indices]-values)<.1))
 
 
+def _actor_pair(before, after, seconds):
+    """Report comparable detections, not an inferred player, reward or collision."""
+    a,b = ctl_view(before),ctl_view(after)
+    if a.shape!=b.shape:
+        return ''
+    notes,colors = [],[]
+    ctl_palette(a,colors=colors)
+    for rgb in colors:
+        color = np.array(rgb,np.int16)
+        old,new = (ctl_blobs(np.abs(v-color).max(2)<=CTL_TOL,limit=2,min_n=2) for v in (a,b))
+        if len(old)==len(new)==1:
+            x,y = old[0],new[0]
+            if abs(x.x-y.x)+abs(x.y-y.y)>5:
+                notes.append(f'{rgb}: ({x.x},{x.y})→({y.x},{y.y})')
+        if len(notes)==3:
+            break
+    if not notes:
+        return ''
+    return (f'Actor pair {seconds:.2f}s apart, single RGB matches (identity uncertain): '
+            + '; '.join(notes)+'. Compare with input and visible counters; scenery can move too.')
+
+
 def _jpeg_of(item):
     if isinstance(item, (bytes, bytearray)):
         return bytes(item)
@@ -5283,6 +5318,7 @@ class QwenAgent:
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
         if entry['source'] == 'Controller' and self.ctl and action.tool != 'skip':
             entry['owner'] = self.ctl.owner
+            entry['return_line'] = self.ctl.return_line
             if len(ops) > 1 and action.tool == 'sequence':
                 entry['stages'] = tuple(bool(s.get('keys') or s.get('buttons')) for s in action.params['steps'])
             elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
@@ -5334,6 +5370,9 @@ class QwenAgent:
         if tick is None or receipt.get('dropped') or receipt.get('notice') or not getattr(obs, 'image', None):
             self.ctl.effect = None
             return
+        if (ran and ran.get('owner')==self.ctl.owner and ran.get('ack')=='accepted'
+                and ran.get('start') is not None and tick>ran['start'] and ran.get('return_line')):
+            self.ctl.observed_returns.append(ran.pop('return_line'))
         if started and started.get('owner') == self.ctl.owner and started.get('ack') == 'accepted':
             start = receipt.get('frame')
             if start is None and prog:
@@ -5646,7 +5685,17 @@ class QwenAgent:
             def relevance(x):
                 delta = change.get(x[1],0)
                 return (0 < delta < BIG_CHANGE, x[3] != x[6], delta)
-            cmd,start,t,raw,end,u,after = max(trials,key=relevance)
+            ordered = sorted(trials,key=relevance,reverse=True)
+            sample = ordered[0]
+            if not turns:
+                # A return to the title can dominate frame difference while hiding the motion.
+                keys = [p for p in reversed(trials) if ctl_keys_dir(p[0])]
+                for pair in keys+ordered:
+                    if not self.opening_ref or all(_opening_match(self.opening_ref,_small(Image.open(io.BytesIO(buf))))<=.25
+                           for buf in (pair[3],pair[6])):
+                        sample = pair
+                        break
+            cmd,start,t,raw,end,u,after = sample
             imgs = []
             for data,at,label in [(raw,t,'Before'),(after,u,'After')]:
                 if at < el:
@@ -5654,7 +5703,8 @@ class QwenAgent:
                     im.info['event_label'] = f'{label} {cmd} f{start}→{end} at {at:.2f}s'
                     imgs.append((at,im))
             imgs.append((el,now))
-            text.append(change_report(imgs[0][1],imgs[1][1]))
+            pair_note = _actor_pair(imgs[0][1],imgs[1][1],u-t) if not turns and t<el and ctl_keys_dir(cmd) else ''
+            text.append(pair_note or change_report(imgs[0][1],imgs[1][1]))
         elif event:
             before, transient, after, evidence = event
             imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB'), coach=True))
@@ -5707,6 +5757,10 @@ class QwenAgent:
                         'Compare visible counters with the same input and nearby lost/new marks. Ignore unrelated animation.')
             self.turn_experience.panel.info['event_label'] = 'Counters: before above after, paired by time'
             imgs.append((el,self.turn_experience.panel))
+        if self.ctl and self.ctl.on and not turns:
+            for t,im in imgs:
+                if t == self.ctl.t0:
+                    im.info['event_label'] = f'At {t:.2f}s BEFORE this controller. Compare visible progress with NOW.'
         for t, im in imgs:
             im.info.setdefault('event_label', f'{"NOW" if im is now else "History"} at {t:.2f}s')
         text = '\n'.join(text)
@@ -6438,6 +6492,10 @@ class QwenAgent:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
         if self.convo.turns:
             chosen = chosen[-1:]  # Discard redundant history before decoding it.
+        if self.ctl and self.ctl.on and self.ctl.t0 >= (self.plan_t or 0):
+            start = next((f for f in frames[:-1] if f[0]==self.ctl.t0),None)
+            if start:
+                chosen = [start]
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
