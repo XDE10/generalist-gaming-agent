@@ -2414,12 +2414,27 @@ class Controller:
         self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
 
+    def _signal(self):
+        # Snapshot only model-authored measurements, including in-place edits.
+        v = self.mem.get('log')
+        def scalar(x):
+            if type(x) is str:
+                return x[:64]
+            if type(x) in (bool, float) or type(x) is int and x.bit_length()<256:
+                return str(x)
+            return '…'
+        if type(v) is dict:
+            from itertools import islice
+            return ', '.join(scalar(k)+'='+scalar(x) for k,x in islice(v.items(),5))[:96]
+        if type(v) in (list, tuple):
+            return '['+', '.join(map(scalar,v[:6]))[:94]+']'
+        return scalar(v) if v is not None else ''
+
     def measure(self, frame, box, el, held, command, ran, started, tick):
         # At the receipt boundary the image precedes the new input, held follows it.
         current = {q: self.focus.get(q) or hits for q, hits in self.last_seen.items()}
         # The controller can expose its own measurement, including custom pixel logic.
-        log = self.mem.get('log')
-        signal = str(log)[:48] if type(log) in (int, float, str, bool) else ''
+        signal = self._signal()
         before = self.effect
         self.effect = None
         if (started and started.get('owner') == self.owner and (started.get('single') or started.get('chord'))
@@ -2449,8 +2464,8 @@ class Controller:
                 matches.append(f'{key} first ({a.x},{a.y})->({z.x},{z.y}) {changed}/{len(sites)} changed')
                 if len(matches) == 2:
                     break
-            if prior_signal and signal:
-                matches.insert(0, f'your log {prior_signal}->{signal}')
+            if prior_signal != signal:
+                matches.insert(0, f'your log {prior_signal or "unset"}->{signal or "unset"}')
             points = probes
             if sent.startswith(('click ', 'move ')):
                 points = [op['xy'] for op in parse_program(sent) if op.get('xy')]
@@ -2566,6 +2581,8 @@ class Controller:
             out.append(f'SDK from frame {self.executed[0][0]} (20 fps), {len(self.executed)} observed programs, {sum(x[3] for x in self.executed)} replaced, '
                        'common observed prefixes (input:frames, not proof of success): ' +
                        '; '.join(f'{cmd} -> {span} x{n}' for (cmd,span),n in top))
+        if self.mem.get('log') is not None:
+            out.append('Your last stored log (may be stale): '+self._signal())
         if self.effects and el-self.effects[-1][1] <= CTL_PLAN_EVERY_S:
             last = self.effects[-1]
             other = [x for x in reversed(self.effects) if x[2]!=last[2] and el-x[1]<=2*CTL_PLAN_EVERY_S]
