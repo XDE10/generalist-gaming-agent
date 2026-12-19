@@ -930,9 +930,20 @@ def _live_snapshot(tracker, el):
                            tracks=tracks, static_mask=lambda:mask, me=lambda:player)
 
 
+def _api_source(obj):
+    # The SDK loads agent.py without registering the module. Resolve classes
+    # from this function's source file, never through sys.modules[class.__module__].
+    import inspect
+    if not isinstance(obj, type):
+        return inspect.getsource(obj)
+    lines, _ = inspect.findsource(_api_source)
+    start = next(i for i,line in enumerate(lines) if line.startswith(
+        ('class '+obj.__name__+':', 'class '+obj.__name__+'(')))
+    return ''.join(inspect.getblock(lines[start:]))
+
+
 def _draft_api():
     # Send trusted definitions separately from the untrusted controller source.
-    import inspect
     if not hasattr(_draft_api,'src'):
         _draft_api.src = ('import random as _random, sys as _sys, re as _re, ast as _ast\n'
             f'CTL_MAX_LINES={CTL_MAX_LINES}; CTL_SRC_MAX={CTL_SRC_MAX}; _CTL_FILE={_CTL_FILE!r}\n'
@@ -941,16 +952,15 @@ def _draft_api():
             f'_SAFE_BUILTINS={{k:getattr(builtins,k) for k in {list(_SAFE_BUILTINS)!r}}}\n'
             '_SAFE_BUILTINS["print"]=lambda *a,**k:None\n'
             '_MATH_NAMES={k:getattr(math,k) for k in dir(math) if not k.startswith("_")}\n'
-            + '\n'.join(inspect.getsource(f) for f in (_make_point,_Budget,_limited,_ctl_lines,ctl_compile)))
+            + '\n'.join(_api_source(f) for f in (_make_point,_Budget,_limited,_ctl_lines,ctl_compile)))
     return _draft_api.src
 
 
 def _sense_payload(tr, box):
     # Use the same implementations in the isolated interpreter, including stable order of equal blobs.
-    import inspect
     if not hasattr(_sense_payload,'api'):
         constants = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n'
-        _sense_payload.api = constants + '\n'.join(inspect.getsource(fn) for fn in
+        _sense_payload.api = constants + '\n'.join(_api_source(fn) for fn in
             (Blob, _blob_order, _blob_stats, ctl_blobs, ctl_motion_mask, _clamp, _near_rgb, lead, CtlState))
     b = tr.me()
     meta = dict(api=_sense_payload.api, packages=str(Path(np.__file__).resolve().parent.parent),
