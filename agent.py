@@ -2358,6 +2358,8 @@ class Controller:
         self.last_seen = {}
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
+        self.executed = _collections.deque(maxlen=CTL_TRACE)
+        self.version = None
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
@@ -2489,6 +2491,21 @@ class Controller:
                 'If tracking failed, revise the detector from this evidence and keep working logic.')
         self.inspection = note, pair.resize((640,320), Image.NEAREST)
 
+    def record(self, entry, tick):
+        spans = []
+        for step in entry.get('schedule', ()):
+            n = min(tick, step['end_frame']) - step['start_frame']
+            if n > 0:
+                state = '+'.join(step['keys'] + step['buttons']) or 'no buttons/keys'
+                spans.append(f'{state}:{n}')
+        if not spans and entry.get('tool') == 'move':
+            spans.append('pointer event')
+        if not spans:
+            return
+        if self.executed and self.executed[-1][0] == entry['start']:
+            self.executed.pop()
+        self.executed.append((entry['start'], entry['cmd'][:60], ','.join(spans)[:90],bool(entry.get('replaced'))))
+
     def blind(self, count=30):
         recent = list(self.trace)[-count:]
         return (len(recent)==count and bool(recent[0][0]) and
@@ -2503,7 +2520,16 @@ class Controller:
             if self.stopped == 'frozen screen':
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
-        out = [head]
+        out = [f'{self.version or "new"} since {self.t0:.1f}s: '+head]
+        if self.executed:
+            counts = _collections.Counter((cmd,span) for _,cmd,span,_ in self.executed)
+            top = counts.most_common(2)
+            last = self.executed[-1][1:3]
+            if last not in dict(top):
+                top.append((last,counts[last]))
+            out.append(f'SDK from frame {self.executed[0][0]} (20 fps), {len(self.executed)} observed programs, {sum(x[3] for x in self.executed)} replaced, '
+                       'common observed prefixes (input:frames, not proof of success): ' +
+                       '; '.join(f'{cmd} -> {span} x{n}' for (cmd,span),n in top))
         if getattr(self, 'response_note', ''):
             out.append(self.response_note)
         if self.on and self.blind():
@@ -2553,7 +2579,7 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
+Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Compare the observed input frames and visible outcome with your intent. Different timings may run identically. Keep effective routines. If wrong, revise, restore (CODE: v1), or give Actor a concrete test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
@@ -4614,6 +4640,7 @@ class QwenAgent:
         self.union, self.full = None, False
         self.box = self.fbox = None         # crop box in screen px / frame px, None = whole frame
         self.view_box = None
+        self.versions, self.version_id = {}, 0
         self.ctl = None                     # the coach's running controller (Controller) or None
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None # controller views of this and the previous observation
@@ -4778,6 +4805,7 @@ class QwenAgent:
         boundary = self._live_change(previous, small, delta, el, refused)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
+            self.ctl.executed.clear()
             self.ctl.response_note = ''
             self.macro_note = ''
         if boundary is None:
@@ -5089,6 +5117,7 @@ class QwenAgent:
                 start = prog[0]['start_frame']
             if start == tick and prog and prog[0]['start_frame'] == start:
                 started['start'] = start
+                started['schedule'] = prog
                 stages = started.get('stages')
                 if stages and len(prog) <= len(stages):
                     # program starts at the currently held step. Earlier steps ran at this same boundary.
@@ -5113,6 +5142,10 @@ class QwenAgent:
                         move = started['cmd'].startswith('move ') and held.get('pointer') is not None
                         started['single'] = (set(held['keys']) == keys and set(held['buttons']) == buttons
                                              and bool(keys or buttons or move))
+        if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
+                and ran.get('schedule') and tick > ran['start']):
+            # Count only observed schedule prefixes. A continuing program updates one row.
+            self.ctl.record(ran, tick)
         if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
                 and ran.get('starts') and tick > ran['start']):
             n = sum(t < tick for t in ran['starts'])
@@ -5958,6 +5991,16 @@ class QwenAgent:
                 self.last_action = '[ctl] (commit) ' + c.last
                 return Action('skip'), 0.0
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
+            if not fail and c.version is None:
+                key = next((k for k,v in self.versions.items() if v[0]==c.src), None)
+                if key is None:
+                    self.version_id += 1
+                    key = f'v{self.version_id}'
+                self.versions.pop(key, None)
+                self.versions[key] = (c.src,el)
+                if len(self.versions)>3:
+                    del self.versions[next(iter(self.versions))]
+                c.version = key
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:
@@ -6040,7 +6083,14 @@ class QwenAgent:
             return self._install_controller(rest)
         head = rest.strip().lower()
         if 'def control' not in rest:
-            if head.startswith('keep') and self.ctl is not None:
+            version = re.fullmatch(r'(v[0-9]+)[.!]?',head.splitlines()[0].strip() if head else '')
+            if version:
+                saved = self.versions.get(version[1])
+                if saved:
+                    self._install_controller(saved[0], fresh=True)
+                else:
+                    self._missed('Unknown controller '+version[1]+'. Available: '+', '.join(self.versions))
+            elif head.startswith('keep') and self.ctl is not None:
                 self._ctl_resume()
                 if not self.ctl.on:
                     self._missed('CODE keep not resumed: screen still frozen.')
@@ -6055,10 +6105,10 @@ class QwenAgent:
             return
         self._install_controller(ctl_source(rest))
 
-    def _install_controller(self, code):
+    def _install_controller(self, code, fresh=False):
         el = self.last_elapsed
         fn, err = ctl_compile(code)
-        if fn is not None and (self.ctl is None or self.ctl.src != code):
+        if fn is not None and (fresh or self.ctl is None or self.ctl.src != code):
             self._flush_controller()
             t_err = ctl_trial(fn, code, list(self.ctl_samples)[-1:], self.ctl_track)
             if not t_err:
@@ -6069,7 +6119,7 @@ class QwenAgent:
             self._missed(f'CODE never installed ({err}): {code[:220]!r}')
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
-        if self.ctl is not None and self.ctl.src == code:
+        if not fresh and self.ctl is not None and self.ctl.src == code:
             self._ctl_resume(same_code=True)
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
@@ -6103,6 +6153,9 @@ class QwenAgent:
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
             parts.append('CONTROLLER: none')
+        if self.versions:
+            parts.append('Input now: '+(self.ctl.version or 'new' if self.ctl and self.ctl.on else 'Actor')+
+                         '. Restore fresh with CODE: vN. Ran: '+', '.join(f'{k}@{t:.1f}s' for k,(_,t) in self.versions.items()))
         if self.ctl_note:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
