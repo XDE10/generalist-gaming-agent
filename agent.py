@@ -1563,6 +1563,26 @@ class FlashNextBackend:
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
+        # Keep both tools on the wire. A complete recovery call follows the normal execution path.
+        if (not out or ch.get('finish_reason')=='length') and allowance(int(max_new))<128:
+            convo.add(user,_OUT_OF_TIME,thought,size)
+            return _OUT_OF_TIME
+        if not out or (ch.get('finish_reason') == 'length' and not _compute_request(out)):
+            COACH_STATS['fallbacks'] += 1
+            fb = json.loads(json.dumps(body))
+            fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
+                      chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+            last = fb['messages'][-1]['content'][-1]
+            last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
+                            + '\n\nSubmit one complete action now via decide, python or text with '+final_fields+'.')
+            ch2, usage2 = post(fb, 60)
+            out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
+            out = _native_reply(ch2.get('message') or {},out)
+            ch = ch2
+            if not out or ch2.get('finish_reason')=='length':
+                out = _FINAL_REQUIRED
+            size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         if convo.snapshot and _compute_request(out):
             before = (convo.scratch, convo.helpers.copy())
             stalls, convo.stalled_tools = convo.stalled_tools, 0
@@ -1576,10 +1596,10 @@ class FlashNextBackend:
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
-            # Continue only on a settled board. Reuse the same observation and absolute deadline.
+            # One snapshot and deadline. Live can check a draft, then submit or correct it.
             delivered = None
             repeat_issue = ''
-            for attempt in range(3 if planning else 1):
+            for attempt in range(3):
                 target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
@@ -1594,8 +1614,8 @@ class FlashNextBackend:
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
-                    instruction = ('Use the result to submit only def control(s) then install(control) '
-                                   'in one final python call, or call decide. No more probes.')
+                    instruction = ('For this snapshot submit def control(s) then install(control), or call decide. '
+                                   + ('You may preview(control) first.' if attempt<2 else 'Final submission now.'))
                     if convo.preview:
                         instruction = ('If the dry run fits NOW, call install(control) alone. Otherwise submit a corrected '
                                        'def control(s) then install(control), or call decide.')
@@ -1627,7 +1647,7 @@ class FlashNextBackend:
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
                 # Correct a rejected decision against the same observation without rerunning Python.
-                if (isinstance(final,_DecisionError) and planning and retry and attempt<2
+                if (isinstance(final,_DecisionError) and retry and attempt<2
                         and allowance(768)>=768 and final_size+6000<CONVO_WINDOW):
                     answer += '\n'+str(final)+' Correct the submission.'
                     continue
@@ -1646,8 +1666,7 @@ class FlashNextBackend:
                     final = _INCOMPLETE
                     break
                 if not _compute_request(final):
-                    convo.add(follow if planning else dict(follow,content=observation),
-                              final, reasoning if planning else '', final_size)
+                    convo.add(follow, final, reasoning, final_size)
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
                 if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
@@ -1663,7 +1682,8 @@ class FlashNextBackend:
                 if isinstance(delivered,(_GridPlan,_Install)):
                     convo.add(follow, final, reasoning, final_size)
                     break
-                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                draft = convo.preview or re.search(r'(?m)^(?:install|preview)\s*\(',final)
+                if not (planning or draft) or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size)
                     if re.search(r'\brepeat\s*\(',final):
                         repeat_issue = 'repeat returned no action: '+_excerpt(delivered,450)
@@ -1683,24 +1703,6 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or final
-        if (not out or ch.get('finish_reason')=='length') and allowance(int(max_new))<128:
-            convo.add(user,_OUT_OF_TIME,thought,size)
-            return _OUT_OF_TIME
-        if not out or ch.get('finish_reason') == 'length':
-            COACH_STATS['fallbacks'] += 1
-            fb = json.loads(json.dumps(body))
-            fb.update(temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
-                      chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
-            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
-            last = fb['messages'][-1]['content'][-1]
-            last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
-                            + '\n\nSubmit one decide call or final text with '+final_fields+'. No python.')
-            ch2, usage2 = post(fb, 60)
-            out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
-            out = _native_reply(ch2.get('message') or {},out)
-            if _compute_request(out) or ch2.get('finish_reason')=='length':
-                out = _FINAL_REQUIRED
-            size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
         if isinstance(out,_DecisionError) or out==_FINAL_REQUIRED:
             return out
