@@ -820,6 +820,7 @@ class CoachConvo:
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.update = None
         self.opening = []
+        self.rate = None
         self.pair_tokens = []
         self.guide = None
         self.programming = False
@@ -993,7 +994,7 @@ class FlashNextBackend:
             if convo.update and convo.snapshot[0] is not convo.update[1]:
                 self._append_update(convo,user,convo.update)
         live = convo.guide == 'live'
-        cap = COACH_TOKENS if convo.deep and not live else (1800 if review else 2400 if live else 3500)
+        cap = 6144 if live else COACH_TOKENS if convo.deep else 3500
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': cap, 'separate_reasoning': False,
                 'skip_special_tokens': True,
@@ -1007,13 +1008,24 @@ class FlashNextBackend:
             if left <= 1:
                 raise TimeoutError('No time for another Coach call')
             def send(q, limit):
+                # Keep time for a short final answer even when the model uses all its thinking.
+                closing = q.get('continue_final_message') or not q['chat_template_kwargs'].get('enable_thinking')
                 if live:
-                    limit = min(limit, 30 if q is body else 24)
-                    if q is not body:
-                        q = dict(q,max_tokens=min(q['max_tokens'],1800))
+                    limit = min(limit,48.)
+                reserve = min(10.,limit*.28) if not closing else 0.
+                rate = convo.rate or (95 if live else 105)
+                allowance = int(max(0.,limit-reserve-1.) * rate * .85)
+                q = dict(q,max_tokens=min(q['max_tokens'],max(1,allowance)))
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
-                return self._post_full(q, limit)
+                start = time.monotonic()
+                result = self._post_full(q, limit)
+                elapsed = time.monotonic()-start
+                n = result[1].get('completion_tokens',0)
+                if n>=256 and elapsed>=1:
+                    speed = n/elapsed
+                    convo.rate = speed if convo.rate is None else (convo.rate+speed)/2
+                return result
             try:
                 return send(request, left)
             except urllib.error.HTTPError as exc:
@@ -2344,7 +2356,7 @@ def _trial_report(fn, src, history):
     if not history:
         return '', ''
     shadow = Controller(fn, src, history[0].t)
-    counts, hits = _collections.Counter(), []
+    counts, hits, commands = _collections.Counter(), [], []
     for snap in history:
         cmd, error = shadow.call(snap.view, snap.prev, snap.t, snap)
         hits.append(f"{sum(bool(v) for v in shadow.last_seen.values())}/{len(shadow.last_seen)}")
@@ -2355,6 +2367,7 @@ def _trial_report(fn, src, history):
             shadow = Controller(fn, src, snap.t)
         else:
             counts[cmd or '(keep)'] += 1
+            commands.append(cmd or '(keep)')
             if cmd:
                 shadow.last = cmd
     report = _TrialReport('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
@@ -2372,7 +2385,10 @@ def _trial_report(fn, src, history):
             down = keys if down is None else down & keys
         if down:
             report = _TrialReport(report+'; 0 predicted releases at 200ms cadence for '+','.join(sorted(down)))
-        report.check = bool(down or visual and (constant or all(h.startswith('0/') for h in hits)))
+        check = bool(down or visual and (constant or all(h.startswith('0/') for h in hits)))
+        if check and len(counts)>1:
+            report = _TrialReport(report+'; order: '+' / '.join(cmd[:48] for cmd in commands))
+        report.check = check
     return '', report
 
 
@@ -2721,7 +2737,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers, imports or while. math and random are built in.')
 CTL_COACH = '''If live: MODE: live. ACT: none, or one click/tap/drag to start or probe before takeover. Stay live for this. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with only def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Expect fresh images and s.mem['log'] about every 6s after install. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Test direction and target with contrasting inputs when useful. Set s.mem['log'] each tick to a short measured value (e.g. target x or error). Compare before/after, camera shift and progress on NOW. If wrong, revise, restore (CODE: v1), or send Actor a test via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
@@ -5647,7 +5663,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if turns else 60.)
+        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if turns else 85.)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -5763,7 +5779,7 @@ class QwenAgent:
         """Use actual history usage and reserve for new visual tokens, reasoning and continuation."""
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
-        reserve = visual + len(text.encode()) // 2 + 4096 + (COACH_TOKENS if c.deep else 3500)
+        reserve = visual + len(text.encode()) // 2 + 4096 + (COACH_TOKENS if c.deep else 6144 if not self.turn_hold else 3500)
         if c.snapshot:
             reserve += 2048
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
