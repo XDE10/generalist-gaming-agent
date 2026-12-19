@@ -1444,10 +1444,20 @@ class Blob:
         return iter((self.x, self.y))
 
 
+try:
+    import cv2 as _cv
+except ImportError:
+    _cv = None
+
+
 def ctl_view(frame, fbox=None):
     """Keep the most distinct RGB pixel per block, with bounded scratch temporaries."""
     im = frame.crop(fbox) if fbox else frame
-    pixels = _np.asarray(im.convert('RGB'))
+    pixels = _np.asarray(im if im.mode=='RGB' else im.convert('RGB'))
+    return _reduce_pixels(pixels)
+
+
+def _reduce_pixels(pixels):
     h, w, _ = pixels.shape
     k = max(1, min(h, w, -(-max(w, h) // CTL_SIDE)))
     if k == 1:
@@ -1457,65 +1467,90 @@ def ctl_view(frame, fbox=None):
     sample = pixels[::2 * k, ::2 * k].reshape(-1, 3).astype(_np.int16)
     q = sample >> 4
     code = (q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2]
-    vals, counts = _np.unique(code, return_counts=True)
-    bg = sample[code == vals[counts.argmax()]].mean(0).astype(_np.int16)
-    distance = _np.empty((H2, W2), dtype=_np.int16)
-    scratch = _np.empty_like(distance)
-    _np.subtract(pixels[..., 0], bg[0], dtype=_np.int16, out=distance)
-    _np.abs(distance, out=distance)
-    for channel in (1, 2):
-        _np.subtract(pixels[..., channel], bg[channel], dtype=_np.int16, out=scratch)
-        _np.abs(scratch, out=scratch)
-        _np.maximum(distance, scratch, out=distance)
+    bg = sample[code == _np.bincount(code).argmax()].mean(0).astype(_np.int16)
+    if _cv is not None:
+        # Exact L-infinity distance on bytes, with the same row-major tie-break.
+        r,g,b = _cv.split(_cv.absdiff(pixels, tuple(map(int,bg))))
+        distance = _cv.max(_cv.max(r,g),b)
+    else:
+        distance = _np.empty((H2, W2), dtype=_np.int16)
+        scratch = _np.empty_like(distance)
+        _np.subtract(pixels[..., 0], bg[0], dtype=_np.int16, out=distance)
+        _np.abs(distance, out=distance)
+        for channel in (1, 2):
+            _np.subtract(pixels[..., channel], bg[channel], dtype=_np.int16, out=scratch)
+            _np.abs(scratch, out=scratch)
+            _np.maximum(distance, scratch, out=distance)
     blocks = distance.reshape(H2 // k, k, W2 // k, k).transpose(0, 2, 1, 3).reshape(H2 // k, W2 // k, k * k)
-    by, bx = _np.divmod(blocks.argmax(-1), k)
+    peak = (_cv.reduceArgMax(blocks.reshape(-1, k*k), axis=1).reshape(blocks.shape[:2])
+            if hasattr(_cv, 'reduceArgMax') else blocks.argmax(-1))
+    by, bx = _np.divmod(peak, k)
     yy = _np.arange(H2 // k)[:, None] * k + by
     xx = _np.arange(W2 // k)[None, :] * k + bx
     return pixels[yy, xx].astype(_np.int16)
 
 
-def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL):
+def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, labeler=None):
     """Blobs of a boolean (h, w) mask, largest first (8-connected 4 px cells, so fragments within a cell join);
     with img (h, w, 3) each blob also gets its mean colour; with static (h, w) bool, blob.static = at least 90% of
     its pixels are static."""
     h, w = mask.shape
     C = cell
-    H2, W2 = -(-h // C) * C, -(-w // C) * C
-    m = _np.zeros((H2, W2), bool)
-    m[:h, :w] = mask
-    cm = m.reshape(H2 // C, C, W2 // C, C).any(axis=(1, 3))
-    ys, xs = _np.nonzero(cm)
-    if len(ys) == 0:
+    # Work on hits only. Preserve cell traversal and the tie-break of equal blobs.
+    yb, xb = _np.nonzero(mask)
+    if not len(yb):
         return []
-    on = set(zip(ys.tolist(), xs.tolist()))
-    lab = _np.zeros(cm.shape, _np.int32)
-    n = 0
-    for cell in list(on):
-        if cell not in on:
-            continue
-        n += 1
-        on.discard(cell)
-        stack = [cell]
-        while stack:
-            cy, cx = stack.pop()
-            lab[cy, cx] = n
-            for nb in ((cy - 1, cx - 1), (cy - 1, cx), (cy - 1, cx + 1), (cy, cx - 1), (cy, cx + 1),
-                       (cy + 1, cx - 1), (cy + 1, cx), (cy + 1, cx + 1)):
-                if nb in on:
-                    on.discard(nb)
-                    stack.append(nb)
-    plab = _np.repeat(_np.repeat(lab, C, 0), C, 1)[:h, :w]
-    plab = _np.where(mask, plab, 0).ravel()
-    cnt = _np.bincount(plab, minlength=n + 1)
-    order = [int(i) for i in _np.argsort(-cnt[1:], kind='stable') + 1 if cnt[i] >= min_n][:limit]
+    cm = _np.zeros((-(-h // C), -(-w // C)), bool)
+    rows, cols = yb // C, xb // C
+    cm[rows,cols] = True
+    if labeler is not None:
+        count, lab = labeler(cm.view(_np.uint8))
+        n = count-1
+    else:
+        ys,xs = _np.nonzero(cm)
+        on = set(zip(ys.tolist(), xs.tolist()))
+        lab = _np.zeros(cm.shape, _np.int32)
+        n = 0
+        for cell in list(on):
+            if cell not in on:
+                continue
+            n += 1
+            on.discard(cell)
+            stack = [cell]
+            while stack:
+                cy, cx = stack.pop()
+                lab[cy, cx] = n
+                for nb in ((cy - 1, cx - 1), (cy - 1, cx), (cy - 1, cx + 1), (cy, cx - 1), (cy, cx + 1),
+                           (cy + 1, cx - 1), (cy + 1, cx), (cy + 1, cx + 1)):
+                    if nb in on:
+                        on.discard(nb)
+                        stack.append(nb)
+    lb = lab[rows,cols]
+    cnt = _np.bincount(lb, minlength=n + 1)
+    order = _blob_order(cnt,cm,lab,limit,min_n,labeler is not None)
+    return _blob_stats(h,w,lb,xb,yb,cnt,order,img,static)
+
+
+def _blob_order(cnt,cm,lab,limit,min_n,unordered,ids=None):
+    if ids is None:
+        ids = _np.flatnonzero(cnt[1:] >= min_n)+1
+    if unordered and ids.size>1:
+        # Recover the original first-visited rank only when a returned tie depends on it.
+        sizes = _np.sort(cnt[ids])[::-1][:limit+1]
+        if _np.any(sizes[1:]==sizes[:-1]):
+            ys,xs = _np.nonzero(cm)
+            on = set(zip(ys.tolist(), xs.tolist()))
+            ids = _np.asarray([i for i in dict.fromkeys(lab[pos] for pos in on) if cnt[i]>=min_n])
+    order = ids[_np.argsort(-cnt[ids],kind='stable')[:limit]].tolist()
+    return order
+
+
+def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
+    n = len(cnt)-1
     if not order:
         return []
-    X = _np.tile(_np.arange(w), h)
-    Y = _np.repeat(_np.arange(h), w)
-    sx = _np.bincount(plab, weights=X, minlength=n + 1)
-    sy = _np.bincount(plab, weights=Y, minlength=n + 1)
-    sel = plab > 0
-    lb, xb, yb = plab[sel], X[sel], Y[sel]
+    sx = _np.bincount(lb, weights=xb, minlength=n + 1)
+    sy = _np.bincount(lb, weights=yb, minlength=n + 1)
     x0 = _np.full(n + 1, w)
     y0 = _np.full(n + 1, h)
     x1 = _np.zeros(n + 1, int)
@@ -1525,14 +1560,21 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL):
     _np.maximum.at(x1, lb, xb)
     _np.maximum.at(y1, lb, yb)
     if img is not None and img.shape[:2] == (h, w):
-        px = img.reshape(-1, 3)[sel]
+        px = img[yb,xb]
         col = [_np.bincount(lb, weights=px[:, j], minlength=n + 1) for j in range(3)]
     else:
         col = None
-    stc = (_np.bincount(lb, weights=static.ravel()[sel].astype(_np.float64), minlength=n + 1)
+    stc = (_np.bincount(lb, weights=static[yb,xb].astype(_np.float64), minlength=n + 1)
            if static is not None and static.shape == (h, w) else None)
     gx, gy = 1000.0 / w, 1000.0 / h
     out = []
+    if len(order)>12:
+        # Avoid hundreds of scalar operations on NumPy objects for busy, multicolour scenes.
+        cnt,sx,sy,x0,y0,x1,y1 = (a.tolist() for a in (cnt,sx,sy,x0,y0,x1,y1))
+        if col is not None:
+            col = [a.tolist() for a in col]
+        if stc is not None:
+            stc = stc.tolist()
     for i in order:
         c = cnt[i]
         rgb = (int(col[0][i] / c), int(col[1][i] / c), int(col[2][i] / c)) if col is not None else (0, 0, 0)
@@ -1540,7 +1582,7 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL):
                         max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
                         int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,
                         *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
-                        fill=float(c) / ((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
+                        fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
     return out
 
 
@@ -1590,7 +1632,11 @@ def ctl_scene_shift(prev, cur, static=None):
     h, w = cur.shape[:2]
     area = h * w
     live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static
-    c0 = int(((_np.abs(cur - prev).max(-1) > CTL_TOL) & live).sum())
+    def changes(a,b):
+        d = _np.abs(a-b)
+        return (d[:,:,0]>CTL_TOL) | (d[:,:,1]>CTL_TOL) | (d[:,:,2]>CTL_TOL)
+    changed = changes(cur,prev) & live
+    c0 = int(changed.sum())
     if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll
         return 0, 0, 1.0
     big = 0.0 if c0 >= 0.25 * area else 1.0       # a large unexplained change = unknown
@@ -1616,8 +1662,8 @@ def ctl_scene_shift(prev, cur, static=None):
         ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))
         ys0, xs0 = slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))
         c, m = cur[ys, xs], live[ys, xs]
-        cg = int(((_np.abs(c - prev[ys0, xs0]).max(-1) > CTL_TOL) & m).sum())
-        cz = int(((_np.abs(c - prev[ys, xs]).max(-1) > CTL_TOL) & m).sum())
+        cg = int((changes(c,prev[ys0,xs0]) & m).sum())
+        cz = int(changed[ys,xs].sum())
         if cg <= 0.5 * cz and cz - cg >= 0.03 * area and (best is None or cz - cg > best[0]):
             best = (cz - cg, dx, dy, 1.0 - cg / max(1, cz))
     if best is None:
@@ -1706,7 +1752,7 @@ class CtlTracker:
         if self.changed_t is None:
             self.changed_t = _np.full(view.shape[:2], self.t, _np.float32)
         elif self.prev is not None:
-            self.changed_t[_np.abs(view - self.prev).max(-1) > CTL_TOL] = self.t
+            self.changed_t[ctl_motion_mask(view,self.prev,CTL_TOL)] = self.t
         if scene_change:
             self.tracks = []
             self.ghist.clear()
@@ -1716,10 +1762,14 @@ class CtlTracker:
         self.moves += u != (0.0, 0.0)
         h, w = view.shape[:2]
         if self.prev is not None and not scene_change:
-            dx, dy, pk = ctl_scene_shift(self.prev, view, static)
+            # Static from the previous sample is frozen. Objects use the updated mask.
+            shift = _LIVE_DECODE.submit(ctl_scene_shift,self.prev,view,static)
+            objects = self._objects(view)
+            dx, dy, pk = shift.result()
             self.shift = (dx * 1000.0 / w, dy * 1000.0 / h, pk)
         else:
             self.shift = (0.0, 0.0, 0.0)
+            objects = self._objects(view)
         gx, gy, pk = self.shift
         if pk >= CTL_SHIFT_MIN:
             self.ghist.append((u[0], u[1], -gx, -gy, self.u_prev[0], self.u_prev[1]))
@@ -1728,7 +1778,7 @@ class CtlTracker:
                 # (hysteresis: once the camera is seen to follow, a few quiet observations do not undo it)
                 self.follow = (r >= 0.6 and gain >= 2.0) or (self.follow and r >= 0.35)
                 self.follow_known = True
-        self._match(self._objects(view), u)
+        self._match(objects, u)
         self.u_prev = u
 
     def _objects(self, view):
@@ -1739,15 +1789,42 @@ class CtlTracker:
         total = float(h * w)
         order = _np.argsort(-counts, kind='stable')
         out, static = [], self.static_mask()
-        for c in order[:24]:
-            nc = counts[c]
-            if nc < 3:
-                break
-            if nc > 0.2 * total:                   # the background, floors, sky: not one object
-                continue
-            out.extend(b for b in ctl_blobs(code == c, limit=12, min_n=2, img=view, static=static)
-                       if b.n <= 0.04 * total and b.w <= 300 and b.h <= 300)
-            if len(out) >= 80:
+        colors = [c for c in order[:24] if 3<=counts[c]<=.2*total]
+        if not colors:
+            return []
+        if _cv is None:
+            groups = (ctl_blobs(code==c,limit=12,min_n=2,img=view,static=static) for c in colors)
+        else:
+            # Pack disjoint cell maps side by side with a blank separator. One
+            # connected-component pass, still ranked independently per colour.
+            rank = _np.full(512,-1,_np.int32)
+            rank[colors] = _np.arange(len(colors))
+            group = rank[code]
+            y,x = _np.nonzero(group>=0)
+            width = -(-w//CTL_CELL)+1
+            cm = _np.zeros((-(-h//CTL_CELL),len(colors)*width),_np.uint8)
+            rows,cols = y//CTL_CELL, x//CTL_CELL+group[y,x]*width
+            cm[rows,cols] = 1
+            n,lab = _cv.connectedComponents(cm)
+            labels = lab[rows,cols]
+            cnt = _np.bincount(labels,minlength=n)
+            by_color = [[] for _ in colors]
+            # One representative column per component identifies the colour.
+            owner = _np.empty(n,_np.int32)
+            owner[labels] = group[y,x]
+            for label in (_np.flatnonzero(cnt[1:]>=2)+1).tolist():
+                by_color[owner[label]].append(label)
+            selected,ends = [],[0]
+            for r,ids in enumerate(by_color):
+                if ids:
+                    sl = slice(r*width,(r+1)*width-1)
+                    selected.extend(_blob_order(cnt,cm[:,sl],lab[:,sl],12,2,True,_np.asarray(ids)))
+                ends.append(len(selected))
+            blobs = _blob_stats(h,w,labels,x,y,cnt,selected,view,static)
+            groups = (blobs[a:b] for a,b in zip(ends,ends[1:]))
+        for group_blobs in groups:
+            out.extend(b for b in group_blobs if b.n <= 0.04*total and b.w<=300 and b.h<=300)
+            if len(out)>=80:
                 break
         return out
 
@@ -1755,15 +1832,24 @@ class CtlTracker:
         t, cand = self.t, {}
         gx, gy, pk = self.shift
         known_shift = pk >= CTL_SHIFT_MIN
-        for i, tr in enumerate(self.tracks):
-            for j, b in enumerate(objs):
-                r = b.n / max(1, tr['n'])
-                if 0.5 <= r <= 2.0 and _near_rgb(b.rgb, tr['rgb']):
-                    d = _math.hypot(b.x - tr['x'], b.y - tr['y'])
-                    if known_shift:                # or it moved with the scene
-                        d = min(d, _math.hypot(b.x - tr['x'] - gx, b.y - tr['y'] - gy))
-                    if d <= CTL_TRACK_R:
-                        cand.setdefault(i, []).append((d, j))
+        if objs and self.tracks:
+            # Conservative axis and size bounds; the original scalar distance decides ties.
+            ox,oy,on,orr,og,ob = _np.asarray([(r['x'],r['y'],r['n'],*r['rgb']) for r in self.tracks],_np.int32).T[:,:,None]
+            x,y,n,red,green,blue = _np.asarray([(b.x,b.y,b.n,*b.rgb) for b in objs],_np.int32).T
+            mask = (n*2>=on)&(n<=on*2)
+            dx,dy = x-ox,y-oy
+            near = (_np.abs(dx)<=CTL_TRACK_R)&(_np.abs(dy)<=CTL_TRACK_R)
+            if known_shift:
+                near |= (_np.abs(dx-gx)<=CTL_TRACK_R)&(_np.abs(dy-gy)<=CTL_TRACK_R)
+            mask &= near & (_np.abs(red-orr)<=48)&(_np.abs(green-og)<=48)&(_np.abs(blue-ob)<=48)
+            ii,jj = _np.nonzero(mask)
+            for i,j in zip(ii.tolist(),jj.tolist()):
+                tr,b = self.tracks[i],objs[j]
+                d = _math.hypot(b.x-tr['x'],b.y-tr['y'])
+                if known_shift:
+                    d = min(d,_math.hypot(b.x-tr['x']-gx,b.y-tr['y']-gy))
+                if d <= CTL_TRACK_R:
+                    cand.setdefault(i,[]).append((d,j))
         pairs = []
         for i, lst in cand.items():
             lst.sort()
@@ -4059,6 +4145,32 @@ UNSTICK = [
 
 
 from concurrent.futures import ThreadPoolExecutor
+_LIVE_DECODE = ThreadPoolExecutor(max_workers=3)
+
+def _history_image(frame,box):
+    view = frame.crop(box) if box else frame
+    return np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
+
+def _prepare_live(data, box):
+    # Decode the SDK JPEG once. Share full RGB bytes with the reduction before wrapping for PIL.
+    if hasattr(_cv,'IMREAD_COLOR_RGB') and data[:2]==b'\xff\xd8':
+        pixels = _cv.imdecode(np.frombuffer(data,np.uint8),_cv.IMREAD_COLOR_RGB | _cv.IMREAD_IGNORE_ORIENTATION)
+        if pixels is not None:
+            area = pixels
+            if box:
+                x,y,r,b = box
+                area = pixels[y:b,x:r]
+            return _LIVE_DECODE.submit(_reduce_pixels,area), Image.fromarray(pixels)
+    frame = _live_frame(data)
+    return _LIVE_DECODE.submit(ctl_view,frame,box), frame
+
+
+def _live_frame(data):
+    im = Image.open(io.BytesIO(data))
+    if im.mode != 'RGB': return im.convert('RGB')
+    im.load()
+    return im
+
 
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0
@@ -4106,7 +4218,10 @@ def content_box(frame):
     bg = np.median(ring, axis=0)
     if (np.abs(ring - bg).max(1) > CROP_TOL).mean() > 0.03:
         return None
-    mask = np.abs(a - bg).max(2) > CROP_TOL
+    # Channel medians are integral or half-integral. Keep the comparison exact.
+    mask = np.zeros((h,w),dtype=bool)
+    for i in range(3):
+        mask |= np.abs(a[:,:,i]*2-int(bg[i]*2)) > 2*CROP_TOL
     rows = np.flatnonzero(mask.sum(1) >= 2)
     cols = np.flatnonzero(mask.sum(0) >= 2)
     if rows.size == 0 or cols.size == 0:
@@ -4148,7 +4263,7 @@ class PlayHistory:
         self.last_scan = -1.
         self.last_command = None
 
-    def observe(self, t, frame, jpeg, box, held, receipt, command=None):
+    def observe(self, t, frame, jpeg, box, held, receipt, command=None, preview=None):
         if self.recent and self.recent[-1][4] != box:
             self.recent.clear()
             self.anchors.clear()
@@ -4158,8 +4273,10 @@ class PlayHistory:
             self.returns.clear()
         # Keep full pictures only in the short observation ring. Store sparse
         # fingerprints for older layouts, including the beginning of the game.
-        view = frame.crop(box) if box else frame
-        small = np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
+        if self.recent and self.recent[-1][2] == jpeg:
+            small = self.recent[-1][1]
+        else:
+            small = preview.result() if preview else _history_image(frame,box)
         down = tuple(held.get('keys') or ()) + tuple(held.get('buttons') or ())
         status = ('dropped' if receipt.get('dropped') else 'refused' if receipt.get('ok') is False
                   else 'ok' if receipt.get('ok') is True and not receipt.get('notice') else 'unconfirmed')
@@ -4170,7 +4287,12 @@ class PlayHistory:
             at,cmd,result = self.last_command
             ack += f' previous command observed@{at:.2f}s={cmd} ({result})'
         if held.get('pointer') and held.get('buttons'):
-            ack += f" pointer_px={held['pointer']}"
+            x,y = held['pointer']
+            l,t0,r,b = box or (0,0,*frame.size)
+            if l<=x<r and t0<=y<b:
+                ack += f" pointer_0_999=({round((x-l)*999/max(1,r-l-1))},{round((y-t0)*999/max(1,b-t0-1))})"
+            else:
+                ack += " pointer outside view"
         if self.recent:
             delta = np.abs(small[3:-3,5:-5].astype(np.int16)-self.recent[-1][1][3:-3,5:-5])
             self.jumps.append(((delta[...,0]>32) | (delta[...,1]>32) | (delta[...,2]>32)).mean())
@@ -4404,6 +4526,7 @@ class QwenAgent:
         self.convo = CoachConvo()
         self.search_plan = None
         self.search_report = []
+        self.live_frame = None
         self.ordinary_before = None
         self.journal = []
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -4467,29 +4590,66 @@ class QwenAgent:
         desc = str(info.get('description', ''))
         receipt = getattr(obs, 'last_action', None) or {}
         restarted = any(d.get('code') in ('reload', 'relaunch') for d in (receipt.get('dropped') or []))
-        if restarted or el < self.last_elapsed - 0.5 or (self.desc is not None and desc != self.desc):
+        # reset_game already initialized this epoch. Avoid a second reset on its first step.
+        if restarted or (self.steps and el < self.last_elapsed - 0.5) or (self.desc is not None and desc != self.desc):
             self._new_game()
         self.desc = desc
         self.last_elapsed = el
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
 
-        frame = Image.open(io.BytesIO(obs.image)).convert('RGB')
+        # Reuse only identical encoded observations. Keep all SDK and motion checks.
+        live = self.ctl and self.ctl.on
+        cached = self.live_frame if live else None
+        recent = getattr(obs, 'frames', None) or ()
+        pair = len(recent)>=2
+        before = None
+        if pair:
+            a,b = _jpeg_of(recent[0]),_jpeg_of(recent[-1])
+            if a and b and a!=b and a!=obs.image and live and (not cached or a!=cached[0]):
+                before = _LIVE_DECODE.submit(lambda raw: _small(Image.open(io.BytesIO(raw))), a)
+        reduced = small = None
+        if cached and cached[0] == obs.image:
+            frame,small = cached[1:3]
+            if live and cached[3] == self.fbox:
+                reduced = cached[4]
+        else:
+            if live:
+                reduced, frame = _prepare_live(obs.image,self.fbox)
+            else:
+                frame = _live_frame(obs.image)
         W = int(info.get('width') or frame.size[0])
         H = int(info.get('height') or frame.size[1])
 
+        # Start the pure pixel reduction early. Only consume it for the same crop.
+        predicted_box = self.fbox
+        if reduced is None and self.ctl and self.ctl.on:
+            reduced = _LIVE_DECODE.submit(ctl_view, frame, predicted_box)
         # screen change in the interval that just ended
-        small = _small(frame)
+        crop = None
+        if reduced and CROP and not self.full:
+            crop = cached[5] if live and cached and frame is cached[1] else None
+            if crop is None:
+                crop = _LIVE_DECODE.submit(content_box,frame)
+        last_view = self.play.recent[-1] if self.play.recent else None
+        reuse = last_view and last_view[4] == predicted_box and last_view[2] == obs.image
+        history_preview = _LIVE_DECODE.submit(_history_image,frame,predicted_box) if reduced and not reuse else None
+        if small is None:
+            small = _small(frame)
+        # Reuse pixels only. Motion, receipts, crop votes and tracking still advance every tick.
+        self.live_frame = (obs.image,frame,small,predicted_box,reduced,crop) if live else None
         diff = None if self.prev_small is None else np.abs(small - self.prev_small)
         delta = 1.0 if diff is None else float(diff.mean())
         window = self.turn_window if self.turn_hold else None
         local_motion = window is not None and diff is not None and np.count_nonzero(diff[window] > 0.02) >= 2
         motion = 0.0
-        recent = list(getattr(obs, 'frames', None) or [])
-        if len(recent) >= 2:
-            a, b = _jpeg_of(recent[0]), _jpeg_of(recent[-1])
-            if a and b:
-                span = np.abs(_small(Image.open(io.BytesIO(b))) - _small(Image.open(io.BytesIO(a))))
+        if pair:
+            if a and b and a!=b:
+                first = (small if a == obs.image else cached[2] if cached and a == cached[0]
+                         else before.result() if before else _small(Image.open(io.BytesIO(a))))
+                last = (small if b == obs.image else cached[2] if cached and b == cached[0]
+                        else _small(Image.open(io.BytesIO(b))))
+                span = np.abs(last-first)
                 motion = float(span.mean())
                 if window is not None:
                     local_motion |= np.count_nonzero(span[window] > 0.02) >= 2
@@ -4554,9 +4714,9 @@ class QwenAgent:
             elif submitted['ack'] == 'accepted':
                 self.seq_refusals = 0
 
-        self._update_crop(frame, W, H)
+        self._update_crop(frame, W, H, crop)
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
-                          submitted['cmd'] if submitted else None)
+                          submitted['cmd'] if submitted else None,history_preview if predicted_box==self.fbox else None)
         boundary = self._live_change(previous, small, delta, el, refused)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
@@ -4576,7 +4736,7 @@ class QwenAgent:
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
         held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
-        self._observe_controller(frame, el, held, delta > BIG_CHANGE)
+        self._observe_controller(frame, el, held, delta > BIG_CHANGE, reduced if predicted_box==self.fbox else None)
         self.steps += 1
 
         if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
@@ -4876,7 +5036,7 @@ class QwenAgent:
                     # program starts at the currently held step. Earlier steps ran at this same boundary.
                     times = [start] * (len(stages)-len(prog)) + [p['start_frame'] for p in prog]
                     started['starts'] = [t for t, active in zip(times, stages) if active]
-                elif started.get('queries'):
+                elif 'queries' in started:
                     held = getattr(obs, 'held', None)
                     keys = {k for p in prog for k in p['keys']}
                     buttons = {b for p in prog for b in p['buttons']}
@@ -4899,9 +5059,11 @@ class QwenAgent:
                 and ran.get('starts') and tick > ran['start']):
             n = sum(t < tick for t in ran['starts'])
             total = len(ran['starts'])
-            tail = f"{total-n} not reached before replacement" if ran.get('replaced') else 'effects unverified'
-            self.macro_note = (f"SDK macro {ran['t']:.1f}s {ran['cmd'][:110]}: {n}/{total} "
-                               f"key/button stages had time before frame {tick}; {tail}.")
+            tail = f"{total-n} not reached before replacement" if ran.get('replaced') and n<total else 'effects unverified'
+            note = (f"SDK macro {ran['t']:.1f}s {ran['cmd'][:110]}: {n}/{total} "
+                    f"key/button stages had time before frame {tick}; {tail}.")
+            cuts = [line for line in self.macro_note.splitlines() if 'not reached before replacement' in line]
+            self.macro_note = '\n'.join(cuts[-2:]+[note])
         item = self.run_entry
         if (item and item.get('owner') == self.ctl.owner and item.get('drag')
                 and item.get('ack') == 'accepted' and item.get('start') is not None):
@@ -4919,7 +5081,8 @@ class QwenAgent:
 
     def _last_good(self):
         for e in reversed(list(self.log)[-5:]):
-            if e['ops'] and e['change'] is not None and e['active'] >= FROZEN_EPS:
+            if (e['ops'] and e.get('ack')=='accepted' and not e.get('replaced') and not e.get('unsent')
+                    and e['change'] is not None and e['active'] >= FROZEN_EPS):
                 return e['ops']
         return None
 
@@ -4947,7 +5110,7 @@ class QwenAgent:
         # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
         tried = []
         for e in self.log:
-            if ('board' in e and e.get('accepted') and e['box'] == self.plan_box and e['change'] is not None
+            if ('board' in e and e.get('accepted') and not e.get('replaced') and e['box'] == self.plan_box and e['change'] is not None
                     and np.max(np.abs(e['board'] - self.prev_small)) < 32 / 255):
                 tried.append(e['cmd'])
         if not tried:
@@ -4957,11 +5120,11 @@ class QwenAgent:
             f'{cmd} x{counts[cmd]}' for cmd in list(dict.fromkeys(reversed(tried)))[:3])
 
     # -- game-area crop --------------------------------------------------------------------------------
-    def _update_crop(self, frame, W, H):
+    def _update_crop(self, frame, W, H, crop=None):
         if not CROP or self.full:
             self.box = self.fbox = None
             return
-        b = content_box(frame)
+        b = crop.result() if crop else content_box(frame)
         if b is None:                          # the game reaches the page edge: whole frame for this game
             self.full, self.box, self.fbox = True, None, None
             return
@@ -5685,7 +5848,7 @@ class QwenAgent:
             self.ctl.last = ''  # allow a fresh hold after releasing inputs
         return not returned
 
-    def _observe_controller(self, frame, el, held, changed):
+    def _observe_controller(self, frame, el, held, changed, reduced=None):
         # Settled turns never consume live tracking. Keep the original trial window.
         defer = self.turn_hold and self.ctl is None
         if len(self.ctl_deferred) == self.ctl_deferred.maxlen and self.ctl_track.view is not None:
@@ -5695,16 +5858,20 @@ class QwenAgent:
             self.ctl_vnow = None
         self.ctl_deferred.append((frame, self.fbox, el, held, changed))
         if not defer:
-            self._flush_controller()
+            self._flush_controller(reduced)
 
-    def _flush_controller(self):
+    def _flush_controller(self, reduced=None):
         while self.ctl_deferred:
             frame, box, el, held, changed = self.ctl_deferred.popleft()
             try:
-                self.ctl_vnow = ctl_view(frame, box)
+                self.ctl_vnow = reduced.result() if reduced and not self.ctl_deferred else ctl_view(frame, box)
                 self.ctl_samples.append((el, self.ctl_vnow))
                 self.ctl_track.sources.append((self.ctl_vnow, frame, box))
+                sources = self.ctl_track.sources
+                changed = changed or (len(sources)>1 and sources[-2][2]!=box)
                 self.ctl_track.update(self.ctl_vnow, el, held, scene_change=changed)
+                if changed:
+                    self.ctl_track.prev = None
             except Exception as e:
                 print('ctl tracker error:', repr(e)[:160])
                 self.ctl_vnow = None
@@ -5915,7 +6082,35 @@ MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, though
 import time
 from o1_actions import starter_options
 from o1_agent import START_PATIENCE_S, STATIC_DISTANCE, TwoTierAgent
-from o1_perception import Scene
+from o1_perception import Scene, GRID as _MENU_SIZE
+from collections import Counter as _MenuCounts
+
+
+class _MenuScene(Scene):
+    # The menu uses the JPEG decoder's scaled IDCT, not a resize of full RGB.
+    # Keep Scene's bucket order (including ties) and create RGB tuples only for
+    # probes that need them. The normal live path just compares layouts.
+    _palette = [(i >> 6, i >> 3 & 7, i & 7) for i in range(512)]
+
+    def __init__(self, jpeg):
+        with Image.open(io.BytesIO(jpeg)) as im:
+            im.draft('RGB', tuple(n*4 for n in _MENU_SIZE))
+            rgb = im if im.mode == 'RGB' else im.convert('RGB')
+            self._thumb = rgb.resize(_MENU_SIZE, Image.NEAREST)
+        r,g,b = np.asarray(self._thumb, dtype=np.uint16).reshape(-1,3).T
+        codes = (r >> 5)*64 + (g >> 5)*8 + (b >> 5)
+        self.buckets = list(map(self._palette.__getitem__, codes.tolist()))
+        self._counts = _MenuCounts(self.buckets)
+        self.background = self._counts.most_common(1)[0][0]
+        coarse = (r >> 6)*16 + (g >> 6)*4 + (b >> 6)
+        counts = np.bincount(coarse)
+        self._signature = {(i >> 4, i >> 2 & 3, i & 3): int(counts[i])/len(codes)
+                           for i in dict.fromkeys(coarse.tolist())}
+        self._salient = self._colours = self._ink = None
+
+    @property
+    def pixels(self):
+        return list(self._thumb.getdata())
 
 
 class _NoPicker:   # TwoTierAgent calls new_game() on its picker; Gemma decides in step() instead
@@ -5935,6 +6130,7 @@ class Agent(TwoTierAgent):
 
     def _new_game(self, info):
         super()._new_game(info)
+        self._scene_jpeg = None
         if getattr(self, 'gemma', None) is not None:
             if hasattr(self.gemma, 'reset_game'):
                 self.gemma.reset_game()
@@ -5949,7 +6145,19 @@ class Agent(TwoTierAgent):
             self._new_game(obs.info)
         self.last_elapsed = obs.elapsed_s
         self.steps += 1
-        scene = Scene(obs.image)
+        ctl = getattr(self.gemma, 'ctl', None)
+        # Menu state cannot issue probes during control. Overlap its distinct JPEG
+        # draft with full-resolution perception, then commit both on this tick.
+        playing = bool(ctl and ctl.on)
+        scene = self.last_scene if getattr(self, '_scene_jpeg', None) == obs.image else None
+        if playing:
+            pending = _LIVE_DECODE.submit(_MenuScene,obs.image) if scene is None else None
+            action = self.gemma.step(obs, tools)
+            if pending:
+                scene = pending.result()
+        elif scene is None:
+            scene = Scene(obs.image)
+        self._scene_jpeg = obs.image
         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
         self.last_scene = scene
@@ -5965,7 +6173,8 @@ class Agent(TwoTierAgent):
             if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
                 self.step_s = time.time() - began
                 return Action('skip')            # between two candidates: let the last one take effect
-        action = self.gemma.step(obs, tools)
+        if not playing:
+            action = self.gemma.step(obs, tools)
         self.previous = self.gemma.last_action
         self.step_s = time.time() - began
         return action
