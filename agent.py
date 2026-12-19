@@ -1454,7 +1454,12 @@ class FlashNextBackend:
                         if r:
                             m['content'] = '<think>\n'+r+'\n</think>\n\n'+(m.get('content') or '')
                     q = dict(q, messages=messages)
-                return self._post_full(q, min(timeout,limit))
+                choice, usage = self._post_full(q, min(timeout,limit))
+                # Count each completed HTTP response exactly once, including repairs.
+                COACH_STATS['http_responses'] = COACH_STATS.get('http_responses',0)+1
+                COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
+                COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
+                return choice, usage
             try:
                 return send(request, left)
             except urllib.error.HTTPError as exc:
@@ -1585,8 +1590,6 @@ class FlashNextBackend:
         COACH_STATS['calls'] += 1
         thought, out, ch, usage, size = decode(body, ch, usage)
         COACH_STATS['think_chars'] += len(thought)
-        COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
-        COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
         # Keep both tools on the wire. A complete recovery call follows the normal execution path.
@@ -1670,8 +1673,6 @@ class FlashNextBackend:
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
-                COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
-                COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
                 # Correct a rejected decision against the same observation without rerunning Python.
                 if (isinstance(final,_DecisionError) and retry and attempt<2
                         and allowance(768)>=768 and final_size+6000<CONVO_WINDOW):
@@ -4919,7 +4920,12 @@ class BackgroundCoach:
         return self.current is None or self.current.done()
 
     def start(self, request):
-        self.current = self.pool.submit(lambda: self.client.generate(*(request() if callable(request) else request)))
+        def generate():
+            try:
+                return self.client.generate(*(request() if callable(request) else request))
+            finally:
+                print('coach thinking so far:', COACH_STATS, flush=True)
+        self.current = self.pool.submit(generate)
         return self.current
 
 
@@ -5035,7 +5041,12 @@ class PlayHistory:
             at,cmd,result = self.last_command
             ack += f' previous command observed@{at:.2f}s={cmd} ({result})'
         if held.get('pointer') and held.get('buttons'):
-            ack += f" pointer_px={held['pointer']}"
+            x,y = held['pointer']
+            l,t0,r,b = box or (0,0,*frame.size)
+            if l<=x<r and t0<=y<b:
+                ack += f" pointer_0_999=({round((x-l)*999/max(1,r-l-1))},{round((y-t0)*999/max(1,b-t0-1))})"
+            else:
+                ack += " pointer outside view"
         if self.recent:
             delta = np.abs(small[3:-3,5:-5].astype(np.int16)-self.recent[-1][1][3:-3,5:-5])
             self.jumps.append(((delta[...,0]>32) | (delta[...,1]>32) | (delta[...,2]>32)).mean())
@@ -5256,7 +5267,6 @@ class QwenAgent:
     def _new_game(self):
         _discard_job(getattr(getattr(self,'search_plan',None),'pending',None))
         self.game_epoch = getattr(self, 'game_epoch', 0) + 1
-        print('coach thinking so far:', COACH_STATS)
         self.steps = 0
         self.notes = ''
         self.big_before = None
