@@ -2483,10 +2483,10 @@ class Controller:
                 matches.insert(0,f'field {n}/16 changed')
             if self.motion != (0,0):
                 matches.insert(0,f'scene shift {self.motion}')
-            if matches:
+            if matches or signal:
                 # Compare distinct physical inputs before comparing duration variants.
                 kind = re.sub(r'\s+\d+$','',sent) if sent.startswith('hold ') else sent
-                self.effects.append((stamp, el, sent, '; '.join(matches[:4]), kind))
+                self.effects.append((stamp, el, sent, '; '.join(matches[:4]), kind, prior_signal, signal))
         old = self.observation
         self.observation = frame, box, el, self.focus or self.last_seen, self.samples, command
         if not old or old[1] != box or old[0].size != frame.size or el - old[2] > 0.5:
@@ -2562,6 +2562,26 @@ class Controller:
         return (len(recent)==count and bool(recent[0][0]) and
                 all(cmd==recent[0][0] and seen and not any(seen.values()) for cmd,seen in recent))
 
+    def _trial_summary(self, el):
+        # Compare the model's own readings across uninterrupted input runs.
+        # Never interpolate through an unobserved tick or a change of command.
+        runs = []
+        for start,end,cmd,_,_,before,after in reversed(self.effects):
+            if el-end > 2*CTL_PLAN_EVERY_S or not (before and after):
+                break
+            if runs and (runs[-1][0] != end or runs[-1][3] != after):
+                break
+            if runs and runs[-1][2] == cmd:
+                runs[-1][0], runs[-1][3] = start, before
+            elif len(runs) < 4:
+                runs.append([start,end,cmd,before,after])
+            else:
+                break
+        if len(runs)<3 or not any(b-a > .3 for a,b,*_ in runs):
+            return ''
+        return 'Your log across SDK inputs (not causal proof): ' + ' | '.join(
+            f'{a:.1f}-{b:.1f}s {cmd[:34]} {x[:36]}->{y[:36]}' for a,b,cmd,x,y in reversed(runs))
+
     def status(self, el):
         """For the coach: running / paused, what each query found in the recent calls, what was sent."""
         if self.on:
@@ -2589,9 +2609,14 @@ class Controller:
             pair = [last]
             if other:
                 pair.append(next((x for x in other if x[4]!=last[4]),other[0]))
-            for start,end,cmd,note,_ in reversed(pair):
-                out.append(f'{start:.1f}->{end:.1f}s SDK {cmd[:50]}: {note}')
-            out.append('Whole inputs only; matches may differ. '+('Compare effects against field motion.' if other else 'Only one input sampled. Try a contrast if safe.'))
+            trial = self._trial_summary(el)
+            if trial:
+                out.append(trial)
+            for start,end,cmd,note,*_ in ([last] if trial else reversed(pair)):
+                if note:
+                    out.append(f'{start:.1f}->{end:.1f}s SDK {cmd[:50]}: {note}')
+            if not trial:
+                out.append('Whole inputs only; matches may differ. '+('Compare effects against field motion.' if other else 'Only one input sampled. Try a contrast if safe.'))
         if self.on and self.blind():
             out.append('30 identical commands with zero recorded blob hits. Check actual progress; repair targeting if stuck.')
         if self.trace:
@@ -6115,7 +6140,8 @@ class QwenAgent:
         if c.on:
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
         c.effect = None
-        c.effects.clear()
+        if not why.startswith('it returned DONE'):
+            c.effects.clear()
         c.on, c.stopped, c.stop_t = False, why, el
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
@@ -6136,6 +6162,7 @@ class QwenAgent:
             suffix = ' (same code)' if same_code else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
+            c.effects.clear()
             c.frozen_frame = None
             c.last, c.last_t = '', el  # The previous hold and inactivity window ended at pause.
         c.on, c.renewed, c.errors = True, el, 0
