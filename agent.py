@@ -303,10 +303,21 @@ if 'sense' in payload:
     exec(meta['api'])
     shape = meta['shape']
     view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
-    state = CtlState(view,None,{},0.,0,'')
-    if meta['mask']:
-        state._static = _np.frombuffer(pixels,bool,offset=w*h*3+view.nbytes).reshape(shape[:2])
-    ns['s'] = SimpleNamespace(pixel=rgb,find=state.find,nearest=state.nearest,dist=state.dist,t=meta["time"])
+    offset = w*h*3+view.nbytes
+    prev = None
+    if meta['prev']:
+        prev = _np.frombuffer(pixels,_np.int16,view.size,offset).reshape(shape)
+        offset += view.nbytes
+    mask = _np.frombuffer(pixels,bool,offset=offset).reshape(shape[:2]) if meta['mask'] else None
+    player = Blob(*meta['player']) if meta['player'] else None
+    track = SimpleNamespace(view=view, t=meta['time'], shift=meta['shift'], tracks=meta['tracks'],
+                            me=lambda:player, static_mask=lambda:mask)
+    state = CtlState(view,prev,{},meta['time'],0,'',track)
+    def pixel(x,y):
+        return rgb(_clamp(x,0,999), _clamp(y,0,999))
+    ns['s'] = SimpleNamespace(pixel=pixel, find=state.find, moving=state.moving, me=state.me,
+                             nearest=state.nearest, dist=state.dist, lead=state.lead,
+                             shift=state.shift, W=state.W, H=state.H, t=state.t)
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -538,6 +549,8 @@ except Exception as exc:
     lines = text.splitlines() if not frames or frames[-1].filename=='compute' else []
     stmt = lines[line-1].strip()[:160] if line and 0<line<=len(lines) else ''
     detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
+    if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
+        detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
     if output: detail += '\nBefore exception:\n'+output[-1800:]
     print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
 '''
@@ -685,7 +698,8 @@ class _GridPlan(str):
             elif isinstance(action,str) and re.fullmatch(r'\w+',action) and norm_key(action):
                 cmd = 'tap '+norm_key(action)
             else:
-                raise ValueError('expected (col,row), (col,row,col2,row2) or key name')
+                raise ValueError('expected (col,row), (col,row,col2,row2) or key name. '
+                                 'For UI outside the board reply MODE: turns and ACT: click X Y (screen 0..999).')
             ops = parse_program('ACT: '+cmd)
             if len(ops)!=1 or ops[0]['op'] not in ('click','tap','drag'):
                 raise ValueError('unsupported move')
@@ -748,22 +762,52 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             body = _ast.parse(code).body
         except SyntaxError as exc:
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
-        if (len(body)!=2 or not isinstance(body[0],_ast.FunctionDef) or body[0].decorator_list
-                or body[0].name!='control' or not isinstance(body[1],_ast.Expr)
-                or _ast.unparse(body[1].value)!='install(control)'):
-            return 'Install rejected: submit only def control(s) then install(control) in a separate Python call.'
-        src = _ast.get_source_segment(code,body[0])
+        # Recognize a literal function wrapper as data. Never run exec or evaluate expressions.
+        if (len(body)==3 and isinstance(body[0],_ast.Assign) and len(body[0].targets)==1
+                and isinstance(body[0].targets[0],_ast.Name) and isinstance(body[0].value,_ast.Constant)
+                and isinstance(body[0].value.value,str) and isinstance(body[1],_ast.Expr)
+                and _ast.unparse(body[1])=='exec('+body[0].targets[0].id+')'):
+            try:
+                inner = _ast.parse(body[0].value.value).body
+            except SyntaxError as exc:
+                return 'Install rejected: '+exc.msg
+            if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
+                code, body = body[0].value.value, [inner[0],body[2]]
+        if (len(body)<2 or not isinstance(body[-2],_ast.FunctionDef) or body[-2].decorator_list
+                or body[-2].name!='control' or _ast.unparse(body[-1])!='install(control)'):
+            return 'Install rejected: end with a standalone def control(s) then install(control).'
+        src = _ast.get_source_segment(code,body[-2])
+        probe = ''
+        if len(body)>2:
+            import symtable
+            prefix = '\n'.join(code.splitlines()[:body[-2].lineno-1])
+            if re.search(r'(?m)^install\s*\(',prefix):
+                return 'Install rejected: use one final install(control).'
+            try:
+                table = symtable.symtable(src,'controller','exec')
+            except SyntaxError as exc:
+                return 'Install rejected: '+exc.msg
+            def external(t):
+                return {x.get_name() for x in t.get_symbols() if x.is_referenced() and x.is_global()}.union(
+                    *(external(child) for child in t.get_children()))
+            missing = external(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control'}
+            if missing:
+                return 'Install rejected: define inside control(s): '+', '.join(sorted(missing)[:6])
+            probe = _compute(convo,'TOOL: python\n'+prefix)
         fn, error = ctl_compile(src)
         if fn is not None and getattr(convo,'trial_views',()):
             error, _ = _trial_report(fn,src,convo.trial_views)
-            if not error:
-                return _Install(src)
         elif fn is not None:
             tr = CtlTracker()
             view = ctl_view(frame)
             tr.sources = [(view,frame,None)]
             error = ctl_trial(fn,src,[(0.,view)],tr)
-        return 'Install rejected: '+error+'\n'+CTL_SCOPE if error else _Install(src)
+        if error:
+            return 'Install rejected: '+error+'\n'+CTL_SCOPE
+        candidate = _Install(src)
+        if probe:
+            candidate.probe = 'Analysis before install: ' + probe[:320]
+        return candidate
     board = settled
     if not convo.board_actions:
         board = grid = None
@@ -802,16 +846,25 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 # its module. Extract these definitions once from the agent file.
                 src = Path(__file__).read_text(encoding='utf-8-sig')
                 lines = src.splitlines(keepends=True)
-                names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState'}
+                names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState',
+                         'ctl_motion_mask', 'lead', '_clamp', '_near_rgb'}
                 _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n' + '\n'.join(
                     ''.join(lines[n.lineno-1:n.end_lineno]) for n in _ast.parse(src).body
                     if isinstance(n, (_ast.FunctionDef, _ast.ClassDef)) and n.name in names)
             snap = getattr(convo,'sense',None)
             view = ctl_view(frame)
-            mask = snap.mask if snap and _np.array_equal(snap.view,view) else None
+            if snap and not _np.array_equal(snap.view,view):
+                snap = None  # never attach a track or motion history to a different picture
+            mask = snap.mask if snap else None
+            prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
+            player = snap.me() if snap else None
             data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
-                                 shape=view.shape,mask=mask is not None,time=getattr(convo,'snapshot_time',None))
-            extra = view.tobytes() + (mask.astype(bool).tobytes() if mask is not None else b'')
+                                 shape=view.shape, mask=mask is not None, prev=prior is not None,
+                                 time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
+                                 player=[getattr(player,k) for k in Blob.__slots__] if player else None,
+                                 tracks=getattr(snap,'tracks',()))
+            extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
+                mask.astype(bool).tobytes() if mask is not None else b'')
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
@@ -1240,7 +1293,7 @@ class FlashNextBackend:
                     instruction = 'Use the evidence to improve the running policy with repeat(fn), or reply SCREEN: keep.'
                 elif not planning and convo.guide=='live':
                     retry = True
-                    instruction = ('Use the result to submit only def control(s) then install(control) '
+                    instruction = ('Use the result now. End with def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
@@ -2349,12 +2402,19 @@ def ctl_compile(src):
     # A bound direction variable is ordinary data. The builtin is not exposed.
     binds_dir = any(isinstance(n, _ast.Name) and n.id == 'dir' and isinstance(n.ctx, _ast.Store)
                     for n in _ast.walk(tree))
+    unused_time = set()
     for node in _ast.walk(tree):
         if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
             return None, 'dir is not allowed. ' + _CTL_RETURN
         if isinstance(node, _ast.ExceptHandler) and node.type is None:
             # A bare except must not consume the interrupt and disable tracing.
             node.type = _ast.copy_location(_ast.Name(id='Exception', ctx=_ast.Load()), node)
+        if isinstance(node, _ast.Import) and len(node.names)==1 and node.names[0].name=='time':
+            binding = node.names[0].asname or 'time'
+            if any(isinstance(v,_ast.Name) and v.id==binding and isinstance(v.ctx,_ast.Load) for v in _ast.walk(tree)):
+                return None, 'Use s.t (seconds since install) instead of importing time.'
+            unused_time.add(node)
+            continue
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
         if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
@@ -2363,6 +2423,11 @@ def ctl_compile(src):
             if node.id == 'dir' and binds_dir:
                 continue
             return None, f'{node.id} is not allowed' + ('. ' + _CTL_RETURN if node.id in ('dir','getattr') else '')
+    if unused_time:
+        class StripTime(_ast.NodeTransformer):
+            def visit_Import(self, node):
+                return _ast.copy_location(_ast.Pass(),node) if node in unused_time else node
+        StripTime().visit(tree)
     g = dict(_MATH_NAMES)
     g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
     try:
@@ -2411,6 +2476,10 @@ class _TrialView:
         import copy
         self.t, self.view, self.prev = t, tr.view, tr.prev
         self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
+        self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view)
+        # Freeze just the current candidates used by lead(), including ambiguous matches.
+        self.tracks = [dict(seen=t, x=b['x'], y=b['y'], rgb=b['rgb'], velocity=b.get('velocity'))
+                       for b in getattr(tr,'tracks',()) if b['seen']==tr.t]
 
     def me(self):
         return self.player
@@ -2425,6 +2494,8 @@ def _trial_report(fn, src, history):
         return '', ''
     shadow = Controller(fn, src, history[0].t)
     counts, hits = _collections.Counter(), []
+    cut = ''
+    previous = ''
     for snap in history:
         cmd, error = shadow.call(snap.view, snap.prev, snap.t, snap)
         hits.append(f"{sum(bool(v) for v in shadow.last_seen.values())}/{len(shadow.last_seen)}")
@@ -2435,8 +2506,14 @@ def _trial_report(fn, src, history):
             shadow = Controller(fn, src, snap.t)
         else:
             counts['(None)' if shadow.returned_none else cmd or '(keep)'] += 1
+            if previous and cmd:
+                prior, follow = parse_program(previous), parse_program(cmd)
+                if (len(prior)==1 and round((prior[0].get('ms') or 0)/50)>4 and follow
+                        and follow[0]['op']=='wait'):
+                    cut = f'; at 200ms cadence {cmd} would release {previous} early. Return "" to finish it.'
             if cmd:
                 shadow.last = cmd
+        previous = cmd if not error and cmd and cmd.lower().startswith('hold ') else ''
     if counts['(None)'] == len(history):
         return f'All {len(history)} trials returned None. ' + _CTL_RETURN, ''
     report = ('Historical dry run (not sent), hit queries/total per frame: '+','.join(hits)+
@@ -2452,7 +2529,9 @@ def _trial_report(fn, src, history):
             down = keys if down is None else down & keys
         if down:
             report += '; 0 predicted releases at 200ms cadence for '+','.join(sorted(down))
-    return '', report
+    if sum(n for k,n in counts.items() if k.upper().startswith('DONE')) == len(history):
+        report += '; ALL trials handed back without an action. Last trial log: '+shadow._signal()
+    return '', report+cut
 
 
 def _mark_queries(im, marks):
@@ -2502,6 +2581,7 @@ class Controller:
         self.effects = _collections.deque(maxlen=CTL_TRACE)
         self.executed = _collections.deque(maxlen=CTL_TRACE)
         self.down_since = {}
+        self.cut = ''
         self.version, self.keeps = None, 0
         self.frozen_frame = None
 
@@ -2741,6 +2821,8 @@ class Controller:
             out.append(f'SDK from frame {self.executed[0][0]} (20 fps), {len(self.executed)} observed programs, {sum(x[3] for x in self.executed)} replaced, '
                        'common observed prefixes (input:frames, not proof of success): ' +
                        '; '.join(f'{cmd} -> {span} x{n}' for (cmd,span),n in top))
+        if self.cut:
+            out.append(self.cut)
         for k,(start,_,end) in self.down_since.items():
             if end-start>=12:
                 out.append(f'{k} held continuously without release f{start}..{end-1} ({end-start} frames).')
@@ -2805,7 +2887,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds since install). '
              'No tool variables, helpers or imports. math and random are built in.')
 CTL_COACH = '''If live: MODE: live. ACT: none, or one startup/probe click, tap or drag. The fast player follows PLAN until takeover. Drafts send nothing.
-Try a short baseline early. Use s.t and s.mem for timing, fresh observations for moving targets. Submit via python or fenced CODE: (omit install there). Every 0.2s return the entire desired input as one string, e.g. "hold w+Mouse 610 340". s senses, it has no input methods. Python example for pointing at motion only:
+Try a short working probe first. Measure with s.t and s.mem before refining estimates. Submit via python or fenced CODE: (omit install there). Every 0.2s return the entire desired input as one string, e.g. "hold w+Mouse 610 340". s senses, it has no input methods. Python example for pointing at motion only:
 def control(s):
     p = s.nearest(s.moving(), 500, 500)
     if p is None: return "DONE"
@@ -2813,7 +2895,7 @@ def control(s):
     s.mem['log'] = (p.x, p.y, len(s.find(color)))
     return f"move {p.x} {p.y}"
 install(control)
-Semicolons separate steps. New commands can replace unfinished steps. "wait 100" releases. "" keeps input until expiry. "DONE" hands back. CODE: keep preserves or resumes the controller. Fresh images and s.mem['log'] follow about every 6s.
+During timed holds return "" to finish. "wait MS" releases NOW. Chain "hold KEYS MS; wait MS" for a later release. "DONE" hands back. CODE: keep preserves or resumes the controller. Fresh images and s.mem['log'] follow about every 6s.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Test direction and target with contrasting inputs. Log short measurements. Compare before/after, camera shift and progress on NOW. If you see a stronger approach, test it and upgrade. Revise, restore (CODE: v1), or hand back via PLAN, MODE: live, ACT: none, CODE: none on separate lines.'''
 
@@ -2902,7 +2984,7 @@ For uncertain rules, play([a]) can test a prediction. Learn from the actual resu
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join(('Analysis on NOW (s.t = game seconds): rgb(x,y) or s.pixel, s.find, s.nearest, s.dist. diff_regions() compares prior to NOW.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(('Analysis on NOW: same perception methods as control(s), plus rgb and diff_regions(). Analysis s.t is game time.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
@@ -5051,6 +5133,7 @@ class QwenAgent:
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
             self.ctl.executed.clear()
+            self.ctl.cut = ''
             self.ctl.effects.clear()
             self.macro_note = ''
         if boundary is None:
@@ -5332,6 +5415,8 @@ class QwenAgent:
             elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
                 entry['drag'] = True
             elif len(ops) == 1 and ops[0]['op'] in ('hold', 'tap', 'move', 'click'):
+                if ops[0]['op']=='hold' and ops[0].get('ms'):
+                    entry['hold_ms'] = ops[0]['ms']
                 entry['queries'] = tuple(q for q, hits in self.ctl.last_seen.items()
                                          if hits and q[0] in ('me', 'find'))
         if turn and self.plan_grid:
@@ -5411,6 +5496,18 @@ class QwenAgent:
                 and ran.get('schedule') and tick > ran['start']):
             # Count only observed schedule prefixes. A continuing program updates one row.
             self.ctl.record(ran, tick)
+            # Only the SDK's release record proves which part of a chord ended.
+            if (ran.get('hold_ms') and started and started.get('owner')==ran['owner']
+                    and started.get('ack')=='accepted' and started.get('start')==tick
+                    and tick < ran['schedule'][0]['end_frame']):
+                released = (receipt.get('replaced') or {}).get('released',{})
+                first = ran['schedule'][0]
+                lost = [k for kind in ('keys','buttons') for k in first[kind] if k in released.get(kind,())]
+                if lost:
+                    n = tick-ran['start']
+                    self.ctl.cut = (f"SDK f{tick}: {ran['cmd'][:60]} cut short by {started['cmd'][:60]}. "
+                                    f"{'+'.join(lost)} released after {n}f ({n*50}ms of {ran['hold_ms']}ms). "
+                                    'Return "" to finish a hold, or chain hold and wait with ";".')
         if (ran and ran.get('owner') == self.ctl.owner and ran.get('ack') == 'accepted'
                 and ran.get('starts') and tick > ran['start']):
             n = sum(t < tick for t in ran['starts'])
@@ -5585,6 +5682,8 @@ class QwenAgent:
             self.plan_t = el
             self.ignored = ''
             self.ctl_note = ''  # consume only after submitting the request
+            if self.ctl and self.convo.guide=='live':
+                self.ctl.cut = ''
             self.ctl_handoff = None
 
     def _live_update(self, obs, el):
@@ -6252,6 +6351,8 @@ class QwenAgent:
                 self._missed('Controller not installed: no longer live.')
             else:
                 self._install_controller(str(out))
+                if getattr(out,'probe',''):
+                    self.ctl_note += '\n'+out.probe
             return
         if isinstance(out,_GridPlan):
             if not self.convo.board_actions:
@@ -6370,8 +6471,9 @@ class QwenAgent:
                 if changed:
                     self.ctl_track.prev = None
                     self.trial_views.clear()
-                if not self.trial_views or not _np.array_equal(self.trial_views[-1].view, self.ctl_vnow):
-                    self.trial_views.append(_TrialView(self.ctl_track, el))
+                if self.trial_views and _np.array_equal(self.trial_views[-1].view, self.ctl_vnow):
+                    self.trial_views.pop()  # keep the latest prev/track even on repeated frames
+                self.trial_views.append(_TrialView(self.ctl_track, el))
             except Exception as e:
                 print('ctl tracker error:', repr(e)[:160])
                 self.ctl_vnow = None
@@ -6393,6 +6495,8 @@ class QwenAgent:
             if getattr(self, 'macro_wait', False) and self.run_entry['t'] == c.last_t:
                 self.last_action = '[ctl] (commit) ' + c.last
                 return Action('skip'), 0.0
+            if self.ctl_cur is self.ctl_track.view:
+                self.ctl_prev = self.ctl_track.prev
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
             if c.last_seen and (fail or not all(c.last_seen.values()) or
                                 (len(c.trace)>=3 and len({x for x,_ in list(c.trace)[-3:]})==1)):
