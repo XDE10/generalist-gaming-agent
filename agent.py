@@ -1298,6 +1298,7 @@ class CoachConvo:
         self.probe_board = None
         self.coding = False
         self.remaining = None
+        self.last_move = False
         self.deep = False
         self.deadline = None
         self.lifetime = COACH_STALE_S
@@ -1505,12 +1506,16 @@ class FlashNextBackend:
                 convo.trims += 1
                 COACH_STATS['trims'] += 1
                 return reply
-        if convo.deep:
+        if convo.last_move:
+            user['content'][-1]['text'] += '\nLast chance. Submit one short decide(mode="turns", act=...) now.'
+            body['chat_template_kwargs']['enable_thinking'] = False
+            body['max_tokens'] = allowance(128)
+        elif convo.deep:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
             body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
-        if body['max_tokens'] < 128:
+        if body['max_tokens'] < (48 if convo.last_move else 128):
             return _OUT_OF_TIME
         try:
             ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
@@ -1588,10 +1593,12 @@ class FlashNextBackend:
             return thought, out, ch, usage, size
 
         COACH_STATS['calls'] += 1
-        thought, out, ch, usage, size = decode(body, ch, usage)
+        thought, out, ch, usage, size = decode(body, ch, usage, 0 if convo.last_move else None)
         COACH_STATS['think_chars'] += len(thought)
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
+        if convo.last_move and (not out or ch.get('finish_reason')=='length' or _compute_request(out)):
+            return _OUT_OF_TIME
         # Keep both tools on the wire. A complete recovery call follows the normal execution path.
         if (not out or ch.get('finish_reason')=='length') and allowance(int(max_new))<128:
             convo.add(user,_OUT_OF_TIME,thought,size)
@@ -6043,7 +6050,8 @@ class QwenAgent:
     def _request_coach(self, info, el, refused, frame=None):
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
-            if (600-el if remaining is None else float(remaining)) <= 5:
+            left = 600-el if remaining is None else float(remaining)
+            if left<=5 and (left<=2 or not self.turn_hold or self.convo.last_move):
                 return
             self.coach_reply_can_act = True
             defer = bool(self.ctl and self.ctl.on and not self.turn_hold and self.convo.guide=='live')
@@ -6269,7 +6277,8 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.last_move = bool(self.turn_hold and c.remaining<=5)
+        c.lifetime = min(c.remaining-(.8 if c.last_move else 2), SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -6290,7 +6299,7 @@ class QwenAgent:
         if c.deep and c.reader.comparison:
             text += '\n'+c.reader.comparison
             c.reader.comparison = ''
-        if c.deep:
+        if c.deep and not c.last_move:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
