@@ -1761,10 +1761,18 @@ class FlashNextBackend:
         return out
 
     def warmup(self):
-        # Pre-compile SGLang ViT/prefill kernels for both GGA 16:10 and 16:9 1024px Actor frames
-        for w, h in ((1024, 640), (1024, 576)):
-            img = Image.new('RGB', (w, h), (40, 44, 52))
-            self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
+        # Exercise the two concurrent request shapes before the first playable frame.
+        actor = Image.new('RGB', (1024,640), (40,44,52))
+        coach = Image.new('RGB', (1024,576), (40,44,52))
+        prompt = [{'type':'image_url','image_url':{'url':self._data_url(coach)}},
+                  {'type':'text','text':'Warmup. Say OK.'}]
+        body = dict(model=self.model,tools=[_PY_TOOL,_DECIDE_TOOL],max_tokens=4,
+                    messages=[dict(role='system',content=SYSTEM_PLAN),dict(role='user',content=prompt)],
+                    chat_template_kwargs={'enable_thinking':True},skip_special_tokens=False)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self._post,body,60)
+            self.generate('Reply with one word.', [actor], 'Say ok.', '', 4, 'line')
+            pending.result()
 
 
 class BackendManager:
@@ -2926,7 +2934,14 @@ class Controller:
 
     def call(self, cur, prev, el, tracker=None, paired=None):
         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
-        s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker)
+        # SDK timestamps are frame/20. Subtraction can round just below an exact tick.
+        t = el - self.t0 if _math.isfinite(self.t0) else 0.0
+        slot = round(t * 5)
+        if abs(t - slot / 5) < 1e-10:
+            t = slot / 5
+            if t / .2 < slot:
+                t = _math.nextafter(t, _math.inf)
+        s = CtlState(cur, prev, self.mem, t, self.n, self.last, tracker)
         if paired and s._pixels is not None:
             s.applied, s._before = paired[0]['cmd'], paired[1:3]
         t0 = _time.perf_counter()
@@ -2985,8 +3000,8 @@ class Controller:
             if point is not None:
                 # Measure where we actually pointed, independently of blob order or the controller's filters.
                 x,y = point
-                px = left + round(x*(right-left-1)/999)
-                py = top + round(y*(bottom-top-1)/999)
+                px = left + round(_clamp(x,0,999)*(right-left-1)/999)
+                py = top + round(_clamp(y,0,999)*(bottom-top-1)/999)
                 a,b = prev.getpixel((px,py)),frame.getpixel((px,py))
                 self.aim_samples.append((stamp,el,x,y,max(abs(i-j) for i,j in zip(a,b)) > CTL_TOL))
             for key in sorted(queries, key=lambda q: q[0] != 'me'):
@@ -3104,8 +3119,14 @@ class Controller:
         if len(self.aim_samples) > 1:
             rows = self.aim_samples
             ts,ends,xs,ys,changes = zip(*rows)
-            out.append(f'{ts[0]:.2f}-{ends[-1]:.2f}s paired pointer inputs (0..999): x={min(xs)}..{max(xs)}, '
-                       f'y={min(ys)}..{max(ys)}. Pixel under aim changed {sum(changes)}/{len(rows)}. '
+            def spread(values):
+                # Show repeated rows/columns even when the aim alternates with other targets.
+                counts = _collections.Counter(v//10 for v in values)
+                band,n = counts.most_common(1)[0]
+                detail = f' ({n} in {band*10}..{band*10+9})' if 1<n<len(values) else ''
+                return f'{min(values)}..{max(values)}'+detail
+            out.append(f'{ts[0]:.2f}-{ends[-1]:.2f}s paired pointer inputs (0..999): x={spread(xs)}, '
+                       f'y={spread(ys)}. Pixel under aim changed {sum(changes)}/{len(rows)}. '
                        'Verify the intended object vs UI or scenery in NOW. A stationary target may be valid.')
         if self.effects:
             # Compare the same query and command, never pool opposing actions or individual keys of chords.
@@ -7102,8 +7123,8 @@ class QwenAgent:
             if self.ctl.on and self.ctl.receipts:
                 parts.append('Review only progress AFTER takeover. Compare the prior objective with NOW. '
                              'Keep what worked. Test one changed assumption if the effect disagrees. '
-                             'If repeated fixes fail or the next objective needs exploration, try decide(mode="live", '
-                             'controller="none", plan="...") with a concrete alternative for the fast player.')
+                             'If repeated fixes fail or the next objective needs exploration, call decide with mode=live, '
+                             'controller=none and a concrete alternative plan for the fast player.')
         else:
             parts.append('CONTROLLER: none')
         if self.ctl_note:
@@ -7214,6 +7235,7 @@ class Agent(TwoTierAgent):
     def _new_game(self, info):
         super()._new_game(info)
         self._scene_jpeg = None
+        self._left_opening = False
         if getattr(self, 'gemma', None) is not None:
             if hasattr(self.gemma, 'reset_game'):
                 self.gemma.reset_game()
@@ -7244,9 +7266,16 @@ class Agent(TwoTierAgent):
         self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
                                                       scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
         self.last_scene = scene
+        # The inherited matcher learns the opening image even for games starting in play.
+        # Keep its internal transitions separate from permission to probe a menu.
+        self.on_menu = self.menu_now is not None
         self._menu_state(obs, scene)
-        if (self.on_menu and not playing and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
-                and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
+        if self.opening is not None and self.menu_now is not self.opening:
+            self._left_opening = True
+        self.on_menu = bool(self.on_menu and not playing and not getattr(self.gemma, 'turn_hold', False)
+                            and ((not self._left_opening and obs.elapsed_s <= PROBE_OPEN_S)
+                                 or coach_reads_menu(getattr(self.gemma, 'notes', ''))))
+        if self.on_menu:
             option = self._start_candidate(obs)
             if option is not None:
                 self.previous = option.label
