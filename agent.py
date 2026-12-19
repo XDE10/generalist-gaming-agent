@@ -366,6 +366,9 @@ try:
         except Exception as exc:
             emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
     restored = {key:ns[key] for key in old}
+    for key,value in payload.get('locals',{}).items():
+        if key not in ns and key not in safe:
+            ns[key] = ast.literal_eval(value)
     text = payload['code']
     tree = ast.parse(text)
     validate(tree)
@@ -482,6 +485,24 @@ try:
         except (ValueError,TypeError,SyntaxError,RecursionError):
             raise ValueError('mem must be a literal dict <=32 KiB. Previous mem kept. Reduce data and retry.')
         extra = [scratch]
+        if 'locals' in payload and not plan and not policy:
+            # Only this photograph. Never evaluate model expressions in the parent.
+            local = {}
+            room = 32768
+            for k,v in reversed(list(ns.items())):
+                if (k in reserved or k in safe or k in library or k.startswith('_')
+                        or k=='result' or not k.isidentifier() or len(k)>48
+                        or type(v) not in (int,float,bool,str,tuple,list,dict,set)):
+                    continue
+                try:
+                    literal = repr(v)
+                    size = len(literal.encode())+len(k)
+                    if size <= min(16384,room) and ast.literal_eval(literal)==v:
+                        local[k] = literal
+                        room -= size
+                except Exception:
+                    continue
+            extra.insert(0,local)
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
@@ -810,6 +831,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
     if settled is None:
         data['scratch'] = convo.scratch
+        if planning and board and getattr(convo,'local_snapshot',None) is convo.snapshot:
+            data['locals'] = convo.local_values
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
@@ -842,7 +865,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
                 mask.astype(bool).tobytes() if mask is not None else b'')
     if (board and grid and len(board)*len(board[0])>144
-            and ('coarse' in code or any('coarse' in src for src in convo.helpers.values()))):
+            and ('locals' in data or 'coarse' in code or any('coarse' in src for src in convo.helpers.values()))):
         data['coarse'] = convo.reader.coarse(frame, grid)
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
@@ -867,6 +890,14 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return 'No action sent. play/repeat require a settled turns grid. For a discrete move reply MODE: turns with one ACT.'
     if settled is None and state:
         convo.scratch = state.pop()
+        if 'locals' in data and state and not plan and not policy:
+            convo.local_values = state.pop()
+            if convo.local_values:
+                names = [k+(' (empty)' if v in ('set()', '[]', '{}') else '')
+                         for k,v in list(convo.local_values.items())[:16]]
+                answer += '\nSame snapshot only: '+', '.join(names)
+                if 'coarse' in data and 'board' in code and 'coarse' not in code:
+                    answer += f"\nSame cell: board[0][0]={board[0][0]}, coarse[0][0]={data['coarse'][0][0]!r}. Compare letters only on coarse."
     if library is not None:
         convo.helpers = library
     if policy and not plan:
@@ -1036,6 +1067,10 @@ class FlashNextBackend:
     def _converse(self, convo, system, images, text, prefill, max_new):
         """A coach call inside the game's conversation (STATEFUL); the turn and reply are appended to it."""
         t0 = time.time()
+        convo.local_snapshot, convo.local_values = convo.snapshot, {}
+        track_hint = ''
+        if convo.guide=='live' and getattr(convo,'sense',None) is not None and convo.sense.me() is None:
+            track_hint = ' s.me() is None on this frame. Test that branch: keep useful input there or return "DONE" for the fast player.'
         parts = []
         for im in images:
             if im.info.get('event_label'):
@@ -1164,7 +1199,7 @@ class FlashNextBackend:
                     repair = dict(request, max_tokens=resume_cap, continue_final_message=True,
                                   messages=request['messages']+[
                                       dict(role='assistant',content='My Python call was truncated. Nothing executed.'),
-                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft),
+                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.'+track_hint+'\nTruncated Python draft:\n'+draft),
                                       dict(role='assistant',content='<think>\n</think>\n\n')])
                     try:
                         ch2,u2 = post(repair,60)
@@ -1236,12 +1271,14 @@ class FlashNextBackend:
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
                     instruction = ('Use the result now. Give SCREEN, PLAN, MODE and CODE (none for the fast player), '
-                                   'or submit def control(s) then install(control) in one final python call.')
+                                   'or submit def control(s) then install(control) in one final python call.'+track_hint)
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
+                if retry and convo.repeat_allowed and attempt==2:
+                    instruction = 'Last call on this snapshot. Execute a tested path with play(path) or a policy with repeat(fn), or give ACT. Printing alone sends nothing.'
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 if retry and re.search(r'\brepeat\s*\(',out):
                     repeat_issue = 'repeat returned no action: '+answer[:450]
@@ -2091,7 +2128,7 @@ class CtlTracker:
             return (f'  player (its motion followed your movement keys over {len(tr["hist"])} observations): {b!r} '
                     f'rgb({b.r},{b.g},{b.b}) = s.me()')
         if self.moves < 8:
-            return '  player: not identified yet (s.me() is None until movement keys have moved it)'
+            return '  player: s.me() is None now and may stay None. Your fallback is what will actually run.'
         if self.follow:
             return ('  player: the scene scrolls against your movement keys, so the camera follows the player, who '
                     'keeps its place on screen (usually near the middle; s.me() is None: steer by the scene)')
@@ -5694,8 +5731,8 @@ class QwenAgent:
                 raw,crop = self.turn_reference
                 im = frame if frame is not None else Image.open(io.BytesIO(raw)).convert('RGB')
                 rows = c.reader.coarse(im.crop(crop) if crop else im,self.plan_grid)
-                text += ('\ncoarse[row][col] groups similar colors, not rules. ? = ungrouped. '
-                         'Compare with NOW and test changes. board keeps exact visual IDs.\n'+'\n'.join(rows))
+                text += ('\nPython coarse[row][col] = letters below (similar colors, ? ungrouped). '
+                         'board[row][col] = integer IDs, never letters. Same coordinates.\n'+'\n'.join(rows))
             else:
                 data,crop = self.turn_reference
                 def view(buf):
