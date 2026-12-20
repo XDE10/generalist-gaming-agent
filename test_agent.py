@@ -19,6 +19,25 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_live_plan_without_screen_needs_no_rewrite(self):
+        game = agent.QwenAgent()
+        game.convo.guide = 'live'
+        game.last_elapsed = 12.
+        game._install_controller("def control(s): return 'tap a'")
+        backend = agent.FlashNextBackend('', 'test')
+        plan = 'Compare the effect of each key'
+        text = 'MODE: live\nCODE: none\nPLAN: ' + plan
+        reply = dict(message=dict(content=text), finish_reason='stop')
+        with patch.object(backend, '_post_full', return_value=(reply, {})) as post:
+            out = backend._converse(game.convo, 'test', [], 'probe', 'SCREEN:', 1000)
+            post.assert_called_once()
+        self.assertEqual(out, text)
+        game._read_advice(out, 12.)
+        self.assertIsNone(game.ctl)
+        self.assertEqual(game.play.plan, plan)
+        game._read_advice("MODE: live\nCODE: keep\n```python\ndef control(s): return 'tap b'\n```", 13.)
+        self.assertIn('tap b', game.ctl.src)
+
     def test_replacement_waits_for_committed_inputs_only(self):
         for cmd, wait in [('clicks 300 400 5', True), ('tap a; tap b', True),
                           ('drag 100 100 700 700', True), ('hold a 820', False),

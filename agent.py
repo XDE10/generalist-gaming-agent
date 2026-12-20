@@ -31,7 +31,7 @@ from player.model import (
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_CONTROLLER, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
-    _turn_mode, coach_reads_menu,
+    _turn_mode, advice_fields, coach_reads_menu,
 )
 from player.opening import Opening, START_PATIENCE_S, Scene
 from player.tracking import (
@@ -1454,12 +1454,7 @@ class QwenAgent:
                 self.turn_hold = True
                 self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        fields = {}
-        for line in out.splitlines():
-            m = _FIELD.match(line)
-            if m:
-                if m[1].upper()=='CODE': break
-                fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
+        fields = advice_fields(out)
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -1469,6 +1464,8 @@ class QwenAgent:
         if notes:
             self.notes = '\n'.join(notes)
             self.play.publish(fields.get('PLAN', '')[:JOURNAL_NOTE_MAX], self.last_elapsed)
+        if 'CODE' in fields:
+            out = 'CODE: ' + fields['CODE']
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
         if code or not _turn_mode(fields.get('MODE', '')):

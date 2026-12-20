@@ -13,7 +13,7 @@ from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from .history import change_report
-from .live import _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_trial
+from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_trial
 from . import vision
 from .tracking import CtlTracker, ctl_view
 from .vision import Blob, _rgb_plane
@@ -103,6 +103,24 @@ def _turn_mode(mode):
 
 def _stop_code(text):
     return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
+
+
+def advice_fields(out):
+    fields = {}
+    lines = out.splitlines()
+    for i, line in enumerate(lines):
+        m = _FIELD.match(line)
+        if not m:
+            continue
+        key = m[1].upper()
+        value = line[m.end():].removeprefix('**').strip()
+        if key == 'CODE':
+            if not (_stop_code(value) or value.lower().rstrip('.!') in ('keep', 'rollback')):
+                break
+            if any(not (m := _FIELD.match(s)) or m[1].upper() == 'CODE' for s in lines[i+1:] if s.strip()):
+                break
+        fields[key] = value
+    return fields
 
 
 class _Install(str):
@@ -744,7 +762,9 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or final
-        if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+        fields = advice_fields(out) if live_cap and 'SCREEN' not in out.upper() else {}
+        complete = fields.get('MODE', '').lower() == 'live' and fields.get('PLAN') and fields.get('CODE')
+        if ch.get('finish_reason') == 'length' or ('SCREEN' not in out.upper() and not complete):
             final_cap = allowance(live_cap or int(max_new))
             if final_cap < 128:
                 convo.add(user,_OUT_OF_TIME,thought,size)
@@ -764,7 +784,7 @@ class FlashNextBackend:
                 out = _FINAL_REQUIRED
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
         COACH_STATS['seconds'] += time.time() - t0
-        if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
+        if prefill and not _FIELD.match(out) and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
         if convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)):
