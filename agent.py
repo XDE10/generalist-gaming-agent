@@ -15,11 +15,6 @@ _NB_SOLVERS_SHA = 'db9f3f0561d5f506b87dc6c257cc3241f180c9913b980fa34e1f8606a9856
 _NB_SOLVERS = Path(__file__).resolve().parent / 'reference' / 'gga-agent-0-429.ipynb'
 _WRITEFILE_SOLVERS = '%%writefile /kaggle/working/solvers/'
 
-_oz_modules_dir = _oz_tempfile.TemporaryDirectory(prefix='gga-ozertuu-0429-o1-')
-_OZ_MODULE_ROOT = Path(_oz_modules_dir.name)
-for _oz_name, _oz_src in {'o1_perception': b'"""Generic perception from pixels, with no model: one Scene per frame.\n\nA Scene is the frame reduced to GRID cells. From it, code answers four questions:\n  - did the screen change (colour_signature / signature_distance: scrolling keeps it, a new screen changes it);\n  - is this a known menu screen (ink_match: do the menu\'s non-background cells still show);\n  - where are the things that stand out (salient: rare-colour blobs);\n  - where is a named colour, and which way is it from the player (colour cells, direction_keys).\nIt knows no game and no object, only colours and positions.\n"""\nimport colorsys\nimport io\nfrom collections import Counter\n\nfrom PIL import Image\n\n# Tuning numbers, in one block.\nGRID = (96, 60)                # the frame is reduced to this many cells\nRARE_SHARE = 0.04              # a colour bucket covering less of the frame than this is "rare" (salient)\nCENTRE_HOLE = 0.06             # salient-near ignores blobs closer to the centre than this (the player itself)\nINK_SHARE = 0.10               # a colour bucket covering less of the frame than this is layout ("ink")\nMIN_INK = 0.01                 # a frame with less non-background than this has no layout to match\nPLAYER_HOLE = 0.06             # cells this close to the player are the player, when it shares the colour\nTOUCH = 0.025                  # closer than this to a colour counts as on it: no key is pressed\nAXIS_SHARE = 0.4               # an axis gets a key when its part of the direction is at least this share\n\nCOLOURS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white", "black")\n# hue limits as shares of the colour circle: orange from 15 degrees, yellow from 45, green from 68, cyan from 165 ...\n_HUES = ((0.042, "red"), (0.125, "orange"), (0.19, "yellow"), (0.46, "green"), (0.53, "cyan"), (0.70, "blue"),\n         (0.80, "purple"), (0.93, "pink"), (1.01, "red"))\n\n\ndef colour_name(r, g, b):\n    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)\n    if v < 0.16:\n        return "black"\n    if s < 0.18:\n        return "white" if v > 0.85 else None\n    if s < 0.35 or v < 0.3:\n        return None\n    return next(name for limit, name in _HUES if h < limit)\n\n\nclass Scene:\n    def __init__(self, jpeg):\n        image = Image.open(io.BytesIO(jpeg))\n        image.draft("RGB", (GRID[0] * 4, GRID[1] * 4))      # the JPEG decoder does most of the shrinking\n        # NEAREST keeps a thin line\'s own colour; averaging would blend it into the background\n        self.pixels = list(image.convert("RGB").resize(GRID, Image.NEAREST).getdata())\n        self.buckets = [(r >> 5, g >> 5, b >> 5) for r, g, b in self.pixels]\n        self._counts = Counter(self.buckets)\n        self.background = self._counts.most_common(1)[0][0]\n        self._signature = self._salient = self._colours = self._ink = None\n\n    # ---- did the screen change ----\n    def signature(self):\n        if self._signature is None:\n            counts = Counter((r >> 1, g >> 1, b >> 1) for r, g, b in self.buckets)    # 64 buckets\n            self._signature = {k: n / len(self.buckets) for k, n in counts.items()}\n        return self._signature\n\n    def distance(self, other):\n        a, b = self.signature(), other.signature()\n        return sum(abs(a.get(k, 0) - b.get(k, 0)) for k in set(a) | set(b)) / 2\n\n    # ---- is this a known menu screen ----\n    def ink(self):\n        """The cells that make up the screen\'s layout: text, buttons, small objects. Large even areas\n        (the background, a page margin around the canvas) are left out: they stay when the menu goes."""\n        if self._ink is None:\n            limit = INK_SHARE * len(self.buckets)\n            self._ink = [i for i, bucket in enumerate(self.buckets) if self._counts[bucket] < limit]\n        return self._ink\n\n    def ink_match(self, menu):\n        """Share of `menu`\'s non-background cells that this frame still shows; 0 when the menu has no layout."""\n        ink = menu.ink()\n        if len(ink) < MIN_INK * len(menu.buckets):\n            return 0.0\n        return sum(self.buckets[i] == menu.buckets[i] for i in ink) / len(ink)\n\n    # ---- what stands out ----\n    def _blobs(self, wanted):\n        cols, rows = GRID\n        blobs, seen = [], set()\n        for start in range(len(wanted)):\n            if not wanted[start] or start in seen:\n                continue\n            stack, cells = [start], []\n            seen.add(start)\n            while stack:\n                cell = stack.pop()\n                cells.append(cell)\n                x, y = cell % cols, cell // cols\n                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):\n                    neighbour = ny * cols + nx\n                    if 0 <= nx < cols and 0 <= ny < rows and wanted[neighbour] and neighbour not in seen:\n                        seen.add(neighbour)\n                        stack.append(neighbour)\n            blobs.append((len(cells), sum(c % cols + 0.5 for c in cells) / len(cells) / cols,\n                          sum(c // cols + 0.5 for c in cells) / len(cells) / rows))\n        return blobs\n\n    def salient(self):\n        """{\'salient-near\': (x, y), \'salient-big\': (x, y)} as frame fractions; {} when nothing stands out."""\n        if self._salient is None:\n            limit = RARE_SHARE * len(self.buckets)\n            blobs = self._blobs([self._counts[b] < limit for b in self.buckets])\n            out = {}\n            if blobs:\n                out["salient-big"] = max(blobs)[1:]\n                away = [(((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5, x, y) for _, x, y in blobs]\n                away = [blob for blob in away if blob[0] >= CENTRE_HOLE]\n                if away:\n                    out["salient-near"] = min(away)[1:]\n            self._salient = out\n        return self._salient\n\n    # ---- named colours ----\n    def colours(self):\n        """{colour name: [(x, y), ...]} cell centres as frame fractions; the background colour is left out."""\n        if self._colours is None:\n            cols, rows = GRID\n            out = {}\n            for i, (pixel, bucket) in enumerate(zip(self.pixels, self.buckets)):\n                if bucket == self.background:\n                    continue\n                name = colour_name(*pixel)\n                if name:\n                    out.setdefault(name, []).append(((i % cols + 0.5) / cols, (i // cols + 0.5) / rows))\n            self._colours = out\n        return self._colours\n\n    def player(self, colour, previous):\n        """The player\'s position: the cell of `colour` nearest where it was (the centre at first)."""\n        anchor = previous or (0.5, 0.5)\n        cells = self.colours().get(colour) if colour else None\n        if not cells:\n            return anchor\n        near = min(cells, key=lambda c: (c[0] - anchor[0]) ** 2 + (c[1] - anchor[1]) ** 2)\n        group = [c for c in cells if abs(c[0] - near[0]) < 0.04 and abs(c[1] - near[1]) < 0.06]\n        return (sum(c[0] for c in group) / len(group), sum(c[1] for c in group) / len(group))\n\n    def nearest(self, colour, origin, hole=0.0):\n        """(distance, dx, dy) from `origin` to the nearest cell of `colour`, or None when it is not on screen.\n        Cells closer than `hole` are left out: the player\'s own cells, when it has that colour."""\n        cells = self.colours().get(colour)\n        if cells and hole:\n            cells = [c for c in cells if (c[0] - origin[0]) ** 2 + (c[1] - origin[1]) ** 2 >= hole * hole]\n        if not cells:\n            return None\n        x, y = min(cells, key=lambda c: (c[0] - origin[0]) ** 2 + (c[1] - origin[1]) ** 2)\n        dx, dy = x - origin[0], y - origin[1]\n        return ((dx * dx + dy * dy) ** 0.5, dx, dy)\n\n\ndef direction_keys(dx, dy, keys4):\n    """The direction keys for a move along (dx, dy); keys4 is (left, right, up, down)."""\n    length = (dx * dx + dy * dy) ** 0.5\n    if length < TOUCH:\n        return []\n    left, right, up, down = keys4\n    out = []\n    if abs(dx) >= AXIS_SHARE * length:\n        out.append(right if dx > 0 else left)\n    if abs(dy) >= AXIS_SHARE * length:\n        out.append(down if dy > 0 else up)\n    return out\n', 'o1_actions': b'"""The generic action library for the two-tier agent, and the input state that plays it.\n\nNothing here knows a game. An option is one line of a small fixed grammar:\n\n    wait                       let go of every key and button\n    hold K | hold K1+K2        keep these keys down (the mouse stays as it is)\n    tap K                      press K once (keys already held stay held)\n    aim T                      move the pointer to T, no button (the keys stay as they are)\n    fire T                     pointer at T with the left button held (the keys stay as they are)\n    click T                    one left click at T\n    toward C | away C          move toward / away from the nearest thing of colour C, with the direction\n                               keys the controls name (code finds the colour and the player in the frame)\n\n    T is a region (top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right),\n    a position "X%,Y%" (across, down), or a salient target found in the frame by code:\n    salient-near (the rare-colour blob nearest the screen centre) or salient-big (the largest one).\n    C is a colour name from o1_perception.COLOURS.\n\nKeys and mouse are two channels: a key option does not release the mouse and a mouse option does\nnot release the keys. That lets a picker that returns one option per step fly and fire at once.\nThe 255 options of the host\'s Drex Max starter are also built here, with the starter\'s own\nlabels and the starter\'s own actions, for the full-action-set arms.\n"""\nimport re\nfrom dataclasses import dataclass, field\n\nfrom gga.protocol import Action, normalize_key, valid_key\nfrom o1_perception import COLOURS, PLAYER_HOLE, direction_keys\n\nMAX_OPTIONS = 16\nREGIONS = {\n    "top-left": (1 / 6, 1 / 6), "top": (1 / 2, 1 / 6), "top-right": (5 / 6, 1 / 6),\n    "left": (1 / 6, 1 / 2), "center": (1 / 2, 1 / 2), "right": (5 / 6, 1 / 2),\n    "bottom-left": (1 / 6, 5 / 6), "bottom": (1 / 2, 5 / 6), "bottom-right": (5 / 6, 5 / 6),\n}\nSALIENT = ("salient-near", "salient-big")\nMOUSE_KINDS = ("aim", "fire", "click")\n\n@dataclass(frozen=True)\nclass Option:\n    label: str                 # the grammar line; this is what a picker sees\n    kind: str                  # wait | hold | tap | aim | fire | click | toward | away | starter_hold | starter_click\n    keys: tuple = ()\n    target: object = None      # (x_frac, y_frac), a SALIENT name, or a colour name for toward / away\n    note: str = ""             # the orchestrator\'s few words on what the option is for\n\n\n@dataclass\nclass Plan:\n    goal: str\n    options: list\n    source: str                       # which orchestrator wrote it, or "default" / "fixed"\n    latency_s: float = 0.0\n    raw: str = ""\n    rejected: list = field(default_factory=list)   # reply lines that are not in the library\n    screen: str = ""                  # the text the orchestrator read on the screen\n    phase: str = ""                   # menu | playing | gameover | "" (not said)\n    player: str = ""                  # the player\'s colour, "" when unknown\n    targets: dict = field(default_factory=dict)    # colour -> follow | take | avoid\n\n\ndef parse_option(line):\n    """One grammar line -> Option, or None when the line is not in the library."""\n    text = line.strip().strip("-*\xe2\x80\xa2`\'\\" \\t")\n    text = re.sub(r"^\\d+[.)]\\s*", "", text)\n    note = ""\n    if "|" in text:\n        text, note = (part.strip() for part in text.split("|", 1))\n    words = text.split(None, 1)\n    if not words:\n        return None\n    kind = words[0].lower().rstrip(":")\n    kind = {"press": "tap", "move": "toward", "avoid": "away", "shoot": "fire"}.get(kind, kind)\n    rest = words[1].strip() if len(words) > 1 else ""\n    if kind == "wait" and not rest:\n        return Option("wait", "wait", note=note[:80])\n    if kind in ("hold", "tap"):\n        keys = [normalize_key(k) for k in re.split(r"\\s*\\+\\s*|\\s+and\\s+|\\s*,\\s*", rest) if k.strip()]\n        if not keys or len(keys) > (1 if kind == "tap" else 3) or not all(valid_key(k) for k in keys):\n            return None\n        if len(set(keys)) != len(keys):\n            return None\n        return Option(f"{kind} {\'+\'.join(keys)}", kind, keys=tuple(keys), note=note[:80])\n    if kind in ("toward", "away"):\n        colour = rest.lower().replace("the ", "").strip()\n        colour = {"gray": "white", "grey": "white", "violet": "purple", "magenta": "pink"}.get(colour, colour)\n        return Option(f"{kind} {colour}", kind, target=colour, note=note[:80]) if colour in COLOURS else None\n    if kind in MOUSE_KINDS:\n        target = rest.lower().replace(" ", "")\n        if target in ("centre", "middle"):\n            target = "center"\n        if target in REGIONS or target in SALIENT:\n            return Option(f"{kind} {target}", kind, target=REGIONS.get(target, target), note=note[:80])\n        match = re.fullmatch(r"(\\d{1,3})%?,(\\d{1,3})%?", target)\n        if match:\n            x, y = (min(max(int(v), 2), 98) for v in match.groups())\n            return Option(f"{kind} {x}%,{y}%", kind, target=(x / 100, y / 100), note=note[:80])\n    return None\n\n\ndef parse_options(lines):\n    """Grammar lines -> at most MAX_OPTIONS distinct options, in the order given."""\n    seen, out = set(), []\n    for line in lines:\n        option = parse_option(line)\n        if option and option.label not in seen:\n            seen.add(option.label)\n            out.append(option)\n        if len(out) == MAX_OPTIONS:\n            break\n    return out\n\n\n# ---- the first list, before the orchestrator has answered: read from the controls text ----\n\n_KEY_WORDS = {\n    "space": ["Space"], "spacebar": ["Space"], "enter": ["Enter"], "return": ["Enter"],\n    "shift": ["Shift"], "escape": ["Escape"], "tab": ["Tab"], "ctrl": ["Control"], "control": ["Control"],\n}\n_DIRECTION_SETS = {"arrow": ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], "wasd": ["a", "d", "w", "s"]}\n\n\ndef default_options(controls):\n    """The fallback option list, from the controls text alone (no model, no screenshot)."""\n    text = controls or ""\n    low = text.lower()\n    start, moves, mouse = [], [], []\n    for word, keys in _KEY_WORDS.items():\n        if re.search(rf"\\b{word}\\b", low):\n            start += [f"tap {k}" for k in keys]\n    if "any key" in low and "tap Space" not in start:\n        start.append("tap Space")\n    # single keys named in capitals: "press R", "Q, W, E or R"\n    for letter in re.findall(r"(?<![A-Za-z\'])([A-Z])(?![A-Za-z\'])", text):\n        if letter not in "AI" or re.search(rf"\\b(press|key)\\s+{letter}\\b", text):\n            start.append(f"tap {letter.lower()}")\n    direction_sets = [keys for word, keys in _DIRECTION_SETS.items() if word in low]\n    if "arrow" in low and "wasd" in low:\n        direction_sets = direction_sets[:1]              # the brief offers either set: one is enough\n    for keys in direction_sets:\n        moves += [f"hold {k}" for k in keys]\n    has_mouse = bool(re.search(r"\\b(click|mouse|pointer|hover|drag|cursor)", low))\n    if has_mouse:\n        mouse += ["click salient-big", "click center"]\n        if re.search(r"\\b(aim|fire|shoot|hold the left)", low):\n            mouse += ["fire salient-near", "fire left", "fire right", "fire top", "fire bottom"]\n        else:\n            mouse += ["click salient-near", "click left", "click right", "click top", "click bottom"]\n    lines = start[:4] + moves + mouse + start[4:] + ["wait"]\n    if len(parse_options(lines)) < 3:                    # a brief that names nothing we recognise\n        lines = ["tap Space", "tap Enter", "click center", "hold ArrowLeft", "hold ArrowRight",\n                 "hold ArrowUp", "hold ArrowDown", "wait"]\n    options = parse_options(lines)\n    if options[-1].kind != "wait":                       # the cap must not cut the release option\n        options[-1] = Option("wait", "wait")\n    return options\n\n\ndef movement_keys(controls):\n    """(left, right, up, down) as the controls name them: WASD only when arrow keys are not offered."""\n    low = (controls or "").lower()\n    if "wasd" in low and "arrow" not in low:\n        return ("a", "d", "w", "s")\n    return ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown")\n\n\n# Where a start button usually is: the centre column, swept from the top down, then the columns beside it.\n# Top down, because a menu lists its main button first. Measured on the cavebots title (PLAY, SETTINGS,\n# CREDITS): a click at the largest salient blob opened CREDITS; a sweep from the top reaches PLAY first.\nSTART_CLICK_GRID = [(x, y) for x in (50, 30, 70) for y in range(20, 93, 6)]\n\n\ndef start_candidates(controls):\n    """Inputs that may start or restart a game, from the controls text alone, most likely first.\n\n    Keys the text ties to starting come first. Clicks follow when the text says to click: a sweep\n    down the middle of the screen, from the top (a start button\'s place is not in the text; the\n    orchestrator\'s reading of the screen replaces this guess when it arrives).\n    """\n    text = controls or ""\n    lines = []\n    for sentence in re.split(r"(?<=[.;])\\s+", text):\n        low = sentence.lower()\n        if not re.search(r"\\b(start|begin|play|restart|again|continue)", low):\n            continue\n        for word, keys in _KEY_WORDS.items():\n            if re.search(rf"\\b{word}\\b", low):\n                lines += [f"tap {k}" for k in keys]\n        if "any key" in low:\n            lines.append("tap Space")\n        for letter in re.findall(r"(?<![A-Za-z\'])([A-Z])(?![A-Za-z\'])", sentence):\n            lines.append(f"tap {letter.lower()}")\n        if "click" in low:\n            lines += [f"click {x}%,{y}%" for x, y in START_CLICK_GRID]\n    if not lines:\n        lines = ["tap Space", "tap Enter"] + [f"click {x}%,{y}%" for x, y in START_CLICK_GRID[:13]]\n    seen, out = set(), []\n    for line in lines:\n        option = parse_option(line)\n        if option and option.label not in seen:\n            seen.add(option.label)\n            out.append(option)\n    return out\n\n\n# ---- the host starter\'s 255 options, with its labels and its actions ----\n\nSTARTER_KEYS = [[\'Space\'], [\'Enter\'], [\'ArrowLeft\'], [\'ArrowRight\'], [\'ArrowUp\'], [\'ArrowDown\'], [\'w\'], [\'a\'], [\'s\'],\n                [\'d\'], [\'Shift\'], [\'Control\'], [\'Escape\'], [\'Tab\'], [\'Backspace\'],\n                *[[k] for k in \'bcefghijklmnopqrtuvxyz0123456789\'],\n                *[[v, h] for v in [\'ArrowUp\', \'ArrowDown\'] for h in [\'ArrowLeft\', \'ArrowRight\']],\n                *[[v, h] for v in \'ws\' for h in \'ad\'], *[[k, \'Space\'] for k in [\'ArrowLeft\', \'ArrowRight\', \'a\', \'d\']]]\nSTARTER_GRID = 15, 13\n\n\ndef starter_options():\n    cells = [((c + 0.5) / STARTER_GRID[0], (r + 0.5) / STARTER_GRID[1])\n             for r in range(STARTER_GRID[1]) for c in range(STARTER_GRID[0])]\n    options = [Option("wait", "wait")]\n    options += [Option("hold " + " and ".join(keys), "starter_hold", keys=tuple(keys)) for keys in STARTER_KEYS]\n    options += [Option(f"click {x:.0%} {y:.0%}", "starter_click", target=(x, y)) for x, y in cells]\n    assert len(options) == 255\n    return options\n\n\n# ---- playing an option ----\n\nclass InputState:\n    """What the agent holds: keys, mouse buttons and the pointer. One option changes one channel."""\n\n    def __init__(self):\n        self.keys, self.buttons, self.pointer = [], [], None\n\n    def _step(self, width, height, duration_ms, keys=None, buttons=None):\n        step = {"keys": list(self.keys if keys is None else keys),\n                "buttons": list(self.buttons if buttons is None else buttons), "duration_ms": duration_ms}\n        if self.pointer is not None:\n            step["x"] = round(self.pointer[0] * (width - 1))\n            step["y"] = round(self.pointer[1] * (height - 1))\n        return step\n\n    def play(self, option, width, height, scene, world):\n        """The harness Action for this option.\n\n        scene is the current frame\'s o1_perception.Scene. world is what the agent knows of the game:\n        {"keys4": (left, right, up, down), "player": colour or None, "player_at": (x, y) or None}.\n        """\n        kind = option.kind\n        if kind == "wait":\n            self.keys, self.buttons = [], []\n            return Action("wait", {"duration_ms": 1, "release_inputs": True})\n        if kind == "starter_hold":      # the starter: let go of everything for a frame, then hold these\n            self.keys, self.buttons = list(option.keys), []\n            return Action("sequence", {"steps": [{"keys": [], "duration_ms": 50},\n                                                 {"keys": list(option.keys), "duration_ms": 0}]})\n        if kind == "starter_click":\n            x, y = option.target\n            return Action("click", {"x": round(x * (width - 1)), "y": round(y * (height - 1))})\n        if kind == "hold":\n            self.keys = list(option.keys)\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind in ("toward", "away"):  # the colour is found now, in this frame; not on screen: keep the keys\n            found = scene.nearest(option.target, world["player_at"] or (0.5, 0.5),\n                                  PLAYER_HOLE if option.target == world["player"] else 0.0)\n            if found is not None:\n                sign = 1 if kind == "toward" else -1\n                dx, dy = sign * found[1] * width, sign * found[2] * height      # in pixels: cells are not square\n                scale = max(width, height)\n                if kind == "away":      # always move: the distance does not matter, only the direction\n                    scale = ((dx * dx + dy * dy) ** 0.5) or 1.0\n                    dx = dx or (scale if dy == 0 else 0.0)\n                self.keys = direction_keys(dx / scale, dy / scale, world["keys4"])\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind == "tap":\n            key = option.keys[0]\n            others = [k for k in self.keys if k != key]\n            steps = [self._step(width, height, 100, keys=others + [key])]\n            if key in self.keys:        # already down: let go first, so the game sees a new press\n                steps.insert(0, self._step(width, height, 50, keys=others))\n            self.keys = others\n            return Action("sequence", {"steps": steps + [self._step(width, height, 0)]})\n        # the mouse channel\n        target = option.target\n        if isinstance(target, str):\n            target = scene.salient().get(target)\n        if target is not None:\n            self.pointer = (min(max(target[0], 0.0), 1.0), min(max(target[1], 0.0), 1.0))\n        elif self.pointer is None:      # a salient option with nothing salient and no pointer yet\n            self.pointer = (0.5, 0.5)\n        if kind == "aim":\n            self.buttons = []\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind == "fire":\n            self.buttons = ["left"]\n            return Action("sequence", {"steps": [self._step(width, height, 0)]})\n        if kind == "click":\n            self.buttons = []\n            return Action("sequence", {"steps": [self._step(width, height, 50),\n                                                 self._step(width, height, 100, buttons=["left"]),\n                                                 self._step(width, height, 0)]})\n        raise ValueError(f"unknown option kind {kind!r}")\n', 'o1_pickers': b'"""Pickers: the fast tier. pick(options, context) returns the index of one option, every step.\n\ncontext is a dict: jpeg (the current frame), scene (its o1_perception.Scene), description, controls,\ngoal (None when no orchestrator runs), notes (text the orchestrator read on the screens), previous (the\nlabel played last step), static_steps (steps in a row the screen did not change), targets (colour ->\nfollow | take | avoid, from the orchestrator), player (its colour or None), player_at ((x, y) or None).\n\n    RandomPicker   uniform over the list\n    RulePicker     a code rule: play the orchestrator\'s first option, move down the list when the screen stalls\n    ColourRulePicker  a code rule on the orchestrator\'s colour targets and the blob positions: no model per step\n    DrexPicker     Drex Max: one forward pass gives every option a probability\n"""\nimport io\nimport random\nimport time\n\nfrom PIL import Image\n\nfrom o1_perception import PLAYER_HOLE\n\n# Tuning numbers, in one block.\nDREX_IMAGE_SIDE = 448          # for the short list. Measured on the RTX Pro 6000 (kernel gga-drex-latency v2, bf16,\n                               # median of 20): 16 options 263 ms at 768 px, 199 ms at 448, 195 ms at 256;\n                               # 255 options 1,009 / 946 / 917 ms. The option count sets the latency.\nSTARTER_IMAGE_SIDE = 768       # the host starter\'s frame size, for the 255-option arm\nRULE_STALL_STEPS = 10          # 2 s without a screen change: the rule moves to the next option\nRULE_HOLD_STEPS = 5            # the rule stays on an option at least this many steps\nAVOID_RADIUS = 0.12            # an "avoid" colour closer than this share of the frame: move away from it\nTAKE_RADIUS = 0.15             # a "take" colour closer than this: go and take it before following\n\nSTARTER_INSTRUCTIONS = (\n    \'You are playing the video game in the image. Choose the input that best makes progress in the game. \'\n    \'hold X holds key X until your next choice, and choosing it again presses it again. \'\n    \'click X% Y% clicks X% across and Y% down the screen. wait lets go of every key and button.\')\nLIST_INSTRUCTIONS = (\n    \'You are playing the video game in the image. Choose the input that best makes progress toward the goal \'\n    \'right now. hold keeps keys down until another key option is chosen. tap presses a key once. \'\n    \'aim moves the mouse pointer, fire holds the left mouse button with the pointer there, click clicks once. \'\n    \'toward and away move with the direction keys relative to the nearest thing of that colour. \'\n    \'A key option leaves the mouse as it is and a mouse option leaves the keys as they are. \'\n    \'wait lets go of every key and button.\')\n\n\nclass RandomPicker:\n    def __init__(self, seed=0):\n        self.seed = seed\n        self.rng = random.Random(seed)\n\n    def new_game(self):\n        self.rng = random.Random(self.seed)       # the same sequence in every game, as baselines/random_agent.py\n\n    def pick(self, options, context):\n        return self.rng.randrange(len(options))\n\n\nclass RulePicker:\n    """No model. The orchestrator orders its list (start or restart input first), so the first\n    option is its best guess; when the screen has not changed for RULE_STALL_STEPS the rule tries the next."""\n\n    def __init__(self):\n        self.new_game()\n\n    def new_game(self):\n        self.index, self.held, self.labels = 0, 0, None\n\n    def pick(self, options, context):\n        labels = [option.label for option in options]\n        if labels != self.labels:                 # a new list: start again from its first option\n            self.labels, self.index, self.held = labels, 0, 0\n        self.held += 1\n        if context["static_steps"] >= RULE_STALL_STEPS and self.held >= RULE_HOLD_STEPS:\n            self.index, self.held = (self.index + 1) % len(options), 0\n        return self.index\n\n\nclass ColourRulePicker:\n    """The orchestrator reads what each colour means once; this rule turns that into a move every step.\n\n    Order: move away from an "avoid" colour that is close; else go to a "take" colour that is close;\n    else move toward the "follow" colour; else toward any "take" colour on screen. With no colour\n    target known or on screen it falls back to RulePicker.\n    """\n\n    def __init__(self):\n        self.fallback = RulePicker()\n\n    def new_game(self):\n        self.fallback.new_game()\n\n    def pick(self, options, context):\n        index = {option.label: i for i, option in enumerate(options)}\n        scene, origin = context["scene"], context["player_at"] or (0.5, 0.5)\n        found = {}\n        for colour, role in context["targets"].items():\n            label = f"{\'away\' if role == \'avoid\' else \'toward\'} {colour}"\n            near = scene.nearest(colour, origin, PLAYER_HOLE if colour == context["player"] else 0.0)\n            if near is not None and label in index:\n                found.setdefault(role, []).append((near[0], index[label]))\n        close_avoid = [hit for hit in found.get("avoid", []) if hit[0] < AVOID_RADIUS]\n        if close_avoid:\n            return min(close_avoid)[1]\n        close_take = [hit for hit in found.get("take", []) if hit[0] < TAKE_RADIUS]\n        if close_take:\n            return min(close_take)[1]\n        if found.get("follow"):\n            return min(found["follow"])[1]\n        if found.get("take"):\n            return min(found["take"])[1]\n        return self.fallback.pick(options, context)\n\n\nclass DrexPicker:\n    """`model` is a drex_max.model.DecisionModel, or anything with its predict(rows) method.\n\n    With goal None, STARTER_INSTRUCTIONS and STARTER_IMAGE_SIDE the request is the host starter\'s request,\n    word for word. Every token costs time (about 3 ms per option), so the request carries the option\n    labels only: no per-option notes and no screen text beyond the one-line goal.\n    """\n\n    def __init__(self, model, instructions=LIST_INSTRUCTIONS, image_side=DREX_IMAGE_SIDE):\n        self.model, self.instructions, self.image_side = model, instructions, image_side\n        self.probability, self.thought_s = 0.0, 0.0\n\n    def new_game(self):\n        pass\n\n    def pick(self, options, context):\n        start = time.time()\n        frame = Image.open(io.BytesIO(context["jpeg"])).convert("RGB")\n        frame.thumbnail((self.image_side, self.image_side))\n        state = f"Brief: {context[\'description\']}\\nControls: {context[\'controls\']}\\n"\n        if context["goal"]:                       # the goal already carries what the orchestrator read on the screen\n            state += f"Goal now: {context[\'goal\']}\\n"\n        state += f"Previous action: {context[\'previous\']}"\n        question = {"type": "choice", "instructions": self.instructions,\n                    "criteria": {option.label: None for option in options}}      # labels only: text costs time\n        probabilities = self.model.predict([{"state": state, "question": question, "images": [frame]}])[0]\n        if len(probabilities) != len(options):\n            raise ValueError(f"{len(probabilities)} probabilities for {len(options)} options")\n        best = max(range(len(options)), key=probabilities.__getitem__)\n        self.probability, self.thought_s = probabilities[best], time.time() - start\n        return best\n', 'o1_agent': b'"""The two-tier agent (O1): a slow orchestrator reads the screen and writes the option list, a fast\npicker picks every step, and a start step in code gets the game off its menu.\n\n    TwoTierAgent(orchestrator, picker)                      the orchestrator\'s list, refreshed in a background thread\n    TwoTierAgent(None, picker, options=default_options)     a fixed list built from the controls text, no orchestrator\n    TwoTierAgent(None, picker, options=starter_options(), start=False)\n                                                            the host starter\'s 255 options, nothing else\n\nstep() never waits for the orchestrator. Until its first answer the list is default_options(controls);\nwhen it fails or is slow, the last list stays. There is no sleep: a reply goes out as soon as it is ready.\n\nThe start step. The first frame of a game is taken as its opening screen (title, rules, PLAY). While the\ncurrent frame still shows that screen\'s layout (Scene.ink_match), the agent plays start candidates, one\nevery START_EVERY steps: the input that left this screen last time, the orchestrator\'s first option for a\nmenu or game-over screen, then start_candidates(controls). The picker takes over on the first frame that\nno longer matches. A game that dies back to the same screen is caught on the first frame, with no model call.\nA screen the orchestrator labels menu or gameover is remembered as a menu screen too, on trial: if the\nstart candidates do not get the game off it within START_PATIENCE_S, it was not a menu (or not one we\ncan leave) and it is forgotten. The opening screen is never forgotten.\n"""\nimport json\nimport os\nimport sys\nimport time\nimport traceback\nfrom concurrent.futures import ThreadPoolExecutor\n\nfrom gga.protocol import Action\nfrom o1_actions import (MAX_OPTIONS, InputState, Plan, default_options, movement_keys, parse_option,\n                        start_candidates)\nfrom o1_perception import MIN_INK, Scene\n\n# Tuning numbers, in one block.\nREFRESH_S = 25.0               # game seconds between orchestrator requests when the screen is steady\nMIN_GAP_S = 4.0                # never ask more often than this, whatever the screen does\nCHANGE_DISTANCE = 0.30         # colour-signature distance from the planned-on frame that counts as a new screen\nSTATIC_DISTANCE = 0.004        # below this between two steps, the screen "did not change"\nSTALL_STEPS = 15               # 3 s without a screen change: ask the orchestrator to look again\nMENU_MATCH = 0.6               # share of a menu screen\'s layout still showing that counts as "on that menu"\nOPENING_WINDOW_S = 3.0         # the opening screen is the first frame with a layout inside this time\nSTART_EVERY = 2                # steps between start candidates (400 ms: time for the game to react)\nSTART_PATIENCE_S = 10.0        # after this long on a menu, the picker plays too and candidates come every 5th step\nMENU_STATIC_STEPS = 3          # a screen the orchestrator calls a menu is kept only if it stood still this long\nMAX_LEARNED_MENUS = 2          # menu screens taken from the orchestrator per game, beside the opening screen\nNOTES_CHARS = 600              # screen text kept for the prompts\n\n\nclass TwoTierAgent:\n    def __init__(self, orchestrator, picker, options=None, start=True):\n        self.orchestrator, self.picker, self.start = orchestrator, picker, start\n        self.fixed_options = options                # a list, a callable(controls) -> list, or None\n        self.pool = ThreadPoolExecutor(1, thread_name_prefix="orchestrator") if orchestrator else None\n        self.trace_path = os.environ.get("O1_TRACE")\n        self.last_elapsed = float("inf")\n        self.step_s = 0.0                           # how long the last step() took\n        self.game = 0\n        self._new_game(None)\n\n    # ---- per-game state ----\n    def _new_game(self, info):\n        self.game += 1\n        self.inputs = InputState()\n        self.previous = "none"\n        self.steps = 0\n        self.static_steps = 0\n        self.last_scene = None\n        self.pending = None                         # (future, game, asked_at_elapsed_s, scene, screen stood still)\n        self.asked_at = None\n        self.retry = False                          # the last request failed: ask again after MIN_GAP_S\n        self.asked_on_menu = None\n        self.plan_scene = None\n        self.plan = None\n        self.menus = []                             # Scenes known to be menu screens; the opening screen first\n        self.learned = 0                            # how many of them came from the orchestrator, ever\n        self.menu_now = None                        # the menu Scene the current frame matches\n        self.opening = None                         # the opening screen\'s Scene\n        self.on_menu = False\n        self.menu_since = 0.0\n        self.start_index = 0\n        self.start_option = None                    # the orchestrator\'s input for a menu or game-over screen\n        self.worked = None                          # the start candidate played last before a menu went away\n        self.last_candidate = None\n        self.notes = ""\n        self.targets = {}\n        self.world = {"keys4": movement_keys(info["controls"] if info else ""), "player": None, "player_at": None}\n        self.candidates = start_candidates(info["controls"]) if info else []\n        if info is not None:\n            if callable(self.fixed_options):\n                options = self.fixed_options(info["controls"])\n            else:\n                options = self.fixed_options or default_options(info["controls"])\n            self.plan = Plan(None, options, "fixed" if self.fixed_options else "default")\n            self._trace({"event": "plan", "t": 0.0, "source": self.plan.source,\n                         "options": [o.label for o in options]})\n        self.picker.new_game()\n\n    def _trace(self, record):\n        if self.trace_path:\n            with open(self.trace_path, "a") as file:\n                file.write(json.dumps({"game": self.game, **record}) + "\\n")\n\n    # ---- the slow tier ----\n    def _take(self, plan, asked_scene, asked_static, t, asked_at):\n        """A new plan: the list, the goal, and what the orchestrator read off the screen."""\n        if plan.screen and plan.screen not in self.notes:\n            self.notes = (self.notes + " / " + plan.screen).strip(" /")[:NOTES_CHARS]\n        if plan.player:\n            self.world["player"] = plan.player\n        self.targets.update(plan.targets)\n        if plan.phase in ("menu", "gameover"):\n            self.start_option = plan.options[0]\n            known = any(asked_scene.ink_match(menu) >= MENU_MATCH for menu in self.menus)\n            # a new menu screen is remembered only if the screen stood still when it was read: a wrong\n            # "menu" on a moving gameplay frame must not make the start step fire during play\n            if not known and asked_static and self.learned < MAX_LEARNED_MENUS \\\n                    and len(asked_scene.ink()) >= MIN_INK * len(asked_scene.buckets):\n                self.menus.append(asked_scene)\n                self.learned += 1\n                self._trace({"event": "menu_learned", "t": t})\n        labels = {option.label for option in plan.options}\n        extra = []                                  # the colour targets as options, right after the first option\n        for colour, role in self.targets.items():\n            option = parse_option(f"{\'away\' if role == \'avoid\' else \'toward\'} {colour} | {role}")\n            if option.label not in labels:\n                extra.append(option)\n        plan.options = (plan.options[:1] + extra + plan.options[1:])[:MAX_OPTIONS]\n        self.plan, self.plan_scene = plan, asked_scene\n        self._trace({"event": "plan", "t": t, "asked_t": round(asked_at, 2), "source": plan.source,\n                     "latency_s": round(plan.latency_s, 2), "phase": plan.phase, "goal": plan.goal,\n                     "screen": plan.screen, "player": plan.player, "targets": plan.targets,\n                     "options": [o.label for o in plan.options], "rejected": plan.rejected})\n\n    def _orchestrate(self, obs, scene):\n        t = round(obs.elapsed_s, 2)\n        if self.pending is not None:\n            future, game, asked_at, asked_scene, asked_static = self.pending\n            if not future.done():\n                return\n            self.pending = None\n            if game == self.game:                   # an answer for a game that is over is dropped\n                try:\n                    self._take(future.result(), asked_scene, asked_static, t, asked_at)\n                except Exception as exc:            # the last list stays; ask again MIN_GAP_S from now\n                    self.plan_scene = asked_scene\n                    self.asked_at, self.retry = obs.elapsed_s, True\n                    self._trace({"event": "plan_failed", "t": t, "asked_t": round(asked_at, 2),\n                                 "error": f"{type(exc).__name__}: {exc}"[:400]})\n        since = float("inf") if self.asked_at is None else obs.elapsed_s - self.asked_at\n        why = None\n        if since >= REFRESH_S:\n            why = "timer"\n        elif since >= MIN_GAP_S:\n            if self.retry:\n                why = "retry after a failure"\n            elif self.asked_on_menu is not None and self.on_menu != self.asked_on_menu:\n                why = "menu appeared" if self.on_menu else "menu left"\n            elif self.plan_scene is not None and scene.distance(self.plan_scene) > CHANGE_DISTANCE:\n                why = "screen changed"\n            elif self.static_steps >= STALL_STEPS:\n                why = "screen stalled"\n        if why:\n            self.retry = False\n            self.asked_at, self.asked_on_menu = obs.elapsed_s, self.on_menu\n            future = self.pool.submit(self.orchestrator.propose, obs.info["description"], obs.info["controls"],\n                                      obs.image, self.plan.goal, self.notes)\n            self.pending = (future, self.game, obs.elapsed_s, scene, self.static_steps >= MENU_STATIC_STEPS)\n            self._trace({"event": "ask", "t": t, "why": why})\n\n    # ---- the start step ----\n    def _menu_state(self, obs, scene):\n        if not self.menus and obs.elapsed_s <= OPENING_WINDOW_S and len(scene.ink()) >= MIN_INK * len(scene.buckets):\n            self.menus.append(scene)\n            self.opening = scene\n        self.menu_now = next((menu for menu in self.menus if scene.ink_match(menu) >= MENU_MATCH), None)\n        if self.menu_now is not None and self.menu_now is not self.opening and self.on_menu \\\n                and obs.elapsed_s - self.menu_since >= START_PATIENCE_S:\n            self.menus.remove(self.menu_now)        # a learned "menu" the start step could not leave: forget it\n            self.menu_now = None\n            self._trace({"event": "menu_forgotten", "t": round(obs.elapsed_s, 2)})\n        on_menu = self.menu_now is not None\n        if on_menu and not self.on_menu:\n            self.menu_since, self.start_index = obs.elapsed_s, 0\n            self._trace({"event": "menu", "t": round(obs.elapsed_s, 2)})\n        if self.on_menu and not on_menu:\n            self.worked = self.last_candidate\n            self._trace({"event": "menu_left", "t": round(obs.elapsed_s, 2), "after_s": round(\n                obs.elapsed_s - self.menu_since, 2), "last_candidate": self.worked.label if self.worked else None})\n        self.on_menu = on_menu\n\n    def _start_candidate(self, obs):\n        """The start candidate due at this step, or None when it is not a candidate\'s turn."""\n        waited = obs.elapsed_s - self.menu_since\n        if self.steps % (START_EVERY if waited < START_PATIENCE_S else 5):\n            return None\n        seen, ordered = set(), []\n        for option in [self.worked, self.start_option, *self.candidates]:\n            if option is not None and option.label not in seen:\n                seen.add(option.label)\n                ordered.append(option)\n        option = ordered[self.start_index % len(ordered)]\n        self.start_index += 1\n        self.last_candidate = option\n        return option\n\n    # ---- one decision ----\n    def step(self, obs, tools):\n        began = time.time()\n        if obs.elapsed_s < self.last_elapsed:       # the clock started again: a new game\n            self._new_game(obs.info)\n        self.last_elapsed = obs.elapsed_s\n        self.steps += 1\n        scene = Scene(obs.image)\n        if self.last_scene is not None and scene.distance(self.last_scene) < STATIC_DISTANCE:\n            self.static_steps += 1\n        else:\n            self.static_steps = 0\n        self.last_scene = scene\n        self._menu_state(obs, scene)\n        if self.orchestrator is not None:\n            self._orchestrate(obs, scene)\n        if self.world["player"]:\n            self.world["player_at"] = scene.player(self.world["player"], self.world["player_at"])\n        options = self.plan.options\n        mode, option = "pick", None\n        if self.start and self.on_menu:\n            option = self._start_candidate(obs)\n            mode = "start" if option else "pick"\n            if option is None and obs.elapsed_s - self.menu_since < START_PATIENCE_S:\n                mode = "hold"                       # between two candidates: let the last one take effect\n        if mode == "pick":\n            try:\n                index = self.picker.pick(options, {\n                    "jpeg": obs.image, "scene": scene, "description": obs.info["description"],\n                    "controls": obs.info["controls"], "goal": self.plan.goal, "notes": self.notes,\n                    "previous": self.previous, "static_steps": self.static_steps, "targets": self.targets,\n                    "player": self.world["player"], "player_at": self.world["player_at"]})\n            except Exception:                       # a picker failure must not cost the step: play the first option\n                print(traceback.format_exc(), file=sys.stderr, flush=True)\n                self._trace({"event": "pick_failed", "t": round(obs.elapsed_s, 2),\n                             "error": traceback.format_exc()[-400:]})\n                index = 0\n            option = options[index]\n        if option is None:\n            action, label = Action("skip"), "skip"\n        else:\n            action = self.inputs.play(option, obs.info["width"], obs.info["height"], scene, self.world)\n            label = self.previous = option.label\n        last = obs.last_action or {}\n        self._trace({"event": "step", "t": round(obs.elapsed_s, 2), "mode": mode, "pick": label, "n": len(options),\n                     "menu": self.on_menu, "ms": round(1000 * (time.time() - began), 1), "last_ok": last.get("ok"),\n                     "last_error": last.get("error"), "lat": last.get("wall_latency_s")})\n        self.step_s = time.time() - began\n        return action\n'}.items():
-    (_OZ_MODULE_ROOT / (_oz_name + '.py')).write_bytes(_oz_src)
-sys.path.insert(0, str(_OZ_MODULE_ROOT))
 
 SERVED_MODEL_NAME = os.environ.get('GGA_SERVED_MODEL_NAME', 'flashnext')
 SERVED_MODEL_PORT = int(os.environ.get('GGA_SERVED_MODEL_PORT', '8001'))
@@ -63,515 +58,7 @@ CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content i
 
 
 # A fresh interpreter per request. No game objects, files, network or action channel.
-_COMPUTE_WORKER = r'''
-import ast, sys, json, math, heapq, itertools, collections, dis, traceback, builtins, time
-from types import SimpleNamespace
-payload = json.loads(sys.stdin.buffer.readline())
-if sys.platform.startswith('linux'):
-    import resource, signal
-    def cpu_limit(sig, frame):
-        signal.signal(sig, signal.SIG_DFL)
-        while frame and frame.f_code.co_filename not in ('compute','retained'):
-            frame = frame.f_back
-        if frame:
-            print(f'{frame.f_code.co_filename} L{frame.f_lineno} {frame.f_code.co_name}',file=sys.stderr,flush=True)
-        if globals().get('output'): print(output[-400:],file=sys.stderr,flush=True)
-        signal.raise_signal(sig)
-    signal.signal(signal.SIGXCPU, cpu_limit)
-    resource.setrlimit(resource.RLIMIT_AS, ((768 if 'sense' in payload else 192)<<20,)*2)
-    cpu = payload.get('cpu',1)
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
-    resource.setrlimit(resource.RLIMIT_CORE, (0,0))
-w,h = payload['size']
-pixels = sys.stdin.buffer.read()
-def rgb(x,y):
-    if not (0 <= x <= 999 and 0 <= y <= 999):
-        raise ValueError('coordinates must be 0..999')
-    i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
-    return tuple(pixels[i:i+3])
-def cell(c,r):
-    xs,ys = payload['grid']
-    if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
-        raise ValueError('out of grid')
-    return tuple(round(999*(axis[i]+axis[i+1])/2) for axis,i in ((xs,c),(ys,r)))
-output = ''
-def emit(*args,sep=' ',end='\n'):
-    global output
-    output += sep.join(map(str,args))+end
-    if len(output)>12288:
-        output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
-import copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
-# Project public numerical APIs, not module globals (some reference sys, os or file loaders).
-api = {}
-for mod in (math,cmath,itertools,collections,heapq,bisect,statistics,random,fractions,decimal,numbers,re):
-    names = getattr(mod,'__all__',vars(mod))
-    api[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names
-        if not k.startswith('_') and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
-api['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
-    'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
-api['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if not k.startswith('_') and isinstance(v,str)})
-api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
-import difflib
-api['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher,get_close_matches=difflib.get_close_matches)
-api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
-# Report a stalled expansion only if the entire program made just one pop.
-class ObservedQueue(collections.deque):
-    pops = 0
-    def popleft(self):
-        item = super().popleft()
-        ObservedQueue.pops += 1
-        return item
-api['collections'].deque = ObservedQueue
-def load(name, globals=None, locals=None, fromlist=(), level=0):
-    if name in ('numpy._core._methods','numpy.core._methods','numpy._core._dtype','numpy.core._dtype') and name in sys.modules and 'np' in ns:
-        return sys.modules[name]
-    if level or name not in api:
-        raise ImportError('available: '+', '.join(api))
-    return api[name]
-safe = {k:getattr(builtins,k) for k in (
-        'abs all any ascii bin bool bytearray bytes callable chr classmethod complex dict divmod enumerate '
-        'filter float format frozenset hash hex int isinstance issubclass iter len list map max memoryview '
-        'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
-        'sum super tuple zip __build_class__').split()}
-safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
-def _public(name):
-    return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
 
-def _get_public(obj, name, *default):
-    if not _public(name):
-        raise AttributeError('private or indirect attribute')
-    return getattr(obj, name, *default)
-
-def _public_dir(obj):
-    return [k for k in dir(obj) if _public(k)]
-
-def _set_public(obj, name, value):
-    if not _public(name) or getattr(type(obj),'__module__','') not in ('compute','controller') and not (
-            type(obj).__name__=='function' and obj.__module__ in ('controller','compute')):
-        raise AttributeError('set public fields on your own objects')
-    setattr(obj,name,value)
-
-safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj),
-            getattr=_get_public, setattr=_set_public, dir=_public_dir, hasattr=lambda obj,k: _public(k) and hasattr(obj,k), __name__='compute')
-MAX_PATH = 64
-plan = []
-policy = []
-def repeat(fn):
-    if not payload['board']:
-        raise ValueError('No action sent. repeat needs a turns board. Use MODE: turns with one ACT for a discrete move.')
-    if policy or plan or not callable(fn):
-        raise ValueError('choose one repeat(function) OR play(...)')
-    policy.append(fn)
-def play(actions, predictions=None, *, start=None, render=None):
-    if not payload['board']:
-        raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
-    if not isinstance(actions,(list,tuple)) or not actions or plan:
-        raise ValueError('need one nonempty play plan')
-    unverified = predictions is None
-    if unverified: predictions = ()
-    # A custom solver must map its own state back to observable IDs.
-    if start is not None or render is not None:
-        if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
-            raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
-        step, predictions, state = predictions, [], start
-        for a in actions:
-            state = step(state,a)
-            if state is None:
-                raise ValueError('unknown transition at move '+str(len(predictions)+1))
-            predictions.append(freeze(render(state)))
-    if callable(predictions) and isinstance(actions,(list,tuple)):
-        step, predictions, state = predictions, [], freeze(payload['board'])
-        for a in actions:
-            state = advance(step,state,tuple(a) if isinstance(a,list) else a)
-            if state is None:
-                emit('Your step returned None on visual IDs; check the input representation. Unsent:',actions[len(predictions):])
-                actions = actions[:len(predictions)]
-                if not actions: return
-                break
-            predictions.append(state)
-    if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
-        raise ValueError('play expects a list of actions and a list of predictions')
-    if len(predictions)>len(actions):
-        raise ValueError('more predictions than actions')
-    if unverified:
-        if len(actions)>8:
-            emit('Unpredicted sequence capped at 8. Unsent tail:',actions[8:])
-            actions = actions[:8]
-    elif len(predictions)<len(actions)-1:
-        emit('No further verified moves. Unsent tail:',actions[len(predictions)+1:])
-        actions = actions[:len(predictions)+1]
-    for i,a in enumerate(actions):
-        after = predictions[i] if i<len(predictions) else None
-        if not unverified and after is None and i+1<len(actions):
-            raise ValueError('missing intermediate prediction')
-        plan.append([a,after])
-objects = {int(k):v for k,v in payload['objects'].items()}
-for obj in objects.values():
-    obj['cells'] = [tuple(pos) for pos in obj['cells']]
-def changes(index=-1):
-    if not payload['history']: return []
-    _,before,after = payload['history'][index]
-    return [(x,y,t,after[y][x]) for y,r in enumerate(before) for x,t in enumerate(r) if t!=after[y][x]]
-moves = [tuple(a) if isinstance(a,list) else a for a in payload['moves']]
-def freeze(state):
-    if not isinstance(state,(tuple,list)) or not state or not all(
-        isinstance(r,(tuple,list)) and len(r)==len(state[0]) for r in state) or (
-        set(map(type,itertools.chain.from_iterable(state))) - {int}):
-        raise ValueError('expected rectangular board of integer visual IDs')
-    return tuple(map(tuple,state))
-
-def advance(transition,state,action):
-    predicted = transition(list(map(list,state)),action)
-    if predicted is None:
-        return None
-    predicted = freeze(predicted)
-    if len(predicted)!=len(state) or len(predicted[0])!=len(state[0]):
-        raise ValueError('transition changed board dimensions')
-    return predicted
-
-def check_history(transition):
-    errors = []
-    tested = 0
-    boundaries = {i for i,v in enumerate(payload.get('boundaries',[])) if v}
-    if boundaries:
-        emit('Skipped possible boundaries at history indices',sorted(boundaries))
-    for i,((cmd,before,after),a) in enumerate(zip(payload['history'],moves)):
-        if i in boundaries or a is None:
-            continue
-        tested += 1
-        try:
-            guess = advance(transition,before,a)
-            delta = [(x,y,guess[y][x] if guess else None,v) for y,r in enumerate(after)
-                     for x,v in enumerate(r) if not guess or guess[y][x]!=v][:5]
-            if delta:
-                errors.append((i,a,delta if guess else 'returned None on observed action'))
-        except Exception as exc:
-            errors.append((i,a,type(exc).__name__+': '+str(exc)[:120]))
-    emit('history checked',tested,'of',len(moves),'mismatches',len(errors),
-         'first (index,move,col/row/predicted/seen):',errors[:1] if tested else 'no evidence')
-    return errors
-
-def search(start,actions,transition,goal):
-    # Parent links avoid copying whole paths. Only play() or repeat() can submit a proposal.
-    start = freeze(start)
-    parent = {start:None}
-    queue = collections.deque([(start,0)])
-    fixed = None if callable(actions) else tuple(actions)
-    trials = 0
-    def stats():
-        emit('BFS: visited',len(parent),'tried',trials,'first action',str(first)[:80],
-             'root candidates',root,'new successors',children)
-    first, root, children = None, 0, 0
-    solved = goal(list(map(list,start)))
-    while queue:
-        state,depth = queue.popleft()
-        if solved:
-            path,boards = [],[]
-            while parent[state] is not None:
-                boards.append(list(map(list,state)))
-                state,a = parent[state]
-                path.append(a)
-            stats()
-            emit('search found',len(path),'moves')
-            return path[::-1],boards[::-1]
-        if depth>=MAX_PATH:
-            continue
-        for a in (actions(list(map(list,state))) if fixed is None else fixed):
-            if depth==0:
-                if not root: first = a
-                root += 1
-            trials += 1
-            if trials>48000 or len(parent)>=12000:
-                stats()
-                emit('Search budget reached; reduce branching. No impossibility proved.')
-                return None
-            if not (isinstance(a,str) or isinstance(a,(tuple,list)) and len(a) in (2,4) and
-                    all(type(v) is int and 0<=v<n for v,n in zip(a,(len(state[0]),len(state))*2))
-                    and (len(a)==2 or a[:2]!=a[2:])):
-                raise ValueError('use a cell, a drag with distinct endpoints, or a key name')
-            a = tuple(a) if isinstance(a,list) else a
-            nxt = advance(transition,state,a)
-            if nxt is not None and nxt not in parent:
-                if not depth: children += 1
-                parent[nxt] = state,a
-                if goal(list(map(list,nxt))):
-                    solved = True
-                    queue.appendleft((nxt,depth+1))
-                    break
-                queue.append((nxt,depth+1))
-    stats()
-    emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
-    return None
-
-ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
-          moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
-          board=payload['board'],history=payload['history'],play=play,repeat=repeat,
-          source=lambda name:payload['helpers'].get(name,'No such helper'))
-if 'sense' in payload:
-    meta = payload['sense']
-    sys.path.append(meta['packages'])
-    import numpy as _np
-    _math, _cv = math, None
-    exec(meta['api'])
-    shape = meta['shape']
-    view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
-    offset = w*h*3+view.nbytes
-    prev = None
-    if meta['prev']:
-        prev = _np.frombuffer(pixels,_np.int16,view.size,offset).reshape(shape)
-        offset += view.nbytes
-    mask = _np.frombuffer(pixels,bool,shape[0]*shape[1],offset=offset).reshape(shape[:2]) if meta['mask'] else None
-    player = Blob(*meta['player']) if meta['player'] else None
-    track = SimpleNamespace(view=view, t=meta['time'], shift=meta['shift'], tracks=meta['tracks'],
-                            me=lambda:player, static_mask=lambda:mask)
-    state = CtlState(view,prev,{},meta['time'],0,'',track)
-    def pixel(x,y):
-        return rgb(_clamp(x,0,999), _clamp(y,0,999))
-    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
-                             nearest=state.nearest, dist=state.dist, lead=state.lead,
-                             shift=state.shift, W=state.W, H=state.H, t=state.t)
-    # A snapshot alias only. Never import the evaluator or the real SDK.
-    planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
-    state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
-    ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
-    ns['s'].prev_img, ns['s'].dt = state.prev, meta['dt']
-    ns['np'] = api['np'] = api['numpy'] = _vision_np()
-    api['sdk'] = SimpleNamespace(s=ns['s'])
-    ns['find'] = state.find
-reserved = set(ns)
-def validate(tree):
-    for node in ast.walk(tree):
-        if isinstance(node,ast.Attribute) and not _public(node.attr):
-            raise ValueError('private or indirect attribute '+node.attr)
-        if isinstance(node,ast.Name) and node.id.startswith('__'):
-            raise ValueError('private name')
-        if isinstance(node,(ast.Import,ast.ImportFrom)) and any(a.name.startswith('_') or a.name=='*' for a in node.names):
-            raise ValueError('explicit public imports only')
-
-def standalone(fn,literals):
-    # Restrict what is replayed on future turns, not what may run in this call.
-    if fn.decorator_list or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
-        return False
-    fn.returns = None
-    for arg in ast.walk(fn.args):
-        if isinstance(arg,ast.arg):
-            arg.annotation = None
-    for defaults in (fn.args.defaults,fn.args.kw_defaults):
-        for i,arg in enumerate(defaults):
-            if arg is None: continue
-            if isinstance(arg,ast.Name) and arg.id in literals:
-                defaults[i] = literals[arg.id]
-            if (isinstance(arg,ast.Attribute) and isinstance(arg.value,ast.Name)
-                    and arg.value.id=='time' and arg.attr in ('monotonic','perf_counter')
-                    and ns.get('time') is api['time']):
-                continue
-            try: ast.literal_eval(defaults[i])
-            except (ValueError,TypeError): return False
-    return True
-def globals_used(code):
-    # Only executable global loads count, including nested functions and comprehensions.
-    names = set()
-    for op in dis.get_instructions(code):
-        if op.opname == 'LOAD_GLOBAL':
-            names.add(op.argval)
-        elif op.opname == 'LOAD_CONST' and isinstance(op.argval,type(code)):
-            names.update(globals_used(op.argval))
-    return names
-try:
-    old = {}
-    for key,source in payload['helpers'].items():
-        try:
-            tree = ast.parse(source)
-            validate(tree)
-            exec(compile(tree,'retained','exec'), ns)
-            old[key] = source
-        except Exception as exc:
-            emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
-    restored = {key:ns[key] for key in old}
-    text = payload['code']
-    tree = ast.parse(text)
-    validate(tree)
-    failure = None
-    try:
-        # Display a final value once, without replaying any side effects.
-        tail = tree.body.pop() if tree.body and isinstance(tree.body[-1],ast.Expr) else None
-        exec(compile(tree,'compute','exec'),ns)
-        if tail:
-            value = eval(compile(ast.Expression(tail.value),'compute','eval'),ns)
-            if value is not None: emit(value)
-    except Exception as exc:
-        failure = exc
-        plan.clear()
-        policy.clear()
-    if ObservedQueue.pops==1 and not plan and not policy:
-        emit('Only one deque pop overall. If no solution, check successors and action format.')
-    if 'result' in ns:
-        emit(ns['result'])
-    imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
-    saved = {}
-    literals = {}
-    for stmt in tree.body:
-        if isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
-            key = stmt.targets[0].id
-            try:
-                value = ast.literal_eval(stmt.value)
-                if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
-                    literals[key] = stmt.value
-            except (ValueError,TypeError):
-                # Keep small derived constants for repeat. Never capture observations
-                # or execute the original expression again on subsequent boards.
-                if not (policy and key.isupper() and key in ns and key not in reserved and key not in safe
-                        and (type(ns[key]) in (int,float) or
-                             (type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256))):
-                    continue
-                expr = compile(ast.Expression(stmt.value),'table','eval')
-                names = globals_used(expr) | {op.argval for op in dis.get_instructions(expr) if op.opname=='LOAD_NAME'}
-                if names - literals.keys() - {'range','len','tuple','list','dict'}:
-                    continue
-                try:
-                    value = repr(ns[key])
-                    if len(value)<=2048 and ast.literal_eval(value)==ns[key]:
-                        literals[key] = ast.parse(value,mode='eval').body
-                except (SyntaxError,ValueError,TypeError,RecursionError):
-                    pass
-    for fn in tree.body:
-        if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
-            continue
-        if failure and (fn.name in old or getattr(ns[fn.name],'__code__',None) is None
-                        or ns[fn.name].__code__.co_firstlineno != fn.lineno):
-            continue
-        if fn.name in safe or fn.name in reserved or len(fn.name)>48:
-            emit('Not retained: reserved or long name',fn.name)
-            continue
-        if not standalone(fn,literals):
-            emit('Ran this turn only:',fn.name)
-            continue
-        used = globals_used(compile(ast.unparse(fn),'fn','exec'))
-        # Bind only referenced constant literals, never a board or a computed plan.
-        for key in sorted(used & literals.keys()):
-            if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
-                fn.args.kwonlyargs.append(ast.arg(arg=key))
-                fn.args.kw_defaults.append(literals[key])
-        used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
-        deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
-        source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
-        saved[fn.name] = source
-    library = {**old,**saved}
-    while True:
-        invalid, links = {}, {}
-        for name,src in library.items():
-            code = compile(src,'fn','exec')
-            local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
-            required = globals_used(code)-local-safe.keys()-reserved
-            links[name] = required & library.keys()
-            missing = required-library.keys()
-            if missing:
-                invalid[name] = sorted(missing)
-        if not invalid: break
-        for name,missing in invalid.items():
-            if name in old and library[name]!=old[name]:
-                library[name] = old[name]
-                emit('Keeping prior definition of',name)
-            else:
-                del library[name]
-            emit('Not retained:',name,'pass as arguments:',missing)
-    if len(library)>16 or sum(map(len,library.values()))>49152:
-        # Pack complete dependency groups. Keep execution order and bound cyclic graphs.
-        keep = set()
-        roots = [k for k in library if policy and ns.get(k) is policy[0]]
-        for root in roots + list(reversed(saved)) + list(reversed(library)):
-            if root in keep or root not in library:
-                continue
-            group, stack = set(), [root]
-            while stack and len(keep)+len(group)<=16:
-                key = stack.pop()
-                if key not in keep and key not in group:
-                    group.add(key)
-                    stack.extend(links[key])
-            if len(keep)+len(group)<=16 and sum(len(library[k]) for k in keep|group)<=49152:
-                keep.update(group)
-        emit('Helper budget (16 defs/49152 chars), not retained:', ', '.join(k for k in library if k not in keep)[:180])
-        library = {k:v for k,v in library.items() if k in keep}
-    name = None
-    if failure is not None: raise failure
-    extra = []
-    if 'scratch' in payload:
-        scratch = repr(ns['mem'])
-        try:
-            if (type(ns['mem']) is not dict or len(scratch.encode())>32768
-                    or ast.literal_eval(scratch)!=ns['mem']):
-                raise ValueError()
-        except (ValueError,TypeError,SyntaxError,RecursionError):
-            raise ValueError('mem must be a literal dict <=32 KiB. Previous mem kept. Reduce data and retry.')
-        extra = [scratch]
-    if policy:
-        name = next((n for n in library if ns.get(n) is policy[0]),None)
-        if plan or not name or (name in saved and library.get(name)!=saved[name]):
-            raise ValueError('repeat needs a retained function and no separate play. '+output[-220:])
-        # A rejected redefinition must never silently dispatch the previous callable.
-        pending, checked = [name], set()
-        while pending:
-            key = pending.pop()
-            if key in checked: continue
-            checked.add(key)
-            if (library[key]!=saved[key] if key in saved else ns.get(key) is not restored.get(key)):
-                raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
-            pending.extend(links[key])
-        # Use the same retained definitions on the first and all subsequent boards.
-        env = {k:ns[k] for k in reserved}
-        for src in library.values():
-            exec(compile(src,'retained','exec'),env)
-        # Keep only bounded literal data. The parent never evaluates worker state.
-        def snapshot(fn):
-            args = {i:v for i,v in enumerate(fn.__defaults__ or ()) if v is not time.monotonic and v is not time.perf_counter}
-            kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if v is not time.monotonic and v is not time.perf_counter}
-            return args,kwargs,vars(fn)
-        if payload.get('memory'):
-            data,states = ast.literal_eval(payload['memory'])
-            env['mem'].update(data)
-            for key,(args,kwargs,attrs) in states.items():
-                fn = env[key]
-                if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
-                if kwargs: fn.__kwdefaults__.update(kwargs)
-                vars(fn).update(attrs)
-        action = env[name]([row[:] for row in payload['board']])
-        if action is not None or plan:
-            states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
-            memory = repr((env['mem'],states))
-            if len(memory)>32768:
-                raise ValueError('repeat memory exceeds 32K characters')
-            try:
-                if ast.literal_eval(memory)!=(env['mem'],states): raise ValueError()
-            except (SyntaxError,ValueError,TypeError,RecursionError):
-                raise ValueError('repeat memory needs small acyclic literal data')
-        if action is not None:
-            play([action])
-        if len(plan)>1:
-            raise ValueError('repeat permits one move per settled board')
-        if not plan:
-            emit('Policy returned None; hand back to Coach.')
-    size = 0
-    for i,item in enumerate(plan):
-        size += len(json.dumps(item))+2
-        if size>65536:
-            if not i: raise ValueError('first prediction exceeds plan byte budget')
-            output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
-            del plan[i:]
-            break
-    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
-except Exception as exc:
-    frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
-    where = ' -> '.join(f'{f.filename} L{f.lineno} {f.name}' for f in frames[-3:])
-    line = frames[-1].lineno if frames else getattr(exc,'lineno',None)
-    lines = text.splitlines() if not frames or frames[-1].filename=='compute' else []
-    stmt = lines[line-1].strip()[:160] if line and 0<line<=len(lines) else ''
-    detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
-    if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
-        detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
-    if output: detail += '\nBefore exception:\n'+output[-1800:]
-    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
-'''
 
 
 def _compute_request(out):
@@ -868,16 +355,6 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             # NumPy loads only in snapshot workers. Count import time against the
             # Coach deadline, not the model's short computation window.
             wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
-            if not hasattr(_compute,'sense_api'):
-                # The evaluation loader may execute the agent without registering
-                # its module. Extract these definitions once from the agent file.
-                src = Path(__file__).read_text(encoding='utf-8-sig')
-                lines = src.splitlines(keepends=True)
-                names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState',
-                         'ctl_motion_mask', 'lead', '_clamp', '_near_rgb', '_vision_np', '_readonly', '_rgb_plane'}
-                _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n' + '\n'.join(
-                    ''.join(lines[n.lineno-1:n.end_lineno]) for n in _ast.parse(src).body
-                    if isinstance(n, (_ast.FunctionDef, _ast.ClassDef)) and n.name in names)
             snap = getattr(convo,'sense',None)
             view = ctl_view(frame)
             if snap and not _np.array_equal(snap.view,view):
@@ -885,7 +362,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             mask = snap.mask if snap else None
             prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
             player = snap.me() if snap else None
-            data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
+            data['sense'] = dict(packages=os.path.dirname(os.path.dirname(_np.__file__)),
                                  shape=view.shape, mask=mask is not None, prev=prior is not None,
                                  dt=snap.dt if prior is not None else 0.,
                                  time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
@@ -897,7 +374,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             if prior is not None:
                 extra += _rgb_plane(prior,snap).tobytes()
     try:
-        run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
+        run = subprocess.run([sys.executable,'-I','-S','-B',str(Path(vision.__file__).with_name('worker.py'))],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
               env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
               timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -1544,11 +1021,18 @@ import sys as _sys
 import time as _time
 
 import numpy as _np
-from PIL import Image as _Image
+from player import vision
+from player.vision import (
+    Blob, CTL_CELL, CTL_SHIFT_MIN, CTL_TOL, CtlState, _blob_order, _blob_stats, _clamp,
+    _near_rgb, _readonly, _rgb_plane, _vision_np, ctl_blobs, ctl_motion_mask, lead,
+)
+from player.tracking import (
+    CTL_ME_EV, CTL_ME_N, CTL_ME_R, CTL_SIDE, CTL_STATIC_S, CTL_STILL_PX, CTL_TRACK_R, CtlTracker,
+    _DIRS, _LIVE_DECODE, _TrialView, _WIN, _cv, _gray, _history_image, _key_events, _live_frame,
+    _prepare_live, _reduce_pixels, _responses, _sprite, _worldly, ctl_keys_dir, ctl_palette,
+    ctl_scene_shift, ctl_still, ctl_view, update_motion,
+)
 
-CTL_SIDE = 256          # long side (px) of the controller's view of the game area; coordinates are on the 0-999 grid
-CTL_CELL = 4            # blobs: pixels within one 4 px cell of each other belong to one blob
-CTL_TOL = 30            # default colour tolerance (largest |difference| over R, G, B)
 CTL_MAX_S = 75.0        # a controller runs at most this long (game time) without the coach renewing it
 CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dropped
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
@@ -1556,14 +1040,7 @@ CTL_MAX_LINES = 120000  # lines of controller code one call may execute
 CTL_RESEND_S = 1.0      # an unchanged command is re-sent after this long (open-ended holds last 1.6 s)
 CTL_SRC_MAX = 49152      # longest controller source accepted (characters, without comment lines)
 CTL_STILL = 8           # calls (0.2 s each) without a changed pixel in the game area before handing back
-CTL_STILL_PX = 4        # fewer changed pixels (|diff| > CTL_TOL) than this between two calls = no change
 CTL_TRACE = 50          # recent calls summarised for the coach (what each query found, what was sent)
-CTL_STATIC_S = 5.0      # pixels unchanged this long are static (HUD text, labels, walls): blob.static
-CTL_TRACK_R = 120       # largest move (0-999 grid) of one object between two observations that is still tracked
-CTL_ME_N = 10           # unambiguous observations of an object before it can be called the player
-CTL_ME_EV = 3           # ... over which the movement keys changed at least this many times
-CTL_ME_R = 0.75         # correlation of its motion (relative to the scene) with the movement keys
-CTL_SHIFT_MIN = 0.12    # phase-correlation peak below which the scene's shift is unknown (no evidence then)
 
 _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'abs', 'min', 'max', 'len', 'range', 'sorted', 'enumerate', 'zip', 'int', 'float', 'round', 'sum', 'any', 'all',
@@ -1623,777 +1100,11 @@ def _make_point(x, y, w=1, h=1):
     return Blob(ix, iy, iw, ih, 1, ix, iy, ix + iw - 1, iy + ih - 1)
 
 
-class Blob:
-    """A connected patch of pixels; x, y = centre, w, h = size, x0..y1 = box, all on the 0-999 grid; n = pixels."""
-    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill')
-
-    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None):
-        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n
-        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
-        self.r, self.g, self.b = r, g, b                # mean colour
-        self.static = static                            # unchanged for CTL_STATIC_S (HUD, text, walls)
-        self.fill = fill                                # fraction of pixel bounding box occupied
-
-    @property
-    def rgb(self):
-        return (self.r, self.g, self.b)
-
-    def __repr__(self):
-        return f'({self.x},{self.y} {self.w}x{self.h}{" static" if self.static else ""})'
-
-    # controllers written for (x, y) tuples work too: p[0], p[1] (p[2], p[3] = w, h), x, y = p, p['x']
-    def __getitem__(self, k):
-        if isinstance(k, str):
-            if k not in Blob.__slots__ and k != 'rgb':
-                raise KeyError(k)
-            return getattr(self, k)
-        return (self.x, self.y, self.w, self.h)[k]
-
-    def __iter__(self):
-        return iter((self.x, self.y))
-
-
-try:
-    import cv2 as _cv
-except ImportError:
-    _cv = None
-
-
-def ctl_view(frame, fbox=None):
-    """Keep the most distinct RGB pixel per block, with bounded scratch temporaries."""
-    im = frame.crop(fbox) if fbox else frame
-    pixels = _np.asarray(im if im.mode=='RGB' else im.convert('RGB'))
-    return _reduce_pixels(pixels)
-
-
-def _reduce_pixels(pixels):
-    h, w, _ = pixels.shape
-    k = max(1, min(h, w, -(-max(w, h) // CTL_SIDE)))
-    if k == 1:
-        return pixels.astype(_np.int16)
-    H2, W2 = (h // k) * k, (w // k) * k
-    pixels = pixels[:H2, :W2]
-    sample = pixels[::2 * k, ::2 * k].reshape(-1, 3).astype(_np.int16)
-    q = sample >> 4
-    code = (q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2]
-    bg = sample[code == _np.bincount(code).argmax()].mean(0).astype(_np.int16)
-    if _cv is not None:
-        # Exact L-infinity distance on bytes, with the same row-major tie-break.
-        r,g,b = _cv.split(_cv.absdiff(pixels, tuple(map(int,bg))))
-        distance = _cv.max(_cv.max(r,g),b)
-    else:
-        distance = _np.empty((H2, W2), dtype=_np.int16)
-        scratch = _np.empty_like(distance)
-        _np.subtract(pixels[..., 0], bg[0], dtype=_np.int16, out=distance)
-        _np.abs(distance, out=distance)
-        for channel in (1, 2):
-            _np.subtract(pixels[..., channel], bg[channel], dtype=_np.int16, out=scratch)
-            _np.abs(scratch, out=scratch)
-            _np.maximum(distance, scratch, out=distance)
-    blocks = distance.reshape(H2 // k, k, W2 // k, k).transpose(0, 2, 1, 3).reshape(H2 // k, W2 // k, k * k)
-    peak = (_cv.reduceArgMax(blocks.reshape(-1, k*k), axis=1).reshape(blocks.shape[:2])
-            if hasattr(_cv, 'reduceArgMax') else blocks.argmax(-1))
-    by, bx = _np.divmod(peak, k)
-    yy = _np.arange(H2 // k)[:, None] * k + by
-    xx = _np.arange(W2 // k)[None, :] * k + bx
-    return pixels[yy, xx].astype(_np.int16)
-
-
-def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, labeler=None):
-    """Blobs of a boolean (h, w) mask, largest first (8-connected 4 px cells, so fragments within a cell join);
-    with img (h, w, 3) each blob also gets its mean colour; with static (h, w) bool, blob.static = at least 90% of
-    its pixels are static."""
-    h, w = mask.shape
-    C = cell
-    # Work on hits only. Preserve cell traversal and the tie-break of equal blobs.
-    yb, xb = _np.nonzero(mask)
-    if not len(yb):
-        return []
-    cm = _np.zeros((-(-h // C), -(-w // C)), bool)
-    rows, cols = yb // C, xb // C
-    cm[rows,cols] = True
-    if labeler is not None:
-        count, lab = labeler(cm.view(_np.uint8))
-        n = count-1
-    else:
-        ys,xs = _np.nonzero(cm)
-        on = set(zip(ys.tolist(), xs.tolist()))
-        lab = _np.zeros(cm.shape, _np.int32)
-        n = 0
-        for cell in list(on):
-            if cell not in on:
-                continue
-            n += 1
-            on.discard(cell)
-            stack = [cell]
-            while stack:
-                cy, cx = stack.pop()
-                lab[cy, cx] = n
-                for nb in ((cy - 1, cx - 1), (cy - 1, cx), (cy - 1, cx + 1), (cy, cx - 1), (cy, cx + 1),
-                           (cy + 1, cx - 1), (cy + 1, cx), (cy + 1, cx + 1)):
-                    if nb in on:
-                        on.discard(nb)
-                        stack.append(nb)
-    lb = lab[rows,cols]
-    cnt = _np.bincount(lb, minlength=n + 1)
-    order = _blob_order(cnt,cm,lab,limit,min_n,labeler is not None)
-    return _blob_stats(h,w,lb,xb,yb,cnt,order,img,static)
-
-
-def _blob_order(cnt,cm,lab,limit,min_n,unordered,ids=None):
-    if ids is None:
-        ids = _np.flatnonzero(cnt[1:] >= min_n)+1
-    if unordered and ids.size>1:
-        # Recover the original first-visited rank only when a returned tie depends on it.
-        sizes = _np.sort(cnt[ids])[::-1][:limit+1]
-        if _np.any(sizes[1:]==sizes[:-1]):
-            ys,xs = _np.nonzero(cm)
-            on = set(zip(ys.tolist(), xs.tolist()))
-            ids = _np.asarray([i for i in dict.fromkeys(lab[pos] for pos in on) if cnt[i]>=min_n])
-    order = ids[_np.argsort(-cnt[ids],kind='stable')[:limit]].tolist()
-    return order
-
-
-def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
-    n = len(cnt)-1
-    if not order:
-        return []
-    sx = _np.bincount(lb, weights=xb, minlength=n + 1)
-    sy = _np.bincount(lb, weights=yb, minlength=n + 1)
-    x0 = _np.full(n + 1, w)
-    y0 = _np.full(n + 1, h)
-    x1 = _np.zeros(n + 1, int)
-    y1 = _np.zeros(n + 1, int)
-    _np.minimum.at(x0, lb, xb)
-    _np.minimum.at(y0, lb, yb)
-    _np.maximum.at(x1, lb, xb)
-    _np.maximum.at(y1, lb, yb)
-    if img is not None and img.shape[:2] == (h, w):
-        px = img[yb,xb]
-        col = [_np.bincount(lb, weights=px[:, j], minlength=n + 1) for j in range(3)]
-    else:
-        col = None
-    stc = (_np.bincount(lb, weights=static[yb,xb].astype(_np.float64), minlength=n + 1)
-           if static is not None and static.shape == (h, w) else None)
-    gx, gy = 1000.0 / w, 1000.0 / h
-    out = []
-    if len(order)>12:
-        # Avoid hundreds of scalar operations on NumPy objects for busy, multicolour scenes.
-        cnt,sx,sy,x0,y0,x1,y1 = (a.tolist() for a in (cnt,sx,sy,x0,y0,x1,y1))
-        if col is not None:
-            col = [a.tolist() for a in col]
-        if stc is not None:
-            stc = stc.tolist()
-    for i in order:
-        c = cnt[i]
-        rgb = (int(col[0][i] / c), int(col[1][i] / c), int(col[2][i] / c)) if col is not None else (0, 0, 0)
-        out.append(Blob(int((sx[i] / c + 0.5) * gx), int((sy[i] / c + 0.5) * gy),
-                        max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
-                        int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,
-                        *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
-                        fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
-    return out
-
-
-def ctl_still(cur, prev):
-    """True when (almost) no pixel of the game area changed between two controller views."""
-    if cur is None or prev is None or cur.shape != prev.shape:
-        return False
-    return int((_np.abs(cur - prev).max(-1) > CTL_TOL).sum()) < CTL_STILL_PX
-
-
-_DIRS = {'a': (-1, 0), 'arrowleft': (-1, 0), 'left': (-1, 0), 'd': (1, 0), 'arrowright': (1, 0), 'right': (1, 0),
-         'w': (0, -1), 'arrowup': (0, -1), 'up': (0, -1), 's': (0, 1), 'arrowdown': (0, 1), 'down': (0, 1)}
-
-
-def ctl_keys_dir(cmd):
-    """Unit direction (x, y on the 0-999 grid, y down) of the movement keys in a command line, or None:
-    'hold d+w+Mouse 500 500' -> (0.71, -0.71); opposite keys cancel; no movement keys -> None."""
-    if not cmd:
-        return None
-    dirs = {_DIRS[t] for t in _re.split(r'[\s;+,]+', str(cmd).lower()) if t in _DIRS}
-    ux, uy = sum(d[0] for d in dirs), sum(d[1] for d in dirs)
-    if ux == 0 and uy == 0:
-        return None
-    m = _math.hypot(ux, uy)
-    return (ux / m, uy / m)
-
-
-def _near_rgb(a, b, tol=48):
-    return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2])) <= tol
-
-
-def _gray(v):
-    return v[..., 0] * 0.299 + v[..., 1] * 0.587 + v[..., 2] * 0.114
-
-
-_WIN = {}
-
-
-def ctl_scene_shift(prev, cur, static=None):
-    """(dx, dy, strength): how far (px) the scene as a whole moved from prev to cur, i.e. the camera scrolling.
-    Candidate shifts are the top peaks of a phase correlation (static pixels, the HUD, left out); the one kept is
-    the shift that explains most of the change between the two views, and only if it explains most of it and a
-    sizeable part of the view (a few sprites moving together do not make a scroll).
-    (0, 0, 1.0) = the scene did not scroll; strength 0 = unknown (a flash, a fade, a new screen)."""
-    if prev is None or cur is None or prev.shape != cur.shape:
-        return 0, 0, 0.0
-    h, w = cur.shape[:2]
-    area = h * w
-    live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static
-    def changes(a,b):
-        d = _np.abs(a-b)
-        return (d[:,:,0]>CTL_TOL) | (d[:,:,1]>CTL_TOL) | (d[:,:,2]>CTL_TOL)
-    changed = changes(cur,prev) & live
-    c0 = int(changed.sum())
-    if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll
-        return 0, 0, 1.0
-    big = 0.0 if c0 >= 0.25 * area else 1.0       # a large unexplained change = unknown
-    a, b = _gray(prev).astype(_np.float32), _gray(cur).astype(_np.float32)
-    if not live.all():
-        a[~live] = a[live].mean()
-        b[~live] = b[live].mean()
-    win = _WIN.get((h, w))
-    if win is None:
-        win = _WIN[(h, w)] = _np.outer(_np.hanning(h), _np.hanning(w)).astype(_np.float32)
-    F = _np.fft.rfft2((a - a.mean()) * win)
-    G = _np.fft.rfft2((b - b.mean()) * win)
-    R = G * _np.conj(F)
-    R /= _np.abs(R) + 1e-9
-    r = _np.fft.irfft2(R, s=(h, w))
-    r[0, 0] = -1.0                                 # no shift is the default, not a candidate
-    best = None
-    for i in _np.argpartition(r.ravel(), -5)[-5:]:
-        dy, dx = divmod(int(i), w)
-        dy, dx = (dy - h if dy > h // 2 else dy), (dx - w if dx > w // 2 else dx)
-        if abs(dx) >= w // 3 or abs(dy) >= h // 3:
-            continue
-        ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))
-        ys0, xs0 = slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))
-        c, m = cur[ys, xs], live[ys, xs]
-        cg = int((changes(c,prev[ys0,xs0]) & m).sum())
-        cz = int(changed[ys,xs].sum())
-        if cg <= 0.5 * cz and cz - cg >= 0.03 * area and (best is None or cz - cg > best[0]):
-            best = (cz - cg, dx, dy, 1.0 - cg / max(1, cz))
-    if best is None:
-        return 0, 0, big
-    return best[1], best[2], best[3]
-
-
-def _key_events(h):
-    """How many times the held keys changed over a track's history."""
-    return sum(1 for p, q in zip(h, list(h)[1:]) if (p[0], p[1]) != (q[0], q[1]))
-
-
-def _responses(h):
-    """How many key changes the track answered by moving along the new keys (in that observation or the next):
-    a correlation can rest on one lucky sample, this counts separate answers."""
-    h = list(h)
-    n = 0
-    for i in range(1, len(h)):
-        ux, uy = h[i][0], h[i][1]
-        if (ux, uy) == (h[i - 1][0], h[i - 1][1]) or (ux, uy) == (0.0, 0.0):
-            continue
-        # a move along the new keys: at least 3 units their way, and more their way than across them (terrain
-        # whose outline shifts as it scrolls in can wobble the keys' way by chance while it mostly moves across)
-        if any(h[j][2] * ux + h[j][3] * uy >= max(3.0, abs(h[j][2] * uy - h[j][3] * ux))
-               for j in (i, i + 1) if j < len(h) and (h[j][0], h[j][1]) == (ux, uy)):
-            n += 1
-    return n
-
-
-def _sprite(b):
-    """Shaped like a sprite: bars and lines are not, nor are chunks of ground or sky."""
-    return max(b.w, b.h) <= 3.5 * min(b.w, b.h) and max(b.w, b.h) <= 180
-
-
-def _worldly(h):
-    """Most of a track's own moves were made by distant objects too: it is part of the world."""
-    mov = [s for s in h if abs(s[2]) + abs(s[3]) >= 3]
-    shr = sum(1 for s in mov if len(s) > 6 and s[6])
-    return shr >= 3 and shr >= 0.4 * len(mov)
-
-
-class CtlTracker:
-    """Follows the objects of the game area from observation to observation (whoever plays, actor or controller)
-    and finds the player: the object whose motion follows the movement keys, i.e. changes when they change (it
-    stops, turns, starts with them). Motion is measured relative to the scene, whose own shift (the camera
-    scrolling) is found by phase correlation, so scrolling ground does not count as moving; objects that drift, fly
-    in formation or fall like rain move the same whatever the keys do and are not taken for the player. The keys
-    must have changed CTL_ME_EV times while the object was followed (chance agreement over fewer changes is
-    common), else me() is None. When the scene scrolls against the keys the camera follows the player, who then
-    keeps its place on screen like the HUD and parallax layers do: me() is None and describe() says so.
-    Pixels unchanged for CTL_STATIC_S are static (HUD text, labels, walls).
-    Objects = blobs of each colour (8 levels per channel) that is neither the background nor a large area."""
-
-    def __init__(self):
-        self.prior = None                          # (rgb, pixels) of the last player, kept across scene changes
-        self.reset()
-
-    def reset(self):
-        self.view = self.prev = None
-        self.dt = 0.
-        self.changed_t = None
-        self.tracks = []
-        self.t = 0.0
-        self.moves = 0                             # observations with movement keys held since the reset
-        self.u_prev = (0.0, 0.0)
-        self.shift = (0.0, 0.0, 0.0)               # scene shift of the last observation (grid units) and strength
-        self.ghist = _collections.deque(maxlen=40)  # (keys, -scene shift) samples: does the camera follow?
-        self.follow = False
-        self.follow_known = False                  # enough key changes seen to tell whether the camera follows
-        self.me_ref = None                         # the player's track, kept while it lives
-        self._me = (None, None)                    # (t, me_track() result) cache
-
-    def static_mask(self):
-        if self.changed_t is None:
-            return None
-        return (self.t - self.changed_t) >= CTL_STATIC_S
-
-    def update(self, view, t, cmd=None, scene_change=False):
-        """view: ctl_view() of this observation; cmd: the command line whose inputs were held during the interval
-        that just ended (None when none or expired); scene_change: drop the tracks (the prior colour stays)."""
-        if view is None:
-            return
-        if self.view is not None and view.shape != self.view.shape:
-            self.reset()
-        static = self.static_mask()
-        self.dt = float(t)-self.t if self.view is not None and t>self.t and not scene_change else 0.
-        self.prev, self.view, self.t = self.view if self.dt else None, view, float(t)
-        if self.changed_t is None:
-            self.changed_t = _np.full(view.shape[:2], self.t, _np.float32)
-        elif self.prev is not None:
-            self.changed_t[ctl_motion_mask(view,self.prev,CTL_TOL)] = self.t
-        if scene_change:
-            self.tracks = []
-            self.ghist.clear()
-            self.follow = self.follow_known = False
-        self.last_cmd, self.last_scene = cmd, bool(scene_change)   # (for recordings)
-        u = ctl_keys_dir(cmd) or (0.0, 0.0)
-        self.moves += u != (0.0, 0.0)
-        h, w = view.shape[:2]
-        if self.prev is not None and not scene_change:
-            # Static from the previous sample is frozen. Objects use the updated mask.
-            shift = _LIVE_DECODE.submit(ctl_scene_shift,self.prev,view,static)
-            objects = self._objects(view)
-            dx, dy, pk = shift.result()
-            self.shift = (dx * 1000.0 / w, dy * 1000.0 / h, pk)
-        else:
-            self.shift = (0.0, 0.0, 0.0)
-            objects = self._objects(view)
-        gx, gy, pk = self.shift
-        if pk >= CTL_SHIFT_MIN:
-            self.ghist.append((u[0], u[1], -gx, -gy, self.u_prev[0], self.u_prev[1]))
-            if len(self.ghist) >= 10 and _key_events(self.ghist) >= CTL_ME_EV:
-                r, gain = self._fit(self.ghist)
-                # (hysteresis: once the camera is seen to follow, a few quiet observations do not undo it)
-                self.follow = (r >= 0.6 and gain >= 2.0) or (self.follow and r >= 0.35)
-                self.follow_known = True
-        self._match(objects, u)
-        self.u_prev = u
-
-    def _objects(self, view):
-        h, w, _ = view.shape
-        q = (view >> 5).astype(_np.int32)
-        code = (q[..., 0] << 6) | (q[..., 1] << 3) | q[..., 2]
-        counts = _np.bincount(code.ravel(), minlength=512)
-        total = float(h * w)
-        order = _np.argsort(-counts, kind='stable')
-        out, static = [], self.static_mask()
-        colors = [c for c in order[:24] if 3<=counts[c]<=.2*total]
-        if not colors:
-            return []
-        if _cv is None:
-            groups = (ctl_blobs(code==c,limit=12,min_n=2,img=view,static=static) for c in colors)
-        else:
-            # Pack disjoint cell maps side by side with a blank separator. One
-            # connected-component pass, still ranked independently per colour.
-            rank = _np.full(512,-1,_np.int32)
-            rank[colors] = _np.arange(len(colors))
-            group = rank[code]
-            y,x = _np.nonzero(group>=0)
-            width = -(-w//CTL_CELL)+1
-            cm = _np.zeros((-(-h//CTL_CELL),len(colors)*width),_np.uint8)
-            rows,cols = y//CTL_CELL, x//CTL_CELL+group[y,x]*width
-            cm[rows,cols] = 1
-            n,lab = _cv.connectedComponents(cm)
-            labels = lab[rows,cols]
-            cnt = _np.bincount(labels,minlength=n)
-            by_color = [[] for _ in colors]
-            # One representative column per component identifies the colour.
-            owner = _np.empty(n,_np.int32)
-            owner[labels] = group[y,x]
-            for label in (_np.flatnonzero(cnt[1:]>=2)+1).tolist():
-                by_color[owner[label]].append(label)
-            selected,ends = [],[0]
-            for r,ids in enumerate(by_color):
-                if ids:
-                    sl = slice(r*width,(r+1)*width-1)
-                    selected.extend(_blob_order(cnt,cm[:,sl],lab[:,sl],12,2,True,_np.asarray(ids)))
-                ends.append(len(selected))
-            blobs = _blob_stats(h,w,labels,x,y,cnt,selected,view,static)
-            groups = (blobs[a:b] for a,b in zip(ends,ends[1:]))
-        for group_blobs in groups:
-            out.extend(b for b in group_blobs if b.n <= 0.04*total and b.w<=300 and b.h<=300)
-            if len(out)>=80:
-                break
-        return out
-
-    def _match(self, objs, u):
-        t, cand = self.t, {}
-        gx, gy, pk = self.shift
-        known_shift = pk >= CTL_SHIFT_MIN
-        if objs and self.tracks:
-            # Conservative axis and size bounds; the original scalar distance decides ties.
-            ox,oy,on,orr,og,ob = _np.asarray([(r['x'],r['y'],r['n'],*r['rgb']) for r in self.tracks],_np.int32).T[:,:,None]
-            x,y,n,red,green,blue = _np.asarray([(b.x,b.y,b.n,*b.rgb) for b in objs],_np.int32).T
-            mask = (n*2>=on)&(n<=on*2)
-            dx,dy = x-ox,y-oy
-            near = (_np.abs(dx)<=CTL_TRACK_R)&(_np.abs(dy)<=CTL_TRACK_R)
-            if known_shift:
-                near |= (_np.abs(dx-gx)<=CTL_TRACK_R)&(_np.abs(dy-gy)<=CTL_TRACK_R)
-            mask &= near & (_np.abs(red-orr)<=48)&(_np.abs(green-og)<=48)&(_np.abs(blue-ob)<=48)
-            ii,jj = _np.nonzero(mask)
-            for i,j in zip(ii.tolist(),jj.tolist()):
-                tr,b = self.tracks[i],objs[j]
-                d = _math.hypot(b.x-tr['x'],b.y-tr['y'])
-                if known_shift:
-                    d = min(d,_math.hypot(b.x-tr['x']-gx,b.y-tr['y']-gy))
-                if d <= CTL_TRACK_R:
-                    cand.setdefault(i,[]).append((d,j))
-        pairs = []
-        for i, lst in cand.items():
-            lst.sort()
-            pairs.extend((d, i, j) for d, j in lst)
-        pairs.sort()
-        ti, oj = set(), set()
-        matched = []
-        for d, i, j in pairs:
-            if i in ti or j in oj:
-                continue
-            ti.add(i)
-            oj.add(j)
-            lst = cand[i]
-            # a look-alike nearly as close (textures, formations): the match may be wrong, so it is no evidence
-            amb = len(lst) > 1 and lst[1][0] < max(1.5 * lst[0][0], lst[0][0] + 15)
-            matched.append((self.tracks[i], objs[j], amb))
-        # this observation's raw moves: a move that objects far away made too is the world's (a scroll too faint
-        # to measure, e.g. a dark scene, or a formation), not one object's own
-        mv = [(b.x, b.y, b.x - tr['x'], b.y - tr['y'], max(b.w, b.h)) for tr, b, amb in matched if not b.static]
-        mv = _np.array(mv, _np.float32).reshape(-1, 5)
-        for tr, b, amb in matched:
-            if not amb and known_shift:
-                dx, dy = b.x - tr['x'], b.y - tr['y']
-                rx, ry = dx - gx, dy - gy          # its own move, the scene's taken out
-                shared = False
-                m = _math.hypot(dx, dy)
-                if m >= 4 and len(mv) > 2:
-                    far = _np.hypot(mv[:, 0] - b.x, mv[:, 1] - b.y) > _np.maximum(120.0, 0.75 * (mv[:, 4] + max(b.w, b.h)))
-                    same = _np.hypot(mv[:, 2] - dx, mv[:, 3] - dy) <= max(5.0, 0.25 * m)
-                    shared = int((far & same).sum()) >= 2
-                tr['hist'].append((u[0], u[1], rx, ry, self.u_prev[0], self.u_prev[1], shared))
-                if u != (0.0, 0.0) and rx * u[0] + ry * u[1] >= 3:
-                    tr['mt'] = t                   # last time it moved along the keys
-            update_motion(tr, b, t, amb)
-            tr.update(x=b.x, y=b.y, n=b.n, rgb=b.rgb, blob=b, seen=t)
-        pr = self.prior
-        for j, b in enumerate(objs):
-            if j in oj:
-                continue
-            known = pr is not None and _near_rgb(b.rgb, pr[0]) and 0.5 <= b.n / max(1, pr[1]) <= 2.0
-            self.tracks.append({'x': b.x, 'y': b.y, 'n': b.n, 'rgb': b.rgb, 'blob': b, 'seen': t, 'known': known,
-                                'hist': _collections.deque(maxlen=24), 'mt': -1e9})
-        self.tracks = [tr for tr in self.tracks if t - tr['seen'] <= 1.0][-150:]
-
-    @staticmethod
-    def _fit(h):
-        """(correlation, gain) of a track's moves with the held keys over its history, best of lag 0 and lag 1
-        (the keys of this interval or of the one before); keys that never changed give (0, 0)."""
-        n = len(h)
-        best = (0.0, 0.0)
-        for k in (0, 4):
-            mux = sum(s[k] for s in h) / n
-            muy = sum(s[k + 1] for s in h) / n
-            mdx = sum(s[2] for s in h) / n
-            mdy = sum(s[3] for s in h) / n
-            cov = vu = vd = 0.0
-            for s in h:
-                ax, ay, bx, by = s[k] - mux, s[k + 1] - muy, s[2] - mdx, s[3] - mdy
-                cov += ax * bx + ay * by
-                vu += ax * ax + ay * ay
-                vd += bx * bx + by * by
-            if vu < 0.5 or vd < 1e-6:
-                continue
-            r = cov / _math.sqrt(vu * vd)
-            if r > best[0]:
-                best = (r, cov / vu)
-        return best
-
-    def me_track(self):
-        """The player's track (its 'blob' is in this observation), or None."""
-        if self._me[0] == self.t:
-            return self._me[1]
-        best = None
-        scrolls = sum(1 for g in self.ghist if g[2] or g[3])
-        if not self.follow and (self.follow_known or scrolls < 2):
-            # (while the scene scrolls and it is not yet clear whether the camera follows the player, wait)
-            # when the camera follows the player, everything fixed on screen (HUD, sky, parallax layers, the
-            # player) moves against the scene alike, so the player cannot be told apart by its motion: None
-            cands = []
-            for tr in self.tracks:
-                h, kn, b = tr['hist'], tr['known'], tr['blob']
-                tr['r'] = 0.0
-                if (tr['seen'] != self.t or b.static or len(h) < (4 if kn else CTL_ME_N)
-                        or _key_events(h) < (1 if kn else CTL_ME_EV) or _responses(h) < (1 if kn else 2)
-                        or not _sprite(b) or _worldly(h)):
-                    continue
-                r, gain = self._fit(h)
-                tr['r'] = r
-                if r >= (CTL_ME_R - 0.1 if kn else CTL_ME_R) and gain >= 2.0:
-                    cands.append(tr)
-            if cands:
-                best = max(cands, key=lambda tr: tr['r'])
-                # fragments of one sprite move together: the largest qualifying one close by stands for it
-                near = [tr for tr in cands if _math.hypot(tr['x'] - best['x'], tr['y'] - best['y']) < 60]
-                best = max(near, key=lambda tr: tr['n'])
-                self.prior = (best['rgb'], best['n'])
-            else:
-                # the player found before keeps the role while its track lives (missed matches up to 0.6 s: a
-                # sprite flickers or touches its own shots) and its moves do not go against the keys, also when
-                # no movement keys are held for a while; its blob is then where it was last seen
-                last = self.me_ref
-                if (last is not None and self.t - last['seen'] <= 0.6 and not last['blob'].static
-                        and _sprite(last['blob']) and not _worldly(last['hist'])
-                        and any(tr is last for tr in self.tracks)):
-                    h = last['hist']
-                    if _key_events(h) < CTL_ME_EV or self._fit(h)[0] >= 0.3:
-                        best = last
-        self.me_ref = best
-        self._me = (self.t, best)
-        return best
-
-    def me(self):
-        """The player's blob in this observation, or None."""
-        tr = self.me_track()
-        return tr['blob'] if tr is not None else None
-
-    def describe(self):
-        """One line for the coach about the player."""
-        tr = self.me_track()
-        if tr is not None:
-            b = tr['blob']
-            return (f'  player (its motion followed your movement keys over {len(tr["hist"])} observations): {b!r} '
-                    f'rgb({b.r},{b.g},{b.b}) = s.me()')
-        if self.moves < 8:
-            return '  player: not identified yet (s.me() is None until movement keys have moved it)'
-        if self.follow:
-            return ('  player: the scene scrolls against your movement keys, so the camera follows the player, who '
-                    'keeps its place on screen (usually near the middle; s.me() is None: steer by the scene)')
-        return '  player: no object followed the movement keys (s.me() is None; find it by colour)'
-
-
-def ctl_palette(cur, prev=None, k=9, tracker=None):
-    """Text for the coach: the main colours of the game area with their largest blobs (static ones marked), what
-    moved, and (with a tracker) which object is the player."""
-    h, w, _ = cur.shape
-    static = tracker.static_mask() if tracker is not None else None
-    q = (cur >> 5).astype(_np.int32)
-    code = (q[..., 0] << 6) | (q[..., 1] << 3) | q[..., 2]
-    counts = _np.bincount(code.ravel(), minlength=512)
-    total = float(h * w)
-    lines, shown, bg = [], 0, None
-    for c in _np.argsort(-counts, kind='stable'):
-        nc = counts[c]
-        if nc < max(4, total * 0.0002) or shown >= k:
-            break
-        mask = code == c
-        r, g, b = (int(v) for v in cur[mask].mean(0))
-        share = nc / total
-        if not lines and share >= 0.25:
-            lines.append(f'  background ({r},{g},{b}) {share:.0%}')
-            bg = (r, g, b)
-            continue
-        if bg is not None and max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2])) < CTL_TOL:
-            continue                                  # too close to the background to find by colour
-        bl = ctl_blobs(mask, limit=999, min_n=2, static=static)
-        if not bl:
-            continue
-        shown += 1
-        more = f' (+{len(bl) - 6} more)' if len(bl) > 6 else ''
-        lines.append(f'  ({r},{g},{b}) {100 * share:.1f}%: ' + ' '.join(map(repr, bl[:6])) + more)
-    if prev is not None and prev.shape == cur.shape:
-        mv = ctl_blobs(_np.abs(cur - prev).max(-1) > CTL_TOL, limit=6, min_n=2)
-        lines.append('  moving now: ' + (' '.join(map(repr, mv)) if mv else 'nothing'))
-    if tracker is not None:
-        lines.append(tracker.describe())
-    return '\n'.join(lines)
-
-
-def ctl_motion_mask(current, previous, tolerance):
-    moving = _np.abs(current[..., 0] - previous[..., 0]) > tolerance
-    for band in (1, 2):
-        moving |= _np.abs(current[..., band] - previous[..., band]) > tolerance
-    return moving
-
-
 def _array_import(name, *args, **kwargs):
     # ndarray reductions import these helpers even when NumPy is already loaded.
     if name in ('numpy._core._methods','numpy.core._methods','numpy._core._dtype','numpy.core._dtype'):
         return sys.modules[name]
     raise ImportError('Use the built-in np subset')
-
-
-def _vision_np():
-    from types import SimpleNamespace
-    names = ('asarray array where nonzero flatnonzero argwhere count_nonzero any all '
-             'min max amin amax argmin argmax sum mean median std ptp percentile '
-             'abs maximum minimum clip diff roll hypot sqrt square sign arctan2 cos sin '
-             'logical_and logical_or logical_not isfinite stack concatenate unique argsort '
-             'zeros_like ones_like int8 int16 int32 int64 float32 float64 uint8 uint16 bool_ pi '
-             'log log2 log10 log1p exp expm1 floor ceil trunc round radians degrees tan arctan '
-             'arcsin arccos gradient nanmean nanmax nanmin argpartition isinf isnan '
-             'allclose array_equal logical_xor cumsum')
-    def filled(shape, value, dtype):
-        dims = (shape,) if _np.isscalar(shape) else tuple(shape)
-        dt = _np.dtype(dtype)
-        if dt.kind not in 'buif' or _math.prod(map(int,dims))*dt.itemsize > 8<<20:
-            raise ValueError('Use a small numeric or boolean image buffer')
-        return _np.full(dims, value, dtype=dt)
-    def arange(start, stop=None, step=1, dtype=None):
-        if stop is None:
-            start, stop = 0, start
-        dt = _np.dtype(dtype) if dtype is not None else _np.result_type(start,stop,step)
-        if dt.kind not in 'uif' or not step or not (float(stop)-float(start))/float(step) <= 1048576:
-            raise ValueError('Use a small numeric range')
-        return _np.arange(start, stop, step, dtype=dt)
-    def print_options(**kw):
-        if not set(kw) <= {'linewidth','precision','suppress','edgeitems','threshold'}:
-            raise ValueError('Only numeric display options are supported')
-        _np.set_printoptions(**kw)
-    return SimpleNamespace(arange=arange, set_printoptions=print_options, int=int,
-                           ones=lambda shape,dtype=float:filled(shape,1,dtype),
-                           zeros=lambda shape,dtype=float:filled(shape,0,dtype),
-                           full=lambda shape,fill_value,dtype=None:filled(shape,fill_value,dtype or _np.asarray(fill_value).dtype),
-                           **{name:getattr(_np,name) for name in names.split()})
-
-
-def _rgb_plane(view, tracker):
-    if view is None:
-        return None
-    for v, im, box in getattr(tracker, 'sources', ()):
-        if v is view:
-            im = im.crop(box) if box else im
-            im = im.resize((view.shape[1],view.shape[0]), Image.BOX)
-            return _np.asarray(im, _np.int16)
-    return view
-
-
-def _readonly(a):
-    return _np.frombuffer(a.tobytes(), _np.int16).reshape(a.shape) if a is not None else None
-
-
-class CtlState:
-    """What a controller call gets as `s`."""
-
-    def __init__(self, cur, prev, mem, t, n, last, tracker=None):
-        self._cur, self._prev, self._cache = cur, prev, {}
-        self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
-        self.mem, self.t, self.n, self.last = mem, t, n, last
-        self.W = self.H = 1000
-        self.seen = {}                                # query -> blobs it found in this call (trace)
-        self.samples, self.chosen = [], set()
-        self._tracker = tracker if tracker is not None and tracker.view is cur else None
-        self.dt = getattr(self._tracker, 'dt', 0.)
-        self._static = self._tracker.static_mask() if self._tracker is not None else None
-        sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
-        self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)   # camera moved
-
-    @property
-    def img(self):
-        if 'img' not in self._cache:
-            self._cache['img'] = _readonly(_rgb_plane(self._cur,self._tracker))
-        return self._cache['img']
-
-    @property
-    def prev(self):
-        if 'prev' not in self._cache:
-            p = self._prev if self._tracker is None else getattr(self._tracker,'prev',None)
-            self._cache['prev'] = _readonly(_rgb_plane(p,self._tracker)) if p is not None and p.shape==self._cur.shape else None
-        return self._cache['prev']
-
-    prev_img = prev
-
-    def blobs(self, mask, min_n=1):
-        mask = _np.asarray(mask, dtype=bool)
-        if mask.shape != self.img.shape[:2]:
-            raise ValueError('mask must match s.img.shape[:2]')
-        return ctl_blobs(mask, min_n=min_n, img=self.img, static=self._static, cell=1,
-                         labeler=getattr(_cv,'connectedComponents',None))
-
-    def find(self, rgb, tol=CTL_TOL, min_n=1):
-        key = ('f', tuple(int(v) for v in list(rgb)[:3]), int(tol), int(min_n))
-        if key not in self._cache:
-            d = _np.abs(self._cur - _np.array(key[1], dtype=_np.int16)).max(-1)
-            self._cache[key] = ctl_blobs(d <= tol, min_n=min_n, img=self._cur, static=self._static)
-        if len(self.seen) < 12:
-            self.seen[('find', key[1], key[2])] = self._cache[key]
-        return list(self._cache[key])
-
-    def moving(self, tol=CTL_TOL, min_n=1):
-        key = ('m', int(tol), int(min_n))
-        if key not in self._cache:
-            if self._prev is None or self._prev.shape != self._cur.shape:
-                self._cache[key] = []
-            else:
-                self._cache[key] = ctl_blobs(ctl_motion_mask(self._cur, self._prev, tol), min_n=min_n,
-                                             img=self._cur, static=self._static)
-        if len(self.seen) < 12:
-            self.seen[('moving', key[1])] = self._cache[key]
-        return list(self._cache[key])
-
-    def me(self):
-        """The player: the object that has been moving along the held movement keys, or None."""
-        if 'me' not in self._cache:
-            self._cache['me'] = self._tracker.me() if self._tracker is not None else None
-        if len(self.seen) < 12:
-            b = self._cache['me']
-            self.seen[('me',)] = [b] if b is not None else []
-        return self._cache['me']
-
-    @staticmethod
-    def _xy(a):
-        return (a.x, a.y) if isinstance(a, Blob) else (float(a[0]), float(a[1]))
-
-    def dist(self, a, b):
-        (ax, ay), (bx, by) = self._xy(a), self._xy(b)
-        return _math.hypot(ax - bx, ay - by)
-
-    def nearest(self, blobs, x, y=None):
-        p = self._xy(x) if y is None else (float(x), float(y))
-        blobs = [b for b in (blobs or []) if isinstance(b, Blob)]
-        pick = min(blobs, key=lambda b: (b.x - p[0]) ** 2 + (b.y - p[1]) ** 2) if blobs else None
-        if pick is not None:
-            self.chosen.add(id(pick))
-        return pick
-
-    def lead(self, blob, seconds=0.2):
-        return lead(self, blob, seconds)
-
-    def pixel(self, x, y):
-        if len(self.samples) < 24:
-            self.samples.append((int(_clamp(x, 0, 999)), int(_clamp(y, 0, 999))))
-        # Inspect the unmarked observation, never the max-contrast block used by find().
-        if self._pixels is not None:
-            im, box = self._pixels
-            l, t, r, b = box or (0, 0, im.width, im.height)
-            return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
-                                round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
-        h, w, _ = self._cur.shape
-        px = int(min(w - 1, max(0, x * w / 1000.0)))
-        py = int(min(h - 1, max(0, y * h / 1000.0)))
-        return tuple(int(v) for v in self._cur[py, px])
-
-    rgb = pixel
 
 
 class _Budget(BaseException):
@@ -2552,35 +1263,6 @@ def ctl_compile(src):
 
 
 
-def update_motion(track, blob, t, ambiguous):
-    """Measure screen velocity only across two consistent, short matches."""
-    dt = t - track['seen']
-    last = track.pop('sample_velocity', None)
-    track.pop('velocity', None)
-    if ambiguous or dt < 0.08 or dt > 0.85:
-        return
-    v = ((blob.x - track['x']) / dt, (blob.y - track['y']) / dt)
-    track['sample_velocity'] = v
-    if last and _math.dist(v, last) <= max(24, 0.55 * _math.hypot(*v)):
-        track['velocity'] = tuple((2 * x + y) / 3 for x, y in zip(v, last))
-
-
-def lead(state, blob, seconds=0.2):
-    """Aim at predicted future position for moving targets; fallback to current center."""
-    point = state._xy(blob)
-    tracker = state._tracker
-    if not tracker or not isinstance(blob, Blob):
-        return point
-    matches = [tr for tr in tracker.tracks
-               if tr['seen'] == tracker.t and _near_rgb(tr['rgb'], blob.rgb)
-               and abs(tr['x'] - blob.x) + abs(tr['y'] - blob.y) <= 14]
-    if len(matches) != 1 or not matches[0].get('velocity'):
-        return point
-    dt = min(0.45, max(0.0, float(seconds)))
-    return tuple(int(_clamp(round(q + _clamp(dt * v, -100, 100)), 0, 999))
-                 for q, v in zip(point, matches[0]['velocity']))
-
-
 def ctl_trial(fn, src, samples, tracker):
     """Dry-run compiled controller on recent pixel frames before live activation."""
     if not samples:
@@ -2601,24 +1283,6 @@ def ctl_trial(fn, src, samples, tracker):
         prev = view
     return 'All trials returned None. ' + _CTL_RETURN if missing == len(samples) else error
 
-class _TrialView:
-    """A tracker observation, never the mutable live tracker."""
-    def __init__(self, tr, t):
-        import copy
-        self.t, self.view, self.prev, self.dt = t, tr.view, tr.prev, tr.dt
-        self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
-        self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view or p[0] is tr.prev)
-        # Freeze just the current candidates used by lead(), including ambiguous matches.
-        self.tracks = [dict(seen=t, x=b['x'], y=b['y'], rgb=b['rgb'], velocity=b.get('velocity'))
-                       for b in getattr(tr,'tracks',()) if b['seen']==tr.t]
-
-    def me(self):
-        return self.player
-
-    def static_mask(self):
-        return self.mask
-
-
 class Controller:
     """A compiled controller and its run state."""
 
@@ -2637,7 +1301,8 @@ class Controller:
 
     def call(self, cur, prev, el, tracker=None):
         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
-        s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker)
+        s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
+                     labeler=getattr(_cv, 'connectedComponents', None))
         if s._tracker is None and prev is not None:
             s.dt = max(0., el - getattr(self, '_sample_time', el))
         self._sample_time = el
@@ -3021,10 +1686,6 @@ def norm_key(tok):
     if len(k)==1:
         return k if ' ' <= k <= '~' else None
     return NAMED_LOWER.get(k.lower()) if NAMED_KEYS else (k if k in _ALIAS.values() else None)
-
-
-def _clamp(v, lo, hi):
-    return max(lo, min(hi, v))
 
 
 # ---- command language: parse -> ops -----------------------------------------------------------------
@@ -4698,31 +3359,6 @@ UNSTICK = [
 
 
 from concurrent.futures import ThreadPoolExecutor
-_LIVE_DECODE = ThreadPoolExecutor(max_workers=3)
-
-def _history_image(frame,box):
-    view = frame.crop(box) if box else frame
-    return np.asarray(view.resize((96,54), Image.BILINEAR), dtype=np.uint8)
-
-def _prepare_live(data, box):
-    # Decode the SDK JPEG once. Share full RGB bytes with the reduction before wrapping for PIL.
-    if hasattr(_cv,'IMREAD_COLOR_RGB') and data[:2]==b'\xff\xd8':
-        pixels = _cv.imdecode(np.frombuffer(data,np.uint8),_cv.IMREAD_COLOR_RGB | _cv.IMREAD_IGNORE_ORIENTATION)
-        if pixels is not None:
-            area = pixels
-            if box:
-                x,y,r,b = box
-                area = pixels[y:b,x:r]
-            return _LIVE_DECODE.submit(_reduce_pixels,area), Image.fromarray(pixels)
-    frame = _live_frame(data)
-    return _LIVE_DECODE.submit(ctl_view,frame,box), frame
-
-
-def _live_frame(data):
-    im = Image.open(io.BytesIO(data))
-    if im.mode != 'RGB': return im.convert('RGB')
-    im.load()
-    return im
 
 
 SEARCH_TOKENS = 12288
@@ -6702,49 +5338,12 @@ class QwenAgent:
 
 MODEL_AGENT = QwenAgent   # any agent with step(obs, tools), last_action, thought_s
 
-import time
-from o1_actions import starter_options
-from o1_agent import START_PATIENCE_S, STATIC_DISTANCE, TwoTierAgent
-from o1_perception import Scene, GRID as _MENU_SIZE
-from collections import Counter as _MenuCounts
+from player.opening import Opening, Scene, START_PATIENCE_S
 
 
-class _MenuScene(Scene):
-    # The menu uses the JPEG decoder's scaled IDCT, not a resize of full RGB.
-    # Keep Scene's bucket order (including ties) and create RGB tuples only for
-    # probes that need them. The normal live path just compares layouts.
-    _palette = [(i >> 6, i >> 3 & 7, i & 7) for i in range(512)]
-
-    def __init__(self, jpeg):
-        with Image.open(io.BytesIO(jpeg)) as im:
-            im.draft('RGB', tuple(n*4 for n in _MENU_SIZE))
-            rgb = im if im.mode == 'RGB' else im.convert('RGB')
-            self._thumb = rgb.resize(_MENU_SIZE, Image.NEAREST)
-        r,g,b = np.asarray(self._thumb, dtype=np.uint16).reshape(-1,3).T
-        codes = (r >> 5)*64 + (g >> 5)*8 + (b >> 5)
-        self.buckets = list(map(self._palette.__getitem__, codes.tolist()))
-        self._counts = _MenuCounts(self.buckets)
-        self.background = self._counts.most_common(1)[0][0]
-        coarse = (r >> 6)*16 + (g >> 6)*4 + (b >> 6)
-        counts = np.bincount(coarse)
-        self._signature = {(i >> 4, i >> 2 & 3, i & 3): int(counts[i])/len(codes)
-                           for i in dict.fromkeys(coarse.tolist())}
-        self._salient = self._colours = self._ink = None
-
-    @property
-    def pixels(self):
-        return list(self._thumb.getdata())
-
-
-class _NoPicker:   # TwoTierAgent calls new_game() on its picker; Gemma decides in step() instead
-    def new_game(self):
-        pass
-
-
-class Agent(TwoTierAgent):
-    """The start step from o1_agent in front of the starter's Gemma agent (GemmaAgent above)."""
+class Agent(Opening):
     def __init__(self):
-        super().__init__(None, _NoPicker(), options=starter_options())
+        super().__init__()
         self.gemma = MODEL_AGENT()   # the model slot
 
     def reset_game(self):
@@ -6753,7 +5352,6 @@ class Agent(TwoTierAgent):
 
     def _new_game(self, info):
         super()._new_game(info)
-        self._scene_jpeg = None
         if getattr(self, 'gemma', None) is not None:
             if hasattr(self.gemma, 'reset_game'):
                 self.gemma.reset_game()
@@ -6774,16 +5372,12 @@ class Agent(TwoTierAgent):
         playing = bool(ctl and ctl.on)
         scene = self.last_scene if getattr(self, '_scene_jpeg', None) == obs.image else None
         if playing:
-            pending = _LIVE_DECODE.submit(_MenuScene,obs.image) if scene is None else None
+            pending = _LIVE_DECODE.submit(Scene, obs.image) if scene is None else None
             action = self.gemma.step(obs, tools)
             if pending:
                 scene = pending.result()
         elif scene is None:
             scene = Scene(obs.image)
-        self._scene_jpeg = obs.image
-        self.static_steps = self.static_steps + 1 if (self.last_scene is not None and
-                                                      scene.distance(self.last_scene) < STATIC_DISTANCE) else 0
-        self.last_scene = scene
         self._menu_state(obs, scene)
         ctl = getattr(self.gemma, 'ctl', None)
         if (self.on_menu and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
@@ -6792,7 +5386,7 @@ class Agent(TwoTierAgent):
             if option is not None:
                 self.previous = option.label
                 self.step_s = time.time() - began
-                return self.inputs.play(option, int((obs.info or {}).get('width') or 640), int((obs.info or {}).get('height') or 640), scene, self.world)
+                return self._play_candidate(option, obs.info)
             if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
                 self.step_s = time.time() - began
                 return Action('skip')            # between two candidates: let the last one take effect
@@ -6807,6 +5401,9 @@ class Agent(TwoTierAgent):
     thought_s = property(lambda self: self.step_s)
 
 if SAMPLE_ROUTES:
+    _oz_modules_dir = _oz_tempfile.TemporaryDirectory(prefix='gga-solvers-')
+    _OZ_MODULE_ROOT = Path(_oz_modules_dir.name)
+    sys.path.insert(0, str(_OZ_MODULE_ROOT))
     _raw = _NB_SOLVERS.read_bytes()
     if hashlib.sha256(_raw).hexdigest() != _NB_SOLVERS_SHA:
         raise RuntimeError('reference notebook sha mismatch')

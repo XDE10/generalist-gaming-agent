@@ -1,0 +1,508 @@
+import ast, sys, json, math, heapq, itertools, collections, dis, traceback, builtins, time
+from types import SimpleNamespace
+payload = json.loads(sys.stdin.buffer.readline())
+if sys.platform.startswith('linux'):
+    import resource, signal
+    def cpu_limit(sig, frame):
+        signal.signal(sig, signal.SIG_DFL)
+        while frame and frame.f_code.co_filename not in ('compute','retained'):
+            frame = frame.f_back
+        if frame:
+            print(f'{frame.f_code.co_filename} L{frame.f_lineno} {frame.f_code.co_name}',file=sys.stderr,flush=True)
+        if globals().get('output'): print(output[-400:],file=sys.stderr,flush=True)
+        signal.raise_signal(sig)
+    signal.signal(signal.SIGXCPU, cpu_limit)
+    resource.setrlimit(resource.RLIMIT_AS, ((768 if 'sense' in payload else 192)<<20,)*2)
+    cpu = payload.get('cpu',1)
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
+    resource.setrlimit(resource.RLIMIT_CORE, (0,0))
+w,h = payload['size']
+pixels = sys.stdin.buffer.read()
+def rgb(x,y):
+    if not (0 <= x <= 999 and 0 <= y <= 999):
+        raise ValueError('coordinates must be 0..999')
+    i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
+    return tuple(pixels[i:i+3])
+def cell(c,r):
+    xs,ys = payload['grid']
+    if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
+        raise ValueError('out of grid')
+    return tuple(round(999*(axis[i]+axis[i+1])/2) for axis,i in ((xs,c),(ys,r)))
+output = ''
+def emit(*args,sep=' ',end='\n'):
+    global output
+    output += sep.join(map(str,args))+end
+    if len(output)>12288:
+        output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
+import copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
+# Project public numerical APIs, not module globals (some reference sys, os or file loaders).
+api = {}
+for mod in (math,cmath,itertools,collections,heapq,bisect,statistics,random,fractions,decimal,numbers,re):
+    names = getattr(mod,'__all__',vars(mod))
+    api[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names
+        if not k.startswith('_') and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
+api['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
+    'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
+api['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if not k.startswith('_') and isinstance(v,str)})
+api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
+import difflib
+api['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher,get_close_matches=difflib.get_close_matches)
+api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
+# Report a stalled expansion only if the entire program made just one pop.
+class ObservedQueue(collections.deque):
+    pops = 0
+    def popleft(self):
+        item = super().popleft()
+        ObservedQueue.pops += 1
+        return item
+api['collections'].deque = ObservedQueue
+def load(name, globals=None, locals=None, fromlist=(), level=0):
+    if name in ('numpy._core._methods','numpy.core._methods','numpy._core._dtype','numpy.core._dtype') and name in sys.modules and 'np' in ns:
+        return sys.modules[name]
+    if level or name not in api:
+        raise ImportError('available: '+', '.join(api))
+    return api[name]
+safe = {k:getattr(builtins,k) for k in (
+        'abs all any ascii bin bool bytearray bytes callable chr classmethod complex dict divmod enumerate '
+        'filter float format frozenset hash hex int isinstance issubclass iter len list map max memoryview '
+        'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
+        'sum super tuple zip __build_class__').split()}
+safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
+def _public(name):
+    return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
+            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
+
+def _get_public(obj, name, *default):
+    if not _public(name):
+        raise AttributeError('private or indirect attribute')
+    return getattr(obj, name, *default)
+
+def _public_dir(obj):
+    return [k for k in dir(obj) if _public(k)]
+
+def _set_public(obj, name, value):
+    if not _public(name) or getattr(type(obj),'__module__','') not in ('compute','controller') and not (
+            type(obj).__name__=='function' and obj.__module__ in ('controller','compute')):
+        raise AttributeError('set public fields on your own objects')
+    setattr(obj,name,value)
+
+safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj),
+            getattr=_get_public, setattr=_set_public, dir=_public_dir, hasattr=lambda obj,k: _public(k) and hasattr(obj,k), __name__='compute')
+MAX_PATH = 64
+plan = []
+policy = []
+def repeat(fn):
+    if not payload['board']:
+        raise ValueError('No action sent. repeat needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if policy or plan or not callable(fn):
+        raise ValueError('choose one repeat(function) OR play(...)')
+    policy.append(fn)
+def play(actions, predictions=None, *, start=None, render=None):
+    if not payload['board']:
+        raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not isinstance(actions,(list,tuple)) or not actions or plan:
+        raise ValueError('need one nonempty play plan')
+    unverified = predictions is None
+    if unverified: predictions = ()
+    # A custom solver must map its own state back to observable IDs.
+    if start is not None or render is not None:
+        if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
+            raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
+        step, predictions, state = predictions, [], start
+        for a in actions:
+            state = step(state,a)
+            if state is None:
+                raise ValueError('unknown transition at move '+str(len(predictions)+1))
+            predictions.append(freeze(render(state)))
+    if callable(predictions) and isinstance(actions,(list,tuple)):
+        step, predictions, state = predictions, [], freeze(payload['board'])
+        for a in actions:
+            state = advance(step,state,tuple(a) if isinstance(a,list) else a)
+            if state is None:
+                emit('Your step returned None on visual IDs; check the input representation. Unsent:',actions[len(predictions):])
+                actions = actions[:len(predictions)]
+                if not actions: return
+                break
+            predictions.append(state)
+    if not isinstance(actions,(list,tuple)) or not isinstance(predictions,(list,tuple)):
+        raise ValueError('play expects a list of actions and a list of predictions')
+    if len(predictions)>len(actions):
+        raise ValueError('more predictions than actions')
+    if unverified:
+        if len(actions)>8:
+            emit('Unpredicted sequence capped at 8. Unsent tail:',actions[8:])
+            actions = actions[:8]
+    elif len(predictions)<len(actions)-1:
+        emit('No further verified moves. Unsent tail:',actions[len(predictions)+1:])
+        actions = actions[:len(predictions)+1]
+    for i,a in enumerate(actions):
+        after = predictions[i] if i<len(predictions) else None
+        if not unverified and after is None and i+1<len(actions):
+            raise ValueError('missing intermediate prediction')
+        plan.append([a,after])
+objects = {int(k):v for k,v in payload['objects'].items()}
+for obj in objects.values():
+    obj['cells'] = [tuple(pos) for pos in obj['cells']]
+def changes(index=-1):
+    if not payload['history']: return []
+    _,before,after = payload['history'][index]
+    return [(x,y,t,after[y][x]) for y,r in enumerate(before) for x,t in enumerate(r) if t!=after[y][x]]
+moves = [tuple(a) if isinstance(a,list) else a for a in payload['moves']]
+def freeze(state):
+    if not isinstance(state,(tuple,list)) or not state or not all(
+        isinstance(r,(tuple,list)) and len(r)==len(state[0]) for r in state) or (
+        set(map(type,itertools.chain.from_iterable(state))) - {int}):
+        raise ValueError('expected rectangular board of integer visual IDs')
+    return tuple(map(tuple,state))
+
+def advance(transition,state,action):
+    predicted = transition(list(map(list,state)),action)
+    if predicted is None:
+        return None
+    predicted = freeze(predicted)
+    if len(predicted)!=len(state) or len(predicted[0])!=len(state[0]):
+        raise ValueError('transition changed board dimensions')
+    return predicted
+
+def check_history(transition):
+    errors = []
+    tested = 0
+    boundaries = {i for i,v in enumerate(payload.get('boundaries',[])) if v}
+    if boundaries:
+        emit('Skipped possible boundaries at history indices',sorted(boundaries))
+    for i,((cmd,before,after),a) in enumerate(zip(payload['history'],moves)):
+        if i in boundaries or a is None:
+            continue
+        tested += 1
+        try:
+            guess = advance(transition,before,a)
+            delta = [(x,y,guess[y][x] if guess else None,v) for y,r in enumerate(after)
+                     for x,v in enumerate(r) if not guess or guess[y][x]!=v][:5]
+            if delta:
+                errors.append((i,a,delta if guess else 'returned None on observed action'))
+        except Exception as exc:
+            errors.append((i,a,type(exc).__name__+': '+str(exc)[:120]))
+    emit('history checked',tested,'of',len(moves),'mismatches',len(errors),
+         'first (index,move,col/row/predicted/seen):',errors[:1] if tested else 'no evidence')
+    return errors
+
+def search(start,actions,transition,goal):
+    # Parent links avoid copying whole paths. Only play() or repeat() can submit a proposal.
+    start = freeze(start)
+    parent = {start:None}
+    queue = collections.deque([(start,0)])
+    fixed = None if callable(actions) else tuple(actions)
+    trials = 0
+    def stats():
+        emit('BFS: visited',len(parent),'tried',trials,'first action',str(first)[:80],
+             'root candidates',root,'new successors',children)
+    first, root, children = None, 0, 0
+    solved = goal(list(map(list,start)))
+    while queue:
+        state,depth = queue.popleft()
+        if solved:
+            path,boards = [],[]
+            while parent[state] is not None:
+                boards.append(list(map(list,state)))
+                state,a = parent[state]
+                path.append(a)
+            stats()
+            emit('search found',len(path),'moves')
+            return path[::-1],boards[::-1]
+        if depth>=MAX_PATH:
+            continue
+        for a in (actions(list(map(list,state))) if fixed is None else fixed):
+            if depth==0:
+                if not root: first = a
+                root += 1
+            trials += 1
+            if trials>48000 or len(parent)>=12000:
+                stats()
+                emit('Search budget reached; reduce branching. No impossibility proved.')
+                return None
+            if not (isinstance(a,str) or isinstance(a,(tuple,list)) and len(a) in (2,4) and
+                    all(type(v) is int and 0<=v<n for v,n in zip(a,(len(state[0]),len(state))*2))
+                    and (len(a)==2 or a[:2]!=a[2:])):
+                raise ValueError('use a cell, a drag with distinct endpoints, or a key name')
+            a = tuple(a) if isinstance(a,list) else a
+            nxt = advance(transition,state,a)
+            if nxt is not None and nxt not in parent:
+                if not depth: children += 1
+                parent[nxt] = state,a
+                if goal(list(map(list,nxt))):
+                    solved = True
+                    queue.appendleft((nxt,depth+1))
+                    break
+                queue.append((nxt,depth+1))
+    stats()
+    emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
+    return None
+
+ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
+          moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
+          board=payload['board'],history=payload['history'],play=play,repeat=repeat,
+          source=lambda name:payload['helpers'].get(name,'No such helper'))
+if 'sense' in payload:
+    meta = payload['sense']
+    sys.path.append(meta['packages'])
+    import numpy as _np
+    from os.path import dirname
+    sys.path.insert(0, dirname(__file__))
+    from vision import Blob, CtlState, _clamp, _vision_np
+    shape = meta['shape']
+    view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
+    offset = w*h*3+view.nbytes
+    prev = None
+    if meta['prev']:
+        prev = _np.frombuffer(pixels,_np.int16,view.size,offset).reshape(shape)
+        offset += view.nbytes
+    mask = _np.frombuffer(pixels,bool,shape[0]*shape[1],offset=offset).reshape(shape[:2]) if meta['mask'] else None
+    player = Blob(*meta['player']) if meta['player'] else None
+    track = SimpleNamespace(view=view, t=meta['time'], shift=meta['shift'], tracks=meta['tracks'],
+                            me=lambda:player, static_mask=lambda:mask)
+    state = CtlState(view,prev,{},meta['time'],0,'',track)
+    def pixel(x,y):
+        return rgb(_clamp(x,0,999), _clamp(y,0,999))
+    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
+                             nearest=state.nearest, dist=state.dist, lead=state.lead,
+                             shift=state.shift, W=state.W, H=state.H, t=state.t)
+    # A snapshot alias only. Never import the evaluator or the real SDK.
+    planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
+    state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
+    ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
+    ns['s'].prev_img, ns['s'].dt = state.prev, meta['dt']
+    ns['np'] = api['np'] = api['numpy'] = _vision_np()
+    api['sdk'] = SimpleNamespace(s=ns['s'])
+    ns['find'] = state.find
+reserved = set(ns)
+def validate(tree):
+    for node in ast.walk(tree):
+        if isinstance(node,ast.Attribute) and not _public(node.attr):
+            raise ValueError('private or indirect attribute '+node.attr)
+        if isinstance(node,ast.Name) and node.id.startswith('__'):
+            raise ValueError('private name')
+        if isinstance(node,(ast.Import,ast.ImportFrom)) and any(a.name.startswith('_') or a.name=='*' for a in node.names):
+            raise ValueError('explicit public imports only')
+
+def standalone(fn,literals):
+    # Restrict what is replayed on future turns, not what may run in this call.
+    if fn.decorator_list or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
+        return False
+    fn.returns = None
+    for arg in ast.walk(fn.args):
+        if isinstance(arg,ast.arg):
+            arg.annotation = None
+    for defaults in (fn.args.defaults,fn.args.kw_defaults):
+        for i,arg in enumerate(defaults):
+            if arg is None: continue
+            if isinstance(arg,ast.Name) and arg.id in literals:
+                defaults[i] = literals[arg.id]
+            if (isinstance(arg,ast.Attribute) and isinstance(arg.value,ast.Name)
+                    and arg.value.id=='time' and arg.attr in ('monotonic','perf_counter')
+                    and ns.get('time') is api['time']):
+                continue
+            try: ast.literal_eval(defaults[i])
+            except (ValueError,TypeError): return False
+    return True
+def globals_used(code):
+    # Only executable global loads count, including nested functions and comprehensions.
+    names = set()
+    for op in dis.get_instructions(code):
+        if op.opname == 'LOAD_GLOBAL':
+            names.add(op.argval)
+        elif op.opname == 'LOAD_CONST' and isinstance(op.argval,type(code)):
+            names.update(globals_used(op.argval))
+    return names
+try:
+    old = {}
+    for key,source in payload['helpers'].items():
+        try:
+            tree = ast.parse(source)
+            validate(tree)
+            exec(compile(tree,'retained','exec'), ns)
+            old[key] = source
+        except Exception as exc:
+            emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
+    restored = {key:ns[key] for key in old}
+    text = payload['code']
+    tree = ast.parse(text)
+    validate(tree)
+    failure = None
+    try:
+        # Display a final value once, without replaying any side effects.
+        tail = tree.body.pop() if tree.body and isinstance(tree.body[-1],ast.Expr) else None
+        exec(compile(tree,'compute','exec'),ns)
+        if tail:
+            value = eval(compile(ast.Expression(tail.value),'compute','eval'),ns)
+            if value is not None: emit(value)
+    except Exception as exc:
+        failure = exc
+        plan.clear()
+        policy.clear()
+    if ObservedQueue.pops==1 and not plan and not policy:
+        emit('Only one deque pop overall. If no solution, check successors and action format.')
+    if 'result' in ns:
+        emit(ns['result'])
+    imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
+    saved = {}
+    literals = {}
+    for stmt in tree.body:
+        if isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
+            key = stmt.targets[0].id
+            try:
+                value = ast.literal_eval(stmt.value)
+                if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
+                    literals[key] = stmt.value
+            except (ValueError,TypeError):
+                # Keep small derived constants for repeat. Never capture observations
+                # or execute the original expression again on subsequent boards.
+                if not (policy and key.isupper() and key in ns and key not in reserved and key not in safe
+                        and (type(ns[key]) in (int,float) or
+                             (type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256))):
+                    continue
+                expr = compile(ast.Expression(stmt.value),'table','eval')
+                names = globals_used(expr) | {op.argval for op in dis.get_instructions(expr) if op.opname=='LOAD_NAME'}
+                if names - literals.keys() - {'range','len','tuple','list','dict'}:
+                    continue
+                try:
+                    value = repr(ns[key])
+                    if len(value)<=2048 and ast.literal_eval(value)==ns[key]:
+                        literals[key] = ast.parse(value,mode='eval').body
+                except (SyntaxError,ValueError,TypeError,RecursionError):
+                    pass
+    for fn in tree.body:
+        if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
+            continue
+        if failure and (fn.name in old or getattr(ns[fn.name],'__code__',None) is None
+                        or ns[fn.name].__code__.co_firstlineno != fn.lineno):
+            continue
+        if fn.name in safe or fn.name in reserved or len(fn.name)>48:
+            emit('Not retained: reserved or long name',fn.name)
+            continue
+        if not standalone(fn,literals):
+            emit('Ran this turn only:',fn.name)
+            continue
+        used = globals_used(compile(ast.unparse(fn),'fn','exec'))
+        # Bind only referenced constant literals, never a board or a computed plan.
+        for key in sorted(used & literals.keys()):
+            if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
+                fn.args.kwonlyargs.append(ast.arg(arg=key))
+                fn.args.kw_defaults.append(literals[key])
+        used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
+        deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
+        source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
+        saved[fn.name] = source
+    library = {**old,**saved}
+    while True:
+        invalid, links = {}, {}
+        for name,src in library.items():
+            code = compile(src,'fn','exec')
+            local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
+            required = globals_used(code)-local-safe.keys()-reserved
+            links[name] = required & library.keys()
+            missing = required-library.keys()
+            if missing:
+                invalid[name] = sorted(missing)
+        if not invalid: break
+        for name,missing in invalid.items():
+            if name in old and library[name]!=old[name]:
+                library[name] = old[name]
+                emit('Keeping prior definition of',name)
+            else:
+                del library[name]
+            emit('Not retained:',name,'pass as arguments:',missing)
+    if len(library)>16 or sum(map(len,library.values()))>49152:
+        # Pack complete dependency groups. Keep execution order and bound cyclic graphs.
+        keep = set()
+        roots = [k for k in library if policy and ns.get(k) is policy[0]]
+        for root in roots + list(reversed(saved)) + list(reversed(library)):
+            if root in keep or root not in library:
+                continue
+            group, stack = set(), [root]
+            while stack and len(keep)+len(group)<=16:
+                key = stack.pop()
+                if key not in keep and key not in group:
+                    group.add(key)
+                    stack.extend(links[key])
+            if len(keep)+len(group)<=16 and sum(len(library[k]) for k in keep|group)<=49152:
+                keep.update(group)
+        emit('Helper budget (16 defs/49152 chars), not retained:', ', '.join(k for k in library if k not in keep)[:180])
+        library = {k:v for k,v in library.items() if k in keep}
+    name = None
+    if failure is not None: raise failure
+    extra = []
+    if 'scratch' in payload:
+        scratch = repr(ns['mem'])
+        try:
+            if (type(ns['mem']) is not dict or len(scratch.encode())>32768
+                    or ast.literal_eval(scratch)!=ns['mem']):
+                raise ValueError()
+        except (ValueError,TypeError,SyntaxError,RecursionError):
+            raise ValueError('mem must be a literal dict <=32 KiB. Previous mem kept. Reduce data and retry.')
+        extra = [scratch]
+    if policy:
+        name = next((n for n in library if ns.get(n) is policy[0]),None)
+        if plan or not name or (name in saved and library.get(name)!=saved[name]):
+            raise ValueError('repeat needs a retained function and no separate play. '+output[-220:])
+        # A rejected redefinition must never silently dispatch the previous callable.
+        pending, checked = [name], set()
+        while pending:
+            key = pending.pop()
+            if key in checked: continue
+            checked.add(key)
+            if (library[key]!=saved[key] if key in saved else ns.get(key) is not restored.get(key)):
+                raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
+            pending.extend(links[key])
+        # Use the same retained definitions on the first and all subsequent boards.
+        env = {k:ns[k] for k in reserved}
+        for src in library.values():
+            exec(compile(src,'retained','exec'),env)
+        # Keep only bounded literal data. The parent never evaluates worker state.
+        def snapshot(fn):
+            args = {i:v for i,v in enumerate(fn.__defaults__ or ()) if v is not time.monotonic and v is not time.perf_counter}
+            kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if v is not time.monotonic and v is not time.perf_counter}
+            return args,kwargs,vars(fn)
+        if payload.get('memory'):
+            data,states = ast.literal_eval(payload['memory'])
+            env['mem'].update(data)
+            for key,(args,kwargs,attrs) in states.items():
+                fn = env[key]
+                if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
+                if kwargs: fn.__kwdefaults__.update(kwargs)
+                vars(fn).update(attrs)
+        action = env[name]([row[:] for row in payload['board']])
+        if action is not None or plan:
+            states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
+            memory = repr((env['mem'],states))
+            if len(memory)>32768:
+                raise ValueError('repeat memory exceeds 32K characters')
+            try:
+                if ast.literal_eval(memory)!=(env['mem'],states): raise ValueError()
+            except (SyntaxError,ValueError,TypeError,RecursionError):
+                raise ValueError('repeat memory needs small acyclic literal data')
+        if action is not None:
+            play([action])
+        if len(plan)>1:
+            raise ValueError('repeat permits one move per settled board')
+        if not plan:
+            emit('Policy returned None; hand back to Coach.')
+    size = 0
+    for i,item in enumerate(plan):
+        size += len(json.dumps(item))+2
+        if size>65536:
+            if not i: raise ValueError('first prediction exceeds plan byte budget')
+            output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
+            del plan[i:]
+            break
+    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
+except Exception as exc:
+    frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
+    where = ' -> '.join(f'{f.filename} L{f.lineno} {f.name}' for f in frames[-3:])
+    line = frames[-1].lineno if frames else getattr(exc,'lineno',None)
+    lines = text.splitlines() if not frames or frames[-1].filename=='compute' else []
+    stmt = lines[line-1].strip()[:160] if line and 0<line<=len(lines) else ''
+    detail = f'{type(exc).__name__} at line {line or "?"}: {str(exc)[:300]}\n{where} {stmt}'
+    if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
+        detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
+    if output: detail += '\nBefore exception:\n'+output[-1800:]
+    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))

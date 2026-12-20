@@ -40,12 +40,22 @@ def _runtime_env(seed: int) -> None:
         os.environ.setdefault("GGA_HEADLESS", "1")
 
 
-def _import_agent(path: Path):
+def _agent_snapshot(path: Path):
+    if (path.parent / "player").is_dir():
+        from export_agent import agent_snapshot
+        return agent_snapshot(path)
+    source = path.read_bytes()
+    return source, hashlib.sha256(source).hexdigest()
+
+
+def _import_agent(path: Path, source=None):
     spec = importlib.util.spec_from_file_location("gga_eval_agent", str(path))
     if not spec or not spec.loader:
         raise RuntimeError(f"cannot load agent: {path}")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    if source is None:
+        source, _ = _agent_snapshot(path)
+    exec(compile(source, str(path), "exec", dont_inherit=True), vars(mod))
     return mod
 
 
@@ -141,6 +151,7 @@ def _chat_wire(wire: Path, chat_url: str, agent_mod):
 
 def run_eval(args: argparse.Namespace) -> dict:
     out = Path(args.out).resolve()
+    entry = Path(getattr(args, "agent", AGENT_PATH)).resolve()
     pack, harness = Path(args.pack_dir).resolve(), Path(args.harness_dir).resolve()
     if (ROOT / ".git").exists() and out.is_relative_to(ROOT):
         raise ValueError("Choose an output directory outside the Git checkout")
@@ -148,8 +159,9 @@ def run_eval(args: argparse.Namespace) -> dict:
     out.mkdir(parents=True, exist_ok=False)
     _runtime_env(args.seed)
     gga = harness / "gga"
+    source, agent_sha = _agent_snapshot(entry)
     digests = {
-        "agent_sha256": _sha(AGENT_PATH),
+        "agent_sha256": agent_sha,
         "evaluate_sha256": _sha(Path(__file__).resolve()),
         "sdk": {n: _sha(gga / n) for n in SDK if (gga / n).is_file()},
         "pack": {
@@ -181,7 +193,7 @@ def run_eval(args: argparse.Namespace) -> dict:
         from gga.game import Game
         from gga.protocol import Action, EpisodeEnded
 
-        mod = _import_agent(AGENT_PATH)
+        mod = _import_agent(entry, source)
         sample_routes = bool(getattr(mod, "SAMPLE_ROUTES", False))
         result["sample_routes"] = sample_routes
         chat_url = str(getattr(mod, "FLASH_URL", "")).rstrip("/") + "/v1/chat/completions"
@@ -306,6 +318,7 @@ def run_eval(args: argparse.Namespace) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run one GGA practice eval.")
     ap.add_argument("--game", required=True)
+    ap.add_argument("--agent", type=Path, default=AGENT_PATH)
     ap.add_argument("--pack-dir", required=True)
     ap.add_argument("--harness-dir", required=True)
     ap.add_argument("--out", required=True)
@@ -314,8 +327,8 @@ def main() -> int:
     args = ap.parse_args()
     if not math.isfinite(args.minutes) or args.minutes <= 0:
         raise SystemExit(f"invalid --minutes: need finite value > 0, got {args.minutes!r}")
-    if not AGENT_PATH.is_file():
-        raise SystemExit(f"missing agent.py: {AGENT_PATH}")
+    if not args.agent.is_file():
+        raise SystemExit(f"missing agent: {args.agent}")
     res = run_eval(args)
     fail = ";".join(res.get("fail_reasons") or []) or "-"
     print("EVAL_DONE", args.game, f"ok={res['ok']}", f"score={res['score']}", f"steps={res['steps']}", f"fail={fail}", flush=True)

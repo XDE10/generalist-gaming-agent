@@ -1,0 +1,309 @@
+import math as _math
+
+import numpy as _np
+
+CTL_CELL = 4
+CTL_TOL = 30
+CTL_SHIFT_MIN = 0.12
+
+
+def _clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+class Blob:
+    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill')
+
+    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None):
+        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+        self.r, self.g, self.b = r, g, b
+        self.static = static
+        self.fill = fill
+
+    @property
+    def rgb(self):
+        return (self.r, self.g, self.b)
+
+    def __repr__(self):
+        return f'({self.x},{self.y} {self.w}x{self.h}{" static" if self.static else ""})'
+
+
+    def __getitem__(self, k):
+        if isinstance(k, str):
+            if k not in Blob.__slots__ and k != 'rgb':
+                raise KeyError(k)
+            return getattr(self, k)
+        return (self.x, self.y, self.w, self.h)[k]
+
+    def __iter__(self):
+        return iter((self.x, self.y))
+
+
+def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, labeler=None):
+    h, w = mask.shape
+    C = cell
+
+    yb, xb = _np.nonzero(mask)
+    if not len(yb):
+        return []
+    cm = _np.zeros((-(-h // C), -(-w // C)), bool)
+    rows, cols = yb // C, xb // C
+    cm[rows,cols] = True
+    if labeler is not None:
+        count, lab = labeler(cm.view(_np.uint8))
+        n = count-1
+    else:
+        ys,xs = _np.nonzero(cm)
+        on = set(zip(ys.tolist(), xs.tolist()))
+        lab = _np.zeros(cm.shape, _np.int32)
+        n = 0
+        for cell in list(on):
+            if cell not in on:
+                continue
+            n += 1
+            on.discard(cell)
+            stack = [cell]
+            while stack:
+                cy, cx = stack.pop()
+                lab[cy, cx] = n
+                for nb in ((cy - 1, cx - 1), (cy - 1, cx), (cy - 1, cx + 1), (cy, cx - 1), (cy, cx + 1),
+                           (cy + 1, cx - 1), (cy + 1, cx), (cy + 1, cx + 1)):
+                    if nb in on:
+                        on.discard(nb)
+                        stack.append(nb)
+    lb = lab[rows,cols]
+    cnt = _np.bincount(lb, minlength=n + 1)
+    order = _blob_order(cnt,cm,lab,limit,min_n,labeler is not None)
+    return _blob_stats(h,w,lb,xb,yb,cnt,order,img,static)
+
+
+def _blob_order(cnt,cm,lab,limit,min_n,unordered,ids=None):
+    if ids is None:
+        ids = _np.flatnonzero(cnt[1:] >= min_n)+1
+    if unordered and ids.size>1:
+        sizes = _np.sort(cnt[ids])[::-1][:limit+1]
+        if _np.any(sizes[1:]==sizes[:-1]):
+            ys,xs = _np.nonzero(cm)
+            on = set(zip(ys.tolist(), xs.tolist()))
+            ids = _np.asarray([i for i in dict.fromkeys(lab[pos] for pos in on) if cnt[i]>=min_n])
+    order = ids[_np.argsort(-cnt[ids],kind='stable')[:limit]].tolist()
+    return order
+
+
+def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
+    n = len(cnt)-1
+    if not order:
+        return []
+    sx = _np.bincount(lb, weights=xb, minlength=n + 1)
+    sy = _np.bincount(lb, weights=yb, minlength=n + 1)
+    x0 = _np.full(n + 1, w)
+    y0 = _np.full(n + 1, h)
+    x1 = _np.zeros(n + 1, int)
+    y1 = _np.zeros(n + 1, int)
+    _np.minimum.at(x0, lb, xb)
+    _np.minimum.at(y0, lb, yb)
+    _np.maximum.at(x1, lb, xb)
+    _np.maximum.at(y1, lb, yb)
+    if img is not None and img.shape[:2] == (h, w):
+        px = img[yb,xb]
+        col = [_np.bincount(lb, weights=px[:, j], minlength=n + 1) for j in range(3)]
+    else:
+        col = None
+    stc = (_np.bincount(lb, weights=static[yb,xb].astype(_np.float64), minlength=n + 1)
+           if static is not None and static.shape == (h, w) else None)
+    gx, gy = 1000.0 / w, 1000.0 / h
+    out = []
+    if len(order)>12:
+        cnt,sx,sy,x0,y0,x1,y1 = (a.tolist() for a in (cnt,sx,sy,x0,y0,x1,y1))
+        if col is not None:
+            col = [a.tolist() for a in col]
+        if stc is not None:
+            stc = stc.tolist()
+    for i in order:
+        c = cnt[i]
+        rgb = (int(col[0][i] / c), int(col[1][i] / c), int(col[2][i] / c)) if col is not None else (0, 0, 0)
+        out.append(Blob(int((sx[i] / c + 0.5) * gx), int((sy[i] / c + 0.5) * gy),
+                        max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
+                        int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,
+                        *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
+                        fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
+    return out
+
+
+def _near_rgb(a, b, tol=48):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2])) <= tol
+
+
+def ctl_motion_mask(current, previous, tolerance):
+    moving = _np.abs(current[..., 0] - previous[..., 0]) > tolerance
+    for band in (1, 2):
+        moving |= _np.abs(current[..., band] - previous[..., band]) > tolerance
+    return moving
+
+
+def _vision_np():
+    from types import SimpleNamespace
+    names = ('asarray array where nonzero flatnonzero argwhere count_nonzero any all '
+             'min max amin amax argmin argmax sum mean median std ptp percentile '
+             'abs maximum minimum clip diff roll hypot sqrt square sign arctan2 cos sin '
+             'logical_and logical_or logical_not isfinite stack concatenate unique argsort '
+             'zeros_like ones_like int8 int16 int32 int64 float32 float64 uint8 uint16 bool_ pi '
+             'log log2 log10 log1p exp expm1 floor ceil trunc round radians degrees tan arctan '
+             'arcsin arccos gradient nanmean nanmax nanmin argpartition isinf isnan '
+             'allclose array_equal logical_xor cumsum')
+    def filled(shape, value, dtype):
+        dims = (shape,) if _np.isscalar(shape) else tuple(shape)
+        dt = _np.dtype(dtype)
+        if dt.kind not in 'buif' or _math.prod(map(int,dims))*dt.itemsize > 8<<20:
+            raise ValueError('Use a small numeric or boolean image buffer')
+        return _np.full(dims, value, dtype=dt)
+    def arange(start, stop=None, step=1, dtype=None):
+        if stop is None:
+            start, stop = 0, start
+        dt = _np.dtype(dtype) if dtype is not None else _np.result_type(start,stop,step)
+        if dt.kind not in 'uif' or not step or not (float(stop)-float(start))/float(step) <= 1048576:
+            raise ValueError('Use a small numeric range')
+        return _np.arange(start, stop, step, dtype=dt)
+    def print_options(**kw):
+        if not set(kw) <= {'linewidth','precision','suppress','edgeitems','threshold'}:
+            raise ValueError('Only numeric display options are supported')
+        _np.set_printoptions(**kw)
+    return SimpleNamespace(arange=arange, set_printoptions=print_options, int=int,
+                           ones=lambda shape,dtype=float:filled(shape,1,dtype),
+                           zeros=lambda shape,dtype=float:filled(shape,0,dtype),
+                           full=lambda shape,fill_value,dtype=None:filled(shape,fill_value,dtype or _np.asarray(fill_value).dtype),
+                           **{name:getattr(_np,name) for name in names.split()})
+
+
+def _rgb_plane(view, tracker):
+    if view is None:
+        return None
+    for v, im, box in getattr(tracker, 'sources', ()):
+        if v is view:
+            from PIL import Image
+            im = im.crop(box) if box else im
+            im = im.resize((view.shape[1],view.shape[0]), Image.BOX)
+            return _np.asarray(im, _np.int16)
+    return view
+
+
+def _readonly(a):
+    return _np.frombuffer(a.tobytes(), _np.int16).reshape(a.shape) if a is not None else None
+
+
+def lead(state, blob, seconds=0.2):
+    point = state._xy(blob)
+    tracker = state._tracker
+    if not tracker or not isinstance(blob, Blob):
+        return point
+    matches = [tr for tr in tracker.tracks
+               if tr['seen'] == tracker.t and _near_rgb(tr['rgb'], blob.rgb)
+               and abs(tr['x'] - blob.x) + abs(tr['y'] - blob.y) <= 14]
+    if len(matches) != 1 or not matches[0].get('velocity'):
+        return point
+    dt = min(0.45, max(0.0, float(seconds)))
+    return tuple(int(_clamp(round(q + _clamp(dt * v, -100, 100)), 0, 999))
+                 for q, v in zip(point, matches[0]['velocity']))
+
+
+class CtlState:
+    def __init__(self, cur, prev, mem, t, n, last, tracker=None, labeler=None):
+        self._labeler = labeler
+        self._cur, self._prev, self._cache = cur, prev, {}
+        self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
+        self.mem, self.t, self.n, self.last = mem, t, n, last
+        self.W = self.H = 1000
+        self.seen = {}
+        self.samples, self.chosen = [], set()
+        self._tracker = tracker if tracker is not None and tracker.view is cur else None
+        self.dt = getattr(self._tracker, 'dt', 0.)
+        self._static = self._tracker.static_mask() if self._tracker is not None else None
+        sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
+        self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)
+
+    @property
+    def img(self):
+        if 'img' not in self._cache:
+            self._cache['img'] = _readonly(_rgb_plane(self._cur,self._tracker))
+        return self._cache['img']
+
+    @property
+    def prev(self):
+        if 'prev' not in self._cache:
+            p = self._prev if self._tracker is None else getattr(self._tracker,'prev',None)
+            self._cache['prev'] = _readonly(_rgb_plane(p,self._tracker)) if p is not None and p.shape==self._cur.shape else None
+        return self._cache['prev']
+
+    prev_img = prev
+
+    def blobs(self, mask, min_n=1):
+        mask = _np.asarray(mask, dtype=bool)
+        if mask.shape != self.img.shape[:2]:
+            raise ValueError('mask must match s.img.shape[:2]')
+        return ctl_blobs(mask, min_n=min_n, img=self.img, static=self._static, cell=1,
+                         labeler=self._labeler)
+
+    def find(self, rgb, tol=CTL_TOL, min_n=1):
+        key = ('f', tuple(int(v) for v in list(rgb)[:3]), int(tol), int(min_n))
+        if key not in self._cache:
+            d = _np.abs(self._cur - _np.array(key[1], dtype=_np.int16)).max(-1)
+            self._cache[key] = ctl_blobs(d <= tol, min_n=min_n, img=self._cur, static=self._static)
+        if len(self.seen) < 12:
+            self.seen[('find', key[1], key[2])] = self._cache[key]
+        return list(self._cache[key])
+
+    def moving(self, tol=CTL_TOL, min_n=1):
+        key = ('m', int(tol), int(min_n))
+        if key not in self._cache:
+            if self._prev is None or self._prev.shape != self._cur.shape:
+                self._cache[key] = []
+            else:
+                self._cache[key] = ctl_blobs(ctl_motion_mask(self._cur, self._prev, tol), min_n=min_n,
+                                             img=self._cur, static=self._static)
+        if len(self.seen) < 12:
+            self.seen[('moving', key[1])] = self._cache[key]
+        return list(self._cache[key])
+
+    def me(self):
+        if 'me' not in self._cache:
+            self._cache['me'] = self._tracker.me() if self._tracker is not None else None
+        if len(self.seen) < 12:
+            b = self._cache['me']
+            self.seen[('me',)] = [b] if b is not None else []
+        return self._cache['me']
+
+    @staticmethod
+    def _xy(a):
+        return (a.x, a.y) if isinstance(a, Blob) else (float(a[0]), float(a[1]))
+
+    def dist(self, a, b):
+        (ax, ay), (bx, by) = self._xy(a), self._xy(b)
+        return _math.hypot(ax - bx, ay - by)
+
+    def nearest(self, blobs, x, y=None):
+        p = self._xy(x) if y is None else (float(x), float(y))
+        blobs = [b for b in (blobs or []) if isinstance(b, Blob)]
+        pick = min(blobs, key=lambda b: (b.x - p[0]) ** 2 + (b.y - p[1]) ** 2) if blobs else None
+        if pick is not None:
+            self.chosen.add(id(pick))
+        return pick
+
+    def lead(self, blob, seconds=0.2):
+        return lead(self, blob, seconds)
+
+    def pixel(self, x, y):
+        if len(self.samples) < 24:
+            self.samples.append((int(_clamp(x, 0, 999)), int(_clamp(y, 0, 999))))
+
+        if self._pixels is not None:
+            im, box = self._pixels
+            l, t, r, b = box or (0, 0, im.width, im.height)
+            return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
+                                round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
+        h, w, _ = self._cur.shape
+        px = int(min(w - 1, max(0, x * w / 1000.0)))
+        py = int(min(h - 1, max(0, y * h / 1000.0)))
+        return tuple(int(v) for v in self._cur[py, px])
+
+    rgb = pixel
