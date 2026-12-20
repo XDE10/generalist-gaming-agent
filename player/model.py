@@ -674,7 +674,7 @@ class FlashNextBackend:
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
                     if convo.trial:
-                        instruction = 'Use the result for a short PLAN with one input and a visible prediction. Give MODE: live and CODE: none.'
+                        instruction = 'If play waits for input, give MODE: turns and one ACT. If live, give a PLAN with one input and a visible prediction, MODE: live and CODE: none.'
                     elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
