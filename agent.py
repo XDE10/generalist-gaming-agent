@@ -4744,6 +4744,9 @@ class QwenAgent:
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
         self.last_prog_s = 0.0
+        self.segments = []
+        self.segment_at_request = None
+        self.ctl_version = 0
         self.actor_advanced = self.discrete = False
         self.plan_t = None
         self.pending_plan = None
@@ -4912,6 +4915,8 @@ class QwenAgent:
                 and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
             self.actor_advanced = True
         self._timeline(ran, started, obs, receipt, prog)
+        if started and started.get('ack')=='accepted' and not receipt.get('dropped'):
+            self._segment_input(started, getattr(obs,'frame',None), el)
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
         self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
@@ -4942,6 +4947,8 @@ class QwenAgent:
                 return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
             return Action('skip'), 0.0
         if boundary:
+            if self.segments:
+                self.segments[-1]['cuts'] += 1
             delta = max(delta, BIG_CHANGE + 1e-6)
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
@@ -5197,6 +5204,7 @@ class QwenAgent:
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
         if entry['source'] == 'Controller' and self.ctl and action.tool != 'skip':
             entry['owner'] = self.ctl.owner
+            entry['version'] = f'v{self.ctl_version}'
             if len(ops) > 1 and action.tool == 'sequence':
                 entry['stages'] = tuple(bool(s.get('keys') or s.get('buttons')) for s in action.params['steps'])
             elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
@@ -5467,6 +5475,7 @@ class QwenAgent:
         now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
+        self.segment_at_request = self.segments[-1] if self.segments else None
         text = ([] if self.convo.turns else [self._brief(info)]) + [self._time(info, el)]
         if self.convo.turns:
             pass                  # the conversation holds the coach's earlier replies
@@ -5519,6 +5528,8 @@ class QwenAgent:
         brief = '' if turns else self._ctl_brief(el)
         if brief:
             text.append(brief)
+            if len(self.segments)>1:
+                text.append(self._input_spans())
         if self.ctl_handoff and not turns:
             stopped_at, calls, reason, failed_src = self.ctl_handoff
             if reason not in brief:
@@ -5735,7 +5746,7 @@ class QwenAgent:
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
-        if c.guide=='live' and not c.deep:
+        if not c.coding and not c.deep:
             reserve += 800
         if c.deep:
             reserve += SEARCH_TOKENS - 2800 + 4400
@@ -6044,6 +6055,11 @@ class QwenAgent:
             if m:
                 if m[1].upper()=='CODE': break
                 fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
+        # A reading describes the request's image, not the controller at reply time.
+        reading = fields.get('SCORE','').partition(' (')[0].strip()
+        if self.segment_at_request and re.fullmatch(r'[-+]?\d[\d,.]{0,14}(?:\s?[A-Za-z%]{1,3})?',reading):
+            marks = self.segment_at_request['marks']
+            marks[1:] = [f'{reading}@{el:.1f}s']
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -6183,6 +6199,8 @@ class QwenAgent:
         if c is None:
             return
         if c.on:
+            if why=='frozen screen' and self.segments and self.segments[-1]['who']==f'v{self.ctl_version}':
+                self.segments[-1]['freezes'] += 1
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
         c.effect = None
         c.on, c.stopped, c.stop_t = False, why, el
@@ -6254,10 +6272,38 @@ class QwenAgent:
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
         self.ctl = Controller(fn, code, el)
+        self.ctl_version += 1
         self.macro_note = ''
         self.ctl_note = ''
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
+
+    def _segment_input(self, entry, frame, el):
+        start = entry.get('start')
+        if start is None or frame is None or start > frame:
+            return
+        who = entry.get('version',entry['source'])
+        t = el - (frame-start)/20
+        rows = self.segments
+        if not rows or rows[-1]['who'] != who:
+            rows.append(dict(who=who, first=t, n=0, cuts=0, freezes=0, marks=[]))
+            if len(rows)>4:
+                # Keep the opening Actor and the last measured comparison even after many rewrites.
+                i = int(rows[0]['who']=='Actor')
+                rows.pop(i+1 if rows[i]['marks'] and not any(r['marks'] for r in rows[i+1:]) else i)
+        rows[-1]['last'] = t
+        rows[-1]['n'] += 1
+
+    def _input_spans(self):
+        if len(self.segments)<2:
+            return ''
+        lines = ['Accepted inputs (first–last); cuts are scene changes. SCORE? = your unverified readings.']
+        for row in self.segments:
+            line = '{who} {first:.1f}–{last:.1f}s n={n} cuts={cuts} frozen stops={freezes}'.format(**row)
+            if row['marks']:
+                line += ' SCORE? '+' → '.join(row['marks'])
+            lines.append(line)
+        return '\n'.join(lines)
 
     def _ctl_brief(self, el):
         """Coach request text: colours and blobs of the game area now, and the controller's state."""
