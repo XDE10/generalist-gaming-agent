@@ -1154,11 +1154,11 @@ class FlashNextBackend:
                     if not draft.removeprefix('TOOL: python').strip():
                         draft = str(msg['tool_calls'][0].get('function',{}).get('arguments',''))
                     draft = draft[:1800] + ('\n...\n'+draft[-600:] if len(draft)>2400 else draft[1800:])
-                    repair = dict(request, max_tokens=resume_cap,
-                                  chat_template_kwargs={**request['chat_template_kwargs'],'enable_thinking':False},
+                    repair = dict(request, max_tokens=resume_cap, continue_final_message=True,
                                   messages=request['messages']+[
                                       dict(role='assistant',content='My Python call was truncated. Nothing executed.'),
-                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft)])
+                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft),
+                                      dict(role='assistant',content='<think>\n</think>\n\n')])
                     try:
                         ch2,u2 = post(repair,60)
                     except (OSError,TimeoutError):
