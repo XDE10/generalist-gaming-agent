@@ -1,0 +1,904 @@
+import ast as _ast
+import base64
+import io
+import json
+import numpy as _np
+import os
+import re
+import signal
+import sys
+import time
+import urllib.request
+from PIL import Image
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from .history import change_report
+from .live import _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_trial
+from . import vision
+from .tracking import CtlTracker, ctl_view
+from .vision import Blob, _rgb_plane
+from .turns import BoardReader, _GridPlan
+
+COACH_THINK = 2000
+COACH_STATS = {'calls': 0, 'fallbacks': 0, 'think_chars': 0, 'seconds': 0.0}
+CONVO_WINDOW = 98304
+CONVO_KEEP_TOKENS = 36864
+COACH_STATS.update(prompt_tokens=0, cached_tokens=0, trims=0, errors=0, think_in_content=0)
+CONVO_THINK_IN_CONTENT = False
+
+
+def _compute_request(out):
+    return re.match(r'(?i)^\s*(?:SCREEN:\s*)?TOOL:\s*python\b', out)
+_PY_TOOL = dict(type='function',function=dict(name='python',
+    description='Run Python on this observation. Pass only Python source as code. Do not combine with ACT.',
+    parameters=dict(type='object',properties=dict(code=dict(type='string')),required=['code'])))
+
+
+def _tool_messages(messages):
+    result = []
+    for i,msg in enumerate(messages):
+        msg = msg.copy()
+        serial = msg.pop('_serial',i)
+        batch = msg.pop('_batch',None)
+        text = msg.get('content')
+        if msg['role']=='user' and isinstance(text,str) and text.startswith('Python observation') and result and result[-1]['role']=='tool':
+            result[-1]['content'] = text
+            continue
+        if msg['role']=='assistant' and i+1<len(messages) and isinstance(text,str):
+            thought,marker,out = text.partition('</think>')
+            out = out if marker else text
+            match = _compute_request(out)
+            if match and out[match.end():].strip():
+                import hashlib
+                code = out[match.end():].strip()
+                calls, replies = [], []
+                clean = dict(msg,content=thought+marker if marker else '')
+                for j,(src,value) in enumerate(batch or [(code,'See the next observation for actual execution.')]):
+                    uid = 'call_'+hashlib.sha256(f'{serial}/{j}\n{src}'.encode()).hexdigest()[:16]
+                    calls.append(dict(id=uid,type='function',function=dict(name='python',arguments=json.dumps(dict(code=src)))))
+                    replies.append(dict(role='tool',tool_call_id=uid,content=value))
+                result.append(dict(clean,tool_calls=calls))
+                result.extend(replies)
+                continue
+        result.append(msg)
+    return result
+
+
+def _native_reply(msg, text):
+    calls = msg.get('tool_calls')
+    if not calls:
+        return _tool_reply(text.removesuffix('<|im_end|>').strip())
+    codes = []
+    for call in calls:
+        try:
+            fn = call['function']
+            args = fn['arguments']
+            if isinstance(args,str):
+                args = json.loads(args)
+            if fn['name']=='python' and set(args)=={'code'} and isinstance(args['code'],str):
+                codes.append(args['code'])
+                continue
+        except (TypeError,ValueError,KeyError,IndexError):
+            pass
+        codes.append('')
+    if len(codes)==1:
+        return 'TOOL: python\n'+codes[0]
+    out = _Batch('TOOL: python\n'+'\n'.join(codes))
+    out.batch = [(src,'Not run.') for src in codes]
+    return out
+
+
+class _Batch(str):
+    pass
+_OUT_OF_TIME = 'SCREEN: Time budget exhausted; nothing sent.'
+_INCOMPLETE = 'SCREEN: Incomplete post-tool reply; no action sent.'
+_NO_PLAN = 'SCREEN: Python did not submit a plan.'
+_NO_CONTROLLER = 'SCREEN: No controller installed.'
+_FINAL_REQUIRED = 'SCREEN: Final answer required. Python was not run; nothing sent.'
+
+
+def _turn_mode(mode):
+    return bool(re.match(r'^\s*\**\s*turns?\b', mode, re.I))
+
+
+def _stop_code(text):
+    return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
+
+
+class _Install(str):
+    pass
+
+
+def _run_calls(convo,out):
+    if not isinstance(out,_Batch):
+        return _compute(convo,out)
+    if any(not code.strip() for code,_ in out.batch):
+        return 'Invalid or empty Python arguments in batch. No calls executed. Supply a code string for each call.'
+    for j,(src,_) in enumerate(out.batch):
+        if j>=4 or (convo.deadline and time.monotonic()>=convo.deadline):
+            return 'Batch or time limit reached. Remaining calls not run.'
+        result = _compute(convo,'TOOL: python\n'+src)
+        out.batch[j] = (src,str(result))
+        if isinstance(result,(_GridPlan,_Install)):
+            return result
+    return result
+
+
+def _tool_reply(text):
+    if not re.search(r'(?im)^\s*TOOL:\s*python\b|<tool_call>',text):
+        return text
+    if not _compute_request(text) and re.search(r'(?im)^ACT:\s*\w+',text):
+        return text
+    if '<tool_call>' in text:
+        call = re.fullmatch(r'(?:TOOL:\s*python\s*)?<tool_call>\s*<function=python>\s*'
+                            r'<parameter=code>\s*(.*?)\s*</parameter>\s*</function>\s*</tool_call>',text.strip(),re.S)
+        if call and '<tool_call>' not in call[1] and '</parameter>' not in call[1]:
+            return 'TOOL: python\n'+call[1]
+        return 'TOOL: python'
+    return text if _compute_request(text) else 'TOOL: python'
+
+
+def _compute(convo, out, settled=None, memory=None, current=None):
+    import subprocess
+    code = out[_compute_request(out).end():].strip()
+    if not code:
+        return 'No executable code received. Call python once with a nonempty code argument. No other fields.'
+    if code.startswith(chr(96)*3):
+        match = re.fullmatch(r'\x60{3}(?:python|py)?\s*\n(.*?)\n\x60{3}',code,re.S|re.I)
+        if not match:
+            return 'Incomplete Python fence. Nothing executed.'
+        code = match[1]
+    if len(code)>49152:
+        return 'Snippet too large.'
+    now,prev,box,grid = convo.snapshot
+    def raw(buf):
+        im = Image.open(io.BytesIO(buf)).convert('RGB')
+        return im.crop(box) if box else im
+    frame = raw(now) if current is None else current
+    if settled is None and re.search(r'(?m)^install\s*\(',code):
+        if getattr(convo,'guide',None)!='live':
+            return 'install is only available in live mode.'
+        try:
+            body = _ast.parse(code).body
+        except SyntaxError as exc:
+            return f'Install rejected: line {exc.lineno}: {exc.msg}'
+        if len(body)>2 and _ast.unparse(body[-2])=='install(control)':
+            tail = body[-1]
+            if isinstance(tail,_ast.Expr) and isinstance(tail.value,_ast.Call):
+                call = tail.value
+                if isinstance(call.func,_ast.Name) and call.func.id=='print' and not call.keywords and all(isinstance(a,_ast.Constant) for a in call.args):
+                    body.pop()
+        if (len(body)==3 and isinstance(body[0],_ast.Assign) and len(body[0].targets)==1
+                and isinstance(body[0].targets[0],_ast.Name) and isinstance(body[0].value,_ast.Constant)
+                and isinstance(body[0].value.value,str) and isinstance(body[1],_ast.Expr)
+                and _ast.unparse(body[1])=='exec('+body[0].targets[0].id+')'):
+            try:
+                inner = _ast.parse(body[0].value.value).body
+            except SyntaxError as exc:
+                return 'Install rejected: '+exc.msg
+            if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
+                code, body = body[0].value.value, [inner[0],body[2]]
+        if (len(body)<2 or not isinstance(body[-2],_ast.FunctionDef) or body[-2].decorator_list
+                or body[-2].name!='control' or _ast.unparse(body[-1])!='install(control)'):
+            return 'Install rejected: end with a standalone def control(s) then install(control).'
+        src = _ast.get_source_segment(code,body[-2])
+        probe = ''
+        if len(body)>2:
+            import symtable
+            prefix = '\n'.join(code.splitlines()[:body[-2].lineno-1])
+            if re.search(r'(?m)^install\s*\(',prefix):
+                return 'Install rejected: use one final install(control).'
+            try:
+                table = symtable.symtable(src,'controller','exec')
+            except SyntaxError as exc:
+                return 'Install rejected: '+exc.msg
+            def external(t):
+                return {x.get_name() for x in t.get_symbols() if x.is_referenced() and x.is_global()}.union(
+                    *(external(child) for child in t.get_children()))
+            def assigned(t):
+                return {x.get_name() for x in t.get_symbols() if x.is_declared_global() and x.is_assigned()}.union(
+                    *(assigned(child) for child in t.get_children()))
+            defs = {}
+            for node in body[:-2]:
+                if isinstance(node, (_ast.FunctionDef, _ast.ClassDef)) and not node.decorator_list:
+                    defs[node.name] = node
+                elif isinstance(node, (_ast.Import, _ast.ImportFrom)):
+                    defs.update({a.asname or a.name:node for a in node.names})
+                elif isinstance(node,_ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],_ast.Name):
+                    try:
+                        _ast.literal_eval(node.value)
+                    except (ValueError,TypeError):
+                        continue
+                    defs[node.targets[0].id] = node
+            need = set()
+            while True:
+                bound = {x.get_name() for x in table.get_symbols() if x.is_assigned() or x.is_imported()}
+                refs = external(table) - bound
+                used = refs & defs.keys()
+                if not used:
+                    break
+                need.update(defs.pop(k) for k in used)
+                src = '\n'.join(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),body[-2]])
+                table = symtable.symtable(src,'controller','exec')
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np'}
+            if missing:
+                return 'Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
+            probe = _compute(convo,'TOOL: python\n'+prefix)
+        fn, error = ctl_compile(src)
+        if fn is not None:
+            tr = CtlTracker()
+            view = ctl_view(frame)
+            tr.sources = [(view,frame,None)]
+            tr.view = view
+            snap = getattr(convo,'sense',None)
+            if snap and _np.array_equal(snap.view,view):
+                tr, view = snap, snap.view
+            error = ctl_trial(fn,src,[(0.,view)],tr)
+        if error:
+            return 'Install rejected: '+error+'\n'+CTL_SCOPE
+        candidate = _Install(src)
+        if probe:
+            candidate.probe = 'Analysis before install: ' + probe[:320]
+        return candidate
+    board = settled
+    if not convo.board_actions:
+        board = grid = None
+    elif board is None:
+        convo.reader.ingest(raw,box,grid)
+        board = convo.reader.read(frame,grid) if grid else None
+    planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
+    deadline = getattr(convo,'deadline',None) if settled is None else None
+    wall = 17.5 if planning else 1.5
+    if deadline is not None:
+        wall = min(wall,deadline-time.monotonic()-.5)
+        if wall < .15:
+            return 'Coach deadline reached before computation. Nothing sent.'
+    cpu = min(16,max(1,int(wall-.5))) if planning else 1
+    data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+                objects=convo.reader.describe(board) if board else {},
+                board=board,history=list(convo.reader.history) if board else [],
+                moves=list(convo.reader.moves) if board else [],
+                boundaries=list(convo.reader.boundaries) if board else [],
+                shape=[len(a)-1 for a in grid] if grid else [0,0],
+                diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
+    if settled is None:
+        data['scratch'] = convo.scratch
+    extra = b''
+    if not planning and settled is None and getattr(convo,'guide',None)=='live':
+        data['live'] = True
+        if re.search(r'\b(?:s|find|np|numpy)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+            wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
+            snap = getattr(convo,'sense',None)
+            view = ctl_view(frame)
+            if snap and not _np.array_equal(snap.view,view):
+                snap = None
+            mask = snap.mask if snap else None
+            prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
+            player = snap.me() if snap else None
+            data['sense'] = dict(packages=os.path.dirname(os.path.dirname(_np.__file__)),
+                                 shape=view.shape, mask=mask is not None, prev=prior is not None,
+                                 dt=snap.dt if prior is not None else 0.,
+                                 time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
+                                 player=[getattr(player,k) for k in Blob.__slots__] if player else None,
+                                 tracks=getattr(snap,'tracks',()))
+            extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
+                mask.astype(bool).tobytes() if mask is not None else b'')
+            extra += (_rgb_plane(snap.view,snap) if snap else _np.asarray(frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
+            if prior is not None:
+                extra += _rgb_plane(prior,snap).tobytes()
+    try:
+        run = subprocess.run([sys.executable,'-I','-S','-B',str(Path(vision.__file__).with_name('worker.py'))],
+              input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
+              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
+              timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        if run.returncode:
+            cause = 'worker exit '+str(run.returncode)
+            if sys.platform.startswith('linux') and run.returncode == -signal.SIGXCPU:
+                where,_,tail = run.stderr.decode(errors='replace').strip().partition('\n')
+                cause = f'CPU time limit ({cpu}s) {where[:100]}. Reduce expansion or submit a verified prefix'
+                if tail: cause += '\nLast output: '+tail[-400:]
+            return 'Compute stopped: '+cause+'. No action sent; prior helpers unchanged.'
+        if deadline is not None and time.monotonic()>=deadline:
+            return 'Coach deadline reached after computation. Nothing sent.'
+        answer, library, plan, policy, *state = json.loads(run.stdout)
+    except subprocess.TimeoutExpired:
+        return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
+    except (OSError,ValueError) as exc:
+        return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
+    if (plan or policy) and not convo.board_actions:
+        return 'No action sent. play/repeat require a settled turns grid. For a discrete move reply MODE: turns with one ACT.'
+    if settled is None and state:
+        convo.scratch = state.pop()
+    if library is not None:
+        convo.helpers = library
+    if policy and not plan:
+        return 'Policy stopped, no action. '+answer[:500]
+    if plan:
+        try:
+            ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and any(isinstance(k,str) for k in plan[0][0])
+            if ranked:
+                keys = plan[0][0]
+                if not 1<=len(keys)<=8 or not all(isinstance(k,str) for k in keys):
+                    raise ValueError('rank 1..8 key names')
+                options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
+                plan = [(keys[0],None)]
+            proposal = _GridPlan(plan,grid,board,answer[:300])
+            proposal.options = options[1:] if ranked else None
+            proposal.policy = policy
+            proposal.memory = state[0] if state else None
+            return proposal
+        except ValueError as exc:
+            return f'Not submitted: {exc}'
+    if re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
+        answer += '\nPython analysis has no s. Use rgb(x,y) and mem.'
+    return answer + '\nRetained: ' + _signatures(convo.helpers)
+
+
+def _signatures(helpers):
+    def signature(name,src):
+        fn = next((n for n in _ast.parse(src).body if isinstance(n,_ast.FunctionDef)),None)
+        if not fn: return name
+        args = [a.arg for a in fn.args.posonlyargs+fn.args.args]
+        if fn.args.vararg: args.append('*'+fn.args.vararg.arg)
+        elif fn.args.kwonlyargs: args.append('*')
+        args.extend(a.arg for a in fn.args.kwonlyargs)
+        if fn.args.kwarg: args.append('**'+fn.args.kwarg.arg)
+        return name+'('+', '.join(args)+')'
+    return ', '.join(signature(k,v) for k,v in helpers.items())
+
+
+class CoachConvo:
+
+    def __init__(self):
+        self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
+        self.pair_tokens = []
+        self.guide = None
+        self.programming = False
+        self.repeat_allowed = False
+        self.helpers, self.snapshot = {}, None
+        self.scratch, self.stalled_tools = '{}', 0
+        self.reader = BoardReader()
+        self.tool_error = ''
+        self.probe_board = None
+        self.coding = False
+        self.remaining = None
+        self.deep = False
+        self.deadline = None
+        self.lifetime = COACH_STALE_S
+        self.rate = None
+
+    @property
+    def board_actions(self):
+        return self.guide == 'board' and self.repeat_allowed
+
+    def assistant(self, out, thought):
+        if out.strip()=='TOOL: python':
+            return {'role':'assistant','content':'Invalid Python request. No code executed.'}
+        a = {'role': 'assistant', 'content': out}
+        if _compute_request(out):
+            a['_serial'] = self.turns
+        if isinstance(out,_Batch):
+            a['_batch'] = out.batch
+        if thought and CONVO_THINK_IN_CONTENT:
+            a['content'] = '<think>\n' + thought + '\n</think>\n\n' + out
+        elif thought:
+            a['reasoning_content'] = thought
+        return a
+
+    def history_cut(self, cut):
+        while cut < len(self.messages):
+            content = self.messages[cut]['content']
+            if not isinstance(content, str) or not content.startswith('Python observation'):
+                break
+            cut += 2
+        return cut
+
+    def add(self, user, out, thought, size):
+        self.messages += [user, self.assistant(out, thought)]
+        self.turns += 1
+        growth = size - self.tokens - (sum(self.pair_tokens) if not self.tokens else 0)
+        self.pair_tokens.append(growth if growth > 0 else 8192)
+        self.tokens = size or sum(self.pair_tokens)
+
+
+class FlashNextBackend:
+    name = 'flashnext'
+    timing = dict(ACT_SECONDS=0.25, PLAN_SECONDS=2.5, PLAN_EVERY_S=15.0, PLAN_MIN_GAP_S=6.0,
+                  ACT_MAX_TOKENS=56, PLAN_MAX_TOKENS=1000)
+
+    def __init__(self, url, model):
+        self.url, self.model = url.rstrip('/'), model
+
+    @staticmethod
+    def _data_url(im):
+        buf = io.BytesIO()
+        im.save(buf, format='JPEG', quality=90)
+        return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+    def generate(self, system, images, text, prefill, max_new, mode, budget=None, convo=None):
+        if mode == 'plan' and convo is not None:
+            return self._converse(convo, system, images, text, prefill, max_new)
+        content = [{'type': 'image_url', 'image_url': {'url': self._data_url(im)}} for im in images]
+        content.append({'type': 'text', 'text': text})
+        body = {
+            'model': self.model,
+            'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': content}],
+            'temperature': 0.0, 'top_p': 1.0, 'top_k': 1, 'max_tokens': int(max_new),
+            'chat_template_kwargs': {'enable_thinking': False},
+            'skip_special_tokens': True,
+        }
+        if mode == 'line':
+            body['stop'] = ['\n']
+        if mode == 'plan' and COACH_THINK > 0:
+            return self._think_plan(body, prefill, max_new)
+        req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
+                                     headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=15 if mode == 'line' else 60) as r:
+            msg = json.loads(r.read())['choices'][0]['message']
+        out = (msg.get('content') or msg.get('reasoning_content') or '').strip()
+        out = re.sub(r'(?s)<think>.*?</think>', '', out).strip()
+        if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
+            out = prefill + ' ' + out
+        return out
+
+    def _post(self, body, timeout):
+        req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
+                                     headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())['choices'][0]
+
+    def _think_plan(self, body, prefill, max_new):
+        t0 = time.time()
+        tb = dict(body, temperature=0.6, top_p=0.95, top_k=20, max_tokens=COACH_THINK + int(max_new),
+                  chat_template_kwargs={'enable_thinking': True})
+        ch = self._post(tb, 150)
+        msg = ch.get('message') or {}
+        out = re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip()
+        thought = (msg.get('reasoning_content') or '').strip()
+        COACH_STATS['calls'] += 1
+        COACH_STATS['think_chars'] += len(thought)
+        if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+            COACH_STATS['fallbacks'] += 1
+            fb = json.loads(json.dumps(body))
+            last = fb['messages'][1]['content'][-1]
+            last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
+                            + '\n\nNow reply in exactly the required format.')
+            out = ((self._post(fb, 60).get('message') or {}).get('content') or '').strip()
+        COACH_STATS['seconds'] += time.time() - t0
+        if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
+            out = prefill + ' ' + out
+        return out
+
+    def _post_full(self, body, timeout):
+        req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
+                                     headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.loads(r.read())
+        return d['choices'][0], d.get('usage') or {}
+
+    def _converse(self, convo, system, images, text, prefill, max_new):
+        t0 = time.time()
+        parts = []
+        for im in images:
+            if im.info.get('event_label'):
+                parts.append({'type': 'text', 'text': im.info['event_label']})
+            parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
+        user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
+        body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
+                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
+                'skip_special_tokens': True,
+                'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
+        deadline = convo.deadline or time.monotonic()+COACH_STALE_S
+        def allowance(cap):
+            seconds = deadline - time.monotonic()
+            if seconds <= 1:
+                return 0
+            rate = convo.rate or (105 if convo.deep else 65)
+            budget = int(seconds * rate * .8)
+            return min(cap, budget) if budget>=512 else 0
+        old_pairs = len(convo.messages)//2
+        overflow = False
+        def post(request, timeout):
+            nonlocal overflow
+            left = deadline-time.monotonic()
+            if left <= 1:
+                raise TimeoutError('No time for another Coach call')
+            def send(q, limit):
+                if convo.snapshot:
+                    q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
+                return self._post_full(q, min(timeout,limit))
+            try:
+                return send(request, left)
+            except urllib.error.HTTPError as exc:
+                if exc.code != 400:
+                    raise
+                detail = exc.read(4096).lower()
+                if not re.search(rb'context (?:length|window)|maximum number of tokens|input length.*exceed',detail):
+                    raise
+                if overflow or not old_pairs or deadline-time.monotonic() <= 1:
+                    overflow = True
+                    raise
+                cut = convo.history_cut(2*((old_pairs+1)//2))
+                msgs = request['messages']
+                compact = msgs[:1] + msgs[1+cut:]
+                first = compact[1]
+                parts = first['content']
+                head = getattr(convo,'recovery_head','')
+                first = dict(first,content=([dict(type='text',text=head)]+parts if isinstance(parts,list) else head+parts))
+                compact[1] = first
+                overflow = True
+                reply = send(dict(request,messages=compact), deadline-time.monotonic())
+                request['messages'] = compact
+                if body is not request:
+                    body['messages'] = compact[:len(body['messages'])-cut]
+                del convo.messages[:cut]
+                del convo.pair_tokens[:cut//2]
+                if convo.messages:
+                    convo.messages[0] = first
+                else:
+                    user['content'] = first['content']
+                convo.tokens = 0
+                convo.trims += 1
+                COACH_STATS['trims'] += 1
+                return reply
+        if convo.deep:
+            budget = allowance(SEARCH_TOKENS+2200)
+            body['max_tokens'] = budget - min(2200, budget//4)
+        else:
+            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
+        if body['max_tokens'] < 128:
+            return _OUT_OF_TIME
+        global CONVO_THINK_IN_CONTENT
+        try:
+            ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+        except urllib.error.HTTPError as e:
+            COACH_STATS['errors'] += 1
+            if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
+                CONVO_THINK_IN_CONTENT = True
+                COACH_STATS['think_in_content'] = 1
+                for m in convo.messages:
+                    r = m.pop('reasoning_content', None)
+                    if r:
+                        m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
+                body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
+                ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+            else:
+                raise
+        except Exception:
+            COACH_STATS['errors'] += 1
+            raise
+        generated = int(usage.get('completion_tokens') or 0)
+        elapsed = time.time()-t0
+        if convo.coding and generated>=512 and elapsed>=1:
+            rate = generated/elapsed
+            convo.rate = rate if convo.rate is None else (convo.rate+rate)/2
+        def decode(request, ch, usage, reserve=None):
+            msg = ch.get('message') or {}
+            raw = msg.get('content') or ''
+            split = msg.get('reasoning_content') or ''
+            if ch.get('finish_reason')=='length' and '</think>' not in raw:
+                if split:
+                    raw = '<think>'+split+('</think>'+raw if raw.strip() else '')
+                elif raw.lstrip().startswith(('TOOL:', 'SCREEN:')):
+                    raw = '<think></think>'+raw
+            thought, marker, out = raw.partition('</think>')
+            if marker:
+                thought = thought.removeprefix('<think>').strip()
+                out = out.strip()
+            else:
+                thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
+            size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+            if reserve is None:
+                reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
+            resume_cap = allowance(min(reserve, CONVO_WINDOW - size - 64))
+            if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
+                if resume_cap>=128:
+                    draft = _native_reply(msg,'')
+                    if not draft.removeprefix('TOOL: python').strip():
+                        draft = str(msg['tool_calls'][0].get('function',{}).get('arguments',''))
+                    draft = draft[:1800] + ('\n...\n'+draft[-600:] if len(draft)>2400 else draft[1800:])
+                    repair = dict(request, max_tokens=resume_cap, continue_final_message=True,
+                                  messages=request['messages']+[
+                                      dict(role='assistant',content='My Python call was truncated. Nothing executed.'),
+                                      dict(role='user',content='Return ONE shorter complete self-contained python call now. Do not continue mid-code.\nTruncated Python draft:\n'+draft),
+                                      dict(role='assistant',content='<think>\n</think>\n\n')])
+                    try:
+                        ch2,u2 = post(repair,60)
+                    except (OSError,TimeoutError):
+                        COACH_STATS['errors'] += 1
+                    else:
+                        COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes',0)+1
+                        text = (ch2.get('message') or {}).get('content') or ''
+                        return thought,text.rpartition('</think>')[-1].strip(),ch2,u2,int(u2.get('prompt_tokens') or 0)+int(u2.get('completion_tokens') or 0)
+            elif ch.get('finish_reason') == 'length' and raw and resume_cap>=128:
+                if not marker:
+                    thought = raw.removeprefix('<think>').strip()
+                suffix = '' if marker else '\n</think>\n\n'
+                resume = dict(request, continue_final_message=True, max_tokens=resume_cap,
+                              messages=request['messages'] + [{'role': 'assistant', 'content': raw + suffix}])
+                try:
+                    ch2, usage2 = post(resume, 60)
+                except (OSError, TimeoutError):
+                    COACH_STATS['errors'] += 1
+                    if not marker:
+                        out = ''
+                else:
+                    COACH_STATS['budget_resumes'] = COACH_STATS.get('budget_resumes', 0) + 1
+                    thought = (thought if marker else raw.removeprefix('<think>')).strip()
+                    prefix = raw.partition('</think>')[2] if marker else ''
+                    tail = (ch2.get('message') or {}).get('content') or ''
+                    out = (prefix + tail.removeprefix('</think>')).strip()
+                    ch, usage = ch2, usage2
+                    size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
+            return thought, out, ch, usage, size
+
+        COACH_STATS['calls'] += 1
+        thought, out, ch, usage, size = decode(body, ch, usage)
+        COACH_STATS['think_chars'] += len(thought)
+        COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
+        COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
+        if convo.snapshot:
+            out = _native_reply(ch.get('message') or {},out)
+        if convo.snapshot and _compute_request(out):
+            before = (convo.scratch, convo.helpers.copy())
+            stalls, convo.stalled_tools = convo.stalled_tools, 0
+            planning = convo.repeat_allowed or convo.guide=='manual'
+            if planning:
+                convo.programming = True
+            answer = ('Python truncated. No computation ran; shorten it next turn.'
+                      if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
+            if isinstance(answer,(_GridPlan,_Install)):
+                convo.add(user,out,thought,size)
+                COACH_STATS['seconds'] += time.time()-t0
+                COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
+                return answer
+            delivered = None
+            repeat_issue = ''
+            for attempt in range(3 if planning else 1):
+                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
+                room = CONVO_WINDOW - size - len(answer.encode()) - 512
+                total = allowance(min(target, max(0, room)))
+                repair_reserve = min(2200 if convo.deep else 1000, total//2)
+                follow_cap = total - repair_reserve
+                retry = planning and follow_cap >= 384
+                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+                instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
+                               'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
+                               'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
+                               f'Give a final SCREEN: answer through {final_fields}. No further tools. '
+                               'Check predictions against the next observed result; use only verified steps.')
+                if not planning and convo.guide=='live' and follow_cap>=128:
+                    retry = True
+                    instruction = ('Use the result to submit only def control(s) then install(control) '
+                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    if CTL_SCOPE not in answer:
+                        instruction += ' '+CTL_SCOPE
+                elif retry and not convo.repeat_allowed:
+                    instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
+                                   'using screen coordinates or keys. Nothing sent.')
+                stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
+                if retry and re.search(r'\brepeat\s*\(',out):
+                    repeat_issue = 'repeat returned no action: '+answer[:450]
+                observation = 'Python observation (no actions sent): ' + answer
+                follow = {'role': 'user', 'content': observation + '\n'+instruction}
+                request = dict(body, messages=body['messages'] + [
+                    convo.assistant(out, thought), dict(follow,content=follow['content']+
+                        ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
+                    max_tokens=follow_cap,
+                    chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
+                try:
+                    if not retry:
+                        request.update(temperature=0.0, top_k=1, top_p=1.0)
+                    ch2, u = post(request, 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
+                except (OSError, TimeoutError):
+                    COACH_STATS['errors'] += 1
+                    ch2, u = {}, {}
+                reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
+                COACH_STATS['think_chars'] += len(reasoning)
+                final = _native_reply(ch2.get('message') or {},final)
+                follow = request['messages'][-1]
+                convo.add(user, out, thought, size)
+                COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
+                COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
+                if ch2.get('finish_reason')=='length' or not final or (_compute_request(final) and not retry):
+                    convo.tool_error = 'Incomplete tool follow-up. No action ran. Last Python result: '+answer[:900]
+                    final = _INCOMPLETE
+                    break
+                if not _compute_request(final):
+                    convo.add(follow, final, reasoning, final_size)
+                    break
+                if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
+                    path = re.search(r'(?m)^path[ \t]*=[ \t]*(\[[^\n]+\])[ \t]*$',out)
+                    if path:
+                        try:
+                            literal = _ast.literal_eval(path[1])
+                        except (SyntaxError,ValueError,RecursionError):
+                            literal = None
+                        if isinstance(literal,list) and 0<len(literal)<=64:
+                            final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
+                delivered = _run_calls(convo,final)
+                if isinstance(delivered,(_GridPlan,_Install)):
+                    convo.add(follow, final, reasoning, final_size)
+                    break
+                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                    convo.add(follow, final, reasoning, final_size)
+                    if re.search(r'\brepeat\s*\(',final):
+                        repeat_issue = 'repeat returned no action: '+delivered[:450]
+                    elif repeat_issue:
+                        repeat_issue += '\nLatest Python result: '+delivered[:900]
+                    failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
+                    convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
+                    delivered = _NO_PLAN if planning else _NO_CONTROLLER
+                    break
+                body = dict(body,messages=request['messages'])
+                user,out,thought,size,answer = follow,final,reasoning,final_size,delivered
+                delivered = None
+            COACH_STATS['seconds'] += time.time()-t0
+            COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
+            if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
+                convo.stalled_tools = stalls+1
+            return delivered or final
+        if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
+            convo.add(user,_OUT_OF_TIME,thought,size)
+            return _OUT_OF_TIME
+        if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+            COACH_STATS['fallbacks'] += 1
+            fb = json.loads(json.dumps(body))
+            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
+                      chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+            last = fb['messages'][-1]['content'][-1]
+            last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
+                            + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
+            ch2, usage2 = post(fb, 60)
+            out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
+            out = _native_reply(ch2.get('message') or {},out)
+            if _compute_request(out):
+                out = _FINAL_REQUIRED
+            size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
+        COACH_STATS['seconds'] += time.time() - t0
+        if prefill and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
+            out = prefill + ' ' + out
+        convo.add(user, out, thought, size)
+        if convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)):
+            act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
+            if len(act)==1 and re.match(r'(play|repeat)\s*\(', act[0]):
+                try:
+                    call = _ast.parse(act[0].strip(), mode='eval').body
+                    if not (isinstance(call,_ast.Call) and isinstance(call.func,_ast.Name)
+                            and call.func.id=='play' and len(call.args)==1 and not call.keywords):
+                        raise ValueError
+                    moves = _ast.literal_eval(call.args[0])
+                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=64 or not convo.probe_board:
+                        raise ValueError('Expected 1..64 moves and a visible board.')
+                    first = list(moves[0]) if isinstance(moves[0],tuple) else moves[0]
+                    note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
+                    return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
+                except (ValueError,SyntaxError,RecursionError) as exc:
+                    result = str(exc) or 'Use the python tool with a defined function for code.'
+                convo.tool_error = 'ACT not sent. '+result[:300]
+                return _NO_PLAN
+        return out
+
+    def warmup(self):
+        for w, h in ((1024, 640), (1024, 576)):
+            img = Image.new('RGB', (w, h), (40, 44, 52))
+            self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
+MENU_SCREEN_RE = re.compile(r'title|main menu|start menu|pause menu|game menu|menu screen|on the menu|'
+                            r'start screen|splash|press (any key|a key|space|enter|start)|'
+                            r'click (to |on )?(start|play|begin|continue)|tap to (start|play)|'
+                            r'play button|start button|game ?over|you (died|lose|lost)|try again|retry|'
+                            r'continue\?|paused|level (complete|cleared|select)|stage clear|victory|'
+                            r'you win|dialog|pop-?up|modal|enter (your )?name|loading', re.I)
+
+
+def coach_reads_menu(notes):
+    screen = next((l for l in (notes or '').splitlines() if l.upper().startswith('SCREEN')), '')
+    return bool(MENU_SCREEN_RE.search(screen))
+PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
+TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
+               'Reuse plain def helpers with source(name); pass changing data explicitly.')
+CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
+             'No tool variables or imports needed. np, math and random are built in.')
+CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
+Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev_img (alias s.prev), s.dt (actual game seconds between frames; None image and 0 across scene cuts). Match objects across frames. Check both velocity components (new_xy-old_xy)/s.dt against observations before predicting. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
+Python probe example (choose features from observations):
+a=s.img
+contrast=a.max(2)-a.min(2)
+parts=s.blobs(contrast > contrast.mean()+contrast.std())
+print([(b.x,b.y,b.n) for b in parts[:5]], s.dt)
+if s.dt:
+    old=s.prev_img
+    print(np.abs(a-old).mean())
+Reuse the computation inside def control(s) and return your action string.
+Check the actual result before revising.'''
+_COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom'
+_COMMAND_ROWS = '''; MS = milliseconds):
+  click X Y               left click
+  rclick X Y              right click
+  clicks X Y N            N fast left clicks on one spot (N up to 40, about 16 per second)
+  move X Y [MS]           move the pointer there (hover / aim), then wait MS
+  drag X1 Y1 X2 Y2        press at X1 Y1, drag to X2 Y2, release
+  scroll X Y DY           turn mouse wheel at X Y (DY>0 down, DY<0 up, e.g. 300 or -300)
+  tap KEY [N]             press KEY once (or N times)
+  hold KEYS [MS]          hold keys together for MS, join keys with + (example: hold ArrowRight+Space 400)
+  hold KEYS+Mouse X Y [MS]  also hold the left mouse button with the pointer at X Y (aim and fire)
+  wait MS                 do nothing
+  clear                   clear pre-filled text in a focused input field (use before type)
+  type TEXT               type letters
+Keys: single characters (w a s d r 1 2 ...) or ArrowLeft ArrowRight ArrowUp ArrowDown Space Enter Escape Shift Tab Backspace.'''
+COMMANDS = _COMMAND_AXES + '; the faint magenta lines and labels mark every 100 units' + _COMMAND_ROWS + '''
+Chain commands with ";" to make a short program that runs in order, e.g.
+  hold ArrowRight 500; hold ArrowRight+ArrowUp 300; hold ArrowRight
+  clicks 480 520 15; click 850 200
+  hold w+Mouse 610 340 600; hold d+Mouse 650 330
+Your program runs to its end (up to 1.5 s) before you are asked again; a final hold without MS keeps going until your next reply, about half a second later. So in fast action games write short programs (0.3-0.8 s) that end with an open hold; write a whole combo (move then jump, click then buy) when you need one; never pad with long waits.
+In grid, puzzle and turn-based games each tap is one move and holding a key usually moves only once: use tap KEY N there.'''
+SYSTEM_ACT = f'''You are an expert video-game player controlling a real-time browser game from screenshots. The game keeps running while you think, so act decisively and keep inputs going. The score counts in-game progress (points, money, levels, distance, ...); doing nothing scores 0.
+
+{COMMANDS}
+
+How to play well:
+- Follow the brief, the controls, and the NOTES from your coach.
+- If a title, menu, pause, level-complete or game-over screen shows, get back into play: click its button (Play, Start, Retry, Continue, OK, Next) or press the key it names (often Enter or Space).
+- Click exactly on the centre of the buttons and targets you see.
+- If recent inputs caused no visible change, do something different.
+- The magenta grid lines are a coordinate aid, not part of the game.
+When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If the cue is absent or the next step depends on a new observation, take one action and look again.
+Reply with ONE line of commands and nothing else.'''
+SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation keeps your peak across deaths and restarts, even if the HUD resets. Never idle to protect it. Restart promptly on confirmed game over if time remains. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
+
+Coordinates use the current screenshot, 0..999 left to right and top to bottom.
+Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
+
+Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
+SCREEN: current situation
+SCORE: visible score or ?
+LEARNED: verified rules, what actually happened and what to correct
+PLAN: next tactic and predicted observable effect for a trial
+MODE: turns or live
+Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
+OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
+TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. click X Y uses screen coordinates. Separate cells with semicolons.
+grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
+{guide}
+play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
+When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Use private persistent mem for predictions and observations. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
+Plain defs and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
+TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
+bad = check_history(step)
+if bad: print(bad[0], changes(bad[0][0]))
+else:
+    p = search(board, actions, step, goal)
+    if p and p[0]: play(*p)
+search returns (moves, predicted boards) up to 64 steps. Reuse working functions across levels. If stuck, check the first mismatch or an untested interaction. With limited moves, try alternatives in Python before spending a move. If a plan no longer fits, compare alternatives with a fresh attempt where available.
+For uncertain rules, play([a]) can test a prediction. Learn from the actual result. For budgeted choices consider DP. For varying outcomes consider expected value over possible replies (expectimax). Test stronger ideas as evidence accumulates.'''
+
+
+def _mode_guide(track):
+    if track == 'live':
+        return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+    planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
+                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
+    return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
+SEARCH_TOKENS = 12288
+SEARCH_LIFETIME = 180.0
+COACH_STALE_S = 75.0
+
+
+class BackgroundCoach:
+
+    def __init__(self, client):
+        self.client = client
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.current = None
+
+    def available(self):
+        return self.current is None or self.current.done()
+
+    def start(self, request):
+        self.current = self.pool.submit(self.client.generate, *request)
+        return self.current

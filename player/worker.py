@@ -35,7 +35,6 @@ def emit(*args,sep=' ',end='\n'):
     if len(output)>12288:
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
 import copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
-# Project public numerical APIs, not module globals (some reference sys, os or file loaders).
 api = {}
 for mod in (math,cmath,itertools,collections,heapq,bisect,statistics,random,fractions,decimal,numbers,re):
     names = getattr(mod,'__all__',vars(mod))
@@ -48,7 +47,6 @@ api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
 import difflib
 api['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher,get_close_matches=difflib.get_close_matches)
 api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
-# Report a stalled expansion only if the entire program made just one pop.
 class ObservedQueue(collections.deque):
     pops = 0
     def popleft(self):
@@ -104,7 +102,6 @@ def play(actions, predictions=None, *, start=None, render=None):
         raise ValueError('need one nonempty play plan')
     unverified = predictions is None
     if unverified: predictions = ()
-    # A custom solver must map its own state back to observable IDs.
     if start is not None or render is not None:
         if not callable(predictions) or not callable(render) or freeze(render(start)) != freeze(payload['board']):
             raise ValueError('play(path,step,start=state,render=to_board) must reproduce NOW')
@@ -187,7 +184,6 @@ def check_history(transition):
     return errors
 
 def search(start,actions,transition,goal):
-    # Parent links avoid copying whole paths. Only play() or repeat() can submit a proposal.
     start = freeze(start)
     parent = {start:None}
     queue = collections.deque([(start,0)])
@@ -266,7 +262,6 @@ if 'sense' in payload:
     ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
                              shift=state.shift, W=state.W, H=state.H, t=state.t)
-    # A snapshot alias only. Never import the evaluator or the real SDK.
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
     ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
@@ -285,7 +280,6 @@ def validate(tree):
             raise ValueError('explicit public imports only')
 
 def standalone(fn,literals):
-    # Restrict what is replayed on future turns, not what may run in this call.
     if fn.decorator_list or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
         return False
     fn.returns = None
@@ -305,7 +299,6 @@ def standalone(fn,literals):
             except (ValueError,TypeError): return False
     return True
 def globals_used(code):
-    # Only executable global loads count, including nested functions and comprehensions.
     names = set()
     for op in dis.get_instructions(code):
         if op.opname == 'LOAD_GLOBAL':
@@ -329,7 +322,6 @@ try:
     validate(tree)
     failure = None
     try:
-        # Display a final value once, without replaying any side effects.
         tail = tree.body.pop() if tree.body and isinstance(tree.body[-1],ast.Expr) else None
         exec(compile(tree,'compute','exec'),ns)
         if tail:
@@ -354,8 +346,6 @@ try:
                 if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
                     literals[key] = stmt.value
             except (ValueError,TypeError):
-                # Keep small derived constants for repeat. Never capture observations
-                # or execute the original expression again on subsequent boards.
                 if not (policy and key.isupper() and key in ns and key not in reserved and key not in safe
                         and (type(ns[key]) in (int,float) or
                              (type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256))):
@@ -383,7 +373,6 @@ try:
             emit('Ran this turn only:',fn.name)
             continue
         used = globals_used(compile(ast.unparse(fn),'fn','exec'))
-        # Bind only referenced constant literals, never a board or a computed plan.
         for key in sorted(used & literals.keys()):
             if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
@@ -412,7 +401,6 @@ try:
                 del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
     if len(library)>16 or sum(map(len,library.values()))>49152:
-        # Pack complete dependency groups. Keep execution order and bound cyclic graphs.
         keep = set()
         roots = [k for k in library if policy and ns.get(k) is policy[0]]
         for root in roots + list(reversed(saved)) + list(reversed(library)):
@@ -444,7 +432,6 @@ try:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
             raise ValueError('repeat needs a retained function and no separate play. '+output[-220:])
-        # A rejected redefinition must never silently dispatch the previous callable.
         pending, checked = [name], set()
         while pending:
             key = pending.pop()
@@ -453,11 +440,9 @@ try:
             if (library[key]!=saved[key] if key in saved else ns.get(key) is not restored.get(key)):
                 raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
             pending.extend(links[key])
-        # Use the same retained definitions on the first and all subsequent boards.
         env = {k:ns[k] for k in reserved}
         for src in library.values():
             exec(compile(src,'retained','exec'),env)
-        # Keep only bounded literal data. The parent never evaluates worker state.
         def snapshot(fn):
             args = {i:v for i,v in enumerate(fn.__defaults__ or ()) if v is not time.monotonic and v is not time.perf_counter}
             kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if v is not time.monotonic and v is not time.perf_counter}

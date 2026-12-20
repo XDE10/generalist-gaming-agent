@@ -1,6 +1,22 @@
 # Generalist Gaming Agent
 
-主线以 ozertuu 公开的 0.429 Notebook 为基线。日常只修改 `agent.py`。它保留作者的通用开局、Actor、Coach、控制器和 live/turns 逻辑，默认关闭样例专用路由。0.429 是作者报告的原版公榜成绩，通用版单独计分。
+主线基于 ozertuu 公开的 0.429 Notebook，保留 [nihilisticneuralnet 的 QwenFN](https://www.kaggle.com/code/nihilisticneuralnet/gga-qwenfn-agent?scriptVersionId=373376666) 及通用开局、Actor、Coach、控制器和 live/turns 流程。0.429 是原作者报告的公榜成绩，通用版单独计分。
+
+## 按任务读源码
+
+| 要追查的问题 | 入口 |
+| --- | --- |
+| 这一拍谁能发动作，何时接收异步回复 | [agent.py](agent.py) 的 `Agent.step` 和 `QwenAgent._step` |
+| 开局点击、菜单识别 | [opening.py](player/opening.py) |
+| 动作解析、时长、SDK 编译 | [actions.py](player/actions.py) |
+| 画面窗口与试玩归属 | [history.py](player/history.py) |
+| 提示词、HTTP 追问、上下文和 Python 工具 | [model.py](player/model.py) |
+| 控制器编译、运行与反馈 | [live.py](player/live.py) |
+| 落定、读盘、路径和重复执行 | [turns.py](player/turns.py) 与 `QwenAgent._check_search` |
+| 实时与分析共用的像素接口 | [vision.py](player/vision.py) 和 [tracking.py](player/tracking.py) |
+| 隔离执行环境 | [worker.py](player/worker.py) |
+
+仓库内直接运行 `evaluate.py`。只接收一个文件的环境用 `python export_agent.py /path/to/submission.py` 生成可改名的单文件。交付文件不入库。模块版的 `agent_sha256` 覆盖入口和全部模块，可用 `python export_agent.py --sha256` 复核。用 `--agent /path/to/submission.py` 评测独立文件时，记录该文件的实际 SHA-256。
 
 ## 样例路由开关
 
