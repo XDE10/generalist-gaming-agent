@@ -294,6 +294,10 @@ if 'sense' in payload:
     sys.path.append(meta['packages'])
     import numpy as _np
     _math = math
+    try:
+        import cv2 as _cv
+    except ImportError:
+        _cv = None
     exec(meta['api'])
     shape = meta['shape']
     view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
@@ -305,9 +309,8 @@ if 'sense' in payload:
     mask = _np.frombuffer(pixels,bool,offset=offset).reshape(shape[:2]) if meta['mask'] else None
     track = SimpleNamespace(view=view, dt=meta['dt'], shift=meta['shift'], static_mask=lambda:mask)
     state = CtlState(view,prev,{},meta['time'],0,'',track)
-    def pixel(x,y):
-        return rgb(_clamp(x,0,999), _clamp(y,0,999))
-    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
+    pixel = state.pixel
+    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me, fg=state.fg, scan=state.scan, vscan=state.vscan,
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
                              shift=state.shift, W=state.W, H=state.H, t=state.t)
 reserved = set(ns)
@@ -777,7 +780,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 view = ctl_view(frame)
                 samples = [(0.,view)]
                 snap = CtlTracker()
-                snap.sources.append((view,frame,None))
+
                 snap.update(view,0.)
             error = ctl_trial(fn,src,samples,snap)
         if error:
@@ -822,7 +825,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 # its module. Extract these definitions once from the agent file.
                 src = Path(__file__).read_text(encoding='utf-8-sig')
                 lines = src.splitlines(keepends=True)
-                names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState',
+                names = {'Blob', '_blob_stats', 'ctl_blobs', 'CtlState',
                          'ctl_motion_mask', 'lead', '_clamp'}
                 _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n' + '\n'.join(
                     ''.join(lines[n.lineno-1:n.end_lineno]) for n in _ast.parse(src).body
@@ -1470,7 +1473,7 @@ NAMED_LOWER = {k.lower(): k for k in NAMED_KEYS}
 # write a small Python function `control(s)` that runs on every observation (every 0.2 s grid point) between
 # model replies and plays from the pixels: find objects by colour or motion, aim, steer, dodge. It hands back
 # to the actor on a frozen screen, a scene change (menu / game over), a refused input, an error, a slow call,
-# 'DONE', or when the coach has not renewed it for CTL_MAX_S.
+# 'DONE', or when the coach hands control back to the actor.
 import ast as _ast
 import builtins as _builtins
 import collections as _collections
@@ -1483,10 +1486,9 @@ import time as _time
 import numpy as _np
 from PIL import Image as _Image
 
-CTL_SIDE = 256          # long side (px) of the controller's view of the game area; coordinates are on the 0-999 grid
-CTL_CELL = 4            # blobs: pixels within one 4 px cell of each other belong to one blob
+CTL_SIDE = 320          # long side (px) of the controller's view of the game area; coordinates are on the 0-999 grid
+CTL_CELL = 2            # blobs: pixels within one 4 px cell of each other belong to one blob
 CTL_TOL = 30            # default colour tolerance (largest |difference| over R, G, B)
-CTL_MAX_S = 75.0        # a controller runs at most this long (game time) without the coach renewing it
 CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dropped
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
 CTL_MAX_LINES = 120000  # lines of controller code one call may execute
@@ -1559,47 +1561,43 @@ except ImportError:
 
 
 def ctl_view(frame, fbox=None):
-    """Keep the most distinct RGB pixel per block, with bounded scratch temporaries."""
+    """One shared controller view. Preserve isolated highlights on dark fields."""
     im = frame.crop(fbox) if fbox else frame
     pixels = _np.asarray(im if im.mode=='RGB' else im.convert('RGB'))
     return _reduce_pixels(pixels)
 
 
 def _reduce_pixels(pixels):
-    h, w, _ = pixels.shape
-    k = max(1, min(h, w, -(-max(w, h) // CTL_SIDE)))
-    if k == 1:
+    h,w = pixels.shape[:2]
+    scale = max(h,w)/CTL_SIDE
+    if scale<=1:
         return pixels.astype(_np.int16)
-    H2, W2 = (h // k) * k, (w // k) * k
-    pixels = pixels[:H2, :W2]
-    sample = pixels[::2 * k, ::2 * k].reshape(-1, 3).astype(_np.int16)
-    q = sample >> 4
-    code = (q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2]
-    bg = sample[code == _np.bincount(code).argmax()].mean(0).astype(_np.int16)
-    if _cv is not None:
-        # Exact L-infinity distance on bytes, with the same row-major tie-break.
-        r,g,b = _cv.split(_cv.absdiff(pixels, tuple(map(int,bg))))
-        distance = _cv.max(_cv.max(r,g),b)
-    else:
-        distance = _np.empty((H2, W2), dtype=_np.int16)
-        scratch = _np.empty_like(distance)
-        _np.subtract(pixels[..., 0], bg[0], dtype=_np.int16, out=distance)
-        _np.abs(distance, out=distance)
-        for channel in (1, 2):
-            _np.subtract(pixels[..., channel], bg[channel], dtype=_np.int16, out=scratch)
-            _np.abs(scratch, out=scratch)
-            _np.maximum(distance, scratch, out=distance)
-    blocks = distance.reshape(H2 // k, k, W2 // k, k).transpose(0, 2, 1, 3).reshape(H2 // k, W2 // k, k * k)
-    peak = (_cv.reduceArgMax(blocks.reshape(-1, k*k), axis=1).reshape(blocks.shape[:2])
-            if hasattr(_cv, 'reduceArgMax') else blocks.argmax(-1))
-    by, bx = _np.divmod(peak, k)
-    yy = _np.arange(H2 // k)[:, None] * k + by
-    xx = _np.arange(W2 // k)[None, :] * k + bx
-    return pixels[yy, xx].astype(_np.int16)
+    size = round(w/scale),round(h/scale)
+    if _cv is None:
+        return _np.asarray(Image.fromarray(pixels).resize(size,Image.BOX),_np.int16)
+    out = _cv.resize(pixels,size,interpolation=_cv.INTER_LINEAR)
+    # Select only isolated highlights lost in the reduction, not every contrast edge.
+    if scale>2 and _cv.mean(out)[1]<96:
+        # Two half reductions count bright pixels in 4x4 tiles. Only inspect isolated peaks.
+        gray = _cv.cvtColor(pixels,_cv.COLOR_RGB2GRAY)
+        mask = _cv.threshold(gray,145,255,_cv.THRESH_BINARY)[1]
+        for _ in range(2):
+            mask = _cv.resize(mask,None,fx=.5,fy=.5,interpolation=_cv.INTER_AREA)
+        single = _cv.inRange(mask,1,64)
+        hits = _cv.findNonZero(_cv.bitwise_and(single, _cv.compare(_cv.blur(mask,(3,3)),8,_cv.CMP_LE)))
+        if hits is not None:
+            x,y = hits[:,0].T*4
+            offsets = _np.arange(4)
+            patch = gray[(y[:,None,None]+offsets[None,:,None]).clip(max=h-1),
+                         (x[:,None,None]+offsets).clip(max=w-1)]
+            dy,dx = _np.divmod(patch.reshape(-1,16).argmax(1),4)
+            y,x = y+dy,x+dx
+            out[y*size[1]//h,x*size[0]//w] = pixels[y,x]
+    return out.astype(_np.int16)
 
 
 def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, labeler=None):
-    """Blobs of a boolean (h, w) mask, largest first (8-connected 4 px cells, so fragments within a cell join);
+    """Blobs of a boolean (h, w) mask, largest first (8-connected 2 px cells, so fragments within a cell join);
     with img (h, w, 3) each blob also gets its mean colour; with static (h, w) bool, blob.static = at least 90% of
     its pixels are static."""
     h, w = mask.shape
@@ -1611,8 +1609,8 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, lab
     cm = _np.zeros((-(-h // C), -(-w // C)), bool)
     rows, cols = yb // C, xb // C
     cm[rows,cols] = True
-    if labeler is not None:
-        count, lab = labeler(cm.view(_np.uint8))
+    if _cv is not None:
+        count,lab = _cv.connectedComponents(cm.view(_np.uint8),connectivity=8)
         n = count-1
     else:
         ys,xs = _np.nonzero(cm)
@@ -1635,22 +1633,9 @@ def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, lab
                         stack.append(nb)
     lb = lab[rows,cols]
     cnt = _np.bincount(lb, minlength=n + 1)
-    order = _blob_order(cnt,cm,lab,limit,min_n,labeler is not None)
-    return _blob_stats(h,w,lb,xb,yb,cnt,order,img,static)
-
-
-def _blob_order(cnt,cm,lab,limit,min_n,unordered,ids=None):
-    if ids is None:
-        ids = _np.flatnonzero(cnt[1:] >= min_n)+1
-    if unordered and ids.size>1:
-        # Recover the original first-visited rank only when a returned tie depends on it.
-        sizes = _np.sort(cnt[ids])[::-1][:limit+1]
-        if _np.any(sizes[1:]==sizes[:-1]):
-            ys,xs = _np.nonzero(cm)
-            on = set(zip(ys.tolist(), xs.tolist()))
-            ids = _np.asarray([i for i in dict.fromkeys(lab[pos] for pos in on) if cnt[i]>=min_n])
+    ids = _np.flatnonzero(cnt[1:]>=min_n)+1
     order = ids[_np.argsort(-cnt[ids],kind='stable')[:limit]].tolist()
-    return order
+    return _blob_stats(h,w,lb,xb,yb,cnt,order,img,static)
 
 
 def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
@@ -1698,70 +1683,35 @@ def ctl_still(cur, prev):
     """True when (almost) no pixel of the game area changed between two controller views."""
     if cur is None or prev is None or cur.shape != prev.shape:
         return False
-    return int((_np.abs(cur - prev).max(-1) > CTL_TOL).sum()) < CTL_STILL_PX
+    return _np.count_nonzero(ctl_motion_mask(cur,prev,CTL_TOL)) < CTL_STILL_PX
 
 
-def _gray(v):
-    return v[..., 0] * 0.299 + v[..., 1] * 0.587 + v[..., 2] * 0.114
-
-
-_WIN = {}
-
-
-def ctl_scene_shift(prev, cur, static=None):
-    """(dx, dy, strength): how far (px) the scene as a whole moved from prev to cur, i.e. the camera scrolling.
-    Candidate shifts are the top peaks of a phase correlation (static pixels, the HUD, left out); the one kept is
-    the shift that explains most of the change between the two views, and only if it explains most of it and a
-    sizeable part of the view (a few sprites moving together do not make a scroll).
-    (0, 0, 1.0) = the scene did not scroll; strength 0 = unknown (a flash, a fade, a new screen)."""
-    if prev is None or cur is None or prev.shape != cur.shape:
-        return 0, 0, 0.0
-    h, w = cur.shape[:2]
-    area = h * w
-    live = _np.ones((h, w), bool) if static is None or static.shape != (h, w) else ~static
-    def changes(a,b):
-        d = _np.abs(a-b)
-        return (d[:,:,0]>CTL_TOL) | (d[:,:,1]>CTL_TOL) | (d[:,:,2]>CTL_TOL)
-    changed = changes(cur,prev) & live
-    c0 = int(changed.sum())
-    if c0 < max(20, 0.03 * area):                  # little changed: sprites moved, the scene did not scroll
-        return 0, 0, 1.0
-    big = 0.0 if c0 >= 0.25 * area else 1.0       # a large unexplained change = unknown
-    a, b = _gray(prev).astype(_np.float32), _gray(cur).astype(_np.float32)
-    if not live.all():
-        a[~live] = a[live].mean()
-        b[~live] = b[live].mean()
-    win = _WIN.get((h, w))
-    if win is None:
-        win = _WIN[(h, w)] = _np.outer(_np.hanning(h), _np.hanning(w)).astype(_np.float32)
-    F = _np.fft.rfft2((a - a.mean()) * win)
-    G = _np.fft.rfft2((b - b.mean()) * win)
-    R = G * _np.conj(F)
-    R /= _np.abs(R) + 1e-9
-    r = _np.fft.irfft2(R, s=(h, w))
-    r[0, 0] = -1.0                                 # no shift is the default, not a candidate
-    best = None
-    for i in _np.argpartition(r.ravel(), -5)[-5:]:
-        dy, dx = divmod(int(i), w)
-        dy, dx = (dy - h if dy > h // 2 else dy), (dx - w if dx > w // 2 else dx)
-        if abs(dx) >= w // 3 or abs(dy) >= h // 3:
-            continue
-        ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))
-        ys0, xs0 = slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))
-        c, m = cur[ys, xs], live[ys, xs]
-        cg = int((changes(c,prev[ys0,xs0]) & m).sum())
-        cz = int(changed[ys,xs].sum())
-        if cg <= 0.5 * cz and cz - cg >= 0.03 * area and (best is None or cz - cg > best[0]):
-            best = (cz - cg, dx, dy, 1.0 - cg / max(1, cz))
-    if best is None:
-        return 0, 0, big
-    return best[1], best[2], best[3]
+def ctl_scene_shift(prev,cur,static=None,changed=None):
+    if _cv is None or prev is None or prev.shape!=cur.shape:
+        return 0,0,0.
+    h,w = cur.shape[:2]
+    mask = ctl_motion_mask(cur,prev,CTL_TOL) if changed is None else changed
+    if static is not None: mask = mask & ~static
+    n = _cv.countNonZero(mask.view(_np.uint8))
+    if n < .03*h*w: return 0,0,1.
+    # Estimate on a reduced image, then require agreement in the original view.
+    def gray(a):
+        b = _cv.resize(a,(w//2,h//2),interpolation=_cv.INTER_AREA)
+        return _cv.transform(b.astype(_np.float32),_np.array([[.299,.587,.114]],_np.float32))
+    (x,y),strength = _cv.phaseCorrelate(gray(prev),gray(cur))
+    if not strength>.12 or abs(x)>=w/6 or abs(y)>=h/6: return 0,0,0.
+    dx,dy = round(x*2),round(y*2)
+    if not (dx or dy): return 0,0,1.
+    moved = ctl_motion_mask(cur,prev,CTL_TOL,(1000*dx/w,1000*dy/h))
+    if static is not None: moved &= ~static
+    after = _cv.countNonZero(moved.view(_np.uint8))
+    return (dx,dy,1.-after/n) if after*2<=n else (0,0,0.)
 
 
 class CtlTracker:
     """Screen history for camera motion and stationary pixels."""
     def __init__(self):
-        self.sources = _collections.deque(maxlen=3)
+        self.box = None
         self.reset()
 
     def reset(self):
@@ -1784,10 +1734,11 @@ class CtlTracker:
         if self.prev is None:
             self.changed_t = _np.full(view.shape[:2],t,_np.float32)
         else:
-            dx, dy, pk = ctl_scene_shift(self.prev,view,static)
+            changed = ctl_motion_mask(view,self.prev,CTL_TOL)
+            dx, dy, pk = ctl_scene_shift(self.prev,view,static,changed)
             h, w = view.shape[:2]
             self.shift = (1000*dx/w,1000*dy/h,pk)
-            self.changed_t[ctl_motion_mask(view,self.prev,CTL_TOL)] = t
+            _np.copyto(self.changed_t,t,where=changed)
 
 
 def ctl_palette(cur, prev=None, k=9, tracker=None):
@@ -1820,16 +1771,24 @@ def ctl_palette(cur, prev=None, k=9, tracker=None):
         more = f' (+{len(bl) - 6} more)' if len(bl) > 6 else ''
         lines.append(f'  ({r},{g},{b}) {100 * share:.1f}%: ' + ' '.join(map(repr, bl[:6])) + more)
     if prev is not None and prev.shape == cur.shape:
-        mv = ctl_blobs(_np.abs(cur - prev).max(-1) > CTL_TOL, limit=6, min_n=2)
+        shift = tracker.shift[:2] if tracker and tracker.shift[2]>=CTL_SHIFT_MIN else (0,0)
+        mv = ctl_blobs(ctl_motion_mask(cur,prev,CTL_TOL,shift), limit=6, min_n=2,img=cur)
         lines.append('  moving now: ' + (' '.join(map(repr, mv)) if mv else 'nothing'))
     return '\n'.join(lines)
 
 
-def ctl_motion_mask(current, previous, tolerance):
-    moving = _np.abs(current[..., 0] - previous[..., 0]) > tolerance
-    for band in (1, 2):
-        moving |= _np.abs(current[..., band] - previous[..., band]) > tolerance
-    return moving
+def ctl_motion_mask(current, previous, tolerance, shift=(0,0)):
+    h,w = current.shape[:2]
+    dx,dy = round(shift[0]*w/1000),round(shift[1]*h/1000)
+    mask = _np.zeros((h,w),bool)
+    ys,xs = slice(max(0,dy),min(h,h+dy)),slice(max(0,dx),min(w,w+dx))
+    a = current[ys,xs]
+    b = previous[max(0,-dy):min(h,h-dy),max(0,-dx):min(w,w-dx)]
+    if _cv is not None:
+        mask[ys,xs] = _cv.inRange(_cv.absdiff(a,b),(0,0,0),(int(tolerance),)*3)==0
+    else:
+        mask[ys,xs] = _np.abs(a-b).max(-1)>tolerance
+    return mask
 
 
 class CtlState:
@@ -1837,7 +1796,7 @@ class CtlState:
 
     def __init__(self, cur, prev, mem, t, n, last, tracker=None):
         self._cur, self._prev, self._cache = cur, prev, {}
-        self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
+
         self.mem, self.t, self.n, self.last = mem, t, n, last
         self.W = self.H = 1000
         self.seen = {}                                # query -> blobs it found in this call (trace)
@@ -1847,14 +1806,54 @@ class CtlState:
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)   # camera moved
 
-    def find(self, rgb, tol=CTL_TOL, min_n=1):
-        key = ('f', tuple(int(v) for v in list(rgb)[:3]), int(tol), int(min_n))
+    def _region(self, box):
+        h,w = self._cur.shape[:2]
+        x,y,u,v = box or (0,0,999,999)
+        return (_np.s_[int(_clamp(y,0,999)*h/1000):int(_clamp(v,0,999)*h/1000)+1,
+                       int(_clamp(x,0,999)*w/1000):int(_clamp(u,0,999)*w/1000)+1])
+
+    def find(self, rgb, tol=CTL_TOL, min_n=1, box=None):
+        color = tuple(map(int,rgb))
+        key = ('find',color,int(tol),int(min_n),tuple(box or ()))
         if key not in self._cache:
-            d = _np.abs(self._cur - _np.array(key[1], dtype=_np.int16)).max(-1)
-            self._cache[key] = ctl_blobs(d <= tol, min_n=min_n, img=self._cur, static=self._static)
-        if len(self.seen) < 12:
-            self.seen[('find', key[1], key[2])] = self._cache[key]
+            area = self._region(box)
+            mask = _np.zeros(self._cur.shape[:2],bool)
+            p = self._cur[area]
+            if p.size:
+                mask[area] = (_cv.inRange(p,tuple(c-tol for c in color),tuple(c+tol for c in color)) if _cv is not None
+                              else _np.abs(p-color).max(-1)<=tol)
+            self._cache[key] = ctl_blobs(mask,min_n=min_n,img=self._cur,static=self._static)
+        if len(self.seen)<12:
+            self.seen[key] = self._cache[key]
         return list(self._cache[key])
+
+    def fg(self, box=None, tol=28, min_n=2):
+        area = self._region(box)
+        view = self._cur[area]
+        if not view.size: return []
+        q = view[::2,::2]>>4
+        mode = int(_np.bincount(((q[...,0]<<8)+(q[...,1]<<4)+q[...,2]).ravel()).argmax())
+        bg = _np.array([mode>>8,(mode>>4)&15,mode&15])*16+8
+        mask = _np.zeros(self._cur.shape[:2],bool)
+        mask[area] = (_cv.inRange(view,tuple(map(int,bg-tol)),tuple(map(int,bg+tol)))==0 if _cv is not None
+                      else _np.abs(view-bg).max(-1)>tol)
+        if self._static is not None: mask &= ~self._static
+        blobs = ctl_blobs(mask,min_n=min_n,img=self._cur)
+        if len(self.seen)<12: self.seen[("fg",tol,min_n,tuple(box or ()))] = blobs
+        return blobs
+
+    def _scan(self, img, y, rgb, tol, x0, x1):
+        h,w = img.shape[:2]
+        mask = _np.abs(img[int(_clamp(y,0,999)*h/1000)]-rgb).max(-1)<=tol
+        ends = _np.flatnonzero(_np.diff(_np.r_[False,mask,False]))
+        return [(max(x0,int(a*1000/w)),min(x1,int(b*1000/w)-1))
+                for a,b in zip(ends[::2],ends[1::2]) if a*1000/w<=x1 and b*1000/w>x0]
+
+    def scan(self, y, rgb, tol=30, x0=0, x1=999):
+        return self._scan(self._cur,y,rgb,tol,x0,x1)
+
+    def vscan(self, x, rgb, tol=30, y0=0, y1=999):
+        return self._scan(self._cur.transpose(1,0,2),x,rgb,tol,y0,y1)
 
     def moving(self, tol=CTL_TOL, min_n=1):
         key = ('m', int(tol), int(min_n))
@@ -1862,7 +1861,7 @@ class CtlState:
             if self._prev is None or self._prev.shape != self._cur.shape:
                 self._cache[key] = []
             else:
-                self._cache[key] = ctl_blobs(ctl_motion_mask(self._cur, self._prev, tol), min_n=min_n,
+                self._cache[key] = ctl_blobs(ctl_motion_mask(self._cur, self._prev, tol, self.shift), min_n=min_n,
                                              img=self._cur, static=self._static)
         if len(self.seen) < 12:
             self.seen[('moving', key[1])] = self._cache[key]
@@ -1892,16 +1891,8 @@ class CtlState:
 
     def pixel(self, x, y):
 
-        # Inspect the unmarked observation, never the max-contrast block used by find().
-        if self._pixels is not None:
-            im, box = self._pixels
-            l, t, r, b = box or (0, 0, im.width, im.height)
-            return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
-                                round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
-        h, w, _ = self._cur.shape
-        px = int(min(w - 1, max(0, x * w / 1000.0)))
-        py = int(min(h - 1, max(0, y * h / 1000.0)))
-        return tuple(int(v) for v in self._cur[py, px])
+        h,w = self._cur.shape[:2]
+        return tuple(map(int,self._cur[int(_clamp(y,0,999)*h/1000),int(_clamp(x,0,999)*w/1000)]))
 
     rgb = pixel
 
@@ -2107,10 +2098,36 @@ class _TrialView:
     def __init__(self, tr, t):
         self.t, self.view, self.prev = t, tr.view, tr.prev
         self.shift, self.mask, self.dt = tr.shift, tr.static_mask(), tr.dt
-        self.sources = tuple(p for p in tr.sources if p[0] is tr.view)
+
 
     def static_mask(self):
         return self.mask
+
+
+class Run:
+    """One uninterrupted owner. Only explicit screen readings at request time count."""
+    def __init__(self, name, t, src=''):
+        self.name, self.src, self.start = name, src, t
+        self.last = self.peak = None
+        self.gain = self.active = 0.
+        self.period = 20
+
+    def read(self, value):
+        match = re.fullmatch(r'([-+]?\d[\d,]*(?:\.\d+)?)(?:\s?[a-zA-Z%]{1,3})?',value.partition(' (')[0].strip())
+        if not match:
+            self.period = 20
+            return
+        n = float(match[1].replace(',',''))
+        improved = self.peak is not None and n>self.peak
+        self.period = min(50,self.period+15) if improved else 20
+        if self.last is not None and not (n==0 and self.last>0):
+            self.gain += n-self.last
+        self.last = n
+        self.peak = n if self.peak is None else max(n,self.peak)
+
+    def summary(self, t):
+        score = '?' if self.last is None else f'{self.last:g} peak={self.peak:g} net={self.gain:+g}'
+        return f'{self.name} {t-self.start:.1f}s moving={self.active:.1f}s SCORE? {score}'
 
 
 class Controller:
@@ -2118,9 +2135,10 @@ class Controller:
 
     def __init__(self, fn, src, el):
         self.fn, self.src = fn, src
-        self.t0 = self.renewed = el
+        self.t0 = el
         self.cut = ''
         self.feedback_from = (el, 0)
+        self.run = Run('controller', el, src)
         self.mem, self.n, self.errors, self.still = {}, 0, 0, 0
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
@@ -2213,7 +2231,7 @@ class Controller:
                     total[q] += 1
                     hits[q] += k > 0
             for q in list(total)[:8]:
-                name = (f's.find({q[1]}, tol={q[2]})' if q[0] == 'find' else 's.me()' if q[0] == 'me' else
+                name = (f's.find({q[1]}, tol={q[2]})' if q[0] == 'find' else f's.fg(tol={q[1]})' if q[0]=='fg' else
                         f's.moving(tol={q[1]})')
                 last = self.last_seen.get(q)
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
@@ -2227,7 +2245,6 @@ class Controller:
         return '\n'.join(out)
 
 
-CTL_PLAN_EVERY_S = 6.0   # coach period while a controller plays
 PROBE_OPEN_S = 3.2      # start-step candidates play freely this long into a game
 MENU_SCREEN_RE = re.compile(r'title|main menu|start menu|pause menu|game menu|menu screen|on the menu|'
                             r'start screen|splash|press (any key|a key|space|enter|start)|'
@@ -2249,8 +2266,8 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers or imports. math and random are built in.')
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
-s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; actor or none hands back; rollback reinstalls the best measured controller.
+s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. find accepts box=(x0,y0,x1,y1). s.fg(box=None) finds foreground. s.scan(y,rgb) and s.vscan(x,rgb) give matching intervals. s.moving() compensates scrolling. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
@@ -4047,6 +4064,9 @@ class QwenAgent:
         self.live_frame = None
         self.ordinary_before = None
         self.journal = []
+        self.actor_run = Run('Actor',0)
+        self.actor_end = self.best_run = self.request_run = None
+        self.version = 0
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
         self.last_prog_s = 0.0
@@ -4111,6 +4131,7 @@ class QwenAgent:
         if restarted or (self.steps and el < self.last_elapsed - 0.5) or (self.desc is not None and desc != self.desc):
             self._new_game()
         self.desc = desc
+        dt = max(0.,el-self.last_elapsed)
         self.last_elapsed = el
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
@@ -4237,6 +4258,13 @@ class QwenAgent:
             if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
                 return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
             return Action('skip'), 0.0
+        owner = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
+        if owner:
+            if boundary:
+                owner.last = None
+                self.request_run = None  # a late pre-transition reading cannot anchor the next segment
+            elif active >= FROZEN_EPS:
+                owner.active += dt
         if boundary:
             delta = max(delta, BIG_CHANGE + 1e-6)
             self.coach_reply_can_act = False
@@ -4256,7 +4284,7 @@ class QwenAgent:
         if self.turn_hold or (self.ctl and self.ctl.on):
             self.frozen = 0  # Only count consecutive Actor decision windows.
         since = None if self.plan_t is None else el - self.plan_t
-        need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
+        need_plan = (since is None or since >= (self.ctl.run.period if self.ctl is not None and self.ctl.on
                                                else T('PLAN_EVERY_S'))
                      or (self.frozen >= 3 and since >= T('PLAN_MIN_GAP_S'))
                      or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
@@ -4304,7 +4332,7 @@ class QwenAgent:
         if self.ctl is not None and self.ctl.on:
             observed_from, calls_at_reply = self.ctl.feedback_from
             # A plan made at the old cadence can still be due on the same frame as a new controller.
-            if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
+            if el - observed_from < self.ctl.run.period or self.ctl.n <= calls_at_reply:
                 need_plan = False
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
@@ -4727,6 +4755,7 @@ class QwenAgent:
 
     def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
+        self.request_run = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
         imgs = self._plan_images(el, frame)
         now = imgs[-1][1]
         self.plan_box = self.view_box
@@ -4882,6 +4911,8 @@ class QwenAgent:
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
         trims = c.trims
         self._convo_trim(info, el, imgs, text+'\n'+guide)
+        if self.ctl and self.ctl.on and c.trims != trims:
+            text += '\nCurrent controller:\n'+self.ctl.src
         if c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
@@ -5272,6 +5303,13 @@ class QwenAgent:
             if m:
                 if m[1].upper()=='CODE': break
                 fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
+        run = self.request_run
+        if run:
+            run.read(fields.get('SCORE',''))
+            if run.src and run.active and run.gain > 0 and (not self.best_run or run.gain > self.best_run.gain):
+                import copy
+                self.best_run = copy.copy(run)
+                self.best_run.end = el
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -5327,7 +5365,7 @@ class QwenAgent:
         defer = self.turn_hold and self.ctl is None
         if len(self.ctl_deferred) == self.ctl_deferred.maxlen and self.ctl_track.view is not None:
             self.ctl_track.reset()
-            self.ctl_track.sources.clear()
+
             self.ctl_samples.clear()
             self.ctl_vnow = None
         self.ctl_deferred.append((frame, self.fbox, el, held, changed))
@@ -5340,9 +5378,8 @@ class QwenAgent:
             try:
                 self.ctl_vnow = reduced.result() if reduced and not self.ctl_deferred else ctl_view(frame, box)
 
-                self.ctl_track.sources.append((self.ctl_vnow, frame, box))
-                sources = self.ctl_track.sources
-                changed = changed or (len(sources)>1 and sources[-2][2]!=box)
+                changed = changed or self.ctl_track.box!=box
+                self.ctl_track.box = box
                 self.ctl_track.update(self.ctl_vnow, el, held, scene_change=changed)
                 if changed:
                     self.ctl_samples.clear()
@@ -5355,8 +5392,7 @@ class QwenAgent:
         """One controller call; (action, pad) while it plays, None once it has handed back to the actor."""
         c = self.ctl
         why = ('scene change' if delta > BIG_CHANGE else
-               'input refused: ' + refused[:60] if refused else
-               'not renewed by the coach' if el - c.renewed > CTL_MAX_S else '')
+               'input refused: ' + refused[:60] if refused else '')
         if not why:
             self.ctl_prev, self.ctl_cur = self.ctl_cur, (self.ctl_vnow if self.ctl_vnow is not None
                                                         else ctl_view(frame, self.fbox))
@@ -5410,6 +5446,7 @@ class QwenAgent:
         if c is None:
             return
         if c.on:
+            self.actor_run, self.actor_end = Run('Actor',el), None
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
         c.on, c.stopped, c.stop_t = False, why, el
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
@@ -5430,10 +5467,12 @@ class QwenAgent:
                     return
             suffix = ' (same code)' if same_code else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
+            c.run = Run(c.run.name,el,c.src)
+            self.actor_end = el
             c.still = 0
             c.frozen_frame = None
             c.last, c.last_t = '', el  # The previous hold and inactivity window ended at pause.
-        c.on, c.renewed, c.errors = True, el, 0
+        c.on, c.errors = True, 0
 
     def _missed(self, note):
         self.unsent = (self.unsent+'\n' if self.unsent else '') + note
@@ -5448,11 +5487,17 @@ class QwenAgent:
             return self._install_controller(rest)
         head = rest.strip().lower()
         if 'def control' not in rest:
+            if head.strip(' .').lower()=='rollback':
+                if self.best_run:
+                    self._install_controller(self.best_run.src)
+                else:
+                    self._missed('No prior controller with a measured gain. Use CODE: actor or supply code.')
+                return
             if head.startswith('keep') and self.ctl is not None:
                 self._ctl_resume()
                 if not self.ctl.on:
                     self._missed('CODE keep not resumed: screen still frozen.')
-            elif _stop_code(head):
+            elif _stop_code(head) or head.strip(' .')=='actor':
                 if self.ctl is not None:
                     self._ctl_stop('the coach said none', self.last_elapsed)
                     self.ctl = None
@@ -5479,7 +5524,12 @@ class QwenAgent:
             self._ctl_resume(same_code=True)
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
+        if not self.ctl or not self.ctl.on:
+            self.actor_end = el
+        self.ctl_handoff = None
         self.ctl = Controller(fn, code, el)
+        self.version += 1
+        self.ctl.run.name = f'v{self.version}'
         self.macro_note = ''
         self.ctl_note = ''
         self.ctl_cur = self.ctl_prev = None
@@ -5505,7 +5555,11 @@ class QwenAgent:
         if self.ctl is not None:
             if getattr(self, 'macro_note', ''):
                 parts.append(self.macro_note)
-            parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
+            parts.append('CONTROLLER: ' + self.ctl.status(el))
+            parts.append('Your unverified readings. '+self.actor_run.summary(self.actor_end or el))
+            if self.best_run:
+                parts.append('Best '+self.best_run.summary(self.best_run.end))
+            parts.append('Current '+self.ctl.run.summary(el if self.ctl.on else self.ctl.stop_t))
         else:
             parts.append('CONTROLLER: none')
         if self.ctl_note:
