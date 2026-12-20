@@ -853,6 +853,8 @@ class QwenAgent:
             left = (600-el if remaining is None else float(remaining)) - 2
             if (left-1)*(self.convo.rate or 105)*.8 < 512:
                 return
+            if self.turn_hold and not self.plan_grid and not self.convo.token_budget(left):
+                return
             self.coach_reply_can_act = True
             self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
             self.actor_advanced = False

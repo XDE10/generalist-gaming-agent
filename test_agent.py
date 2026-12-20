@@ -19,6 +19,17 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_manual_budget_skips_only_empty_futures(self):
+        game = agent.QwenAgent()
+        game.turn_hold = True
+        game.convo.guide = 'manual'
+        with patch.object(agent.BACKGROUND_COACH, 'available', return_value=True), \
+             patch.object(agent.BACKGROUND_COACH, 'start') as start, patch.object(game, '_plan_request') as request:
+            game._request_coach({'remaining_s': 10.6}, 169.4, False)
+            request.assert_not_called()
+            game._request_coach({'remaining_s': 12.2}, 167.8, False)
+            start.assert_called_once()
+
     def test_live_plan_without_screen_needs_no_rewrite(self):
         game = agent.QwenAgent()
         game.convo.guide = 'live'

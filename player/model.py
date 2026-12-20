@@ -392,6 +392,11 @@ class CoachConvo:
     def board_actions(self):
         return self.guide == 'board' and self.repeat_allowed
 
+    def token_budget(self, seconds):
+        rate = 120 if self.guide == 'live' else self.rate or (105 if self.deep else 65)
+        budget = int(seconds * rate * .8)
+        return budget if seconds > 1 and budget >= 512 else 0
+
     def assistant(self, out, thought):
         if out.strip()=='TOOL: python':
             return {'role':'assistant','content':'Invalid Python request. No code executed.'}
@@ -512,12 +517,7 @@ class FlashNextBackend:
         live_cap = convo.live_tokens if convo.guide == 'live' else 0
         deadline = convo.deadline or time.monotonic() + (LIVE_LIFETIME if live_cap else COACH_STALE_S)
         def allowance(cap):
-            seconds = deadline - time.monotonic()
-            if seconds <= 1:
-                return 0
-            rate = 120 if live_cap else convo.rate or (105 if convo.deep else 65)
-            budget = int(seconds * rate * .8)
-            return min(cap, budget) if budget>=512 else 0
+            return min(cap, convo.token_budget(deadline - time.monotonic()))
         old_pairs = len(convo.messages)//2
         overflow = False
         def post(request, timeout):
