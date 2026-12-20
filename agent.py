@@ -319,6 +319,7 @@ if 'sense' in payload:
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
     ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
+    ns['s'].n, ns['s'].last = state.n, state.last
     ns['np'] = api['numpy'] = _vision_np()
     api['sdk'] = SimpleNamespace(s=ns['s'])
     ns['find'] = state.find
@@ -543,6 +544,8 @@ try:
             output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
             del plan[i:]
             break
+    if 'sense' in payload and state._masks:
+        output = state.mask_report() + '\n' + output
     print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
@@ -2206,6 +2209,7 @@ class CtlState:
         self.W = self.H = 1000
         self.seen = {}                                # query -> blobs it found in this call (trace)
         self.samples, self.chosen = [], set()
+        self._masks = []
         self._tracker = tracker if tracker is not None and tracker.view is cur else None
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
@@ -2228,8 +2232,19 @@ class CtlState:
         mask = _np.asarray(mask, dtype=bool)
         if mask.shape != self.img.shape[:2]:
             raise ValueError('mask must match s.img.shape[:2]')
-        return ctl_blobs(mask, min_n=min_n, img=self.img, static=self._static, cell=1,
-                         labeler=getattr(_cv,'connectedComponents',None))
+        parts = ctl_blobs(mask, img=self.img, static=self._static, cell=1,
+                          labeler=getattr(_cv,'connectedComponents',None))
+        if len(self._masks) < 4:
+            self._masks.append((min_n, parts[:2]))
+        return [b for b in parts if b.n >= min_n]
+
+    def mask_report(self):
+        if not self._masks:
+            return ''
+        def sample(bs):
+            return ','.join(f'{b.n}@({b.x},{b.y})' for b in bs) or 'empty'
+        return 'Masks in call order (largest raw pixel counts @ normalized x,y): ' + ' | '.join(
+            (f'min={n} ' if n>1 else '') + sample(bs) for n,bs in self._masks)
 
     def find(self, rgb, tol=CTL_TOL, min_n=1):
         key = ('f', tuple(int(v) for v in list(rgb)[:3]), int(tol), int(min_n))
@@ -2568,6 +2583,7 @@ class Controller:
             why = f'call took {dt * 1000:.0f} ms'
         if not why and out is not None and not isinstance(out, str):
             why = f'returned {type(out).__name__}, not a command line'
+        self.mask_note = s.mask_report()
         self.last_seen = s.seen
         self.samples = s.samples
         self.focus = {q: [b for b in bs if id(b) in s.chosen] for q, bs in s.seen.items()} if s.chosen else {}
@@ -2708,6 +2724,7 @@ class Controller:
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
         if self.cut: out.append(self.cut)
+        if getattr(self,'mask_note',''): out.append('Last call: '+self.mask_note)
         if 'log' in self.mem: out.append('Last s.mem log: '+self._signal())
         if getattr(self, 'response_note', ''):
             out.append(self.response_note)
@@ -2759,12 +2776,12 @@ CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on 
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev (previous or None). Test your own masks in Python, reuse inside control. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
-Python probe example (choose features from observations):
+Python probe (s.blobs also reports raw sizes before filtering):
 a=s.img
 contrast=a.max(2)-a.min(2)
 parts=s.blobs(contrast > contrast.mean()+contrast.std())
 print([(b.x,b.y,b.n,b.fill) for b in parts[:5]])
-Reuse the computation inside def control(s) and return your action string.
+Compare observed sizes with your filters. You can test print(control(s)) here, then submit the same function with install(control).
 Check the actual result before revising.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
@@ -6318,6 +6335,7 @@ class QwenAgent:
                 fr = list(self.frames)
                 cur = ctl_view(Image.open(io.BytesIO(fr[-1][1])).convert('RGB'), self.fbox)
                 prev = ctl_view(Image.open(io.BytesIO(fr[-2][1])).convert('RGB'), self.fbox) if len(fr) >= 2 else None
+            parts.append(f's.img NOW: {cur.shape[0]} rows x {cur.shape[1]} columns. Blob n counts these pixels; x,y,w,h use 0..999.')
             parts.append('COLOURS now (approximate rgb, share of the game area, largest blobs as x,y wxh on the '
                          '0-999 grid; static = unchanged for 5 s):\n' + ctl_palette(cur, prev, tracker=tr))
         except Exception as e:
