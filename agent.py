@@ -1370,7 +1370,9 @@ class FlashNextBackend:
             # Continue only on a settled board. Reuse the same observation and absolute deadline.
             delivered = None
             repeat_issue = ''
-            for attempt in range(3 if planning else 1):
+            # Let the opening review use the measured result of a follow-up probe.
+            attempts = 3 if planning else 2 if convo.intro else 1
+            for attempt in range(attempts):
                 target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
@@ -1456,7 +1458,7 @@ class FlashNextBackend:
                     if isinstance(delivered,_Install) and score: delivered.score = score[-1]
                     convo.add(follow, final, reasoning, final_size)
                     break
-                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                if attempt+1==attempts or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size)
                     if re.search(r'\brepeat\s*\(',final):
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
