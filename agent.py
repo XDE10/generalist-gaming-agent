@@ -4279,7 +4279,8 @@ class QwenAgent:
         self.actor_end = self.best_run = self.request_run = self.actor_best = self.reading = None
         self.play_mode = None
         self.input_busy = False
-        self.play_start = self.trial_after = None
+        self.play_start = self.trial_after = self.plan_sent = None
+        self.plan_id = 0
         self.evidence = deque(maxlen=96)
         self.version = 0
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -4449,13 +4450,15 @@ class QwenAgent:
                 and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
             self.actor_advanced = True
         if (self.play_mode=='live' and ran and ran.get('ack')=='accepted' and ran.get('start') is not None
-                and (self.trial_after is None or ran['t']>=self.trial_after)
+                and ran['t'] >= self.play_start and ran['tool'] != 'skip'
+                and (self.trial_after is None or ran.get('plan_id') == self.plan_id)
                 and ran['start']<obs.frame and diff is not None and not ran.get('observed')):
             ran['observed'] = True
             changed = 100*np.count_nonzero(diff>.04)/diff.size
             cut = ' replaced' if ran.get('replaced') else ''
             span = (ran.get('pictured'), ran['cmd'], ran['t'], ran['source'])
-            self.evidence.append((el,f"{el:.2f}s f{ran['start']}->{obs.frame} {ran['source']} {ran['cmd']}{cut}: {changed:.1f}% pixels changed",span))
+            who = f"Actor P{ran['plan_id']}" if ran.get('plan_id') else ran['source']
+            self.evidence.append((el,f"{el:.2f}s f{ran['start']}->{obs.frame} {who} {ran['cmd']}{cut}: {changed:.1f}% pixels changed",span))
         self._timeline(ran, started, obs, receipt, prog)
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
@@ -4597,7 +4600,9 @@ class QwenAgent:
             self.ctl_note = 'No new input or visible progress for four seconds. Check whether waiting helps.'
             need_plan = True
         if self.trial_after is not None:
-            need_plan = el-self.trial_after >= 4 and (len(self.evidence)>=2 or el-self.trial_after>=10)
+            # A pending response and an Actor request carrying the plan are different clocks.
+            need_plan = ((self.plan_sent is not None and el-self.plan_sent >= 6 and len(self.evidence)>=2)
+                         or el-self.trial_after >= 10)
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -4710,7 +4715,13 @@ class QwenAgent:
             good = self._last_good()
             if good:
                 ops, self.mode = good, 'repeat'   # no dead turn: keep playing what last moved the screen
-        return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
+        action = self._send(ops, W, H, el, skey)
+        if self.mode == 'act' and self.plan_id and self.notes:
+            if self.plan_sent is None and text:
+                self.plan_sent = el
+            if action.tool != 'skip':
+                self.next_entry['plan_id'] = self.plan_id
+        return action, T('ACT_SECONDS')
 
     def _send(self, ops, W, H, el, skey):
         turn = self.mode == 'turn'
@@ -4981,7 +4992,8 @@ class QwenAgent:
     def _act_prompt(self, info, el, refused, skey):
         text = [self._brief(info), self._time(info, el)]
         if self.notes:
-            text.append('NOTES from your coach:\n' + self.notes)
+            label = f'[P{self.plan_id}] ' if self.plan_id else ''
+            text.append('NOTES from your coach:\n' + label + self.notes)
         text.append('Recent inputs (oldest first):\n' + self._log_text(4))
         w = self._warnings(refused, skey)
         if w:
@@ -5027,7 +5039,9 @@ class QwenAgent:
         if self.convo.intro:
             text.append('First review: identify the player, test controls and visible scoring, death and restart evidence. Use Python if helpful. Prefer PLAN with one observable test for the Actor and CODE: actor unless the mechanism is already clear.')
         elif self.trial_after is not None:
-            text.append(f'Actor received PLAN at {self.trial_after:.2f}s. Compare the actual inputs and HUD with your prediction; revise the hypothesis, guide the Actor or install control.')
+            delivery = f'first Actor request at {self.plan_sent:.2f}s' if self.plan_sent is not None else 'no confirmed Actor reply'
+            text.append(f'P{self.plan_id} issued at {self.trial_after:.2f}s, {delivery}. '
+                        f'{len(self.evidence)} accepted inputs observed. Check what the Actor actually tried before judging the prediction.')
             self.trial_after = None
         if self.convo.samples:
             text.append('Python trial_rgb(i,x,y) samples trial image i in 0..999. Colour centres are estimates, not tracked identities. Compare HUD yourself.')
@@ -5643,7 +5657,7 @@ class QwenAgent:
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
         if kept:
-            self.journal.append((el, kept))
+            self.journal.append((self.last_elapsed if self.play_mode=='live' else el, kept))
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
@@ -5651,9 +5665,12 @@ class QwenAgent:
         fields['_passive'] = not code or _stop_code(out[code.end():])
         if self.play_mode!='turns' and (code or not _turn_mode(fields.get('MODE', ''))):
             self._ctl_advice(out)
-        if self.convo.intro and fields.get('PLAN') and not (self.ctl and self.ctl.on):
-            self.trial_after = el
-            self.evidence.clear()
+        if self.play_mode=='live' and fields.get('PLAN'):
+            self.plan_id += 1
+            self.plan_sent = None
+            if self.convo.intro and not (self.ctl and self.ctl.on):
+                self.trial_after = self.last_elapsed
+                self.evidence.clear()
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
         if (entering and self.turn_hold and self.turn_ops and self.turn_reference and self.frames
