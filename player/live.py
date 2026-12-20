@@ -10,6 +10,7 @@ import sys as _sys
 import time as _time
 from PIL import Image
 from .actions import _action_text, parse_program
+from .sandbox import _get_public, _public, _public_dir, _set_public, numeric_modules
 from .tracking import _cv
 from .vision import Blob, CTL_TOL, CtlState, _clamp, _vision_np
 
@@ -28,28 +29,6 @@ _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'Exception', 'ValueError', 'IndexError', 'KeyError', 'ZeroDivisionError', 'TypeError',
     'ArithmeticError', 'OverflowError', 'NameError', 'LookupError', 'AttributeError', 'StopIteration', 'RuntimeError', 'AssertionError')}
 _SAFE_BUILTINS['print'] = lambda *a, **k: None
-
-
-def _public(name):
-    return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
-
-
-def _get_public(obj, name, *default):
-    if not _public(name):
-        raise AttributeError('private or indirect attribute')
-    return getattr(obj, name, *default)
-
-
-def _public_dir(obj):
-    return [k for k in dir(obj) if _public(k)]
-
-
-def _set_public(obj, name, value):
-    if not _public(name) or getattr(type(obj),'__module__','') not in ('compute','controller') and not (
-            type(obj).__name__=='function' and obj.__module__ in ('controller','compute')):
-        raise AttributeError('set public fields on your own objects')
-    setattr(obj,name,value)
 _SAFE_BUILTINS.update(getattr=_get_public, setattr=_set_public, dir=_public_dir, hasattr=lambda obj,k: _public(k) and hasattr(obj,k),
                       type=lambda x:type(x), complex=complex, ascii=ascii, hash=hash, oct=oct, isinstance=isinstance,
                       issubclass=issubclass, bytes=bytes, bytearray=bytearray, __build_class__=__build_class__,
@@ -58,22 +37,6 @@ _BAD_NAMES = {'eval','exec','compile','open','input','globals','locals','vars','
 _MATH_NAMES = {k: getattr(_math, k) for k in dir(_math) if not k.startswith('_')}
 
 
-def _controller_modules():
-    import math, random, collections, itertools, heapq, functools, bisect, statistics, time, cmath, copy, re, string, decimal, fractions, numbers, difflib
-    from types import SimpleNamespace
-    modules = {}
-    for mod in (math, cmath, random, collections, itertools, heapq, bisect, statistics, re, decimal, fractions, numbers):
-        names = getattr(mod, '__all__', vars(mod))
-        modules[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names if _public(k)
-                and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
-    modules['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
-                           'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
-    modules['copy'] = SimpleNamespace(copy=copy.copy, deepcopy=copy.deepcopy)
-    modules['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if _public(k) and isinstance(v,str)})
-    modules['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher, get_close_matches=difflib.get_close_matches)
-    modules['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
-    modules['np'] = modules['numpy'] = _vision_np()
-    return modules
 _FIELD = _re.compile(r'^\s*\**\s*(SCREEN|SCORE|LEARNED|PLAN|MODE|ACT|CODE)\s*\**\s*:', _re.I)
 _CTL_FILE = '<controller>'
 
@@ -202,7 +165,8 @@ def ctl_compile(src):
     except SyntaxError as e:
         line = kept[e.lineno - 1][0] if e.lineno and 0 < e.lineno <= len(kept) else e.lineno
         return None, f'syntax error line {line}: {e.msg}'
-    modules = _controller_modules()
+    modules = numeric_modules(controller=True)
+    modules['np'] = modules['numpy'] = _vision_np()
     for node in _ast.walk(tree):
         if isinstance(node, _ast.ExceptHandler) and node.type is None:
             node.type = _ast.copy_location(_ast.Name(id='Exception', ctx=_ast.Load()), node)

@@ -34,19 +34,13 @@ def emit(*args,sep=' ',end='\n'):
     output += sep.join(map(str,args))+end
     if len(output)>12288:
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
-import copy, bisect, cmath, functools, statistics, random, fractions, decimal, numbers, re, string
-api = {}
-for mod in (math,cmath,itertools,collections,heapq,bisect,statistics,random,fractions,decimal,numbers,re):
-    names = getattr(mod,'__all__',vars(mod))
-    api[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names
-        if not k.startswith('_') and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
-api['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
-    'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
-api['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if not k.startswith('_') and isinstance(v,str)})
-api['copy'] = SimpleNamespace(copy=copy.copy,deepcopy=copy.deepcopy)
-import difflib
-api['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher,get_close_matches=difflib.get_close_matches)
-api['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
+from os.path import dirname
+sys.path.insert(0, dirname(__file__))
+from sandbox import _get_public, _public, _public_dir, _set_public, numeric_modules
+
+api = numeric_modules()
+
+
 class ObservedQueue(collections.deque):
     pops = 0
     def popleft(self):
@@ -66,24 +60,6 @@ safe = {k:getattr(builtins,k) for k in (
         'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
-def _public(name):
-    return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
-
-def _get_public(obj, name, *default):
-    if not _public(name):
-        raise AttributeError('private or indirect attribute')
-    return getattr(obj, name, *default)
-
-def _public_dir(obj):
-    return [k for k in dir(obj) if _public(k)]
-
-def _set_public(obj, name, value):
-    if not _public(name) or getattr(type(obj),'__module__','') not in ('compute','controller') and not (
-            type(obj).__name__=='function' and obj.__module__ in ('controller','compute')):
-        raise AttributeError('set public fields on your own objects')
-    setattr(obj,name,value)
-
 safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj),
             getattr=_get_public, setattr=_set_public, dir=_public_dir, hasattr=lambda obj,k: _public(k) and hasattr(obj,k), __name__='compute')
 MAX_PATH = 64
@@ -242,8 +218,6 @@ if 'sense' in payload:
     meta = payload['sense']
     sys.path.append(meta['packages'])
     import numpy as _np
-    from os.path import dirname
-    sys.path.insert(0, dirname(__file__))
     from vision import Blob, CtlState, _clamp, _vision_np
     shape = meta['shape']
     view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)

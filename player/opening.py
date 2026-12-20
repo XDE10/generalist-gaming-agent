@@ -32,7 +32,6 @@ class Scene:
         codes = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5)
         self.buckets = list(map(self._palette.__getitem__, codes.tolist()))
         self._counts = Counter(self.buckets)
-        self.background = self._counts.most_common(1)[0][0]
         coarse = (r >> 6) * 16 + (g >> 6) * 4 + (b >> 6)
         counts = np.bincount(coarse)
         self._signature = {(i >> 4, i >> 2 & 3, i & 3): int(counts[i]) / len(codes)

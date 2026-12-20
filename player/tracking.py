@@ -243,7 +243,6 @@ class CtlTracker:
             self.tracks = []
             self.ghist.clear()
             self.follow = self.follow_known = False
-        self.last_cmd, self.last_scene = cmd, bool(scene_change)
         u = ctl_keys_dir(cmd) or (0.0, 0.0)
         self.moves += u != (0.0, 0.0)
         h, w = view.shape[:2]

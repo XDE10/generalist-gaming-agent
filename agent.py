@@ -1,5 +1,4 @@
 import collections as _collections
-import contextlib
 import hashlib
 import io
 import json
@@ -7,7 +6,6 @@ import numpy as np
 import os
 import random
 import re
-import signal
 import sys
 import tempfile as _oz_tempfile
 import time
@@ -59,7 +57,6 @@ SERVED_MODEL_NAME = os.environ.get('GGA_SERVED_MODEL_NAME', 'flashnext')
 SERVED_MODEL_PORT = int(os.environ.get('GGA_SERVED_MODEL_PORT', '8001'))
 _LOOPBACK = '127.0.0.1'
 FLASH_URL = os.environ.get('GGA_FLASH_URL', 'http://' + _LOOPBACK + ':' + str(SERVED_MODEL_PORT))
-FLASH_PROC = FLASH_ARGS = FLASH_ENV = None
 NOTEBOOK_START_TIME = time.time()
 
 
@@ -72,35 +69,13 @@ def _flash_healthy(timeout=2.0):
         return False
 
 
-def launch_flash():
-    raise RuntimeError('Standalone ozertuu generic export cannot launch or restart SGLang')
-
-
-def show_log_tail(*args, **kwargs):
-    pass
-
-
 class BackendManager:
 
     def __init__(self):
         self.flash = FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME)
-        self.backend, self.state, self.errors, self.relaunches = None, 'starting', 0, 0
+        self.state, self.errors = 'starting', 0
         self._last_poll = 0.0
         self.timing = FlashNextBackend.timing
-
-    def _relaunch(self, why):
-        print(f'SGLang problem: {why}')
-        show_log_tail()
-        if self.relaunches >= 2 or FLASH_ARGS is None:
-            return
-        self.relaunches += 1
-        with contextlib.suppress(Exception):
-            if FLASH_PROC is not None and FLASH_PROC.poll() is None:
-                os.killpg(FLASH_PROC.pid, signal.SIGKILL)
-                FLASH_PROC.wait(timeout=60)
-        time.sleep(5)
-        launch_flash()
-        self.backend, self.state = None, 'starting'
 
     def ready(self):
         if self.state == 'ready':
@@ -112,23 +87,12 @@ class BackendManager:
         if _flash_healthy(1.5):
             try:
                 self.flash.warmup()
-                self.backend, self.state, self.errors = self.flash, 'ready', 0
+                self.state, self.errors = 'ready', 0
                 print(f'Flash-Next ready at notebook {now - NOTEBOOK_START_TIME:.0f}s')
                 return True
             except Exception as e:
                 print('Flash-Next warm-up failed:', repr(e)[:200])
-        if FLASH_PROC is not None and FLASH_PROC.poll() is not None:
-            self._relaunch(f'server exited with code {FLASH_PROC.returncode}')
         return False
-
-    def wait_until(self, deadline_s, poll=2.0):
-        while time.time() - NOTEBOOK_START_TIME < deadline_s:
-            if self.ready():
-                return True
-            if FLASH_PROC is not None and FLASH_PROC.poll() is not None and self.relaunches >= 2:
-                raise RuntimeError('SGLang keeps exiting; see /kaggle/working/serve.log')
-            time.sleep(poll)
-        return self.ready()
 
     def generate(self, *args, **kwargs):
         try:
@@ -138,17 +102,18 @@ class BackendManager:
         except Exception:
             self.errors += 1
             if self.errors >= 3 and not _flash_healthy(2.0):
-                self.state, self.backend = 'starting', None
-                if FLASH_PROC is not None and FLASH_PROC.poll() is not None:
-                    self._relaunch(f'server exited with code {FLASH_PROC.returncode}')
+                self.state = 'starting'
             raise
-if 'MANAGER' not in globals():
-    MANAGER = BackendManager()
+
+
+MANAGER = BackendManager()
 PROBE_OPEN_S = 3.2
 
 
 def T(key):
     return MANAGER.timing[key]
+
+
 IMG_SIDE = 1024
 FROZEN_EPS = 0.004
 UNSTICK_AFTER = 6
