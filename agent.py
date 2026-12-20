@@ -65,7 +65,7 @@ CONVO_THINK_IN_CONTENT = False   # set if the server refuses reasoning_content i
 _COMPUTE_WORKER = r'''
 import ast, sys, json, math, heapq, itertools, collections, dis, traceback, builtins, time
 from types import SimpleNamespace
-payload = json.loads(sys.stdin.buffer.readline())
+if 'payload' not in globals(): payload = json.loads(sys.stdin.buffer.readline())
 if sys.platform.startswith('linux'):
     import resource, signal
     def cpu_limit(sig, frame):
@@ -82,7 +82,12 @@ if sys.platform.startswith('linux'):
     resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
 w,h = payload['size']
-pixels = sys.stdin.buffer.read()
+if 'pixels' not in globals(): pixels = sys.stdin.buffer.read()
+crops = []
+def inspect(x0,y0,x1,y1):
+    if len(crops)>=2 or not (0<=x0<x1<=999 and 0<=y0<y1<=999):
+        raise ValueError('inspect: up to two rectangles in 0..999')
+    crops.append([int(v) for v in (x0,y0,x1,y1)])
 def rgb(x,y):
     if not (0 <= x <= 999 and 0 <= y <= 999):
         raise ValueError('coordinates must be 0..999')
@@ -139,14 +144,12 @@ MAX_PATH = 64
 plan = []
 policy = []
 def repeat(fn):
-    if not payload['board']:
-        raise ValueError('No action sent. repeat needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not payload.get('turns'): raise ValueError('repeat is available in turns mode')
     if policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
 def play(actions, predictions=None, *, start=None, render=None):
-    if not payload['board']:
-        raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not payload.get('turns'): raise ValueError('play is available in turns mode')
     if not isinstance(actions,(list,tuple)) or not actions or plan:
         raise ValueError('need one nonempty play plan')
     unverified = predictions is None
@@ -289,6 +292,12 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if payload.get('turns'):
+    ns['inspect'] = inspect
+    if payload.get('array'):
+        sys.path.append(payload['array'])
+        import numpy as np
+        ns['img'] = np.frombuffer(pixels,np.uint8,count=w*h*3).reshape(h,w,3)
 if 'sense' in payload:
     meta = payload['sense']
     sys.path.append(meta['packages'])
@@ -317,7 +326,7 @@ reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
         if isinstance(node,ast.Attribute) and (node.attr.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-                or node.attr in ('format_map','format','mro','tofile','fromfile')):
+                or node.attr in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','base','data','getfield','setfield')):
             raise ValueError('private or indirect attribute '+node.attr)
         if isinstance(node,ast.Name) and node.id.startswith('__'):
             raise ValueError('private name')
@@ -510,7 +519,7 @@ try:
                 if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
                 if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
-        action = env[name]([row[:] for row in payload['board']])
+        action = env[name]([row[:] for row in payload['board']] if payload['board'] else env['img'])
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
             memory = repr((env['mem'],states))
@@ -534,7 +543,7 @@ try:
             output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
             del plan[i:]
             break
-    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
+    print(json.dumps([output or 'No output; use print or result.', library, plan, name,crops]+([memory] if name and plan and 'memory' in payload else [])+extra))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
     where = ' -> '.join(f'{f.filename} L{f.lineno} {f.name}' for f in frames[-3:])
@@ -593,8 +602,6 @@ def _native_reply(msg, text):
     calls = msg.get('tool_calls')
     if not calls:
         return _tool_reply(text.removesuffix('<|im_end|>').strip())
-    if re.search(r'(?im)^ACT:',text):
-        return 'TOOL: python'
     codes = []
     for call in calls:
         try:
@@ -668,6 +675,79 @@ def _tool_reply(text):
     return text if _compute_request(text) else 'TOOL: python'
 
 
+class _RepeatWorker:
+    # A clean Linux interpreter shares a read-only frame with short-lived children.
+    # Fork before running model code: neither globals nor CPU limits carry over.
+    server = r'''
+import sys,os,mmap,json,socket,io,contextlib
+sock = socket.socket(fileno=int(sys.argv[1]))
+buf = mmap.mmap(int(sys.argv[2]),0,access=mmap.ACCESS_READ)
+source = compile(sys.stdin.buffer.read(),'worker','exec')
+sys.path.append(sys.argv[3])
+for line in sock.makefile('rb'):
+    payload = json.loads(line)
+    if payload.get('array'): import numpy
+    pid = os.fork()
+    if not pid:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            exec(source,dict(payload=payload,pixels=memoryview(buf)[:payload['length']]))
+        sock.sendall(output.getvalue().encode())
+        os._exit(0)
+    status = os.waitpid(pid,0)[1]
+    if status: sock.sendall(b'null\n')
+'''
+
+    def __init__(self):
+        import socket, mmap, subprocess
+        self.lock = threading.Lock()
+        self.channel, child = socket.socketpair()
+        fd = os.memfd_create('frame')
+        try:
+            os.ftruncate(fd,16<<20)
+            self.buf = mmap.mmap(fd,0)
+            self.proc = subprocess.Popen([sys.executable,'-I','-S','-c',self.server,str(child.fileno()),str(fd),
+                         os.path.dirname(os.path.dirname(_np.__file__))], pass_fds=(child.fileno(),fd),
+                         stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+                         env={'OPENBLAS_NUM_THREADS':'1'})
+        finally:
+            os.close(fd)
+            child.close()
+        self.proc.stdin.write(_COMPUTE_WORKER.encode())
+        self.proc.stdin.close()
+
+    def run(self,data,pixels,wall):
+        import subprocess
+        with self.lock:
+            self.buf[:len(pixels)] = pixels
+            self.channel.settimeout(wall)
+            self.channel.sendall(json.dumps(dict(data,length=len(pixels))).encode()+b'\n')
+            with self.channel.makefile('rb') as f:
+                reply = f.readline()
+            if not reply or reply==b'null\n': raise ValueError('repeat worker stopped')
+            return subprocess.CompletedProcess([],0,reply,b'')
+
+    def close(self):
+        if self.proc.poll() is None:
+            try: os.killpg(self.proc.pid,signal.SIGKILL)
+            except ProcessLookupError: pass
+            self.proc.wait()
+        self.channel.close()
+        self.buf.close()
+
+
+def _idle_only(plan,cur,proposal,grid):
+    if not plan.first_read: return False
+    op = proposal.steps[0][0]
+    if op['op']!='click': return False
+    for y,row in enumerate(cur):
+        for x,v in enumerate(row):
+            if v==plan.observed[y][x]: continue
+            if v!=plan.first_read[y][x]: return False
+            if all(axis[i]<=p/999<=axis[i+1] for axis,i,p in zip(grid,(x,y),op['xy'])): return False
+    return True
+
+
 class _GridPlan(str):
     """Carry typed actions on the originating future, never parse actions from stdout."""
     policy = pending = memory = None
@@ -675,7 +755,11 @@ class _GridPlan(str):
     def __new__(cls, plan, grid, board, note):
         steps = []
         for action, expected in plan:
-            if isinstance(action,list) and len(action)==2 and all(type(x) is int for x in action):
+            if isinstance(action,str) and re.fullmatch(r'(?:click(?: [0-9]{1,3}){2}|drag(?: [0-9]{1,3}){4}|tap \w+)',action,re.I):
+                cmd = action
+            elif not grid:
+                raise ValueError("Use 'click X Y', 'drag X Y X2 Y2' or 'tap KEY' (0..999)")
+            elif isinstance(action,list) and len(action)==2 and all(type(x) is int for x in action):
                 cmd = _map_cells('cell %d %d'%tuple(action),grid)
             elif isinstance(action,list) and len(action)==4 and all(type(x) is int for x in action):
                 ends = [_map_cells('cell %d %d'%tuple(pair),grid).split(' ',1)[1]
@@ -691,7 +775,7 @@ class _GridPlan(str):
             ops = parse_program('ACT: '+cmd)
             if len(ops)!=1 or ops[0]['op'] not in ('click','tap','drag'):
                 raise ValueError('unsupported move')
-            if expected is not None and not (isinstance(expected,list) and len(expected)==len(board)
+            if expected is not None and not (board and isinstance(expected,list) and len(expected)==len(board)
                     and all(isinstance(row,list) and len(row)==len(board[0]) and
                             all(type(v) is int for v in row) for row in expected)):
                 raise ValueError('each prediction must match board dimensions and contain integer IDs')
@@ -699,6 +783,9 @@ class _GridPlan(str):
         obj = super().__new__(cls,'Python proposed '+(f'{len(steps)} steps. '+note[:180]+' ' if len(steps)>64 else '')+fmt_program([op for op,_ in steps[:64]])+
                               ('. '+note if note and note!='No output; use print or result.' else ''))
         obj.steps, obj.start = steps,board
+        obj.screen = not grid or any(isinstance(a,str) and ' ' in a for a,_ in plan)
+        if obj.screen and any(pred is not None for _,pred in steps):
+            raise ValueError('Use cell coordinates for predicted boards')
         return obj
 
     def batch(self):
@@ -792,7 +879,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     board = settled
     if not convo.board_actions:
         board = grid = None
-    elif board is None:
+    elif board is None and grid:
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
     # A plan may use spare Coach time. Per-move repeat jobs have a separate clock.
@@ -804,13 +891,16 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
     cpu = min(16,max(1,int(wall-.5))) if planning else 1
-    data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+    data = dict(cpu=cpu, turns=convo.board_actions, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
                 boundaries=list(convo.reader.boundaries) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
+    functions = code+'\n'+'\n'.join(convo.helpers.values())
+    if convo.board_actions and (not grid or re.search(r'\bimg\b',functions)):
+        data['array'] = os.path.dirname(os.path.dirname(_np.__file__))
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
@@ -843,10 +933,21 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
                 mask.astype(bool).tobytes() if mask is not None else b'')
     try:
-        run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-              input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
-              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
-              timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        hot = settled is not None and sys.platform.startswith('linux') and hasattr(os,'memfd_create')
+        pixels = frame.tobytes() if not hot or data.get('array') or re.search(r'\brgb\b',functions) else b''
+        if hot and len(pixels)<=16<<20:
+            if convo.worker is None: convo.worker = _RepeatWorker()
+            try:
+                run = convo.worker.run(data,pixels,wall)
+            except (OSError,ValueError):
+                convo.worker.close()
+                convo.worker = None
+                raise
+        else:
+            run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
+                  input=json.dumps(data).encode()+b'\n'+pixels+extra,capture_output=True,
+                  env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
+                  timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
             if sys.platform.startswith('linux') and run.returncode == -signal.SIGXCPU:
@@ -857,6 +958,15 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         if deadline is not None and time.monotonic()>=deadline:
             return 'Coach deadline reached after computation. Nothing sent.'
         answer, library, plan, policy, *state = json.loads(run.stdout)
+        if library is not None and state:
+            for x,y,u,v in state.pop(0)[:2]:
+                if len(convo.crops)>=2: break
+                patch = frame.crop((round(x*(frame.width-1)/999), round(y*(frame.height-1)/999),
+                                    round(u*(frame.width-1)/999)+1, round(v*(frame.height-1)/999)+1))
+                buf = io.BytesIO()
+                patch.save(buf,'PNG')
+                convo.crops.append({'type':'image_url','image_url':{'url':'data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()}})
+                answer += f'\nCrop {len(convo.crops)}: ({x},{y})..({u},{v})'
     except subprocess.TimeoutExpired:
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
@@ -917,6 +1027,9 @@ class CoachConvo:
         self.repeat_allowed = False
         self.helpers, self.snapshot = {}, None
         self.scratch, self.stalled_tools = '{}', 0
+        self.worker = None
+        self.wants_turns = False
+        self.crops = []
         self.reader = BoardReader()
         self.tool_error = ''
         self.probe_board = None
@@ -929,7 +1042,7 @@ class CoachConvo:
 
     @property
     def board_actions(self):
-        return self.guide == 'board' and self.repeat_allowed
+        return self.guide == 'manual' or (self.guide == 'board' and self.repeat_allowed)
 
     def assistant(self, out, thought):
         if out.strip()=='TOOL: python':
@@ -1201,6 +1314,9 @@ class FlashNextBackend:
         COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
         if convo.snapshot:
+            if any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$',out)):
+                convo.wants_turns = True
+                if convo.guide=='live': convo.guide = 'manual'
             out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
             before = (convo.scratch, convo.helpers.copy())
@@ -1238,8 +1354,7 @@ class FlashNextBackend:
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
-                    instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
-                                   'using screen coordinates or keys. Nothing sent.')
+                    instruction = 'Use screen coordinates with play, repeat, or MODE: turns and ACT. Nothing sent.'
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 if retry and re.search(r'\brepeat\s*\(',out):
                     repeat_issue = 'repeat returned no action: '+answer[:450]
@@ -1250,6 +1365,10 @@ class FlashNextBackend:
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
+                if convo.crops:
+                    last = request['messages'][-1]
+                    request['messages'][-1] = dict(last,content=[{'type':'text','text':last['content']},*convo.crops])
+                    convo.crops.clear()
                 try:
                     if not retry:
                         request.update(temperature=0.0, top_k=1, top_p=1.0)
@@ -2357,7 +2476,9 @@ def _mode_guide(track):
     if track == 'live':
         return '\n'.join(('Analysis s has the same perception, game time and separate mem. rgb and diff_regions available.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
+                'Python planning: 16 CPU seconds. Without a grid repeat passes img to choose.')
+    planning += (" Read-only RGB img[y,x] uses native pixels. inspect(x0,y0,x1,y1) returns up to two crops."
+                 " Screen actions for play or repeat: 'click X Y', 'drag X Y X2 Y2', 'tap KEY' (0..999).")
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 
 
@@ -3313,6 +3434,7 @@ class BoardReader:
     """Visual labels only. A label describes a tile's appearance, not its meaning."""
     def __init__(self):
         self.tiles = []
+        self.previous_cells = {}
         self.shape = None
         self.history = deque(maxlen=160)
         self.pending = deque(maxlen=3)
@@ -3458,6 +3580,7 @@ class BoardReader:
             self.boundaries.clear()
             self.comparison = ''
             self.shape = shape
+            self.previous_cells = {}
         h,w = shape
         bounds = tuple(round(p*n) for p,n in zip((xs[0],ys[0],xs[-1],ys[-1]),image.size*2))
         im = image.crop(bounds).resize((w*24,h*24),Image.BILINEAR)
@@ -3504,7 +3627,13 @@ class BoardReader:
         if self.tiles:
             bank[:len(self.tiles)] = self.tiles
         labels = []
+        exact = {}
         for p,col,contrast in zip(patches,colors,patches.std(1)):
+            key = p.tobytes()+col.tobytes()
+            if key in self.previous_cells:
+                labels.append(self.previous_cells[key])
+                exact[key] = labels[-1]
+                continue
             n = len(self.tiles)
             if n:
                 candidates = np.flatnonzero(np.abs(bank[:n,-3:]-col).max(1)<20)
@@ -3512,7 +3641,7 @@ class BoardReader:
                     templates = bank[candidates,:-3]
                     err = ((templates-p)**2).mean(1)
                     limit = max(18 if isinstance(grid,_SpriteGrid) else 5,contrast*.20)
-                    if h*w<=144 and not isinstance(grid,_SpriteGrid) and contrast>3:
+                    if not isinstance(grid,_SpriteGrid) and contrast>3:
                         # Match the nearest shape, allowing sub-cell rounding at grid boundaries.
                         limit = max(2,contrast*.30)
                         if err.min()>limit**2:
@@ -3520,17 +3649,23 @@ class BoardReader:
                             if isinstance(grid,_GutterGrid):
                                 shifts = np.concatenate((shifts,(shifts[1:]+shifts[:-1])*.5))
                                 shifts = np.concatenate((shifts,(shifts[:,1:]+shifts[:,:-1])*.5),axis=1)
+                            if h*w>144 and len(candidates)>8:
+                                nearest = np.argpartition(err,7)[:8]
+                                candidates,templates = candidates[nearest],templates[nearest]
                             delta = templates.reshape(-1,18,18)[:,None,None,1:-1,1:-1]-shifts
                             err = (delta*delta).mean((-2,-1)).min((1,2))
                     best = int(err.argmin())
                     if err[best]<limit**2:
-                        labels.append(int(candidates[best]))
+                        exact[key] = int(candidates[best])
+                        labels.append(exact[key])
                         continue
             if n==len(bank):
                 return None
             bank[n,:-3],bank[n,-3:] = p,col
             self.tiles.append(bank[n].copy())
             labels.append(n)
+            exact[key] = n
+        self.previous_cells = exact
         return [labels[i:i+w] for i in range(0,len(labels),w)]
 
 
@@ -3870,6 +4005,23 @@ def _small(img):
     return np.asarray(img.convert('L').resize((96, 54), Image.BILINEAR), dtype=np.float32) / 255.0
 
 
+def _world_moving(history,diff):
+    # Require displacement through several local regions. Blinking at one site is not travel.
+    if _cv is None: return False
+    n,_,stats,centers = _cv.connectedComponentsWithStats((diff>.04).astype(np.uint8))
+    points = centers[1:][stats[1:,4]>=2]
+    history.append(points[:64])
+    if len(history)<history.maxlen or not all(map(len,history)): return False
+    first,*rest = history
+    reach = np.eye(len(first),dtype=bool)
+    last = first
+    for current in rest:
+        d = ((last[:,None]-current)**2).sum(-1)
+        reach = reach @ ((d>=.25)&(d<=25))
+        last = current
+    return bool((reach & (((first[:,None]-last)**2).sum(-1)>=25)).any())
+
+
 def _screen_key(small):
     q = (small[::6, ::6] * 7).astype(np.uint8)   # coarse: robust to small HUD/timer changes
     return hashlib.md5(q.tobytes()).hexdigest()[:12]
@@ -4003,6 +4155,8 @@ JOURNAL_FIELD_MAX = 400    # characters kept per field of a remembered reply
 JOURNAL_MAX_CHARS = 4000   # the remembered replies shown per coach request (oldest dropped first)
 JOURNAL_NOTE_MAX = 450     # characters per SCREEN / LEARNED / PLAN line in the actor's notes
 
+DIFF_EPS, DIFF_MIN_SHARE = 24, .0005
+
 def change_report(before, after):
     """Compact observed component changes, in the same grid as actions."""
     if before.size != after.size:
@@ -4058,7 +4212,9 @@ class QwenAgent:
         self.turn_experience = TurnExperience()
         self.opening_drag = self.skip_direction = None
         self.unsent = self.turn_reference = None
+        if getattr(getattr(self,'convo',None),'worker',None): self.convo.worker.close()
         self.convo = CoachConvo()
+        self.motion, self.moving_votes = deque(maxlen=5),deque(maxlen=15)
         self.search_plan = None
         self.search_report = []
         self.live_frame = None
@@ -4290,7 +4446,18 @@ class QwenAgent:
                      or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
                      or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
 
+        if (not self.turn_hold and not (self.ctl and self.ctl.on) and self.turn_still==3
+                and self.convo.turns and not self.plan_grid):
+            grid,self.board_cache = _board(frame,self.fbox,self.board_cache,self.desc)
+            if grid:
+                self.plan_grid = grid
+                self.turn_hold,self.turn_t,self.turn_until = True,el,el
+                self.coach_reply_can_act = False
+                need_plan = True
         if self.pending_plan is not None:
+            if self.convo.wants_turns and self.coach_reply_can_act and not self.turn_hold:
+                if self.ctl and self.ctl.on: self._ctl_stop('coach switched to turns',el)
+                self.turn_hold,self.turn_t,self.turn_until = True,el,el
             fut, fut_epoch = self.pending_plan
             if fut.done():
                 try:
@@ -4310,7 +4477,7 @@ class QwenAgent:
                     if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
                         self.ctl.feedback_from = (el, self.ctl.n)
         if self.search_plan is not None:
-            fast = self.search_plan.policy and self.search_plan.entry
+            fast = (self.search_plan.policy or self.search_plan.screen) and self.search_plan.entry
             if fast and (self.search_plan.entry['change'] is None or
                          getattr(obs,'program_left_s',0) or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons'))) and el < self.turn_t + TURN_SETTLE_MAX_S:
                 self.mode = 'turn-wait'
@@ -4325,6 +4492,24 @@ class QwenAgent:
             if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid):
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
+        if not self.search_plan and self.convo.worker is not None:
+            self.convo.worker.close()
+            self.convo.worker = None
+        quiet = (self.turn_hold and not self.search_plan and not self.turn_ops and diff is not None
+                 and self.turn_until is not None and el>=self.turn_until+TURN_QUIET_S
+                 and not any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')))
+        if not quiet:
+            self.motion.clear()
+            self.moving_votes.clear()
+        else:
+            self.moving_votes.append(_world_moving(self.motion,diff))
+        if sum(self.moving_votes)>=10:
+            self.turn_hold,self.turn_until = False,None
+            self.coach_reply_can_act = False
+            self.ignored = 'Objects moved across the screen without input. Actor resumed. Check MODE.'
+            self.convo.wants_turns = False
+            self.turn_still = 0
+            need_plan = True
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             # turns: ask again once the coach's move has played and the screen has settled
             need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
@@ -4349,10 +4534,10 @@ class QwenAgent:
 
         # Turns mode: the coach's move is the only input until its next reply.
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
-            waiting_search = (self.pending_plan and self.convo.deep and self.coach_reply_can_act
+            waiting_search = (self.pending_plan and self.convo.board_actions and self.coach_reply_can_act
                               and el-self.plan_t <= self.convo.lifetime
                               and time.monotonic() < self.convo.deadline)
-            if not waiting_search and el - self.turn_t > COACH_STALE_S + 15.0:
+            if not waiting_search and not self.search_plan and el - self.turn_t > COACH_STALE_S + 15.0:
                 self.turn_before = self.turn_window = None
                 if self.turn_ops:
                     self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
@@ -4403,6 +4588,7 @@ class QwenAgent:
                     else:
                         self.search_plan.sent += 1
                         self.search_plan.entry = self.next_entry
+                        if self.search_plan.screen: self.search_plan.previous = obs.image
                         if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
                             self.search_plan.previous = obs.image
                     self.turn_t = el
@@ -4757,6 +4943,8 @@ class QwenAgent:
         started = time.monotonic()
         self.request_run = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
         imgs = self._plan_images(el, frame)
+        self.convo.wants_turns = False
+        self.convo.crops.clear()
         now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
@@ -4783,7 +4971,9 @@ class QwenAgent:
         if w:
             text.append('WARNING: ' + w)
         # Protect the initial computation on an apparent board, without deciding the mode for the model.
-        opening_grid = self.plan_grid and not self.convo.turns and not self.turn_hold
+        opening_grid = self.plan_grid and not self.turn_hold and (not self.convo.turns or self.turn_still>=2)
+        if opening_grid:
+            self.turn_hold,self.turn_t,self.turn_until = True,el,el
         turns = bool((self.turn_hold or opening_grid) and not (self.ctl and self.ctl.on))
         if turns:
             t = ('Grid detected. Decide whether the game actually waits for input. If time-critical, reply MODE: live with a PLAN.'
@@ -4974,12 +5164,11 @@ class QwenAgent:
             turns = True
         valid = mouse or waiting or single or keyboard
         # Yield only when a real turn is ready. A malformed ACT cannot evict working code.
-        if busy and turns and valid and fields.get('_passive'):
+        if busy and turns and fields.get("_passive"):
             self._ctl_stop('coach switched to turns', self.last_elapsed)
             self.turn_t = self.last_elapsed
             busy = False
-        if self.convo.guide in ('board','manual') and not busy and (
-                not mode or turns and not valid):
+        if not busy and (turns and not valid or not mode and self.convo.guide in ('board','manual')):
             self.turn_hold = True
             self.convo.tool_error = 'No valid ACT; nothing sent. Give one valid ACT or use python.'
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
@@ -5082,6 +5271,7 @@ class QwenAgent:
         # A provisional observation must not allocate IDs in the live reader.
         trial = BoardReader()
         trial.shape = self.convo.reader.shape
+        trial.previous_cells = self.convo.reader.previous_cells
         trial.tiles = self.convo.reader.tiles.copy()
         if trial.read(frame.crop(crop) if crop else frame,grid) != expected or len(trial.tiles)!=len(self.convo.reader.tiles):
             return
@@ -5089,8 +5279,60 @@ class QwenAgent:
         if self.turn_still and last is not None and 0 < el-last <= .201:
             return grid
 
+    def _screen_step(self, plan, frame, obs, el, crop):
+        # None waits. A nonempty reason stops. An empty string accepts the next step.
+        if self.fbox != crop: return 'viewport changed'
+        now = frame.crop(crop) if crop else frame
+        if plan.entry:
+            if self.turn_still<2:
+                return None if el-self.turn_t<TURN_SETTLE_MAX_S else 'screen still moving'
+            if plan.pending is None:
+                old = Image.open(io.BytesIO(plan.previous)).convert('RGB')
+                old = old.crop(crop) if crop else old
+                change = float(np.abs(_small(now)-_small(old)).mean())
+                plan.idle = plan.idle+1 if change<FROZEN_EPS else 0
+                self.search_report.append(f'{plan.entry["cmd"]}: screen change {change:.2%}')
+                self.search_report = self.search_report[-12:]
+                plan.index += 1
+                if plan.idle >= (2 if plan.policy else 1): return 'no visible change'
+                if plan.policy:
+                    import copy
+                    state = copy.copy(self.convo)
+                    state.snapshot = obs.image,plan.previous,crop,self.plan_grid
+                    if self.plan_grid:
+                        board = state.reader.read(now,self.plan_grid)
+                        if not board: return 'visual IDs unavailable'
+                        state.reader.record(plan.entry['cmd'],plan.start,board,self.plan_grid)
+                        plan.start = board
+                    plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,
+                        'TOOL: python\nrepeat('+plan.policy+')',plan.start or [],plan.memory,now)
+                    plan.state = state
+                    plan.previous = obs.image
+                    return None
+            if plan.pending:
+                try: proposal = plan.pending.result()
+                except Exception as exc: return str(exc)[:220]
+                finally:
+                    self.convo.worker = plan.state.worker
+                    plan.pending = None
+                if not isinstance(proposal,_GridPlan) or proposal.policy!=plan.policy or not proposal.screen:
+                    return str(proposal)[:300]
+                if plan.previous!=obs.image and np.abs(_small(Image.open(io.BytesIO(plan.previous)))-_small(frame)).mean()>FROZEN_EPS:
+                    return 'screen changed during repeat'
+                plan.steps,plan.memory,plan.index = proposal.steps,proposal.memory,0
+                self.turn_ops = plan.batch()
+            elif not self.turn_ops and plan.index<len(plan.steps):
+                self.turn_ops = plan.batch()
+        if self.turn_ops and self.turn_ops[0]['op'] in ('click','drag'):
+            ref = Image.open(io.BytesIO(self.turn_reference[0] if not plan.policy else plan.previous)).convert('RGB')
+            if _target_vacated(ref.crop(crop) if crop else ref,now,self.turn_ops[0]['xy']):
+                return 'target changed'
+        return ''
+
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
         plan = self.search_plan
+        if plan.policy and self.convo.worker is None and sys.platform.startswith('linux') and hasattr(os,'memfd_create'):
+            self.convo.worker = _RepeatWorker()
         reason = ''
         e = plan.entry
         held = getattr(obs,'held',None) or {}
@@ -5115,6 +5357,9 @@ class QwenAgent:
             if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
                 return True
             reason = 'previous input still active'
+        elif plan.screen:
+            reason = self._screen_step(plan,frame,obs,el,crop)
+            if reason is None: return True
         elif e and plan.policy and plan.pending is None and not e.get('sampled'):
             # Key release may precede the final animation frame. Observe once before computing.
             e['sampled'] = True
@@ -5183,6 +5428,13 @@ class QwenAgent:
                                     for x,b in enumerate(row) if b!=expected[y][x]]
                         reason = 'mismatch (col,row,predicted,seen) '+str(mismatch[:5])
                     ranked_retry = not diff and plan.policy and plan.options is not None and not reason
+                    if (plan.policy and not reason and plan.pending and cur!=plan.observed
+                            and not plan.pending.cancelled() and not plan.pending.exception()
+                            and expected is None and self.turn_still>=2):
+                        # Ignore only observed, reversible idle flips outside the proposed contact.
+                        proposal = plan.pending.result()
+                        if isinstance(proposal,_GridPlan) and _idle_only(plan,cur,proposal,grid):
+                            plan.observed = cur
                     if plan.policy and not reason and not ranked_retry and (plan.pending is None or cur!=plan.observed):
                         # A late cascade invalidates the unsent decision. Retry once on fresh pixels.
                         if plan.pending is not None and plan.retried:
@@ -5190,6 +5442,7 @@ class QwenAgent:
                         else:
                             import copy
                             plan.retried = plan.pending is not None
+                            plan.first_read = plan.observed if plan.retried else None
                             plan.observed = cur
                             # Never commit a provisional outcome to history until rechecked.
                             state = copy.copy(self.convo)
@@ -5281,6 +5534,7 @@ class QwenAgent:
                 self.unsent = 'Python plan not sent: controller owns input.'
                 return
             out.entry, out.index, out.sent = None, 0, 0
+            out.previous, out.idle = self.turn_reference[0],0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
                 out.recent = deque(maxlen=8)
