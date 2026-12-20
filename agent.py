@@ -831,6 +831,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return im.crop(box) if box else im
     frame = raw(now) if current is None else current
     if settled is None and re.search(r'(?m)^install\s*\(',code):
+        if convo.intro:
+            return 'Draft not installed. Give the Actor one PLAN to verify first. You can install after its results.'
         if getattr(convo,'guide',None)!='live':
             return 'install is only available in live mode.'
         try:
@@ -1067,7 +1069,7 @@ class CoachConvo:
         self.remaining = None
         self.deep = False
         self.deadline = None
-        self.intro, self.samples = False, []
+        self.intro, self.samples, self.controller_guide = False, [], False
         self.lifetime = COACH_STALE_S
         self.rate = None
 
@@ -1373,13 +1375,13 @@ class FlashNextBackend:
             # Let the opening review use the measured result of a follow-up probe.
             attempts = 3 if planning else 2 if convo.intro else 1
             for attempt in range(attempts):
-                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
+                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 5096 if convo.intro else 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2) if total>=1024 else 0
                 follow_cap = total - repair_reserve
                 retry = planning and follow_cap >= 384
-                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN and CODE'
+                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN' if convo.intro else 'PLAN and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                                'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
@@ -1389,8 +1391,8 @@ class FlashNextBackend:
                     retry = True
                     instruction = 'Compare observed play. Give PLAN and CODE: actor, keep working code, or install(control).'
                     if convo.intro:
-                        instruction = 'Use measurements to choose one specific PLAN for the Actor to test. CODE: actor is a complete answer.'
-                    if CTL_SCOPE not in answer:
+                        instruction = 'Use the evidence now. Reply SCREEN:, SCORE:, LEARNED:, PLAN: one Actor test and expected visible result.'
+                    elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
                     instruction = 'Use screen coordinates with play, repeat, or MODE: turns and ACT. Nothing sent.'
@@ -1418,6 +1420,8 @@ class FlashNextBackend:
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
+                if convo.intro and attempt+1 == attempts:
+                    request['tool_choice'] = 'none'
                 if convo.crops:
                     last = request['messages'][-1]
                     request['messages'][-1] = dict(last,content=[{'type':'text','text':last['content']},*convo.crops])
@@ -1484,7 +1488,7 @@ class FlashNextBackend:
             fb = json.loads(json.dumps(body))
             fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
-            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN and CODE'
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN' if convo.intro else 'PLAN and CODE'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
@@ -5019,7 +5023,7 @@ class QwenAgent:
     def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
         self.request_run = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
-        self.convo.intro = self.play_mode=='live' and self.plan_t is None
+        self.convo.intro = self.play_mode=='live' and not self.plan_id
         imgs = self._plan_images(el, frame)
         self.convo.latest = None
         self.convo.crops.clear()
@@ -5037,7 +5041,7 @@ class QwenAgent:
         if not turns and self.evidence:
             text.append(_observations(self.evidence, self.plan_t) or 'No newly observed input.')
         if self.convo.intro:
-            text.append('First review: identify the player, test controls and visible scoring, death and restart evidence. Use Python if helpful. Prefer PLAN with one observable test for the Actor and CODE: actor unless the mechanism is already clear.')
+            text.append('First review. The Actor continues playing. Identify the player, controls and visible score, death or restart clues. Distinguish observations from guesses. Pick one uncertainty the Actor can test during play.')
         elif self.trial_after is not None:
             delivery = f'first Actor request at {self.plan_sent:.2f}s' if self.plan_sent is not None else 'no confirmed Actor reply'
             text.append(f'P{self.plan_id} issued at {self.trial_after:.2f}s, {delivery}. '
@@ -5174,7 +5178,9 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
-        guide = _mode_guide(track)
+        guide = ('Python on NOW: rgb(x,y), s.pixel(x,y), s.find(rgb,tol), s.moving(), diff_regions(). '
+                 'Finish with a PLAN for the Actor. You will see the results next turn.'
+                 if c.intro else _mode_guide(track))
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
@@ -5182,9 +5188,10 @@ class QwenAgent:
         self._convo_trim(info, el, imgs, text+'\n'+guide)
         if self.ctl and self.ctl.on and c.trims != trims:
             text += '\nCurrent controller:\n'+self.ctl.src
-        if c.guide != track or c.trims != trims or not c.messages:
+        if c.guide != track or c.trims != trims or not c.messages or (track=='live' and not c.intro and not c.controller_guide):
             text += '\n'+guide
             c.guide = track
+            c.controller_guide = track=='live' and not c.intro
         return (SYSTEM_PLAN + ('\nTURNS: each move is yours.' if turns else '\nLIVE: the Actor plays while you reason.'), [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
@@ -5663,7 +5670,12 @@ class QwenAgent:
             self.notes = '\n'.join(notes)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
-        if self.play_mode!='turns' and (code or not _turn_mode(fields.get('MODE', ''))):
+        if self.convo.intro:
+            if code and not fields['_passive']:
+                self._missed('Opening draft not installed. Check the Actor trial before submitting code.')
+            if not fields.get('PLAN'):
+                self.convo.tool_error = 'No PLAN received. What should the Actor try and what would confirm it?'
+        elif self.play_mode!='turns' and (code or not _turn_mode(fields.get('MODE', ''))):
             self._ctl_advice(out)
         if self.play_mode=='live' and fields.get('PLAN'):
             self.plan_id += 1
@@ -5909,7 +5921,7 @@ class QwenAgent:
                 parts.append(self.macro_note)
             parts.append('CONTROLLER: ' + self.ctl.status(el))
             parts.append('Current '+self.ctl.run.summary(el if self.ctl.on else self.ctl.stop_t))
-        else:
+        elif not self.convo.intro:
             parts.append('CONTROLLER: none')
         if self.ctl or self.actor_best is not None or self.best_run:
             parts.append(f'Unverified HUD. Actor best={self.actor_best}. '+self.actor_run.summary(self.actor_end or el))
