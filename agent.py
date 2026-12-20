@@ -2755,7 +2755,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables or imports needed. np, math and random are built in.')
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+CTL_COACH = '''For real-time play use MODE: live even for menus and probes. The Actor follows PLAN. ACT: none or one click, tap or timed hold before control takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev (previous or None). Test your own masks in Python, reuse inside control. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
@@ -2830,7 +2830,7 @@ LEARNED: verified rules, what actually happened and what to correct
 PLAN: next tactic and predicted observable effect for a trial
 MODE: turns or live
 Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
-OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. For a real-time game give MODE: live and PLAN; one start or test ACT is welcome. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 
 TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. click X Y uses screen coordinates. Separate cells with semicolons.
@@ -5040,7 +5040,10 @@ class QwenAgent:
                 elif fut_epoch == self.game_epoch and advice:
                     if self.convo.deep and self.turn_hold:
                         self.turn_t = el
-                    self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
+                    probe = self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
+                    if probe:
+                        self.mode = 'probe'
+                        return self._send(probe, W, H, el, skey), 0.0
                     if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
                         self.ctl.feedback_from = (el, self.ctl.n)
         if self.search_plan is not None:
@@ -5245,7 +5248,7 @@ class QwenAgent:
         entry = {'t': el, 'cmd': cmd, 'tool': action.tool, 'change': None, 'active': 0.0, 'key': skey if ops else None,
                  'ops': ops if self.mode in ('act', 'repeat') and ops else None,
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
-        entry['source'] = ('Python' if self.search_plan is not None else 'Coach' if turn else
+        entry['source'] = ('Python' if self.search_plan is not None else 'Coach' if turn or self.mode=='probe' else
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
         if entry['source'] == 'Controller' and self.ctl and action.tool != 'skip':
             entry['owner'] = self.ctl.owner
@@ -6114,8 +6117,18 @@ class QwenAgent:
             self.convo.stalled_tools = 0
         act = fields.get('ACT','')
         if act and act.lower()!='none' and not self.turn_ops:
+            if (fields.get('MODE','').lower()=='live' and not self.turn_hold and not self.search_plan
+                    and not (self.ctl and self.ctl.on)):
+                ops = parse_program('ACT: '+act)
+                if len(ops)==1 and (ops[0]['op'] in ('click','tap') or
+                                    (ops[0]['op']=='hold' and ops[0].get('ms'))):
+                    if (ops[0].get('xy') and self.actor_advanced and self.turn_reference and self.frames
+                            and self._stale_target(ops[0]['xy'])):
+                        self._missed('Live ACT not sent: target changed during Actor play.')
+                        return
+                    return ops
             why = ('controller active' if self.ctl and self.ctl.on else
-                   'live player owns input' if fields.get('MODE','').lower()=='live' else
+                   'use one click, tap or timed hold' if fields.get('MODE','').lower()=='live' else
                    'invalid or unsupported turn command')
             self._missed(f'Unsent ACT ({why}): {act[:220]!r}')
 
