@@ -2165,7 +2165,16 @@ def _vision_np():
              'abs maximum minimum clip diff roll hypot sqrt square sign arctan2 cos sin '
              'logical_and logical_or logical_not isfinite stack concatenate unique argsort '
              'zeros_like ones_like int16 int32 float32 float64 uint8 bool_ pi')
-    return SimpleNamespace(**{name:getattr(_np,name) for name in names.split()})
+    def filled(shape, value, dtype):
+        dims = (shape,) if _np.isscalar(shape) else tuple(shape)
+        dt = _np.dtype(dtype)
+        if dt.kind not in 'buif' or _math.prod(map(int,dims))*dt.itemsize > 8<<20:
+            raise ValueError('Use a small numeric or boolean image buffer')
+        return _np.full(dims, value, dtype=dt)
+    return SimpleNamespace(ones=lambda shape,dtype=float:filled(shape,1,dtype),
+                           zeros=lambda shape,dtype=float:filled(shape,0,dtype),
+                           full=lambda shape,fill_value,dtype=None:filled(shape,fill_value,dtype or _np.asarray(fill_value).dtype),
+                           **{name:getattr(_np,name) for name in names.split()})
 
 
 def _rgb_plane(view, tracker):
