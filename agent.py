@@ -1443,10 +1443,13 @@ class FlashNextBackend:
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
                 if convo.crops:
-                    content = request['messages'][-1]['content']
-                    parts = content if isinstance(content,list) else [dict(type='text',text=content)]
-                    follow = dict(follow,content=[*convo.crops,*parts] if convo.events else [*parts,*convo.crops])
-                    request['messages'][-1] = follow
+                    last = request['messages'][-1]
+                    if convo.events:
+                        content = last['content']
+                        parts = content if isinstance(content,list) else [dict(type='text',text=content)]
+                        follow = request['messages'][-1] = dict(last,content=[*convo.crops,*parts])
+                    else:  # A turns inspect crop belongs to this request only.
+                        request['messages'][-1] = dict(last,content=[{'type':'text','text':last['content']},*convo.crops])
                     convo.crops.clear()
                 try:
                     if not retry:
