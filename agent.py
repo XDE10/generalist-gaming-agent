@@ -310,9 +310,12 @@ if 'sense' in payload:
     state = CtlState(view,prev,{},meta['time'],0,'',track)
     def pixel(x,y):
         return rgb(_clamp(x,0,999), _clamp(y,0,999))
-    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, find=state.find, moving=state.moving, me=state.me,
+    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
                              shift=state.shift, W=state.W, H=state.H, t=state.t)
+    # A snapshot alias only. Never import the evaluator or the real SDK.
+    api['sdk'] = SimpleNamespace(s=ns['s'])
+    ns['find'] = state.find
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
@@ -809,7 +812,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
-        if re.search(r'\bs\b', code+'\n'+'\n'.join(convo.helpers.values())):
+        if re.search(r'\b(?:s|find)\b', code+'\n'+'\n'.join(convo.helpers.values())):
             # NumPy loads only in snapshot workers. Count import time against the
             # Coach deadline, not the model's short computation window.
             wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
@@ -2762,7 +2765,7 @@ For uncertain rules, play([a]) can test a prediction. Learn from the actual resu
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join(('Analysis s has the same perception, game time and separate mem. rgb and diff_regions available.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
@@ -4726,6 +4729,7 @@ class QwenAgent:
         self.noop = {}                      # screen_key -> commands with low visual change
         self.unstick_i = 0
         self.last_action = 'none'
+        self.actor_misses = 0
         self.thought_s = 0.0
         self.mode = ''
         self.run_entry = None               # log entry whose program ran during the last interval
@@ -5096,10 +5100,11 @@ class QwenAgent:
                 text = ''
 
         ops = parse_program(text)
-        if self.mode == 'act' and not ops and self.frozen < 3:
-            good = self._last_good()
-            if good:
-                ops, self.mode = good, 'repeat'   # no dead turn: keep playing what last moved the screen
+        if self.mode == 'act' and not ops:
+            # No intent to dispatch. Leave any scheduled program alone.
+            self.actor_misses += 1
+            self.last_action = '[act] no parsed command'
+            return Action('skip'), T('ACT_SECONDS')
         return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
 
     def _send(self, ops, W, H, el, skey):
@@ -5270,13 +5275,6 @@ class QwenAgent:
                 and e['change'] is not None and e['active'] < FROZEN_EPS):
             self.noop.setdefault(e['key'], set()).add(e['cmd'])
 
-    def _last_good(self):
-        for e in reversed(list(self.log)[-5:]):
-            if (e['ops'] and e.get('ack')=='accepted' and not e.get('replaced') and not e.get('unsent')
-                    and e['change'] is not None and e['active'] >= FROZEN_EPS):
-                return e['ops']
-        return None
-
     def _inspect_target(self):
         """A native crop after a visually ineffective turn, anchored to the same action grid."""
         entry = self.log[-1] if self.log else {}
@@ -5403,6 +5401,8 @@ class QwenAgent:
         w = self._warnings(refused, skey)
         if w:
             text.append('WARNING: ' + w)
+        if self.last_action == '[act] no parsed command':
+            text.append('Last reply sent no input. Return commands only. To wait, write wait 200.')
         text.append('The screenshot is NOW. Your commands:')
         return '\n'.join(text)
 
@@ -5464,6 +5464,9 @@ class QwenAgent:
                 text.append(self.turn_evidence)
             if history:
                 text.append(history)
+        if self.actor_misses:
+            text.append(f'Actor replies without a parsed command: {self.actor_misses}. No new input sent for those replies.')
+            self.actor_misses = 0
         if self.unsent:
             text.append(self.unsent)
             self.unsent = None
