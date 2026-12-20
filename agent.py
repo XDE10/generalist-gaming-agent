@@ -1409,6 +1409,7 @@ class FlashNextBackend:
                     instruction = 'Compare observed play. Give PLAN and CODE: actor, keep working code, or install(control).'
                     if convo.intro:
                         instruction = 'Use the evidence now. Reply SCREEN:, SCORE:, LEARNED:, PLAN: one Actor test and expected visible result.'
+                        if attempt: instruction += ' Finish in text now.'
                     elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -1441,8 +1442,6 @@ class FlashNextBackend:
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
                     max_tokens=follow_cap,
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
-                if convo.intro and attempt+1 == attempts:
-                    request['tool_choice'] = 'none'
                 if convo.crops:
                     content = request['messages'][-1]['content']
                     parts = content if isinstance(content,list) else [dict(type='text',text=content)]
@@ -1491,7 +1490,7 @@ class FlashNextBackend:
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
                     elif repeat_issue:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
-                    failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
+                    failure = 'Python returned no plan: ' if planning or convo.intro else 'Controller not installed: '
                     convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER
                     break
