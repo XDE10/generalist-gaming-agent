@@ -292,6 +292,13 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if 'events' in payload:
+    def observe(i):
+        if type(i) is not int or not 0<=i<len(payload['events']):
+            raise ValueError('Pick an event in history().')
+        if not crops: crops.append(i)
+        return payload['events'][i]
+    ns.update(history=lambda:list(enumerate(payload['events'])),observe=observe)
 if 'samples' in payload:
     samples = []
     for width,height in reversed(payload['samples']):
@@ -925,6 +932,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
+        data['events'] = [line for line,_,_ in convo.events]
         if convo.samples and 'trial_rgb' in code:
             data['samples'] = [im.size for im in convo.samples]
             wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
@@ -981,8 +989,17 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return 'Coach deadline reached after computation. Nothing sent.'
         answer, library, plan, policy, *state = json.loads(run.stdout)
         if library is not None and state:
-            for x,y,u,v in state.pop(0)[:2]:
+            for region in state.pop(0)[:2]:
                 if len(convo.crops)>=2: break
+                if type(region) is int and 0<=region<len(convo.events):
+                    line,before,after = convo.events[region]
+                    for side,picture in [('before',before),('after',after)]:
+                        im = raw(picture)
+                        im.thumbnail((640,640))
+                        convo.crops.extend([dict(type='text',text=f'History {region} {side}: {line}'),
+                                            dict(type='image_url',image_url=dict(url=FlashNextBackend._data_url(im)))])
+                    break
+                x,y,u,v = region
                 patch = frame.crop((round(x*(frame.width-1)/999), round(y*(frame.height-1)/999),
                                     round(u*(frame.width-1)/999)+1, round(v*(frame.height-1)/999)+1))
                 from PIL import ImageOps
@@ -1061,7 +1078,7 @@ class CoachConvo:
         self.scratch, self.stalled_tools = '{}', 0
         self._worker = [None]  # one shared handle across shallow policy snapshots
         self.latest = None
-        self.crops = []
+        self.crops, self.events = [], []
         self.reader = BoardReader()
         self.tool_error = ''
         self.probe_board = None
@@ -1404,7 +1421,11 @@ class FlashNextBackend:
                 if not planning and convo.latest:
                     t,raw,box,samples,rows = convo.latest
                     updates = _observations(rows,convo.snapshot_time)
-                    if updates and raw!=convo.snapshot[0] and box==convo.snapshot[2]:
+                    if updates and raw==convo.snapshot[0] and box==convo.snapshot[2]:
+                        follow['content'] = f'{observation}\n{updates}\nLatest NOW {t:.2f}s unchanged.\n{instruction}'
+                        convo.snapshot_time = t
+                        convo.trial_views,convo.sense = samples,samples[-1][2] if samples else None
+                    elif updates and box==convo.snapshot[2]:
                         im = Image.open(io.BytesIO(raw)).convert('RGB')
                         if box: im = im.crop(box)
                         im.thumbnail((IMG_SIDE,IMG_SIDE))
@@ -1423,8 +1444,10 @@ class FlashNextBackend:
                 if convo.intro and attempt+1 == attempts:
                     request['tool_choice'] = 'none'
                 if convo.crops:
-                    last = request['messages'][-1]
-                    request['messages'][-1] = dict(last,content=[{'type':'text','text':last['content']},*convo.crops])
+                    content = request['messages'][-1]['content']
+                    parts = content if isinstance(content,list) else [dict(type='text',text=content)]
+                    follow = dict(follow,content=[*convo.crops,*parts] if convo.events else [*parts,*convo.crops])
+                    request['messages'][-1] = follow
                     convo.crops.clear()
                 try:
                     if not retry:
@@ -4203,17 +4226,22 @@ JOURNAL_NOTE_MAX = 450     # characters per SCREEN / LEARNED / PLAN line in the 
 
 DIFF_EPS, DIFF_MIN_SHARE = 24, .0005
 
-def _drift(a,b):
-    def centers(im):
-        rgb=np.asarray(im.resize((192,108),Image.BILINEAR),dtype=np.int32).reshape(-1,3)
-        z=(rgb//32)@[64,8,1];i=np.arange(len(z));n=np.bincount(z,minlength=512)
-        return n,np.stack([np.bincount(z,k,minlength=512)for k in (i%192*999/191,i//192*999/107)],1)/np.maximum(1,n[:,None])
-    n,a=centers(a);m,b=centers(b)
-    valid=(np.minimum(n,m)>=6)&(np.maximum(n,m)<=2*np.minimum(n,m))&(np.linalg.norm(a-b,axis=1)>18)
+def _trial_pairs(events):
+    # Prefer two short responses to different inputs. Coordinates alone do not
+    # make a new key combination. Do not choose a reset or interpolate frames.
+    if not events: return []
+    def channel(cmd):
+        return re.sub(r'\s+\d+', '', cmd)
+    def rank(event):
+        a,b,cmd = event
+        return (';' in cmd, cmd.startswith('wait'), abs(round(b-a,3)-.4), -b)
+    first = min(events,key=rank)
+    others = [e for e in events if channel(e[2])!=channel(first[2])]
+    if not others:
+        others = [e for e in events if e[2]!=first[2]]
+    if not others: return [first]
+    return sorted([first, min(others,key=lambda e:(rank(e)[:-1],min(abs(e[1]-first[0]),abs(e[0]-first[1]))))])
 
-    parts = [f'~RGB{(k//64*32+16,k//8%8*32+16,k%8*32+16)} {a[k,0]:.0f},{a[k,1]:.0f}->{b[k,0]:.0f},{b[k,1]:.0f}'
-                                        for k in map(int,np.argsort(-np.minimum(n,m)*valid)[:4]) if valid[k]]
-    return ('; colour centres: '+' | '.join(parts)) if parts else ''
 
 def change_report(before, after):
     """Compact observed component changes, in the same grid as actions."""
@@ -4484,6 +4512,10 @@ class QwenAgent:
         boundary = self._live_change(previous, small, delta, el, refused)
         if (boundary is None or boundary) and self.ctl:
             self.macro_note = ''
+        if self.play_mode=='live' and self.evidence:
+            t,line,span = self.evidence[-1]
+            if t==el and (boundary is None or boundary or (ran and ran.get('view')!=self.fbox)):
+                self.evidence[-1] = t,line+' (scene/view change)',(None,*span[1:])
         if boundary is None:
             self.mode = 'scene-check'
             if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
@@ -4501,7 +4533,7 @@ class QwenAgent:
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
         if started and started.get('start') == obs.frame:
-            started['pictured'] = el
+            started['pictured'],started['view'] = el,self.fbox
         self.frames.append((el, obs.image))
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
@@ -5048,7 +5080,7 @@ class QwenAgent:
                         f'{len(self.evidence)} accepted inputs observed. Check what the Actor actually tried before judging the prediction.')
             self.trial_after = None
         if self.convo.samples:
-            text.append('Python trial_rgb(i,x,y) samples trial image i in 0..999. Colour centres are estimates, not tracked identities. Compare HUD yourself.')
+            text.append('Python trial_rgb(i,x,y) samples Trial image i (0..999). history() lists input events. observe(event_id) requests its before/after pair.')
         else:
             text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
@@ -5947,18 +5979,21 @@ class QwenAgent:
         trials = self.convo.intro or self.trial_after is not None
         if self.convo.turns or not self.turn_hold:
             chosen = chosen[-1:]
+        self.convo.events = []
         if trials:
             history = dict(frames)
-            spans = [(start,t,cmd) for t,_,(start,cmd,sent,who) in self.evidence
-                     if start in history and t in history and who=='Actor' and cmd!='skip'
-                     and sent >= (self.trial_after if self.trial_after is not None else self.play_start)]
-            pairs = [(a,b) for a,b in zip(spans,spans[1:]) if a[1]==b[0] and a[2]!=b[2]]
-            sample = min(pairs, key=lambda ab: (sum(abs(round(b-a,3)-.4) for a,b,_ in ab),-ab[1][1])) if pairs else spans[-1:]
+            spans = []
+            for t,line,(start,cmd,sent,who) in self.evidence:
+                if start not in history or t not in history or who!='Actor' or cmd=='skip': continue
+                if self.big_before and start<self.big_before[2]: continue
+                spans.append((start,t,cmd))
+                self.convo.events.append((line,history[start],history[t]))
+            sample = _trial_pairs(spans)
             labels = {}
             for a,b,cmd in sample:
                 labels.setdefault(a,[]).append('before '+cmd)
                 labels.setdefault(b,[]).append('after '+cmd)
-            chosen = [(t,history[t]) for t in labels if t!=el]
+            chosen = [(t,history[t]) for t in sorted(labels) if t!=el]
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
@@ -5988,8 +6023,6 @@ class QwenAgent:
                 if t not in labels: continue
                 if t!=el: im.thumbnail((640,640))
                 im.info['event_label'] = ('NOW ' if t==el else '')+f'Trial {len(self.convo.samples)} at {t:.2f}s: '+', '.join(labels[t])
-                if self.convo.samples:
-                    im.info['event_label'] += _drift(self.convo.samples[-1],im)
                 self.convo.samples.append(im)
         return out
 
