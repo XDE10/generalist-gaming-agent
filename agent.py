@@ -1022,6 +1022,13 @@ def _signatures(helpers):
 
 
 
+def _observations(rows, since):
+    lines = [line for t,line in rows if since is None or t>since]
+    if not lines: return ''
+    return ('SDK accepted; observed after start frame (not proof of cause; replacement may cut a sequence):\n'
+            + '\n'.join(lines))
+
+
 class CoachConvo:
     """One game's coach conversation: user turns and the coach's replies with their reasoning, appended and
     never rewritten between trims, so SGLang reuses the cached prefix."""
@@ -1035,7 +1042,7 @@ class CoachConvo:
         self.helpers, self.snapshot = {}, None
         self.scratch, self.stalled_tools = '{}', 0
         self._worker = [None]  # one shared handle across shallow policy snapshots
-        self.wants_turns = False
+        self.latest = None
         self.crops = []
         self.reader = BoardReader()
         self.tool_error = ''
@@ -1328,9 +1335,6 @@ class FlashNextBackend:
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
         if convo.snapshot:
             score = re.findall(r'(?im)^[ \t]*\**SCORE:[ \t]*([^\n]*)',out)
-            if not (ch.get('message') or {}).get('tool_calls') and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$',out)):
-                convo.wants_turns = True
-                if convo.guide=='live': convo.guide = 'manual'
             out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
             before = (convo.scratch, convo.helpers.copy())
@@ -1356,7 +1360,7 @@ class FlashNextBackend:
                 repair_reserve = min(2200 if convo.deep else 1000, total//2) if total>=1024 else 0
                 follow_cap = total - repair_reserve
                 retry = planning and follow_cap >= 384
-                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                                'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
@@ -1364,8 +1368,7 @@ class FlashNextBackend:
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
-                    instruction = ('Use the result to submit only def control(s) then install(control) '
-                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    instruction = 'Compare observed play. Give PLAN and CODE: actor, keep working code, or install(control).'
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -1375,6 +1378,20 @@ class FlashNextBackend:
                     repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
+                if not planning and convo.latest:
+                    t,raw,box,samples,rows = convo.latest
+                    updates = _observations(rows,convo.snapshot_time)
+                    if updates and raw!=convo.snapshot[0] and box==convo.snapshot[2]:
+                        im = Image.open(io.BytesIO(raw)).convert('RGB')
+                        if box: im = im.crop(box)
+                        im.thumbnail((IMG_SIDE,IMG_SIDE))
+                        follow['content'] = [
+                            {'type':'text','text':f'{observation}\nProbe frame: {convo.snapshot_time:.2f}s.\n{updates}\nLatest NOW {t:.2f}s:'},
+                            {'type':'image_url','image_url':{'url':self._data_url(im)}},
+                            {'type':'text','text':instruction}]
+                        convo.snapshot = raw,convo.snapshot[0],box,None
+                        convo.trial_views,convo.snapshot_time = samples,t
+                        convo.sense = samples[-1][2] if samples else None
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), dict(follow,content=follow['content']+
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
@@ -1403,8 +1420,7 @@ class FlashNextBackend:
                     final = _INCOMPLETE
                     break
                 if not _compute_request(final):
-                    convo.add(follow if planning else dict(follow,content=observation),
-                              final, reasoning if planning else '', final_size)
+                    convo.add(follow, final, reasoning, final_size)
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
                 if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
@@ -1447,7 +1463,7 @@ class FlashNextBackend:
             fb = json.loads(json.dumps(body))
             fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
-            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN and CODE'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
@@ -2280,6 +2296,7 @@ class Controller:
         self.cut = ''
         self.feedback_from = (el, 0)
         self.run = Run('controller', el, src)
+        self.quiet = 0
         self.mem, self.n, self.errors, self.still = {}, 0, 0, 0
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)   # (command or '(error)', {query: blobs found})
@@ -2406,7 +2423,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers or imports. math and random are built in.')
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+CTL_COACH = '''LIVE. The Actor keeps playing. Give PLAN with CODE: actor to guide it. Install control only for a repeatable advantage over observed play.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; actor or none hands back; rollback reinstalls the best measured controller.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. find accepts box=(x0,y0,x1,y1). s.fg(box=None) finds foreground. s.scan(y,rgb) and s.vscan(x,rgb) give matching intervals. s.moving() compensates scrolling. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
@@ -2465,18 +2482,19 @@ Reply with ONE line of commands and nothing else.'''
 SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation keeps your peak across deaths and restarts, even if the HUD resets. Never idle to protect it. Restart promptly on confirmed game over if time remains. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
 
 Coordinates use the current screenshot, 0..999 left to right and top to bottom.
-Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
-
 Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
 SCREEN: current situation
 SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
 PLAN: next tactic and predicted observable effect for a trial
-MODE: turns or live
-Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
-OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+"""
+OPENING = """Look at the screenshot, brief and controls. Reply on ONE line:
+MENU followed by the command to enter play if a start, tutorial or selection screen blocks play.
+TURNS alone if discrete moves wait for you (even with animation). Leave the position untouched.
+LIVE followed by the first action if timing matters or the world advances on its own, even on a grid.
+Commands: tap KEY, hold KEY MS, click X Y, drag X Y X2 Y2, move X Y, wait MS. Coordinates 0..999."""
 
-TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
+TURN_GUIDE = """TURNS. You own every move. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. click X Y uses screen coordinates. Separate cells with semicolons.
 grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
@@ -4027,23 +4045,6 @@ def _small(img):
     return np.asarray(img.convert('L').resize((96, 54), Image.BILINEAR), dtype=np.float32) / 255.0
 
 
-def _world_moving(history,diff):
-    # Require displacement through several local regions. Blinking at one site is not travel.
-    if _cv is None: return False
-    n,_,stats,centers = _cv.connectedComponentsWithStats((diff>.04).astype(np.uint8))
-    points = centers[1:][stats[1:,4]>=2]
-    history.append(points[:64])
-    if len(history)<history.maxlen or not all(map(len,history)): return False
-    first,*rest = history
-    reach = np.eye(len(first),dtype=bool)
-    last = first
-    for current in rest:
-        d = ((last[:,None]-current)**2).sum(-1)
-        reach = reach @ ((d>=.25)&(d<=25))
-        last = current
-    return bool((reach & (((first[:,None]-last)**2).sum(-1)>=25)).any())
-
-
 def _screen_key(small):
     q = (small[::6, ::6] * 7).astype(np.uint8)   # coarse: robust to small HUD/timer changes
     return hashlib.md5(q.tobytes()).hexdigest()[:12]
@@ -4169,7 +4170,6 @@ def content_box(frame):
 
 TURN_SETTLE_S = 0.8       # turns mode: after the coach's move has played, wait this long, then for a still
 TURN_SETTLE_MAX_S = 3.0   # screen (3 grid points) or this much longer, before asking the coach again
-TURN_QUIET_S = 3.0        # motion later than this after a move, with no input, means the game is live
 TURN_LIVE_EPS = 0.008     # ... when the screen changes by more than this (mean |diff|, 0..1)
 
 JOURNAL_N = 8             # coach replies kept as the coach's memory of this game
@@ -4237,7 +4237,7 @@ class QwenAgent:
         if worker := getattr(getattr(self,'convo',None),'worker',None):
             with worker.lock: worker.close()
         self.convo = CoachConvo()
-        self.motion, self.moving_votes = deque(maxlen=5),deque(maxlen=15)
+
         self.search_plan = None
         self.search_report = []
         self.live_frame = None
@@ -4245,10 +4245,13 @@ class QwenAgent:
         self.journal = []
         self.actor_run = Run('Actor',0)
         self.actor_end = self.best_run = self.request_run = self.actor_best = self.reading = None
-        self.grid_rejected = False
+        self.play_mode = None
+        self.input_busy = False
+        self.play_start = None
+        self.evidence = deque(maxlen=96)
         self.version = 0
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
-        self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
+        self.turn_moves, self.turn_still = 0, 0
         self.last_prog_s = 0.0
         self.actor_advanced = False
         self.plan_t = None
@@ -4403,6 +4406,7 @@ class QwenAgent:
             self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
             self.commit_until = el + self.run_entry['commit']
         prog = getattr(obs, 'program', None) or []
+        self.input_busy = bool(prog or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')))
         self.ctl_tail_pending = (len(prog) > 2 and prog[-2]['keys'] and not any(p['buttons'] for p in prog)
                                  and prog[-2]['start_frame'] > (getattr(obs, 'frame', None) or receipt.get('frame') or 0))
         started = self.run_entry if self.run_entry is not ran else None
@@ -4412,6 +4416,12 @@ class QwenAgent:
                 and ran['t'] >= self.plan_t and ran['start'] < obs.frame
                 and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
             self.actor_advanced = True
+        if (self.play_mode=='live' and ran and ran.get('ack')=='accepted' and ran.get('start') is not None
+                and ran['start']<obs.frame and diff is not None and not ran.get('observed')):
+            ran['observed'] = True
+            changed = 100*np.count_nonzero(diff>.04)/diff.size
+            cut = ' replaced' if ran.get('replaced') else ''
+            self.evidence.append((el,f"{el:.2f}s f{ran['start']}->{obs.frame} {ran['source']} {ran['cmd']}{cut}: {changed:.1f}% pixels changed"))
         self._timeline(ran, started, obs, receipt, prog)
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
@@ -4454,11 +4464,36 @@ class QwenAgent:
             delta = 0.0  # returned to the pre-flash view
         held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
         self._observe_controller(frame, el, held, delta > BIG_CHANGE, reduced if predicted_box==self.fbox else None)
+        if self.play_mode=='live' and self.pending_plan:
+            self.convo.latest = el,obs.image,self.fbox,tuple(self.ctl_samples),tuple(self.evidence)
         self.steps += 1
 
         if not MANAGER.ready():   # model server still loading or restarting: cheap probes, no model
             self.mode = 'no-model'
             return Action('skip'), 0.0
+
+        if self.play_mode is None:
+            try:
+                choice = MANAGER.generate(OPENING,[self._view(frame)],self._brief(info),'',32,'line')
+            except Exception:
+                return Action('skip'), 0.
+            tag, _, cmd = choice.strip().partition(' ')
+            tag = tag.strip('*:').lower()
+            if tag not in ('menu','turns','live'):
+                grid,self.board_cache = _board(frame,self.fbox,self.board_cache,self.desc)
+                tag,cmd = ('turns','') if grid else ('menu',choice)
+            if tag!='menu':
+                self.play_mode = tag
+                self.play_start = self.frames[-1]
+                self.big_before = None
+                self.log.clear()
+            if tag=='turns':
+                self.turn_hold,self.turn_t,self.turn_until = True,el,el
+                self._request_coach(info,el,refused,frame)
+                self.mode = 'turn-wait'
+                return Action('skip'),0.
+            self.mode = 'act'
+            return self._send(parse_program(cmd),W,H,el,skey),T('ACT_SECONDS')
 
         if self.turn_hold or (self.ctl and self.ctl.on):
             self.frozen = 0  # Only count consecutive Actor decision windows.
@@ -4469,17 +4504,7 @@ class QwenAgent:
                      or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
                      or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
 
-        if (not self.turn_hold and not (self.ctl and self.ctl.on) and self.turn_still==3
-                and self.convo.turns and not self.plan_grid and not self.grid_rejected):
-            grid,self.board_cache = _board(frame,self.fbox,self.board_cache,self.desc)
-            if grid:
-                self.plan_grid = grid
-                self.turn_hold,self.turn_t,self.turn_until = True,el,el
-                need_plan = True
         if self.pending_plan is not None:
-            if self.convo.wants_turns and self.coach_reply_can_act and not self.turn_hold:
-                if self.ctl and self.ctl.on: self._ctl_stop('coach switched to turns',el)
-                self.turn_hold,self.turn_t,self.turn_until = True,el,el
             fut, fut_epoch = self.pending_plan
             if fut.done():
                 try:
@@ -4517,22 +4542,6 @@ class QwenAgent:
         if not self.search_plan and self.convo.worker is not None:
             self.convo.worker.close()
             self.convo.worker = None
-        quiet = (self.turn_hold and not self.search_plan and not self.turn_ops and diff is not None
-                 and self.turn_until is not None and el>=self.turn_until+TURN_QUIET_S
-                 and not any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')))
-        if not quiet:
-            self.motion.clear()
-            self.moving_votes.clear()
-        else:
-            self.moving_votes.append(_world_moving(self.motion,diff))
-        if sum(self.moving_votes)>=10:
-            self.turn_hold,self.turn_until = False,None
-            self.coach_reply_can_act = False
-            self.grid_rejected = True
-            self.ignored = 'Objects moved across the screen without input. Actor resumed. Check MODE.'
-            self.convo.wants_turns = False
-            self.turn_still = 0
-            need_plan = True
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             # turns: ask again once the coach's move has played and the screen has settled
             need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
@@ -4544,6 +4553,12 @@ class QwenAgent:
                 need_plan = False
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
+        if self.play_mode=='live' and self.plan_t is None:
+            age = el-self.play_start[0]
+            need_plan = (age>=10 or (boundary and age>=3)) and bool(self.evidence)
+        if self.ctl and self.ctl.on and self.ctl.quiet==CTL_STILL:
+            self.ctl_note = 'No new input or visible progress for four seconds. Check whether waiting helps.'
+            need_plan = True
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -4564,7 +4579,7 @@ class QwenAgent:
                 self.turn_before = self.turn_window = None
                 if self.turn_ops:
                     self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
-                self.turn_hold, self.turn_ops = False, None     # no reply for too long: the actor plays
+                self.turn_t, self.turn_until, self.turn_ops = el, el, None
             elif self.turn_ops:
                 first = self.turn_until is None
                 reason = ''
@@ -4619,18 +4634,8 @@ class QwenAgent:
                                    el + self.lat_est + self.last_prog_s + TURN_SETTLE_S)
                 return act, 0.0
             else:
-                if self.turn_until is not None and el >= self.turn_until + TURN_QUIET_S:
-                    self.turn_live = max(self.turn_live, active)
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
-
-        # Tool follow-ups increment convo.turns before the first decision finishes.
-        # Use the request's board ownership until completion or autonomous motion.
-        if (self.pending_plan and self.convo.repeat_allowed
-                and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
-                and el-self.plan_t < COACH_STALE_S):
-            self.mode = 'turn-wait'
-            return Action('skip'), 0.0
 
         # Let the timed part of the running program finish: a reply now would cut it (the model plans
         # "move, then jump"; without this only the first ~0.4 s of every program ever ran).
@@ -4752,11 +4757,6 @@ class QwenAgent:
             if self.search_plan is None and len(ops)==1 and ops[0].get('hypothesis'):
                 entry['hypothesis'] = ops[0]['hypothesis']
             self.turn_experience.sent(entry, self.frames[-1][1], self.plan_grid, self.fbox)
-        if opening and not turn and self.mode in ('act','repeat','unstick') and action.tool!='skip':
-            # A title gesture can become a skip. Observe the settled result before another action.
-            self.turn_hold, self.turn_ops, self.turn_t = True, None, el
-            self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
-            self.coach_reply_can_act = False
         self.next_entry = entry
         return action
 
@@ -4966,7 +4966,7 @@ class QwenAgent:
         started = time.monotonic()
         self.request_run = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
         imgs = self._plan_images(el, frame)
-        self.convo.wants_turns = False
+        self.convo.latest = None
         self.convo.crops.clear()
         now = imgs[-1][1]
         self.plan_box = self.view_box
@@ -4978,9 +4978,13 @@ class QwenAgent:
             text.append(self._journal_text(el))
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
-        if not self.convo.turns:
-            text.append(OPENING_MODE_PROMPT)
-        text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
+        turns = self.play_mode == 'turns'
+        if not turns and self.evidence:
+            text.append(_observations(self.evidence, self.plan_t) or 'No newly observed input.')
+            if self.plan_t is None and len(imgs)>1:
+                text.append(change_report(imgs[0][1],now))
+        else:
+            text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
             text.append(self.ignored)
         if self.plan_t is not None and not any(e['t'] >= self.plan_t for e in self.log):
@@ -4993,18 +4997,8 @@ class QwenAgent:
         w = self._warnings(refused, _screen_key(self.prev_small), bool(self.probe_feedback))
         if w:
             text.append('WARNING: ' + w)
-        # Protect the initial computation on an apparent board, without deciding the mode for the model.
-        opening_grid = self.plan_grid and not self.grid_rejected and not self.turn_hold and (not self.convo.turns or self.turn_still>=2)
-        if opening_grid:
-            self.turn_hold,self.turn_t,self.turn_until = True,el,el
-        turns = bool((self.turn_hold or opening_grid) and not (self.ctl and self.ctl.on))
         if turns:
-            t = ('Grid detected. Decide whether the game actually waits for input. If time-critical, reply MODE: live with a PLAN.'
-                 if opening_grid else f'MODE turns: {self.turn_moves} moves so far. Check which actions actually ran.')
-            if self.turn_live_prev >= TURN_LIVE_EPS:
-                t += (f' But with no input the screen kept changing by itself (up to '
-                      f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
-            text.append(t+' For turns, use the available tools or one ACT. A reset or skip is not proof of success.')
+            text.append(f'{self.turn_moves} moves. Check what actually ran before choosing the next move.')
             history = self._turn_attempts()
             if self.turn_evidence:
                 text.append(self.turn_evidence)
@@ -5032,7 +5026,7 @@ class QwenAgent:
         bb, self.big_before = self.big_before, None
         since = self.plan_t if self.plan_t is not None else -1
         action = self.turn_before[0] if self.turn_hold and self.turn_before else None
-        if bb and bb[2] > since:
+        if bb and bb[2] > since and self.plan_t is not None:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'), coach=True)), imgs[-1]]
             text.append(f'Scene changed after {bb[0]:.2f}s. Use NOW for actions.')
         else:
@@ -5067,7 +5061,7 @@ class QwenAgent:
                          r'\b(?:do not count|no points|no credit)\b', controls, re.I)
         self.opening_drag = skip[1].lower() if skip else None
         self.skip_direction = self.opening_drag if self.plan_grid else None
-        if skip and not self.plan_grid:
+        if turns and skip and not self.plan_grid:
             text += ('\nA navigation gesture can skip without credit. Check NOW. For a static page '
                      'use MODE: turns and only one explicitly requested gesture. Wait through transitions.')
         if self.plan_grid and turns:
@@ -5129,7 +5123,7 @@ class QwenAgent:
         if c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
-        return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
+        return (SYSTEM_PLAN + ('\nTURNS: each move is yours.' if turns else '\nLIVE: the Actor plays while you reason.'), [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
     def _stale_target(self, xy):
@@ -5167,7 +5161,7 @@ class QwenAgent:
                 act = ''
         ops = parse_program('ACT: ' + act) if act else []
         busy = self.ctl is not None and self.ctl.on
-        self.turn_live_prev, self.turn_live = self.turn_live, 0.0
+
 
 
         mouse = any(o.get('op') in ('click', 'clicks', 'drag') or (o.get('op') == 'hold' and o.get('buttons'))
@@ -5596,7 +5590,7 @@ class QwenAgent:
                 if m[1].upper()=='CODE': break
                 fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
         self._score(fields.get('SCORE',''),el)
-        if self.plan_grid and fields.get('MODE','').lower().startswith('live'): self.grid_rejected = True
+        if self.play_mode: fields['MODE'] = self.play_mode
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -5607,7 +5601,7 @@ class QwenAgent:
             self.notes = '\n'.join(notes)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
-        if code or not _turn_mode(fields.get('MODE', '')):
+        if self.play_mode!='turns' and (code or not _turn_mode(fields.get('MODE', ''))):
             self._ctl_advice(out)
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
@@ -5692,6 +5686,7 @@ class QwenAgent:
                 self.last_action = '[ctl] (commit) ' + c.last
                 return Action('skip'), 0.0
             text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track)
+            c.quiet = c.quiet+1 if not text and not fail and delta<FROZEN_EPS and not self.input_busy else 0
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:
@@ -5757,7 +5752,7 @@ class QwenAgent:
             c.run = Run(c.run.name,el,c.src)
             c.run.last = c.run.baseline = self.reading
             self.actor_end = el
-            c.still = 0
+            c.still = c.quiet = 0
             c.frozen_frame = None
             c.last, c.last_t = '', el  # The previous hold and inactivity window ended at pause.
         c.on, c.errors = True, 0
@@ -5816,7 +5811,6 @@ class QwenAgent:
             self.actor_end = el
         self.ctl_handoff = None
         self.ctl = Controller(fn, code, el)
-        self.grid_rejected = True
         self.ctl.run.last = self.ctl.run.baseline = self.reading
         self.version += 1
         self.ctl.run.name = f'v{self.version}'
@@ -5869,13 +5863,14 @@ class QwenAgent:
                 chosen.append(older[-1])
         if before and before[0] < now[0]:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
+        if self.play_mode=='live' and not self.convo.turns and self.play_start:
+            chosen = [self.play_start]
         if self.convo.turns or not self.turn_hold:
             chosen = chosen[-1:]  # Discard redundant history before decoding it.
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
-        if self.ctl and self.ctl.on:
-            # An active controller owns this request. Re-detect on the first non-controller frame.
+        if self.play_mode == 'live':
             self.plan_grid = self.board_cache = None
         else:
             self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
