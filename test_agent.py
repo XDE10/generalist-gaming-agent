@@ -17,6 +17,25 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_explicit_rollback_only_recovers_accepted_code(self):
+        game = agent.QwenAgent()
+        old = "def control(s): return 'tap a'"
+        new = "def control(s): return 'tap b'"
+        game.last_elapsed = 1.
+        game._install_controller(old)
+        game.log.append(dict(owner=game.ctl.owner, ack='refused'))
+        game._install_controller(new)
+        self.assertIsNone(game.previous_controller)
+        game.log.append(dict(owner=game.ctl.owner, ack='accepted'))
+        game.ctl.mem['last_position'] = 30
+        game._install_controller(old)
+        game._install_controller("invalid syntax")
+        game.last_elapsed = 5.
+        game._ctl_advice('CODE: rollback')
+        self.assertEqual((game.ctl.src, game.ctl.t0, game.ctl.mem), (new, 5., {}))
+        game.reset_game()
+        self.assertIsNone(game.previous_controller)
+
     def test_native_trial_uses_the_instrumented_entry(self):
         trace = deque(maxlen=agent.CTL_TRACE)
         original = agent.ctl_trial

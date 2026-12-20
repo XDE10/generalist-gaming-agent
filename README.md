@@ -14,7 +14,9 @@
 | 控制器编译、运行与反馈 | [live.py](player/live.py) |
 | 落定、读盘、路径和重复执行 | [turns.py](player/turns.py) 与 `QwenAgent._check_search` |
 | 实时与分析共用的像素接口 | [vision.py](player/vision.py) 和 [tracking.py](player/tracking.py) |
-| 隔离执行环境 | [worker.py](player/worker.py) |
+| 隔离执行环境与共用权限 | [worker.py](player/worker.py) 和 [sandbox.py](player/sandbox.py) |
+
+实时控制器可用 `CODE: keep` 继续、`CODE: none` 交回 Actor、`CODE: rollback` 恢复上一份有 SDK 接受记录且换下时未报错的源码。回退时重新校验源码，重建计时和记忆。本局只留一份，换游戏后清空。
 
 仓库内直接运行 `evaluate.py`。只接收一个文件的环境用 `python export_agent.py /path/to/submission.py` 生成可改名的单文件。交付文件不入库。模块版的 `agent_sha256` 覆盖入口和全部模块，可用 `python export_agent.py --sha256` 复核。用 `--agent /path/to/submission.py` 评测独立文件时，记录该文件的实际 SHA-256。
 

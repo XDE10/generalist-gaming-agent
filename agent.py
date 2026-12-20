@@ -191,6 +191,7 @@ class QwenAgent:
         self.box = self.fbox = None
         self.view_box = None
         self.ctl = None
+        self.previous_controller = None
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None
         self.ctl_note = ''
@@ -1628,6 +1629,11 @@ class QwenAgent:
                 self._ctl_resume()
                 if not self.ctl.on:
                     self._missed('CODE keep not resumed: screen still frozen.')
+            elif head.rstrip('.!') == 'rollback':
+                if self.previous_controller:
+                    self._install_controller(self.previous_controller)
+                else:
+                    self._missed('No previous controller ran this game.')
             elif _stop_code(head):
                 if self.ctl is not None:
                     self._ctl_stop('the coach said none', self.last_elapsed)
@@ -1657,6 +1663,11 @@ class QwenAgent:
             self._ctl_resume(same_code=True)
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
+        if self.ctl and not self.ctl.errors and any(
+                e.get('owner') == self.ctl.owner and e.get('ack') == 'accepted' for e in self.log):
+            self.previous_controller = self.ctl.src
+        elif self.previous_controller == code:
+            self.previous_controller = None
         self.ctl = Controller(fn, code, el)
         self.macro_note = ''
         self.ctl_note = ''
