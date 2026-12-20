@@ -134,10 +134,26 @@ safe = {k:getattr(builtins,k) for k in (
         'min next object oct ord pow property range repr reversed round set slice sorted staticmethod str '
         'sum super tuple zip __build_class__').split()}
 safe.update({k:v for k,v in vars(builtins).items() if isinstance(v,type) and issubclass(v,Exception)})
-def public_hasattr(obj, name):
-    return type(name) is str and not name.startswith('_') and hasattr(obj, name)
+def _public(name):
+    return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
+            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
+
+def _get_public(obj, name, *default):
+    if not _public(name):
+        raise AttributeError('private or indirect attribute')
+    return getattr(obj, name, *default)
+
+def _public_dir(obj):
+    return [k for k in dir(obj) if _public(k)]
+
+def _set_public(obj, name, value):
+    if not _public(name) or getattr(type(obj),'__module__','') not in ('compute','controller') and not (
+            type(obj).__name__=='function' and obj.__module__ in ('controller','compute')):
+        raise AttributeError('set public fields on your own objects')
+    setattr(obj,name,value)
+
 safe.update(print=emit, deque=ObservedQueue, __import__=load, type=lambda obj: type(obj),
-            hasattr=public_hasattr, __name__='compute')
+            getattr=_get_public, setattr=_set_public, dir=_public_dir, hasattr=lambda obj,k: _public(k) and hasattr(obj,k), __name__='compute')
 MAX_PATH = 64
 plan = []
 policy = []
@@ -320,14 +336,13 @@ if 'sense' in payload:
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
     ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
     ns['s'].prev_img, ns['s'].dt = state.prev, meta['dt']
-    ns['np'] = api['numpy'] = _vision_np()
+    ns['np'] = api['np'] = api['numpy'] = _vision_np()
     api['sdk'] = SimpleNamespace(s=ns['s'])
     ns['find'] = state.find
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
-        if isinstance(node,ast.Attribute) and (node.attr.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-                or node.attr in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base')):
+        if isinstance(node,ast.Attribute) and not _public(node.attr):
             raise ValueError('private or indirect attribute '+node.attr)
         if isinstance(node,ast.Name) and node.id.startswith('__'):
             raise ValueError('private name')
@@ -727,7 +742,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         if not match:
             return 'Incomplete Python fence. Nothing executed.'
         code = match[1]
-    if len(code)>(49152 if convo.deep else 12000):
+    if len(code)>49152:
         return 'Snippet too large.'
     now,prev,box,grid = convo.snapshot
     def raw(buf):
@@ -776,9 +791,35 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             def external(t):
                 return {x.get_name() for x in t.get_symbols() if x.is_referenced() and x.is_global()}.union(
                     *(external(child) for child in t.get_children()))
-            missing = external(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np'}
+            def assigned(t):
+                return {x.get_name() for x in t.get_symbols() if x.is_declared_global() and x.is_assigned()}.union(
+                    *(assigned(child) for child in t.get_children()))
+            # Carry only definitions used by the entry point, never run analysis side effects in live.
+            defs = {}
+            for node in body[:-2]:
+                if isinstance(node, (_ast.FunctionDef, _ast.ClassDef)) and not node.decorator_list:
+                    defs[node.name] = node
+                elif isinstance(node, (_ast.Import, _ast.ImportFrom)):
+                    defs.update({a.asname or a.name:node for a in node.names})
+                elif isinstance(node,_ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],_ast.Name):
+                    try:
+                        _ast.literal_eval(node.value)
+                    except (ValueError,TypeError):
+                        continue
+                    defs[node.targets[0].id] = node
+            need = set()
+            while True:
+                bound = {x.get_name() for x in table.get_symbols() if x.is_assigned() or x.is_imported()}
+                refs = external(table) - bound
+                used = refs & defs.keys()
+                if not used:
+                    break
+                need.update(defs.pop(k) for k in used)
+                src = '\n'.join(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),body[-2]])
+                table = symtable.symtable(src,'controller','exec')
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np'}
             if missing:
-                return 'Install rejected: define inside control(s): '+', '.join(sorted(missing)[:6])
+                return 'Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
             probe = _compute(convo,'TOOL: python\n'+prefix)
         fn, error = ctl_compile(src)
         if fn is not None:
@@ -1507,7 +1548,7 @@ CTL_MAX_ERR = 3         # consecutive failing calls before the controller is dro
 CTL_SLOW_S = 0.12       # a call taking longer than this is a failure
 CTL_MAX_LINES = 120000  # lines of controller code one call may execute
 CTL_RESEND_S = 1.0      # an unchanged command is re-sent after this long (open-ended holds last 1.6 s)
-CTL_SRC_MAX = 8000      # longest controller source accepted (characters, without comment lines)
+CTL_SRC_MAX = 49152      # longest controller source accepted (characters, without comment lines)
 CTL_STILL = 8           # calls (0.2 s each) without a changed pixel in the game area before handing back
 CTL_STILL_PX = 4        # fewer changed pixels (|diff| > CTL_TOL) than this between two calls = no change
 CTL_TRACE = 50          # recent calls summarised for the coach (what each query found, what was sent)
@@ -1525,13 +1566,47 @@ _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'Exception', 'ValueError', 'IndexError', 'KeyError', 'ZeroDivisionError', 'TypeError',
     'ArithmeticError', 'OverflowError', 'NameError', 'LookupError', 'AttributeError', 'StopIteration', 'RuntimeError', 'AssertionError')}
 _SAFE_BUILTINS['print'] = lambda *a, **k: None
-_SAFE_BUILTINS['hasattr'] = lambda obj, name: type(name) is str and not name.startswith('_') and hasattr(obj, name)
-_BAD_NAMES = {'eval', 'exec', 'compile', 'open', 'input', 'globals', 'locals', 'vars', 'getattr', 'setattr',
-              'delattr', 'breakpoint', 'exit', 'quit', 'help', 'memoryview', 'type', 'object', 'super', 'dir'}
-_BAD_NODES = (_ast.Import, _ast.ImportFrom, _ast.AsyncFunctionDef, _ast.Await, _ast.Yield,
-              _ast.YieldFrom, _ast.Global, _ast.Nonlocal, _ast.ClassDef, _ast.With, _ast.AsyncWith, _ast.AsyncFor)
+def _public(name):
+    return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
+            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
+
+def _get_public(obj, name, *default):
+    if not _public(name):
+        raise AttributeError('private or indirect attribute')
+    return getattr(obj, name, *default)
+
+def _public_dir(obj):
+    return [k for k in dir(obj) if _public(k)]
+
+def _set_public(obj, name, value):
+    if not _public(name) or getattr(type(obj),'__module__','') not in ('compute','controller') and not (
+            type(obj).__name__=='function' and obj.__module__ in ('controller','compute')):
+        raise AttributeError('set public fields on your own objects')
+    setattr(obj,name,value)
+
+_SAFE_BUILTINS.update(getattr=_get_public, setattr=_set_public, dir=_public_dir, hasattr=lambda obj,k: _public(k) and hasattr(obj,k),
+                      type=lambda x:type(x), complex=complex, ascii=ascii, hash=hash, oct=oct, isinstance=isinstance,
+                      issubclass=issubclass, bytes=bytes, bytearray=bytearray, __build_class__=__build_class__,
+                      staticmethod=staticmethod, classmethod=classmethod, property=property, super=super, object=object)
+_BAD_NAMES = {'eval','exec','compile','open','input','globals','locals','vars','delattr','breakpoint','exit','quit','help','memoryview'}
 _MATH_NAMES = {k: getattr(_math, k) for k in dir(_math) if not k.startswith('_')}
-_IMPORT_OK = _re.compile(r'^\s*(import\s+(math|random)(\s+as\s+\w+)?|from\s+(math|random)\s+import\s+[\w\s,*]+)\s*$')
+def _controller_modules():
+    import math, random, collections, itertools, heapq, functools, bisect, statistics, time, cmath, copy, re, string, decimal, fractions, numbers, difflib
+    from types import SimpleNamespace
+    modules = {}
+    for mod in (math, cmath, random, collections, itertools, heapq, bisect, statistics, re, decimal, fractions, numbers):
+        names = getattr(mod, '__all__', vars(mod))
+        modules[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names if _public(k)
+                and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
+    modules['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
+                           'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
+    modules['copy'] = SimpleNamespace(copy=copy.copy, deepcopy=copy.deepcopy)
+    modules['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if _public(k) and isinstance(v,str)})
+    modules['difflib'] = SimpleNamespace(SequenceMatcher=difflib.SequenceMatcher, get_close_matches=difflib.get_close_matches)
+    modules['time'] = SimpleNamespace(monotonic=time.monotonic,perf_counter=time.perf_counter)
+    modules['np'] = modules['numpy'] = _vision_np()
+    return modules
+
 _FIELD = _re.compile(r'^\s*\**\s*(SCREEN|SCORE|LEARNED|PLAN|MODE|ACT|CODE)\s*\**\s*:', _re.I)
 _CTL_FILE = '<controller>'
 
@@ -2329,6 +2404,8 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
         nonlocal left
         if frame.f_code.co_filename != _CTL_FILE:
             return None                               # helpers (s.find ...) run untraced
+        if event == 'exception' and arg[0] in (NameError, UnboundLocalError, AttributeError) and len(args)==1:
+            args[0]._caught = f'L{frame.f_lineno}: {arg[0].__name__}: {str(arg[1])[:100]}'
         if event == 'line':
             left -= 1
             if left < 0:
@@ -2414,7 +2491,7 @@ def ctl_source(text):
 def _ctl_lines(src):
     # Compile as before but preserve the mapping to the coach's original source.
     return [(i, l) for i, l in enumerate(src.splitlines(), 1)
-            if l.strip() != 'import numpy as np' and not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
+            if not l.lstrip().startswith('#')]
 
 
 _CTL_RETURN = ('control(s) must return an action string, e.g. "hold s+d 200", "" to keep or "DONE" to hand back. '
@@ -2434,37 +2511,30 @@ def ctl_compile(src):
     except SyntaxError as e:
         line = kept[e.lineno - 1][0] if e.lineno and 0 < e.lineno <= len(kept) else e.lineno
         return None, f'syntax error line {line}: {e.msg}'
-    # A bound direction variable is ordinary data. The builtin is not exposed.
-    binds_dir = any(isinstance(n, _ast.Name) and n.id == 'dir' and isinstance(n.ctx, _ast.Store)
-                    for n in _ast.walk(tree))
-    unused_time = set()
+    modules = _controller_modules()
     for node in _ast.walk(tree):
-        if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Name) and node.func.id == 'dir':
-            return None, 'dir is not allowed. ' + _CTL_RETURN
         if isinstance(node, _ast.ExceptHandler) and node.type is None:
             # A bare except must not consume the interrupt and disable tracing.
             node.type = _ast.copy_location(_ast.Name(id='Exception', ctx=_ast.Load()), node)
-        if isinstance(node, _ast.Import) and len(node.names)==1 and node.names[0].name=='time':
-            binding = node.names[0].asname or 'time'
-            if any(isinstance(v,_ast.Name) and v.id==binding and isinstance(v.ctx,_ast.Load) for v in _ast.walk(tree)):
-                return None, 'Use s.t (seconds since install) instead of importing time.'
-            unused_time.add(node)
-            continue
-        if isinstance(node, _BAD_NODES):
-            return None, f'{type(node).__name__} is not allowed'
-        if isinstance(node, _ast.Attribute) and (node.attr.startswith('_') or node.attr in ('dump','dumps','tofile','fromfile','ctypes','setflags','resize','data','base','format','format_map')):
+        if isinstance(node, (_ast.Import, _ast.ImportFrom)):
+            if isinstance(node, _ast.ImportFrom):
+                if node.level or not all(_public(x.name) for x in node.names):
+                    return None, 'explicit public imports only'
+                names = [node.module]
+            else:
+                names = [x.name for x in node.names]
+            if not all(name in modules for name in names):
+                return None, 'available imports: ' + ', '.join(modules)
+        if isinstance(node, _ast.Attribute) and not _public(node.attr):
             return None, f'attribute {node.attr} is not allowed'
         if isinstance(node, _ast.Name) and (node.id in _BAD_NAMES or node.id.startswith('__')):
-            if node.id == 'dir' and binds_dir:
-                continue
-            return None, f'{node.id} is not allowed' + ('. ' + _CTL_RETURN if node.id in ('dir','getattr') else '')
-    if unused_time:
-        class StripTime(_ast.NodeTransformer):
-            def visit_Import(self, node):
-                return _ast.copy_location(_ast.Pass(),node) if node in unused_time else node
-        StripTime().visit(tree)
-    g = dict(_MATH_NAMES, np=_vision_np())
-    g.update({'__builtins__': dict(_SAFE_BUILTINS, __import__=_array_import), 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
+            return None, f'{node.id} is not allowed'
+    def load(name, *args, **kwargs):
+        if name in modules:
+            return modules[name]
+        return _array_import(name, *args, **kwargs)
+    g = dict(_MATH_NAMES, np=modules['numpy'], math=modules['math'], random=modules['random'],
+             Point=_make_point, Blob=Blob, __name__='controller', __builtins__=dict(_SAFE_BUILTINS, __import__=load))
     try:
         _limited(exec, (compile(tree, _CTL_FILE, 'exec'), g), 5000)
     except BaseException as e:
@@ -2596,6 +2666,7 @@ class Controller:
                 out = _action_text(out)
             except (KeyError,TypeError,ValueError,RecursionError) as exc:
                 why = 'invalid controller output: '+str(exc)[:120]
+        self.caught = getattr(s, "_caught", "") if not why else ""
         self.last_seen = s.seen
         self.samples = s.samples
         self.focus = {q: [b for b in bs if id(b) in s.chosen] for q, bs in s.seen.items()} if s.chosen else {}
@@ -2766,6 +2837,8 @@ class Controller:
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
         if self.err:
             out.append(f'  last error: {self.err}')
+        if getattr(self,'caught',''):
+            out.append('  Last call caught an exception and returned normally: '+self.caught)
         return '\n'.join(out)
 
 
@@ -6500,6 +6573,8 @@ class QwenAgent:
             t_err = ctl_trial(fn, code, list(self.ctl_samples), self.ctl_track)
             if t_err:
                 fn, err = None, t_err
+            else:
+                fn, err = ctl_compile(code)  # discard trial globals and function attributes
         if fn is None:
             self._missed(f'CODE never installed ({err}): {code[:220]!r}')
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
