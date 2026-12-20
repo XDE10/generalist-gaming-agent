@@ -25,7 +25,7 @@ from player.history import (
     PlayHistory, UPSCALE_TO, _jpeg_of, _screen_key, _small, change_report, content_box,
 )
 from player.live import (
-    CTL_MAX_ERR, CTL_MAX_S, CTL_PLAN_EVERY_S, CTL_RESEND_S, CTL_STILL, Controller, _FIELD, _limited,
+    CTL_MAX_ERR, CTL_MAX_S, CTL_PLAN_EVERY_S, CTL_RESEND_S, CTL_STILL, CTL_TRACE, Controller, _FIELD, _limited,
     ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block,
 )
 from player.model import (
@@ -190,7 +190,7 @@ class QwenAgent:
         self.turn_experience = TurnExperience()
         self.opening_drag = self.skip_direction = None
         self.unsent = self.turn_reference = None
-        self.convo = CoachConvo()
+        self.convo = CoachConvo(ctl_trial)
         self.search_plan = None
         self.search_report = []
         self.live_frame = None

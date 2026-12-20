@@ -233,7 +233,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             snap = getattr(convo,'sense',None)
             if snap and _np.array_equal(snap.view,view):
                 tr, view = snap, snap.view
-            error = ctl_trial(fn,src,[(0.,view)],tr)
+            error = convo.trial_controller(fn,src,[(0.,view)],tr)
         if error:
             return 'Install rejected: '+error+'\n'+CTL_SCOPE
         candidate = _Install(src)
@@ -349,7 +349,8 @@ def _signatures(helpers):
 
 class CoachConvo:
 
-    def __init__(self):
+    def __init__(self, trial_controller=ctl_trial):
+        self.trial_controller = trial_controller
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
         self.guide = None

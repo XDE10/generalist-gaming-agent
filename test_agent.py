@@ -1,7 +1,32 @@
 import unittest
+from collections import deque
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import agent
+
+
+class RecorderTests(unittest.TestCase):
+    def test_native_trial_uses_the_instrumented_entry(self):
+        from io import BytesIO
+        from PIL import Image
+
+        jpeg = BytesIO()
+        Image.new("RGB", (128, 80)).save(jpeg, "JPEG")
+        trace = deque(maxlen=agent.CTL_TRACE)
+        original = agent.ctl_trial
+
+        def record(fn, source, frames, tracker):
+            trace.append(source)
+            return original(fn, source, frames, tracker)
+
+        with patch.object(agent, 'ctl_trial', record):
+            c = agent.QwenAgent().convo
+            c.guide = 'live'
+            c.snapshot = (jpeg.getvalue(), None, None, None)
+            result = agent._compute(c, "TOOL: python\ndef control(s):\n    return 'tap a'\ninstall(control)")
+        self.assertIsInstance(result, agent._Install)
+        self.assertEqual(list(trace), [str(result)])
 
 
 class HistoryTests(unittest.TestCase):
