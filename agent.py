@@ -593,8 +593,6 @@ def _native_reply(msg, text):
     calls = msg.get('tool_calls')
     if not calls:
         return _tool_reply(text.removesuffix('<|im_end|>').strip())
-    if re.search(r'(?im)^ACT:',text):
-        return 'TOOL: python'
     codes = []
     for call in calls:
         try:
