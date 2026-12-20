@@ -78,7 +78,7 @@ if sys.platform.startswith('linux'):
         if globals().get('output'): print(output[-400:],file=sys.stderr,flush=True)
         signal.raise_signal(sig)
     signal.signal(signal.SIGXCPU, cpu_limit)
-    resource.setrlimit(resource.RLIMIT_AS, (192<<20,)*2)
+    resource.setrlimit(resource.RLIMIT_AS, ((768 if 'sense' in payload else 192)<<20,)*2)
     cpu = payload.get('cpu',1)
     resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
@@ -123,6 +123,8 @@ class ObservedQueue(collections.deque):
         return item
 api['collections'].deque = ObservedQueue
 def load(name, globals=None, locals=None, fromlist=(), level=0):
+    if name in ('numpy._core._methods','numpy.core._methods','numpy._core._dtype','numpy.core._dtype') and name in sys.modules and 'np' in ns:
+        return sys.modules[name]
     if level or name not in api:
         raise ImportError('available: '+', '.join(api))
     return api[name]
@@ -294,7 +296,7 @@ if 'sense' in payload:
     meta = payload['sense']
     sys.path.append(meta['packages'])
     import numpy as _np
-    _math = math
+    _math, _cv = math, None
     exec(meta['api'])
     shape = meta['shape']
     view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
@@ -303,7 +305,7 @@ if 'sense' in payload:
     if meta['prev']:
         prev = _np.frombuffer(pixels,_np.int16,view.size,offset).reshape(shape)
         offset += view.nbytes
-    mask = _np.frombuffer(pixels,bool,offset=offset).reshape(shape[:2]) if meta['mask'] else None
+    mask = _np.frombuffer(pixels,bool,shape[0]*shape[1],offset=offset).reshape(shape[:2]) if meta['mask'] else None
     player = Blob(*meta['player']) if meta['player'] else None
     track = SimpleNamespace(view=view, t=meta['time'], shift=meta['shift'], tracks=meta['tracks'],
                             me=lambda:player, static_mask=lambda:mask)
@@ -314,13 +316,17 @@ if 'sense' in payload:
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
                              shift=state.shift, W=state.W, H=state.H, t=state.t)
     # A snapshot alias only. Never import the evaluator or the real SDK.
+    planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
+    state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
+    ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
+    ns['np'] = api['numpy'] = _vision_np()
     api['sdk'] = SimpleNamespace(s=ns['s'])
     ns['find'] = state.find
 reserved = set(ns)
 def validate(tree):
     for node in ast.walk(tree):
         if isinstance(node,ast.Attribute) and (node.attr.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-                or node.attr in ('format_map','format','mro','tofile','fromfile')):
+                or node.attr in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base')):
             raise ValueError('private or indirect attribute '+node.attr)
         if isinstance(node,ast.Name) and node.id.startswith('__'):
             raise ValueError('private name')
@@ -769,7 +775,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             def external(t):
                 return {x.get_name() for x in t.get_symbols() if x.is_referenced() and x.is_global()}.union(
                     *(external(child) for child in t.get_children()))
-            missing = external(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control'}
+            missing = external(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np'}
             if missing:
                 return 'Install rejected: define inside control(s): '+', '.join(sorted(missing)[:6])
             probe = _compute(convo,'TOOL: python\n'+prefix)
@@ -778,6 +784,10 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             tr = CtlTracker()
             view = ctl_view(frame)
             tr.sources = [(view,frame,None)]
+            tr.view = view
+            snap = getattr(convo,'sense',None)
+            if snap and _np.array_equal(snap.view,view):
+                tr, view = snap, snap.view
             error = ctl_trial(fn,src,[(0.,view)],tr)
         if error:
             return 'Install rejected: '+error+'\n'+CTL_SCOPE
@@ -812,7 +822,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
-        if re.search(r'\b(?:s|find)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+        if re.search(r'\b(?:s|find|np|numpy)\b', code+'\n'+'\n'.join(convo.helpers.values())):
             # NumPy loads only in snapshot workers. Count import time against the
             # Coach deadline, not the model's short computation window.
             wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
@@ -822,7 +832,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 src = Path(__file__).read_text(encoding='utf-8-sig')
                 lines = src.splitlines(keepends=True)
                 names = {'Blob', '_blob_order', '_blob_stats', 'ctl_blobs', 'CtlState',
-                         'ctl_motion_mask', 'lead', '_clamp', '_near_rgb'}
+                         'ctl_motion_mask', 'lead', '_clamp', '_near_rgb', '_vision_np', '_readonly', '_rgb_plane'}
                 _compute.sense_api = f'CTL_CELL={CTL_CELL}\nCTL_TOL={CTL_TOL}\nCTL_SHIFT_MIN={CTL_SHIFT_MIN}\n' + '\n'.join(
                     ''.join(lines[n.lineno-1:n.end_lineno]) for n in _ast.parse(src).body
                     if isinstance(n, (_ast.FunctionDef, _ast.ClassDef)) and n.name in names)
@@ -840,6 +850,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                                  tracks=getattr(snap,'tracks',()))
             extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
                 mask.astype(bool).tobytes() if mask is not None else b'')
+            extra += (_rgb_plane(snap.view,snap) if snap else _np.asarray(frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
+            if prior is not None:
+                extra += _rgb_plane(prior,snap).tobytes()
     try:
         run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
@@ -2138,6 +2151,62 @@ def ctl_motion_mask(current, previous, tolerance):
     return moving
 
 
+def _array_import(name, *args, **kwargs):
+    # ndarray reductions import these helpers even when NumPy is already loaded.
+    if name in ('numpy._core._methods','numpy.core._methods','numpy._core._dtype','numpy.core._dtype'):
+        return sys.modules[name]
+    raise ImportError('Use the built-in np subset')
+
+
+def _vision_np():
+    from types import SimpleNamespace
+    names = ('asarray array where nonzero flatnonzero argwhere count_nonzero any all '
+             'min max amin amax argmin argmax sum mean median std ptp percentile '
+             'abs maximum minimum clip diff roll hypot sqrt square sign arctan2 cos sin '
+             'logical_and logical_or logical_not isfinite stack concatenate unique argsort '
+             'zeros_like ones_like int8 int16 int32 int64 float32 float64 uint8 uint16 bool_ pi '
+             'log log2 log10 log1p exp expm1 floor ceil trunc round radians degrees tan arctan '
+             'arcsin arccos gradient nanmean nanmax nanmin argpartition isinf isnan '
+             'allclose array_equal logical_xor cumsum')
+    def filled(shape, value, dtype):
+        dims = (shape,) if _np.isscalar(shape) else tuple(shape)
+        dt = _np.dtype(dtype)
+        if dt.kind not in 'buif' or _math.prod(map(int,dims))*dt.itemsize > 8<<20:
+            raise ValueError('Use a small numeric or boolean image buffer')
+        return _np.full(dims, value, dtype=dt)
+    def arange(start, stop=None, step=1, dtype=None):
+        if stop is None:
+            start, stop = 0, start
+        dt = _np.dtype(dtype) if dtype is not None else _np.result_type(start,stop,step)
+        if dt.kind not in 'uif' or not step or not (float(stop)-float(start))/float(step) <= 1048576:
+            raise ValueError('Use a small numeric range')
+        return _np.arange(start, stop, step, dtype=dt)
+    def print_options(**kw):
+        if not set(kw) <= {'linewidth','precision','suppress','edgeitems','threshold'}:
+            raise ValueError('Only numeric display options are supported')
+        _np.set_printoptions(**kw)
+    return SimpleNamespace(arange=arange, set_printoptions=print_options, int=int,
+                           ones=lambda shape,dtype=float:filled(shape,1,dtype),
+                           zeros=lambda shape,dtype=float:filled(shape,0,dtype),
+                           full=lambda shape,fill_value,dtype=None:filled(shape,fill_value,dtype or _np.asarray(fill_value).dtype),
+                           **{name:getattr(_np,name) for name in names.split()})
+
+
+def _rgb_plane(view, tracker):
+    if view is None:
+        return None
+    for v, im, box in getattr(tracker, 'sources', ()):
+        if v is view:
+            im = im.crop(box) if box else im
+            im = im.resize((view.shape[1],view.shape[0]), Image.BOX)
+            return _np.asarray(im, _np.int16)
+    return view
+
+
+def _readonly(a):
+    return _np.frombuffer(a.tobytes(), _np.int16).reshape(a.shape) if a is not None else None
+
+
 class CtlState:
     """What a controller call gets as `s`."""
 
@@ -2152,6 +2221,26 @@ class CtlState:
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)   # camera moved
+
+    @property
+    def img(self):
+        if 'img' not in self._cache:
+            self._cache['img'] = _readonly(_rgb_plane(self._cur,self._tracker))
+        return self._cache['img']
+
+    @property
+    def prev(self):
+        if 'prev' not in self._cache:
+            p = self._prev if self._tracker is None else getattr(self._tracker,'prev',None)
+            self._cache['prev'] = _readonly(_rgb_plane(p,self._tracker)) if p is not None and p.shape==self._cur.shape else None
+        return self._cache['prev']
+
+    def blobs(self, mask, min_n=1):
+        mask = _np.asarray(mask, dtype=bool)
+        if mask.shape != self.img.shape[:2]:
+            raise ValueError('mask must match s.img.shape[:2]')
+        return ctl_blobs(mask, min_n=min_n, img=self.img, static=self._static, cell=1,
+                         labeler=getattr(_cv,'connectedComponents',None))
 
     def find(self, rgb, tol=CTL_TOL, min_n=1):
         key = ('f', tuple(int(v) for v in list(rgb)[:3]), int(tol), int(min_n))
@@ -2318,7 +2407,7 @@ def ctl_source(text):
 def _ctl_lines(src):
     # Compile as before but preserve the mapping to the coach's original source.
     return [(i, l) for i, l in enumerate(src.splitlines(), 1)
-            if not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
+            if l.strip() != 'import numpy as np' and not _IMPORT_OK.match(l) and not l.lstrip().startswith('#')]
 
 
 _CTL_RETURN = ('control(s) must return an action string, e.g. "hold s+d 200", "" to keep or "DONE" to hand back. '
@@ -2356,7 +2445,7 @@ def ctl_compile(src):
             continue
         if isinstance(node, _BAD_NODES):
             return None, f'{type(node).__name__} is not allowed'
-        if isinstance(node, _ast.Attribute) and node.attr.startswith('_'):
+        if isinstance(node, _ast.Attribute) and (node.attr.startswith('_') or node.attr in ('dump','dumps','tofile','fromfile','ctypes','setflags','resize','data','base','format','format_map')):
             return None, f'attribute {node.attr} is not allowed'
         if isinstance(node, _ast.Name) and (node.id in _BAD_NAMES or node.id.startswith('__')):
             if node.id == 'dir' and binds_dir:
@@ -2367,8 +2456,8 @@ def ctl_compile(src):
             def visit_Import(self, node):
                 return _ast.copy_location(_ast.Pass(),node) if node in unused_time else node
         StripTime().visit(tree)
-    g = dict(_MATH_NAMES)
-    g.update({'__builtins__': _SAFE_BUILTINS, 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
+    g = dict(_MATH_NAMES, np=_vision_np())
+    g.update({'__builtins__': dict(_SAFE_BUILTINS, __import__=_array_import), 'math': _math, 'random': _random, 'Point': _make_point, 'Blob': Blob})
     try:
         _limited(exec, (compile(tree, _CTL_FILE, 'exec'), g), 5000)
     except BaseException as e:
@@ -2435,7 +2524,7 @@ class _TrialView:
         import copy
         self.t, self.view, self.prev = t, tr.view, tr.prev
         self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
-        self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view)
+        self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view or p[0] is tr.prev)
         # Freeze just the current candidates used by lead(), including ambiguous matches.
         self.tracks = [dict(seen=t, x=b['x'], y=b['y'], rgb=b['rgb'], velocity=b.get('velocity'))
                        for b in getattr(tr,'tracks',()) if b['seen']==tr.t]
@@ -2469,7 +2558,11 @@ class Controller:
         t0 = _time.perf_counter()
         why = ''
         try:
-            out = _limited(self.fn, (s,))
+            if 'set_printoptions' in self.src:
+                with _np.printoptions():
+                    out = _limited(self.fn, (s,))
+            else:
+                out = _limited(self.fn, (s,))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):
@@ -2686,11 +2779,18 @@ PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions()
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
-             'No tool variables, helpers or imports. math and random are built in.')
+             'No tool variables or imports needed. np, math and random are built in.')
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
+Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev (previous or None). Test your own masks in Python, reuse inside control. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
+Python probe example (choose features from observations):
+a=s.img
+contrast=a.max(2)-a.min(2)
+parts=s.blobs(contrast > contrast.mean()+contrast.std())
+print([(b.x,b.y,b.n,b.fill) for b in parts[:5]])
+Reuse the computation inside def control(s) and return your action string.
+Check the actual result before revising.'''
 
 # ---- timing / budget knobs ---------------------------------------------------------------------------
 # reply timing and token limits live with the backend (MANAGER.timing)
