@@ -77,7 +77,7 @@ if sys.platform.startswith('linux'):
         if globals().get('output'): print(output[-400:],file=sys.stderr,flush=True)
         signal.raise_signal(sig)
     signal.signal(signal.SIGXCPU, cpu_limit)
-    resource.setrlimit(resource.RLIMIT_AS, (192<<20,)*2)
+    resource.setrlimit(resource.RLIMIT_AS, (1024<<20,)*2)
     cpu = payload.get('cpu',1)
     resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
@@ -292,16 +292,18 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if payload.get('array') or 'sense' in payload:
+    sys.path.append(payload.get('array') or payload['sense']['packages'])
+    try: import numpy as _np
+    except Exception as exc:
+        print(json.dumps(['NumPy import failed: '+str(exc)[:300],None,[],None]))
+        sys.exit(0)
 if payload.get('turns'):
     ns['inspect'] = inspect
     if payload.get('array'):
-        sys.path.append(payload['array'])
-        import numpy as np
-        ns['img'] = np.frombuffer(pixels,np.uint8,count=w*h*3).reshape(h,w,3)
+        ns['img'] = _np.frombuffer(pixels,_np.uint8,count=w*h*3).reshape(h,w,3)
 if 'sense' in payload:
     meta = payload['sense']
-    sys.path.append(meta['packages'])
-    import numpy as _np
     _math = math
     try:
         import cv2 as _cv
@@ -686,7 +688,9 @@ source = compile(sys.stdin.buffer.read(),'worker','exec')
 sys.path.append(sys.argv[3])
 for line in sock.makefile('rb'):
     payload = json.loads(line)
-    if payload.get('array'): import numpy
+    if payload.get('array'):
+        # Optional preload. The child returns the actual import error if unavailable.
+        with contextlib.suppress(ImportError,MemoryError): import numpy
     pid = os.fork()
     if not pid:
         output = io.StringIO()
@@ -963,9 +967,12 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 if len(convo.crops)>=2: break
                 patch = frame.crop((round(x*(frame.width-1)/999), round(y*(frame.height-1)/999),
                                     round(u*(frame.width-1)/999)+1, round(v*(frame.height-1)/999)+1))
-                buf = io.BytesIO()
-                patch.save(buf,'PNG')
-                convo.crops.append({'type':'image_url','image_url':{'url':'data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()}})
+                from PIL import ImageOps
+                scale = min(512/max(patch.size),max(1,56/min(patch.size)))
+                dims = tuple(max(1,round(n*scale)) for n in patch.size)
+                patch = patch.resize(dims,Image.NEAREST if scale>=1 else Image.LANCZOS)
+                patch = ImageOps.pad(patch,tuple(max(56,n) for n in dims))
+                convo.crops.append({'type':'image_url','image_url':{'url':FlashNextBackend._data_url(patch)}})
                 answer += f'\nCrop {len(convo.crops)}: ({x},{y})..({u},{v})'
     except subprocess.TimeoutExpired:
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
@@ -1027,7 +1034,7 @@ class CoachConvo:
         self.repeat_allowed = False
         self.helpers, self.snapshot = {}, None
         self.scratch, self.stalled_tools = '{}', 0
-        self.worker = None
+        self._worker = [None]  # one shared handle across shallow policy snapshots
         self.wants_turns = False
         self.crops = []
         self.reader = BoardReader()
@@ -1039,6 +1046,12 @@ class CoachConvo:
         self.deadline = None
         self.lifetime = COACH_STALE_S
         self.rate = None
+
+    @property
+    def worker(self): return self._worker[0]
+
+    @worker.setter
+    def worker(self, value): self._worker[0] = value
 
     @property
     def board_actions(self):
@@ -1314,7 +1327,8 @@ class FlashNextBackend:
         COACH_STATS['prompt_tokens'] += int(usage.get('prompt_tokens') or 0)
         COACH_STATS['cached_tokens'] += int((usage.get('prompt_tokens_details') or {}).get('cached_tokens') or 0)
         if convo.snapshot:
-            if any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$',out)):
+            score = re.findall(r'(?im)^[ \t]*\**SCORE:[ \t]*([^\n]*)',out)
+            if not (ch.get('message') or {}).get('tool_calls') and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$',out)):
                 convo.wants_turns = True
                 if convo.guide=='live': convo.guide = 'manual'
             out = _native_reply(ch.get('message') or {},out)
@@ -1327,6 +1341,7 @@ class FlashNextBackend:
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
             if isinstance(answer,(_GridPlan,_Install)):
+                if isinstance(answer,_Install) and score: answer.score = score[-1]
                 convo.add(user,out,thought,size)
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
@@ -1378,6 +1393,7 @@ class FlashNextBackend:
                     ch2, u = {}, {}
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
                 COACH_STATS['think_chars'] += len(reasoning)
+                score += re.findall(r'(?im)^[ \t]*\**SCORE:[ \t]*([^\n]*)',final)
                 final = _native_reply(ch2.get('message') or {},final)
                 convo.add(user, out, thought, size)
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
@@ -1402,6 +1418,7 @@ class FlashNextBackend:
                             final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
                 delivered = _run_calls(convo,final)
                 if isinstance(delivered,(_GridPlan,_Install)):
+                    if isinstance(delivered,_Install) and score: delivered.score = score[-1]
                     convo.add(follow, final, reasoning, final_size)
                     break
                 if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
@@ -1694,7 +1711,7 @@ def _reduce_pixels(pixels):
     size = round(w/scale),round(h/scale)
     if _cv is None:
         return _np.asarray(Image.fromarray(pixels).resize(size,Image.BOX),_np.int16)
-    out = _cv.resize(pixels,size,interpolation=_cv.INTER_LINEAR)
+    out = _cv.resize(pixels,size,interpolation=_cv.INTER_AREA)
     # Select only isolated highlights lost in the reduction, not every contrast edge.
     if scale>2 and _cv.mean(out)[1]<96:
         # Two half reductions count bright pixels in 4x4 tiles. Only inspect isolated peaks.
@@ -1901,6 +1918,7 @@ def ctl_motion_mask(current, previous, tolerance, shift=(0,0)):
     dx,dy = round(shift[0]*w/1000),round(shift[1]*h/1000)
     mask = _np.zeros((h,w),bool)
     ys,xs = slice(max(0,dy),min(h,h+dy)),slice(max(0,dx),min(w,w+dx))
+    if abs(dx)>=w or abs(dy)>=h: return mask
     a = current[ys,xs]
     b = previous[max(0,-dy):min(h,h-dy),max(0,-dx):min(w,w-dx)]
     if _cv is not None:
@@ -2182,7 +2200,11 @@ def lead(state, blob, seconds=0.2):
     tr = state._tracker
     if not tr or not isinstance(blob, Blob) or state._prev is None or not 0 < tr.dt <= .85:
         return point
-    mask = _np.max(_np.abs(state._prev - _np.asarray(blob.rgb, dtype=_np.int16)),axis=-1) <= CTL_TOL
+    x,y = point
+    area = state._region((x-130,y-130,x+130,y+130))
+    mask = _np.zeros(state._prev.shape[:2],bool)
+    mask[area] = (_cv.inRange(state._prev[area],tuple(v-CTL_TOL for v in blob.rgb),tuple(v+CTL_TOL for v in blob.rgb))
+                  if _cv is not None else _np.abs(state._prev[area]-blob.rgb).max(-1)<=CTL_TOL)
     prev = [b for b in ctl_blobs(mask) if state.dist(blob,b) <= 120]
     if len(prev)!=1:
         return point
@@ -2227,25 +2249,25 @@ class Run:
     """One uninterrupted owner. Only explicit screen readings at request time count."""
     def __init__(self, name, t, src=''):
         self.name, self.src, self.start = name, src, t
-        self.last = self.peak = None
+        self.last = self.peak = self.baseline = None
         self.gain = self.active = 0.
         self.period = 20
 
     def read(self, value):
-        match = re.fullmatch(r'([-+]?\d[\d,]*(?:\.\d+)?)(?:\s?[a-zA-Z%]{1,3})?',value.partition(' (')[0].strip())
+        match = None if '?' in value else re.search(r'([-+]?\d[\d,]*(?:\.\d+)?)',value)
         if not match:
             self.period = 20
             return
         n = float(match[1].replace(',',''))
         improved = self.peak is not None and n>self.peak
         self.period = min(50,self.period+15) if improved else 20
-        if self.last is not None and not (n==0 and self.last>0):
-            self.gain += n-self.last
+        if self.last is not None: self.gain += max(0,n-self.last)
         self.last = n
         self.peak = n if self.peak is None else max(n,self.peak)
+        return True
 
     def summary(self, t):
-        score = '?' if self.last is None else f'{self.last:g} peak={self.peak:g} net={self.gain:+g}'
+        score = '?' if self.last is None or self.peak is None else f'{self.last:g} peak={self.peak:g} rises={self.gain:+g}'
         return f'{self.name} {t-self.start:.1f}s moving={self.active:.1f}s SCORE? {score}'
 
 
@@ -4212,7 +4234,8 @@ class QwenAgent:
         self.turn_experience = TurnExperience()
         self.opening_drag = self.skip_direction = None
         self.unsent = self.turn_reference = None
-        if getattr(getattr(self,'convo',None),'worker',None): self.convo.worker.close()
+        if worker := getattr(getattr(self,'convo',None),'worker',None):
+            with worker.lock: worker.close()
         self.convo = CoachConvo()
         self.motion, self.moving_votes = deque(maxlen=5),deque(maxlen=15)
         self.search_plan = None
@@ -4221,7 +4244,8 @@ class QwenAgent:
         self.ordinary_before = None
         self.journal = []
         self.actor_run = Run('Actor',0)
-        self.actor_end = self.best_run = self.request_run = None
+        self.actor_end = self.best_run = self.request_run = self.actor_best = self.reading = None
+        self.grid_rejected = False
         self.version = 0
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
@@ -4417,8 +4441,7 @@ class QwenAgent:
         owner = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
         if owner:
             if boundary:
-                owner.last = None
-                self.request_run = None  # a late pre-transition reading cannot anchor the next segment
+                owner.last = self.reading = None
             elif active >= FROZEN_EPS:
                 owner.active += dt
         if boundary:
@@ -4447,12 +4470,11 @@ class QwenAgent:
                      or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
 
         if (not self.turn_hold and not (self.ctl and self.ctl.on) and self.turn_still==3
-                and self.convo.turns and not self.plan_grid):
+                and self.convo.turns and not self.plan_grid and not self.grid_rejected):
             grid,self.board_cache = _board(frame,self.fbox,self.board_cache,self.desc)
             if grid:
                 self.plan_grid = grid
                 self.turn_hold,self.turn_t,self.turn_until = True,el,el
-                self.coach_reply_can_act = False
                 need_plan = True
         if self.pending_plan is not None:
             if self.convo.wants_turns and self.coach_reply_can_act and not self.turn_hold:
@@ -4506,6 +4528,7 @@ class QwenAgent:
         if sum(self.moving_votes)>=10:
             self.turn_hold,self.turn_until = False,None
             self.coach_reply_can_act = False
+            self.grid_rejected = True
             self.ignored = 'Objects moved across the screen without input. Actor resumed. Check MODE.'
             self.convo.wants_turns = False
             self.turn_still = 0
@@ -4971,7 +4994,7 @@ class QwenAgent:
         if w:
             text.append('WARNING: ' + w)
         # Protect the initial computation on an apparent board, without deciding the mode for the model.
-        opening_grid = self.plan_grid and not self.turn_hold and (not self.convo.turns or self.turn_still>=2)
+        opening_grid = self.plan_grid and not self.grid_rejected and not self.turn_hold and (not self.convo.turns or self.turn_still>=2)
         if opening_grid:
             self.turn_hold,self.turn_t,self.turn_until = True,el,el
         turns = bool((self.turn_hold or opening_grid) and not (self.ctl and self.ctl.on))
@@ -5290,11 +5313,17 @@ class QwenAgent:
                 old = Image.open(io.BytesIO(plan.previous)).convert('RGB')
                 old = old.crop(crop) if crop else old
                 change = float(np.abs(_small(now)-_small(old)).mean())
-                plan.idle = plan.idle+1 if change<FROZEN_EPS else 0
+                local = 0
+                for xy in (plan.steps[plan.index][0].get(k) for k in ('xy','xy2')):
+                    if xy:
+                        x,y = (round(p*(n-1)/999) for p,n in zip(xy,now.size))
+                        box = x-24,y-24,x+24,y+24
+                        local = max(local,np.abs(np.asarray(now.crop(box),float)-np.asarray(old.crop(box))).mean())
+                plan.idle = plan.idle+1 if change<FROZEN_EPS and local<1 else 0
                 self.search_report.append(f'{plan.entry["cmd"]}: screen change {change:.2%}')
                 self.search_report = self.search_report[-12:]
                 plan.index += 1
-                if plan.idle >= (2 if plan.policy else 1): return 'no visible change'
+                if plan.idle >= 2: return 'no visible change'
                 if plan.policy:
                     import copy
                     state = copy.copy(self.convo)
@@ -5306,15 +5335,12 @@ class QwenAgent:
                         plan.start = board
                     plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,
                         'TOOL: python\nrepeat('+plan.policy+')',plan.start or [],plan.memory,now)
-                    plan.state = state
                     plan.previous = obs.image
                     return None
             if plan.pending:
                 try: proposal = plan.pending.result()
                 except Exception as exc: return str(exc)[:220]
-                finally:
-                    self.convo.worker = plan.state.worker
-                    plan.pending = None
+                finally: plan.pending = None
                 if not isinstance(proposal,_GridPlan) or proposal.policy!=plan.policy or not proposal.screen:
                     return str(proposal)[:300]
                 if plan.previous!=obs.image and np.abs(_small(Image.open(io.BytesIO(plan.previous)))-_small(frame)).mean()>FROZEN_EPS:
@@ -5515,10 +5541,22 @@ class QwenAgent:
             self.search_plan = self.turn_ops = None
             self.turn_until = el
 
+    def _score(self, value, el):
+        import copy
+        run = self.request_run
+        if not run or not run.read(value): return
+        self.reading = run.last
+        if not run.src:
+            self.actor_best = run.peak if self.actor_best is None else max(self.actor_best,run.peak)
+        elif run.active and (run.gain>self.best_run.gain if self.best_run else run.gain>0 or (run.baseline is None and run.peak>0)):
+            self.best_run = copy.copy(run)
+            self.best_run.end = el
+
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
             return
         if isinstance(out,_Install):
+            self._score(getattr(out,'score',''),el)
             if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
                 self._missed('Controller not installed: no longer live.')
             else:
@@ -5557,13 +5595,8 @@ class QwenAgent:
             if m:
                 if m[1].upper()=='CODE': break
                 fields[m[1].upper()] = line[m.end():].removeprefix('**').strip()
-        run = self.request_run
-        if run:
-            run.read(fields.get('SCORE',''))
-            if run.src and run.active and run.gain > 0 and (not self.best_run or run.gain > self.best_run.gain):
-                import copy
-                self.best_run = copy.copy(run)
-                self.best_run.end = el
+        self._score(fields.get('SCORE',''),el)
+        if self.plan_grid and fields.get('MODE','').lower().startswith('live'): self.grid_rejected = True
         notes = [f'{k}: {fields[k][:JOURNAL_NOTE_MAX]}' for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)]
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -5722,6 +5755,7 @@ class QwenAgent:
             suffix = ' (same code)' if same_code else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.run = Run(c.run.name,el,c.src)
+            c.run.last = c.run.baseline = self.reading
             self.actor_end = el
             c.still = 0
             c.frozen_frame = None
@@ -5782,6 +5816,8 @@ class QwenAgent:
             self.actor_end = el
         self.ctl_handoff = None
         self.ctl = Controller(fn, code, el)
+        self.grid_rejected = True
+        self.ctl.run.last = self.ctl.run.baseline = self.reading
         self.version += 1
         self.ctl.run.name = f'v{self.version}'
         self.macro_note = ''
@@ -5810,12 +5846,12 @@ class QwenAgent:
             if getattr(self, 'macro_note', ''):
                 parts.append(self.macro_note)
             parts.append('CONTROLLER: ' + self.ctl.status(el))
-            parts.append('Your unverified readings. '+self.actor_run.summary(self.actor_end or el))
-            if self.best_run:
-                parts.append('Best '+self.best_run.summary(self.best_run.end))
             parts.append('Current '+self.ctl.run.summary(el if self.ctl.on else self.ctl.stop_t))
         else:
             parts.append('CONTROLLER: none')
+        if self.ctl or self.actor_best is not None or self.best_run:
+            parts.append(f'Unverified HUD. Actor best={self.actor_best}. '+self.actor_run.summary(self.actor_end or el))
+            if self.best_run: parts.append('Best '+self.best_run.summary(self.best_run.end))
         if self.ctl_note:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
