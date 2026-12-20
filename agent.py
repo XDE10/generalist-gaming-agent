@@ -445,6 +445,9 @@ class QwenAgent:
         except Exception as e:
             print('coach error:', repr(e)[:200])
             advice = ''
+        if (getattr(self, 'macro_wait', False) and self.coach_reply_can_act and isinstance(advice, str)
+                and re.search(r'(?im)^[ \t]*(?:def\s+control\s*\(|[*# ]*CODE[* ]*:\s*rollback\b)', advice)):
+            return
         self.pending_plan = None
         if fut_epoch == self.game_epoch and advice and (not self.coach_reply_can_act or
                 self.plan_t is None or el - self.plan_t > self.convo.lifetime
@@ -611,7 +614,7 @@ class QwenAgent:
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
         if entry['source'] == 'Controller' and self.ctl and action.tool != 'skip':
             entry['owner'] = self.ctl.owner
-            if len(ops) > 1 and action.tool == 'sequence':
+            if action.tool == 'sequence' and (len(ops) > 1 or ops[0].get('n', 1) > 1):
                 entry['stages'] = tuple(bool(s.get('keys') or s.get('buttons')) for s in action.params['steps'])
             elif action.tool == 'sequence' and len(ops) == 1 and ops[0]['op'] == 'drag':
                 entry['drag'] = True

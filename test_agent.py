@@ -2,6 +2,7 @@ import json
 import time
 import unittest
 from collections import deque
+from concurrent.futures import Future
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,6 +19,34 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_replacement_waits_for_committed_inputs_only(self):
+        for cmd, wait in [('clicks 300 400 5', True), ('tap a; tap b', True),
+                          ('drag 100 100 700 700', True), ('hold a 820', False),
+                          ('hold w+Mouse 300 100', False)]:
+            with self.subTest(cmd=cmd):
+                game = agent.QwenAgent()
+                game.table = agent.ToolTable([])
+                game.convo.guide = 'live'
+                game.mode = 'ctl'
+                game.last_elapsed = game.plan_t = 1.
+                game._install_controller("def control(s): return 'tap a'")
+                action = game._send(agent.parse_program(cmd), 1000, 1000, 1., None)
+                program = [dict(step, start_frame=24+i, end_frame=25+i)
+                           for i, step in enumerate(action.params['steps'])]
+                obs = SimpleNamespace(frame=24, image=b'frame', program=program)
+                game._receive_input(obs, dict(ok=True, tool='sequence', frame=24), 1.2, 0, 0)
+                game.coach_reply_can_act = True
+                game.pending_plan = Future(), game.game_epoch
+                game.pending_plan[0].set_result(agent._Install("def control(s): return 'tap b'"))
+                game._consume_plan(1.2)
+                self.assertEqual(game.pending_plan is not None, wait)
+                obs.frame, obs.program = 44, []
+                game.last_elapsed = 2.2
+                game._receive_input(obs, dict(ok=True, tool='skip', frame=44), 2.2, 0, 0)
+                game._consume_plan(2.2)
+                self.assertIn('tap b', game.ctl.src)
+                self.assertIsNone(game.pending_plan)
+
     def receipt(self, game, ok=True, **extra):
         game.next_entry = dict(owner=game.ctl.owner, tool='click', t=1., commit=0.)
         game.log.append(game.next_entry)
