@@ -408,6 +408,10 @@ class QwenAgent:
         ran = self.run_entry
         apply_receipt(ran, self.next_entry, receipt)
         if self.next_entry is not None:
+            c = self.ctl
+            if (c and self.next_entry.get('owner') == c.owner and self.next_entry['ack'] == 'accepted'
+                    and (not c.first_input or c.first_input['ack'] != 'accepted')):
+                c.first_input = self.next_entry
             self._finish(self.run_entry)
             self.run_entry, self.next_entry = self.next_entry, None
             self.lat_est = _clamp(0.7 * self.lat_est + 0.3 * (el - self.run_entry['t']), 0.2, 1.5)
@@ -1638,6 +1642,7 @@ class QwenAgent:
             elif _stop_code(head):
                 if self.ctl is not None:
                     self._ctl_stop('the coach said none', self.last_elapsed)
+                    self._remember_controller()
                     self.ctl = None
                     self.macro_note = ''
             elif head:
@@ -1645,6 +1650,11 @@ class QwenAgent:
                 self._missed(f'Unparsed CODE ({why}): {rest.strip()[:220]!r}')
             return
         self._install_controller(ctl_source(rest))
+
+    def _remember_controller(self):
+        c = self.ctl
+        if c and not c.errors and c.first_input and c.first_input['ack'] == 'accepted':
+            self.previous_controller = c.src
 
     def _install_controller(self, code):
         el = self.last_elapsed
@@ -1664,10 +1674,8 @@ class QwenAgent:
             self._ctl_resume(same_code=True)
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return
-        if self.ctl and not self.ctl.errors and any(
-                e.get('owner') == self.ctl.owner and e.get('ack') == 'accepted' for e in self.log):
-            self.previous_controller = self.ctl.src
-        elif self.previous_controller == code:
+        self._remember_controller()
+        if self.previous_controller == code:
             self.previous_controller = None
         self.ctl = Controller(fn, code, el)
         self.convo.live_tokens = 6144

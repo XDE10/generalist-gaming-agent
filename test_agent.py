@@ -18,6 +18,11 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def receipt(self, game, ok=True, **extra):
+        game.next_entry = dict(owner=game.ctl.owner, tool='click', t=1., commit=0.)
+        game.log.append(game.next_entry)
+        game._receive_input(SimpleNamespace(frame=24), dict(tool='click', frame=24, ok=ok, **extra), 1.2, 0, 0)
+
     def test_live_budget_changes_only_after_install(self):
         game = agent.QwenAgent()
         backend = agent.FlashNextBackend('', 'test')
@@ -61,10 +66,10 @@ class RecorderTests(unittest.TestCase):
         new = "def control(s): return 'tap b'"
         game.last_elapsed = 1.
         game._install_controller(old)
-        game.log.append(dict(owner=game.ctl.owner, ack='refused'))
+        self.receipt(game, False)
         game._install_controller(new)
         self.assertIsNone(game.previous_controller)
-        game.log.append(dict(owner=game.ctl.owner, ack='accepted'))
+        self.receipt(game)
         game.ctl.mem['last_position'] = 30
         game._install_controller(old)
         game._install_controller("invalid syntax")
@@ -72,6 +77,23 @@ class RecorderTests(unittest.TestCase):
         game._ctl_advice('CODE: rollback')
         self.assertEqual((game.ctl.src, game.ctl.t0, game.ctl.mem), (new, 5., {}))
         game.reset_game()
+        self.assertIsNone(game.previous_controller)
+
+    def test_rollback_after_actor_handoff_and_log_eviction(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 1.
+        for key in 'ab':
+            game._install_controller(f"def control(s): return 'tap {key}'")
+            self.receipt(game)
+        latest = game.ctl.src
+        game._ctl_stop('scene change', 2.)
+        game.log.extend([dict(source='Actor')] * game.log.maxlen)
+        game._ctl_advice('CODE: none')
+        game._ctl_advice('CODE: rollback')
+        self.assertEqual(game.ctl.src, latest)
+        self.receipt(game)
+        self.receipt(game, False, dropped=[1])
+        game._ctl_advice('CODE: none')
         self.assertIsNone(game.previous_controller)
 
     def test_native_trial_uses_the_instrumented_entry(self):

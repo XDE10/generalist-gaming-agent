@@ -232,6 +232,7 @@ class Controller:
         self.last_seen = {}
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
+        self.first_input = None
         self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
