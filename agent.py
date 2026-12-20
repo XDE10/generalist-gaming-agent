@@ -1104,7 +1104,7 @@ class FlashNextBackend:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
-            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
+            body['max_tokens'] = allowance(3600 if convo.repeat_allowed or convo.guide=='live' else 2800)
         if body['max_tokens'] < 128:
             return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
@@ -1233,8 +1233,10 @@ class FlashNextBackend:
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
-                    instruction = ('Use the result to submit only def control(s) then install(control) '
-                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
+                    instruction = ('Give SCREEN, PLAN, MODE and CODE (none for the fast player), '
+                                   'or install(control) in one final python call.')
+                    if getattr(convo,'sense',None) is not None and convo.sense.me() is None:
+                        instruction += ' s.me() is None here. Check your fallback.'
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -2089,7 +2091,7 @@ class CtlTracker:
             return (f'  player (its motion followed your movement keys over {len(tr["hist"])} observations): {b!r} '
                     f'rgb({b.r},{b.g},{b.b}) = s.me()')
         if self.moves < 8:
-            return '  player: not identified yet (s.me() is None until movement keys have moved it)'
+            return '  player: s.me() is None now and may stay None. Check the fallback.'
         if self.follow:
             return ('  player: the scene scrolls against your movement keys, so the camera follows the player, who '
                     'keeps its place on screen (usually near the middle; s.me() is None: steer by the scene)')
@@ -2679,7 +2681,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables, helpers or imports. math and random are built in.')
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+CTL_COACH = '''If live: give MODE: live and ACT: none. PLAN with CODE: none lets the fast player lead throughout. Use a controller for repeatable fast actions.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Use COLOURS and measured hits. If color is uncertain use python rgb on NOW before revising. Skip tools when unnecessary. Account for camera movement. Check which command actually preceded the result. A rejected draft never ran. Repair the specific error or failed assumption.'''
@@ -2773,6 +2775,22 @@ def _discrete(info):
     return bool(re.search(r'\b(?:turn[- ]based|puzzles?|solitaire|card piles?|matching pairs|'
                           r'grid steps?|slide (?:every|the|numbered) tiles?|moves? (?:left|limit))\b',text,re.I)
                 and not re.search(r'\b(?:real[- ]time|continuously|platformer|dodge|while moving)\b',text,re.I))
+
+
+GAME_HINTS = """Opening hypotheses. Follow visible instructions and test against play.
+Tutorials: perform the requested gesture or repeated keypress.
+Menus: focus, start, retry after game over.
+Management: check tabs, income and upgrade payoff. Avoid Reset or Prestige while progressing.
+Tower defence: build along paths, upgrade, check Start/Next Wave after building and clearing waves.
+Driving: top-down steering often rotates relative to heading. Look ahead, reverse if stuck.
+Platformers: time jumps and landings. Distinguish taps from holds.
+Shooters: test aiming and firing separately, dodge while firing.
+Exploration: check pickups, interactions and exits.
+Rhythm: match lanes and timing lines, adjust from early/late feedback.
+Sports: calibrate aim, power and release from the last shot.
+Cards: check legal destinations and reveal hidden cards.
+Merge: preserve space and high pieces together.
+Grid puzzles: test one transition, plan ahead. Prefer separate taps when holding moves once."""
 
 
 def _mode_guide(track):
@@ -5625,7 +5643,7 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
-        guide = _mode_guide(track)
+        guide = GAME_HINTS + '\n' + _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
@@ -5717,6 +5735,8 @@ class QwenAgent:
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
+        if c.guide=='live' and not c.deep:
+            reserve += 800
         if c.deep:
             reserve += SEARCH_TOKENS - 2800 + 4400
         if c.coding:
