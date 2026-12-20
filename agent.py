@@ -820,12 +820,16 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
-    if not planning and settled is None and getattr(convo,'guide',None)=='live':
-        data['live'] = True
-        if re.search(r'\b(?:s|find|np|numpy)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+    if settled is None:
+        live = not planning and getattr(convo,'guide',None)=='live'
+        if live:
+            data['live'] = True
+        probe = r'\b(?:s|find|np|numpy)\b' if live else r'\b(?:s\.(?:img|prev|blobs|pixel|rgb|find|moving|me|lead|nearest|dist)|np\.|numpy\b)'
+        if re.search(probe, code+'\n'+'\n'.join(convo.helpers.values())):
             # NumPy loads only in snapshot workers. Count import time against the
             # Coach deadline, not the model's short computation window.
-            wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
+            if not planning:
+                wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
             if not hasattr(_compute,'sense_api'):
                 # The evaluation loader may execute the agent without registering
                 # its module. Extract these definitions once from the agent file.
@@ -6360,7 +6364,7 @@ class QwenAgent:
                                               now[1],before[1],self.plan_grid,self.fbox))
         self.convo.snapshot_time = now[0]
         tr = self.ctl_track
-        self.convo.sense = _TrialView(tr, tr.t) if not self.turn_hold and getattr(tr,'view',None) is not None else None
+        self.convo.sense = _TrialView(tr, tr.t) if getattr(tr,'view',None) is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         self.turn_evidence = self.turn_experience.observe(
