@@ -49,6 +49,25 @@ class RecorderTests(unittest.TestCase):
         game._read_advice("MODE: live\nCODE: keep\n```python\ndef control(s): return 'tap b'\n```", 13.)
         self.assertIn('tap b', game.ctl.src)
 
+    def test_actor_receives_plan_steps_and_their_expected_outcome(self):
+        game = agent.QwenAgent()
+        game.convo.guide = 'live'
+        game.last_elapsed = 21.
+        header = 'Waiting for input. ' * 8
+        steps = ['1. Tap a once.', '2. Compare the new position.' + ' Look for motion.' * 20,
+                 '3. Stop if the object stays still.']
+        plan = ' '.join([header.strip(), *steps])
+        body = 'PLAN: ' + header + '\n\n' + '\n'.join(steps)
+        for text in [body, 'CODE: none\n' + body, 'PLAN: ' + plan]:
+            game._read_advice('MODE: live\n' + text + '\nACT: none', 21.)
+            self.assertEqual(game.play.plan, plan)
+            self.assertEqual(game.notes, 'PLAN: ' + plan)
+            self.assertIn(game.notes, game._act_prompt({}, 21., None, None))
+        game._read_advice('SCREEN: ' + 'a' * 450 + '\nLEARNED: ' + 'b' * 450 + '\n' + body, 22.)
+        self.assertEqual(game.play.plan, plan)
+        self.assertEqual(len(game.notes), 1350 + len('SCREEN: \nLEARNED: \nPLAN: '))
+        self.assertEqual(agent.advice_fields("PLAN: steer\n```python\ndef control(s): pass\n```")['PLAN'], 'steer')
+
     def test_replacement_waits_for_committed_inputs_only(self):
         for cmd, wait in [('clicks 300 400 5', True), ('tap a; tap b', True),
                           ('drag 100 100 700 700', True), ('hold a 820', False),

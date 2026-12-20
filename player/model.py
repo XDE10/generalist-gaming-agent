@@ -106,18 +106,23 @@ def _stop_code(text):
 
 
 def advice_fields(out):
+    parts = []
+    for line in out.splitlines():
+        if m := _FIELD.match(line):
+            parts.append((m[1].upper(), line[m.end():].removeprefix('**').strip()))
+        elif line.strip():
+            if parts and parts[-1][0] == 'PLAN' and not line.lstrip().startswith(('```', 'def control(')):
+                parts[-1] = ('PLAN', (parts[-1][1] + ' ' + line.strip()).strip())
+            else:
+                parts.append((None, line))
     fields = {}
-    lines = out.splitlines()
-    for i, line in enumerate(lines):
-        m = _FIELD.match(line)
-        if not m:
+    for i, (key, value) in enumerate(parts):
+        if not key:
             continue
-        key = m[1].upper()
-        value = line[m.end():].removeprefix('**').strip()
         if key == 'CODE':
             if not (_stop_code(value) or value.lower().rstrip('.!') in ('keep', 'rollback')):
                 break
-            if any(not (m := _FIELD.match(s)) or m[1].upper() == 'CODE' for s in lines[i+1:] if s.strip()):
+            if any(k in (None, 'CODE') for k, _ in parts[i+1:]):
                 break
         fields[key] = value
     return fields
