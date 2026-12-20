@@ -2767,6 +2767,14 @@ search returns (moves, predicted boards) up to 64 steps. Reuse working functions
 For uncertain rules, play([a]) can test a prediction. Learn from the actual result. For budgeted choices consider DP. For varying outcomes consider expected value over possible replies (expectimax). Test stronger ideas as evidence accumulates.'''
 
 
+def _discrete(info):
+    """Public interaction hints, not a permanent mode. Coach can choose live."""
+    text = str(info.get('description',''))+' '+str(info.get('controls',''))
+    return bool(re.search(r'\b(?:turn[- ]based|puzzles?|solitaire|card piles?|matching pairs|'
+                          r'grid steps?|slide (?:every|the|numbered) tiles?|moves? (?:left|limit))\b',text,re.I)
+                and not re.search(r'\b(?:real[- ]time|continuously|platformer|dodge|while moving)\b',text,re.I))
+
+
 def _mode_guide(track):
     if track == 'live':
         return '\n'.join(('Analysis s has the same perception, game time and separate mem. rgb and diff_regions available.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
@@ -4718,7 +4726,7 @@ class QwenAgent:
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
         self.turn_live, self.turn_live_prev, self.turn_moves, self.turn_still = 0.0, 0.0, 0, 0
         self.last_prog_s = 0.0
-        self.actor_advanced = False
+        self.actor_advanced = self.discrete = False
         self.plan_t = None
         self.pending_plan = None
         self.coach_reply_can_act = False
@@ -4780,6 +4788,8 @@ class QwenAgent:
         if restarted or (self.steps and el < self.last_elapsed - 0.5) or (self.desc is not None and desc != self.desc):
             self._new_game()
         self.desc = desc
+        if not self.steps:
+            self.discrete = _discrete(info)
         self.last_elapsed = el
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
@@ -4986,6 +4996,11 @@ class QwenAgent:
                 need_plan = False
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
+        # Recheck after a transition settles, never rebind the in-flight snapshot.
+        if (self.turn_still == 3 and not self.turn_hold and self.ctl is None
+                and self.pending_plan is None and self.convo.guide == 'live'):
+            grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
+            need_plan = need_plan or bool(grid)
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -5071,8 +5086,8 @@ class QwenAgent:
 
         # Tool follow-ups increment convo.turns before the first decision finishes.
         # Use the request's board ownership until completion or autonomous motion.
-        if (self.pending_plan and self.convo.repeat_allowed
-                and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
+        if (self.pending_plan and self.convo.guide in ('board','manual')
+                and self.coach_reply_can_act and (self.discrete or self.turn_still or el == self.plan_t)
                 and el-self.plan_t < COACH_STALE_S):
             self.mode = 'turn-wait'
             return Action('skip'), 0.0
@@ -5457,11 +5472,13 @@ class QwenAgent:
         if w:
             text.append('WARNING: ' + w)
         # Protect the initial computation on an apparent board, without deciding the mode for the model.
-        opening_grid = self.plan_grid and not self.convo.turns and not self.turn_hold
-        turns = bool((self.turn_hold or opening_grid) and not (self.ctl and self.ctl.on))
+        opening_grid = self.plan_grid and not self.turn_hold and (
+            not self.convo.turns or (self.turn_still >= 3 and not self.ctl))
+        turns = bool((self.turn_hold or opening_grid or (not self.convo.turns and self.discrete)) and not (self.ctl and self.ctl.on))
         if turns:
             t = ('Grid detected. Decide whether the game actually waits for input. If time-critical, reply MODE: live with a PLAN.'
-                 if opening_grid else f'MODE turns: {self.turn_moves} moves so far. Check which actions actually ran.')
+                 if opening_grid else f'MODE turns: {self.turn_moves} moves so far. Check which actions actually ran.'
+                 if self.turn_hold else 'Planning on this view. Choose live if play continues without input.')
             if self.turn_live_prev >= TURN_LIVE_EPS:
                 t += (f' But with no input the screen kept changing by itself (up to '
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
@@ -5997,7 +6014,7 @@ class QwenAgent:
         # Transport/tool diagnostics are not observations, tactics or requests to switch modes.
         if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _NO_CONTROLLER, _FINAL_REQUIRED):
             self.convo.tool_error = self.convo.tool_error or out.removeprefix('SCREEN: ')
-            if self.turn_hold or self.convo.repeat_allowed:
+            if self.turn_hold or self.convo.guide in ('board','manual'):
                 self.turn_hold = True
                 self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
@@ -6343,6 +6360,7 @@ class Agent(TwoTierAgent):
     def _new_game(self, info):
         super()._new_game(info)
         self._scene_jpeg = None
+        self.quiet_start = _discrete(info or {})
         if getattr(self, 'gemma', None) is not None:
             if hasattr(self.gemma, 'reset_game'):
                 self.gemma.reset_game()
@@ -6375,7 +6393,15 @@ class Agent(TwoTierAgent):
         self.last_scene = scene
         self._menu_state(obs, scene)
         ctl = getattr(self.gemma, 'ctl', None)
-        if (self.on_menu and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
+        # A single stable observation can rescue an unlabelled board before menu probes.
+        if self.steps == 1:
+            self.quiet_start = _discrete(obs.info or {})
+        if self.steps == 2 and self.static_steps and not self.quiet_start and self.on_menu and not playing:
+            with Image.open(io.BytesIO(obs.image)) as im:
+                grid,_ = _board(im.convert('RGB'), None, None, (obs.info or {}).get('description'))
+            self.quiet_start = bool(grid)
+        # A guessed start key can reset a ready board or deal cards.
+        if (self.on_menu and not self.quiet_start and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)   # no menu probes while a controller plays
                 and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
             option = self._start_candidate(obs)
             if option is not None:
