@@ -1,4 +1,5 @@
 import json
+import time
 import unittest
 from collections import deque
 from io import BytesIO
@@ -17,6 +18,43 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_live_budget_changes_only_after_install(self):
+        game = agent.QwenAgent()
+        backend = agent.FlashNextBackend('', 'test')
+        sent = []
+
+        def call(guide, limit):
+            c = game.convo
+            c.guide = guide
+            c.snapshot = (snapshot(), None, None, None)
+            c.deadline = time.monotonic() + 165
+            replies = iter([
+                dict(content='', tool_calls=[dict(type='function', function=dict(
+                    name='python', arguments='{"code":"print(s.img.shape)"}'))]),
+                dict(content='SCREEN: ok\nMODE: live\nCODE: none')])
+
+            def post(request, timeout):
+                sent.append(request['max_tokens'])
+                if guide == 'live':
+                    self.assertGreater(timeout, 150)
+                return dict(message=next(replies), finish_reason='stop'), dict(prompt_tokens=500, completion_tokens=80)
+
+            backend._post_full = post
+            backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
+            self.assertEqual(sent[-2:], limit)
+
+        call('live', [12288, 12288])
+        game.last_elapsed = 1.
+        game._install_controller('invalid syntax')
+        call('live', [12288, 12288])
+        game._install_controller("def control(s): return 'tap a'")
+        call('live', [6144, 6144])
+        game._ctl_advice('CODE: none')
+        call('live', [6144, 6144])
+        call('manual', [2800, 3000])
+        game.reset_game()
+        call('live', [12288, 12288])
+
     def test_explicit_rollback_only_recovers_accepted_code(self):
         game = agent.QwenAgent()
         old = "def control(s): return 'tap a'"

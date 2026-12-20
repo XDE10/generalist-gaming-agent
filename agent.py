@@ -28,7 +28,7 @@ from player.live import (
 )
 from player.model import (
     BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
-    FlashNextBackend, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
+    FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_CONTROLLER, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
     _turn_mode, coach_reads_menu,
@@ -1016,7 +1016,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.lifetime = min(c.remaining-2, LIVE_LIFETIME if not turns else SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -1047,11 +1047,11 @@ class QwenAgent:
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
-        trims = c.trims
+        trims, previous_guide = c.trims, c.guide
+        c.guide = track
         self._convo_trim(info, el, imgs, text+'\n'+guide)
-        if had_trial or c.guide != track or c.trims != trims or not c.messages:
+        if had_trial or previous_guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
-            c.guide = track
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
@@ -1154,7 +1154,8 @@ class QwenAgent:
     def _convo_trim(self, info, el, imgs, text):
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
-        reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
+        reserve = visual + len(text.encode()) // 2 + 4096
+        reserve += c.live_tokens if c.guide == 'live' else int(T('PLAN_MAX_TOKENS'))
         if c.deep:
             reserve += SEARCH_TOKENS - 2800 + 4400
         if c.coding:
@@ -1669,6 +1670,7 @@ class QwenAgent:
         elif self.previous_controller == code:
             self.previous_controller = None
         self.ctl = Controller(fn, code, el)
+        self.convo.live_tokens = 6144
         self.macro_note = ''
         self.ctl_note = ''
         self.ctl_cur = self.ctl_prev = None

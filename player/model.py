@@ -354,6 +354,7 @@ class CoachConvo:
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
         self.guide = None
+        self.live_tokens = 12288
         self.trial = False
         self.programming = False
         self.repeat_allowed = False
@@ -487,15 +488,16 @@ class FlashNextBackend:
             parts.append({'type': 'image_url', 'image_url': {'url': self._data_url(im)}})
         user = {'role': 'user', 'content': parts + [{'type': 'text', 'text': text}]}
         body = {'model': self.model, 'messages': [{'role': 'system', 'content': system}] + convo.messages + [user],
-                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
+                'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
-        deadline = convo.deadline or time.monotonic()+COACH_STALE_S
+        live_cap = convo.live_tokens if convo.guide == 'live' else 0
+        deadline = convo.deadline or time.monotonic() + (LIVE_LIFETIME if live_cap else COACH_STALE_S)
         def allowance(cap):
             seconds = deadline - time.monotonic()
             if seconds <= 1:
                 return 0
-            rate = convo.rate or (105 if convo.deep else 65)
+            rate = 120 if live_cap else convo.rate or (105 if convo.deep else 65)
             budget = int(seconds * rate * .8)
             return min(cap, budget) if budget>=512 else 0
         old_pairs = len(convo.messages)//2
@@ -508,7 +510,7 @@ class FlashNextBackend:
             def send(q, limit):
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
-                return self._post_full(q, min(timeout,limit))
+                return self._post_full(q, limit if live_cap else min(timeout,limit))
             try:
                 return send(request, left)
             except urllib.error.HTTPError as exc:
@@ -547,7 +549,7 @@ class FlashNextBackend:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
-            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
+            body['max_tokens'] = allowance(live_cap or (3600 if convo.repeat_allowed else 2800))
         if body['max_tokens'] < 128:
             return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
@@ -592,7 +594,7 @@ class FlashNextBackend:
             size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
             if reserve is None:
                 reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
-            resume_cap = allowance(min(reserve, CONVO_WINDOW - size - 64))
+            resume_cap = allowance(min(live_cap or reserve, CONVO_WINDOW - size - 64))
             if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
                 if resume_cap>=128:
                     draft = _native_reply(msg,'')
@@ -657,11 +659,11 @@ class FlashNextBackend:
             delivered = None
             repeat_issue = ''
             for attempt in range(3 if planning else 1):
-                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
+                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else live_cap or 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
-                follow_cap = total - repair_reserve
+                follow_cap = total if live_cap else total - repair_reserve
                 retry = planning and follow_cap >= 384
                 final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
@@ -742,13 +744,14 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or final
-        if (not out or ch.get('finish_reason')=='length' or 'SCREEN' not in out.upper()) and allowance(int(max_new))<128:
-            convo.add(user,_OUT_OF_TIME,thought,size)
-            return _OUT_OF_TIME
         if not out or ch.get('finish_reason') == 'length' or 'SCREEN' not in out.upper():
+            final_cap = allowance(live_cap or int(max_new))
+            if final_cap < 128:
+                convo.add(user,_OUT_OF_TIME,thought,size)
+                return _OUT_OF_TIME
             COACH_STATS['fallbacks'] += 1
             fb = json.loads(json.dumps(body))
-            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=max(128,allowance(int(max_new))),
+            fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=final_cap,
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
             final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
             last = fb['messages'][-1]['content'][-1]
@@ -891,6 +894,7 @@ def _mode_guide(track):
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0
+LIVE_LIFETIME = 300.0
 COACH_STALE_S = 75.0
 
 
