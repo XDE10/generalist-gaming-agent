@@ -2168,14 +2168,29 @@ def _vision_np():
              'min max amin amax argmin argmax sum mean median std ptp percentile '
              'abs maximum minimum clip diff roll hypot sqrt square sign arctan2 cos sin '
              'logical_and logical_or logical_not isfinite stack concatenate unique argsort '
-             'zeros_like ones_like int16 int32 float32 float64 uint8 bool_ pi')
+             'zeros_like ones_like int8 int16 int32 int64 float32 float64 uint8 uint16 bool_ pi '
+             'log log2 log10 log1p exp expm1 floor ceil trunc round radians degrees tan arctan '
+             'arcsin arccos gradient nanmean nanmax nanmin argpartition isinf isnan '
+             'allclose array_equal logical_xor cumsum')
     def filled(shape, value, dtype):
         dims = (shape,) if _np.isscalar(shape) else tuple(shape)
         dt = _np.dtype(dtype)
         if dt.kind not in 'buif' or _math.prod(map(int,dims))*dt.itemsize > 8<<20:
             raise ValueError('Use a small numeric or boolean image buffer')
         return _np.full(dims, value, dtype=dt)
-    return SimpleNamespace(ones=lambda shape,dtype=float:filled(shape,1,dtype),
+    def arange(start, stop=None, step=1, dtype=None):
+        if stop is None:
+            start, stop = 0, start
+        dt = _np.dtype(dtype) if dtype is not None else _np.result_type(start,stop,step)
+        if dt.kind not in 'uif' or not step or not (float(stop)-float(start))/float(step) <= 1048576:
+            raise ValueError('Use a small numeric range')
+        return _np.arange(start, stop, step, dtype=dt)
+    def print_options(**kw):
+        if not set(kw) <= {'linewidth','precision','suppress','edgeitems','threshold'}:
+            raise ValueError('Only numeric display options are supported')
+        _np.set_printoptions(**kw)
+    return SimpleNamespace(arange=arange, set_printoptions=print_options, int=int,
+                           ones=lambda shape,dtype=float:filled(shape,1,dtype),
                            zeros=lambda shape,dtype=float:filled(shape,0,dtype),
                            full=lambda shape,fill_value,dtype=None:filled(shape,fill_value,dtype or _np.asarray(fill_value).dtype),
                            **{name:getattr(_np,name) for name in names.split()})
@@ -2547,7 +2562,11 @@ class Controller:
         t0 = _time.perf_counter()
         why = ''
         try:
-            out = _limited(self.fn, (s,))
+            if 'set_printoptions' in self.src:
+                with _np.printoptions():
+                    out = _limited(self.fn, (s,))
+            else:
+                out = _limited(self.fn, (s,))
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):
