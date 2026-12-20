@@ -292,6 +292,19 @@ ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),ob
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
+if 'samples' in payload:
+    samples = []
+    for width,height in reversed(payload['samples']):
+        size = width*height*3
+        samples.insert(0,((width,height),memoryview(pixels)[-size:]))
+        pixels = memoryview(pixels)[:-size]
+    def trial_rgb(i,x,y):
+        if not (0<=i<len(samples) and 0<=x<=999 and 0<=y<=999):
+            raise ValueError('Check trial index and 0..999 coordinates')
+        (width,height),raw = samples[i]
+        j = 3*(round(y*(height-1)/999)*width+round(x*(width-1)/999))
+        return tuple(raw[j:j+3])
+    ns['trial_rgb'] = trial_rgb
 if payload.get('array') or 'sense' in payload:
     sys.path.append(payload.get('array') or payload['sense']['packages'])
     try: import numpy as _np
@@ -910,6 +923,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
+        if convo.samples and 'trial_rgb' in code:
+            data['samples'] = [im.size for im in convo.samples]
+            wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
         if re.search(r'\bs\b', code+'\n'+'\n'.join(convo.helpers.values())):
             # NumPy loads only in snapshot workers. Count import time against the
             # Coach deadline, not the model's short computation window.
@@ -949,7 +965,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 raise
         else:
             run = subprocess.run([sys.executable,'-I','-S','-c',_COMPUTE_WORKER],
-                  input=json.dumps(data).encode()+b'\n'+pixels+extra,capture_output=True,
+                  input=json.dumps(data).encode()+b'\n'+pixels+extra+(b''.join(im.tobytes() for im in convo.samples) if 'samples' in data else b''),capture_output=True,
                   env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
                   timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
@@ -1023,7 +1039,7 @@ def _signatures(helpers):
 
 
 def _observations(rows, since):
-    lines = [line for t,line in rows if since is None or t>since]
+    lines = [line for t,line,*_ in rows if since is None or t>since]
     if not lines: return ''
     return ('SDK accepted; observed after start frame (not proof of cause; replacement may cut a sequence):\n'
             + '\n'.join(lines))
@@ -1051,6 +1067,7 @@ class CoachConvo:
         self.remaining = None
         self.deep = False
         self.deadline = None
+        self.intro, self.samples = False, []
         self.lifetime = COACH_STALE_S
         self.rate = None
 
@@ -1238,12 +1255,12 @@ class FlashNextBackend:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
-            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
+            body['max_tokens'] = allowance(12288 if convo.intro else 3600 if convo.repeat_allowed else 2800)
         if body['max_tokens'] < 128:
             return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
         try:
-            ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+            ch, usage = post(body, convo.lifetime if convo.intro else SEARCH_LIFETIME if convo.deep else 150)
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
             if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
@@ -1255,7 +1272,7 @@ class FlashNextBackend:
                     if r:
                         m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+                ch, usage = post(body, convo.lifetime if convo.intro else SEARCH_LIFETIME if convo.deep else 150)
             else:
                 raise
         except Exception:
@@ -1369,6 +1386,8 @@ class FlashNextBackend:
                 if not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
                     instruction = 'Compare observed play. Give PLAN and CODE: actor, keep working code, or install(control).'
+                    if convo.intro:
+                        instruction = 'Use measurements to choose one specific PLAN for the Actor to test. CODE: actor is a complete answer.'
                     if CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -4178,6 +4197,18 @@ JOURNAL_NOTE_MAX = 450     # characters per SCREEN / LEARNED / PLAN line in the 
 
 DIFF_EPS, DIFF_MIN_SHARE = 24, .0005
 
+def _drift(a,b):
+    def centers(im):
+        rgb=np.asarray(im.resize((192,108),Image.BILINEAR),dtype=np.int32).reshape(-1,3)
+        z=(rgb//32)@[64,8,1];i=np.arange(len(z));n=np.bincount(z,minlength=512)
+        return n,np.stack([np.bincount(z,k,minlength=512)for k in (i%192*999/191,i//192*999/107)],1)/np.maximum(1,n[:,None])
+    n,a=centers(a);m,b=centers(b)
+    valid=(np.minimum(n,m)>=6)&(np.maximum(n,m)<=2*np.minimum(n,m))&(np.linalg.norm(a-b,axis=1)>18)
+
+    parts = [f'~RGB{(k//64*32+16,k//8%8*32+16,k%8*32+16)} {a[k,0]:.0f},{a[k,1]:.0f}->{b[k,0]:.0f},{b[k,1]:.0f}'
+                                        for k in map(int,np.argsort(-np.minimum(n,m)*valid)[:4]) if valid[k]]
+    return ('; colour centres: '+' | '.join(parts)) if parts else ''
+
 def change_report(before, after):
     """Compact observed component changes, in the same grid as actions."""
     if before.size != after.size:
@@ -4246,7 +4277,7 @@ class QwenAgent:
         self.actor_end = self.best_run = self.request_run = self.actor_best = self.reading = None
         self.play_mode = None
         self.input_busy = False
-        self.play_start = None
+        self.play_start = self.trial_after = None
         self.evidence = deque(maxlen=96)
         self.version = 0
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -4416,11 +4447,13 @@ class QwenAgent:
                 and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
             self.actor_advanced = True
         if (self.play_mode=='live' and ran and ran.get('ack')=='accepted' and ran.get('start') is not None
+                and (self.trial_after is None or ran['t']>=self.trial_after)
                 and ran['start']<obs.frame and diff is not None and not ran.get('observed')):
             ran['observed'] = True
             changed = 100*np.count_nonzero(diff>.04)/diff.size
             cut = ' replaced' if ran.get('replaced') else ''
-            self.evidence.append((el,f"{el:.2f}s f{ran['start']}->{obs.frame} {ran['source']} {ran['cmd']}{cut}: {changed:.1f}% pixels changed"))
+            span = (ran.get('pictured'), ran['cmd'], ran['t'], ran['source'])
+            self.evidence.append((el,f"{el:.2f}s f{ran['start']}->{obs.frame} {ran['source']} {ran['cmd']}{cut}: {changed:.1f}% pixels changed",span))
         self._timeline(ran, started, obs, receipt, prog)
         self.win_active = max(self.win_active, active)
         # Small moving pieces can be invisible to the whole-frame mean.
@@ -4458,6 +4491,8 @@ class QwenAgent:
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
+        if started and started.get('start') == obs.frame:
+            started['pictured'] = el
         self.frames.append((el, obs.image))
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
@@ -4484,7 +4519,7 @@ class QwenAgent:
             tag = answer[1].lower() if answer else ('turns' if grid else 'menu')
             if tag!='menu':
                 self.play_mode = tag
-                self.play_start = self.frames[-1]
+                self.play_start = el
                 self.big_before = None
                 self.log.clear()
             if tag=='turns':
@@ -4554,11 +4589,13 @@ class QwenAgent:
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
         if self.play_mode=='live' and self.plan_t is None:
-            age = el-self.play_start[0]
+            age = el-self.play_start
             need_plan = (age>=10 or (boundary and age>=3)) and bool(self.evidence)
         if self.ctl and self.ctl.on and self.ctl.quiet==CTL_STILL:
             self.ctl_note = 'No new input or visible progress for four seconds. Check whether waiting helps.'
             need_plan = True
+        if self.trial_after is not None:
+            need_plan = el-self.trial_after >= 4 and (len(self.evidence)>=2 or el-self.trial_after>=10)
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -4968,6 +5005,7 @@ class QwenAgent:
     def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
         self.request_run = self.ctl.run if self.ctl and self.ctl.on else None if self.turn_hold else self.actor_run
+        self.convo.intro = self.play_mode=='live' and self.plan_t is None
         imgs = self._plan_images(el, frame)
         self.convo.latest = None
         self.convo.crops.clear()
@@ -4984,8 +5022,13 @@ class QwenAgent:
         turns = self.play_mode == 'turns'
         if not turns and self.evidence:
             text.append(_observations(self.evidence, self.plan_t) or 'No newly observed input.')
-            if self.plan_t is None and len(imgs)>1:
-                text.append(change_report(imgs[0][1],now))
+        if self.convo.intro:
+            text.append('First review: identify the player, test controls and visible scoring, death and restart evidence. Use Python if helpful. Prefer PLAN with one observable test for the Actor and CODE: actor unless the mechanism is already clear.')
+        elif self.trial_after is not None:
+            text.append(f'Actor received PLAN at {self.trial_after:.2f}s. Compare the actual inputs and HUD with your prediction; revise the hypothesis, guide the Actor or install control.')
+            self.trial_after = None
+        if self.convo.samples:
+            text.append('Python trial_rgb(i,x,y) samples trial image i in 0..999. Colour centres are estimates, not tracked identities. Compare HUD yourself.')
         else:
             text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
@@ -5090,7 +5133,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.lifetime = min(c.remaining-2, 270 if c.intro else SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -5606,6 +5649,9 @@ class QwenAgent:
         fields['_passive'] = not code or _stop_code(out[code.end():])
         if self.play_mode!='turns' and (code or not _turn_mode(fields.get('MODE', ''))):
             self._ctl_advice(out)
+        if self.convo.intro and fields.get('PLAN') and not (self.ctl and self.ctl.on):
+            self.trial_after = el
+            self.evidence.clear()
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
         if (entering and self.turn_hold and self.turn_ops and self.turn_reference and self.frames
@@ -5866,10 +5912,22 @@ class QwenAgent:
                 chosen.append(older[-1])
         if before and before[0] < now[0]:
             chosen = [f for f in chosen if f[0] < before[0]] + [before]
-        if self.play_mode=='live' and not self.convo.turns and self.play_start:
-            chosen = [self.play_start]
+        self.convo.samples = []
+        trials = self.convo.intro or self.trial_after is not None
         if self.convo.turns or not self.turn_hold:
-            chosen = chosen[-1:]  # Discard redundant history before decoding it.
+            chosen = chosen[-1:]
+        if trials:
+            history = dict(frames)
+            spans = [(start,t,cmd) for t,_,(start,cmd,sent,who) in self.evidence
+                     if start in history and t in history and who=='Actor' and cmd!='skip'
+                     and sent >= (self.trial_after if self.trial_after is not None else self.play_start)]
+            pairs = [(a,b) for a,b in zip(spans,spans[1:]) if a[1]==b[0] and a[2]!=b[2]]
+            sample = min(pairs, key=lambda ab: (sum(abs(round(b-a,3)-.4) for a,b,_ in ab),-ab[1][1])) if pairs else spans[-1:]
+            labels = {}
+            for a,b,cmd in sample:
+                labels.setdefault(a,[]).append('before '+cmd)
+                labels.setdefault(b,[]).append('after '+cmd)
+            chosen = [(t,history[t]) for t in labels if t!=el]
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
@@ -5893,7 +5951,16 @@ class QwenAgent:
         self.turn_evidence = self.turn_experience.observe(
             frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
             self.plan_grid if self.turn_hold else None)
-        return earlier + [(now[0], self._view(frame, coach=True))]
+        out = earlier + [(now[0], self._view(frame, coach=True))]
+        if trials:
+            for t,im in out:
+                if t not in labels: continue
+                if t!=el: im.thumbnail((640,640))
+                im.info['event_label'] = ('NOW ' if t==el else '')+f'Trial {len(self.convo.samples)} at {t:.2f}s: '+', '.join(labels[t])
+                if self.convo.samples:
+                    im.info['event_label'] += _drift(self.convo.samples[-1],im)
+                self.convo.samples.append(im)
+        return out
 
 Agent = QwenAgent
 
