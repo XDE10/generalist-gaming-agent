@@ -4313,6 +4313,7 @@ class QwenAgent:
         self.input_busy = False
         self.play_start = self.trial_after = self.plan_sent = None
         self.plan_id = 0
+        self.actor_plan = ''
         self.evidence = deque(maxlen=96)
         self.version = 0
         self.turn_hold, self.turn_ops, self.turn_until, self.turn_t = False, None, None, 0.0
@@ -4752,7 +4753,7 @@ class QwenAgent:
             if good:
                 ops, self.mode = good, 'repeat'   # no dead turn: keep playing what last moved the screen
         action = self._send(ops, W, H, el, skey)
-        if self.mode == 'act' and self.plan_id and self.notes:
+        if self.mode == 'act' and self.actor_plan:
             if self.plan_sent is None and text:
                 self.plan_sent = el
             if action.tool != 'skip':
@@ -5027,9 +5028,8 @@ class QwenAgent:
 
     def _act_prompt(self, info, el, refused, skey):
         text = [self._brief(info), self._time(info, el)]
-        if self.notes:
-            label = f'[P{self.plan_id}] ' if self.plan_id else ''
-            text.append('NOTES from your coach:\n' + label + self.notes)
+        if self.actor_plan:
+            text.append(f'NOTES from your coach:\n[P{self.plan_id}] Apply only when visible NOW.\n'+self.actor_plan)
         text.append('Recent inputs (oldest first):\n' + self._log_text(4))
         w = self._warnings(refused, skey)
         if w:
@@ -5073,12 +5073,15 @@ class QwenAgent:
         if not turns and self.evidence:
             text.append(_observations(self.evidence, self.plan_t) or 'No newly observed input.')
         if self.convo.intro:
-            text.append('First review. The Actor continues playing. Identify the player, controls and visible score, death or restart clues. Distinguish observations from guesses. Pick one uncertainty the Actor can test during play.')
+            text.append('First review. Identify the player, controls and visible score, death or restart clues. Distinguish observations from guesses. Choose one useful test during normal play.')
         elif self.trial_after is not None:
             delivery = f'first Actor request at {self.plan_sent:.2f}s' if self.plan_sent is not None else 'no confirmed Actor reply'
             text.append(f'P{self.plan_id} issued at {self.trial_after:.2f}s, {delivery}. '
                         f'{len(self.evidence)} accepted inputs observed. Check what the Actor actually tried before judging the prediction.')
+            text.append('Tested guidance:\n'+self.actor_plan+'\nCompare expected vs observed. Keep what worked, change what failed. If untried, say so.')
             self.trial_after = None
+        if not turns and not (self.ctl and self.ctl.on):
+            text.append('The Actor reads PLAN and a short LEARNED. Write one actionable line: visible cue, exact input, expected result, when to stop or adjust.')
         if self.convo.samples:
             text.append('Python trial_rgb(i,x,y) samples Trial image i (0..999). history() lists input events. observe(event_id) requests its before/after pair.')
         else:
@@ -5709,10 +5712,13 @@ class QwenAgent:
                 self.convo.tool_error = 'No PLAN received. What should the Actor try and what would confirm it?'
         elif self.play_mode!='turns' and (code or not _turn_mode(fields.get('MODE', ''))):
             self._ctl_advice(out)
-        if self.play_mode=='live' and fields.get('PLAN'):
+        if self.play_mode=='live' and fields.get('PLAN') and not (self.ctl and self.ctl.on):
+            self.actor_plan = 'PLAN: '+fields['PLAN'][:JOURNAL_NOTE_MAX]
+            if fields.get('LEARNED'):
+                self.actor_plan += '\nLEARNED: '+fields['LEARNED'][:180]
             self.plan_id += 1
             self.plan_sent = None
-            if self.convo.intro and not (self.ctl and self.ctl.on):
+            if self.convo.intro:
                 self.trial_after = self.last_elapsed
                 self.evidence.clear()
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
