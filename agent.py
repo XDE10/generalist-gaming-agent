@@ -6117,6 +6117,10 @@ class QwenAgent:
             self.notes = '\n'.join(notes)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
+        # A live review of a running program counts as supervision even without CODE.
+        if (not code and self.ctl and self.ctl.on and fields.get('PLAN')
+                and fields.get('MODE','').lower() == 'live' and fields.get('ACT','none').lower() == 'none'):
+            self.ctl.renewed = self.last_elapsed
         if code or not _turn_mode(fields.get('MODE', '')):
             self._ctl_advice(out)
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
