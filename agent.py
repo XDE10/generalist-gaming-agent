@@ -999,6 +999,14 @@ class CoachConvo:
             a['reasoning_content'] = thought
         return a
 
+    def history_cut(self, cut):
+        while cut < len(self.messages):
+            content = self.messages[cut]['content']
+            if not isinstance(content, str) or not content.startswith('Python observation'):
+                break
+            cut += 2
+        return cut
+
     def add(self, user, out, thought, size):
         self.messages += [user, self.assistant(out, thought)]
         self.turns += 1
@@ -1130,9 +1138,7 @@ class FlashNextBackend:
                 if overflow or not old_pairs or deadline-time.monotonic() <= 1:
                     overflow = True
                     raise
-                cut = 2*((old_pairs+1)//2)
-                while cut < 2*old_pairs and isinstance(convo.messages[cut]['content'], str) and convo.messages[cut]['content'].startswith('Python observation'):
-                    cut += 2
+                cut = convo.history_cut(2*((old_pairs+1)//2))
                 msgs = request['messages']
                 compact = msgs[:1] + msgs[1+cut:]
                 first = compact[1]
@@ -1314,6 +1320,7 @@ class FlashNextBackend:
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
+                follow = request['messages'][-1]
                 convo.add(user, out, thought, size)
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
@@ -1322,8 +1329,7 @@ class FlashNextBackend:
                     final = _INCOMPLETE
                     break
                 if not _compute_request(final):
-                    convo.add(follow if planning else dict(follow,content=observation),
-                              final, reasoning if planning else '', final_size)
+                    convo.add(follow, final, reasoning, final_size)
                     break
                 # Share a literal path only for an immediate correction on this same snapshot.
                 if not isinstance(final,_Batch) and re.search(r'\bplay\(\s*path\b',final) and not re.search(r'(?m)^path\s*=',final):
@@ -4809,6 +4815,31 @@ class PlayHistory:
         self.returns = deque(maxlen=2)
         self.last_scan = -1.
         self.last_command = None
+        self.plan_id = 0
+        self.plan = ''
+        self.issued = None
+
+    def publish(self, plan, now):
+        self.plan = plan
+        self.issued = now
+        self.plan_id += 1
+
+    def actor_window(self, ran, started, obs, boundary, box):
+        tick = getattr(obs, 'frame', None)
+        receipt = getattr(obs, 'last_action', None) or {}
+        if ran and 'before' in ran and 'after' not in ran:
+            if (boundary is not False or tick is None or ran['crop'] != box or ran.get('ack') != 'accepted'
+                    or receipt.get('notice') or receipt.get('dropped') or not obs.image):
+                ran.pop('before')
+            elif tick > ran['start'] and (started or not getattr(obs, 'program_left_s', 0)
+                    or tick - ran['start'] >= max(1, round(20*ran['commit']))):
+                ran['after'] = obs.elapsed_s
+                ran['observed_frame'] = tick
+                ran['interrupted'] = bool(receipt.get('replaced'))
+        if (started and started.get('source') == 'Actor' and started['tool'] != 'skip'
+                and started.get('ack') == 'accepted' and tick is not None and started.get('start') == tick
+                and boundary is False and not receipt.get('dropped') and obs.image):
+            started.update(before=obs.elapsed_s, crop=box)
 
     def observe(self, t, frame, jpeg, box, held, receipt, command=None, preview=None):
         if self.recent and self.recent[-1][4] != box:
@@ -5083,7 +5114,7 @@ class QwenAgent:
         self.plan_t = None
         self.pending_plan = None
         self.coach_reply_can_act = False
-        self.log = deque(maxlen=8)          # {'t', 'cmd', 'change', 'active', 'key', 'ops', 'commit'}
+        self.log = deque(maxlen=48)
         self.frames = deque(maxlen=48)      # (elapsed, jpeg bytes)
         self.prev_small = None
         self.live_boundary = None
@@ -5266,6 +5297,7 @@ class QwenAgent:
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
                           submitted['cmd'] if submitted else None,history_preview if predicted_box==self.fbox else None)
         boundary = self._live_change(previous, small, delta, el, refused)
+        self.play.actor_window(ran, started, obs, boundary, self.fbox)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
             self.ctl.response_note = ''
@@ -5458,6 +5490,7 @@ class QwenAgent:
             self.mode = 'act'
             img = self._view(frame)
             try:
+                actor_request = self.play.plan_id, getattr(obs, 'frame', None)
                 text = MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info, el, refused, skey), '',
                                         T('ACT_MAX_TOKENS'), 'line')
             except Exception as e:
@@ -5472,7 +5505,10 @@ class QwenAgent:
             self.actor_misses += 1
             self.last_action = '[act] no parsed command'
             return Action('skip'), T('ACT_SECONDS')
-        return self._send(ops, W, H, el, skey), T('ACT_SECONDS')
+        action = self._send(ops, W, H, el, skey)
+        if self.mode == 'act' and self.next_entry:
+            self.next_entry['plan_id'], self.next_entry['actor_frame'] = actor_request
+        return action, T('ACT_SECONDS')
 
     def _send(self, ops, W, H, el, skey):
         turn = self.mode == 'turn'
@@ -5665,7 +5701,7 @@ class QwenAgent:
     def _turn_attempts(self):
         # Compare thumbnails, as in Planner13. Similar thumbnails need not imply identical game state.
         tried = []
-        for e in self.log:
+        for e in list(self.log)[-8:]:
             if ('board' in e and e.get('accepted') and not e.get('replaced') and e['box'] == self.plan_box and e['change'] is not None
                     and np.max(np.abs(e['board'] - self.prev_small)) < 32 / 255):
                 tried.append(e['cmd'])
@@ -6079,8 +6115,15 @@ class QwenAgent:
                 break
             keep += cost
             n += 1
-        kept = [json.loads(json.dumps(m)) for m in c.messages[-2 * n:]]
-        c.pair_tokens = c.pair_tokens[-n:]
+        cut = c.history_cut(len(c.messages) - 2*n)
+        kept = c.messages[cut:]
+        c.pair_tokens = c.pair_tokens[cut//2:]
+        if not kept:
+            c.messages, c.tokens = [], 0
+            c.trims += 1
+            COACH_STATS['trims'] += 1
+            return
+        kept[0] = json.loads(json.dumps(kept[0]))
         head = (self._brief(info) + '\n' + self._journal_text(el) + '\n(The earlier turns of this game were '
                 'dropped to save memory; the replies listed above are yours from them.)\n\n')
         if self.play.returns:
@@ -6380,6 +6423,7 @@ class QwenAgent:
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
+            self.play.publish(fields.get('PLAN', ''), self.last_elapsed)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
         if code or not _turn_mode(fields.get('MODE', '')):

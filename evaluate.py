@@ -14,6 +14,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urllib.error
@@ -87,6 +88,7 @@ def _agent_log_fields(agent) -> dict:
     gem = getattr(core, "gemma", None)
     ctl = getattr(gem, "ctl", None) if gem is not None else None
     return {
+        "actor_plan_id": getattr(getattr(gem, "play", None), "plan_id", None),
         "on_menu": getattr(core, "on_menu", None),
         "ctl_on": bool(getattr(ctl, "on", False)) if ctl is not None else False,
         "turn_hold": getattr(gem, "turn_hold", None) if gem is not None else None,
@@ -98,6 +100,7 @@ def _agent_log_fields(agent) -> dict:
 def _chat_wire(wire: Path, chat_url: str, agent_mod):
     wire.mkdir(parents=True, exist_ok=True)
     seq, orig = itertools.count(1), urllib.request.urlopen
+    actor_thread = threading.get_ident()
     stats = {"requests": 0, "responses": 0, "http_errors": 0, "unmatched": []}
 
     def traced(req, *a, **kw):
@@ -105,6 +108,8 @@ def _chat_wire(wire: Path, chat_url: str, agent_mod):
             return orig(req, *a, **kw)
         n = next(seq)
         stats["requests"] += 1
+        if threading.get_ident() == actor_thread:
+            stats["foreground_http"] = n
         body = getattr(req, "data", None) or b""
         with gzip.open(wire / f"{n:05d}-request.json.gz", "wb", compresslevel=1) as gz:
             gz.write(body)
@@ -223,6 +228,7 @@ def run_eval(args: argparse.Namespace) -> dict:
                     break
                 result["elapsed_s"] = float(obs.elapsed_s)
                 step_t0 = time.monotonic()
+                stats.pop("foreground_http", None)
                 act = agent.step(obs, tools)
                 step_ms = (time.monotonic() - step_t0) * 1000.0
                 result["steps"] += 1
@@ -240,7 +246,7 @@ def run_eval(args: argparse.Namespace) -> dict:
                     actions_ok += 1
                 trace.write(json.dumps({
                     "t": obs.elapsed_s, "frame": obs.frame, "step_ms": round(step_ms, 2),
-                    **_agent_log_fields(agent),
+                    **_agent_log_fields(agent), "foreground_http": stats.get("foreground_http"),
                     "tool": act.tool, "params": act.params or {}, "receipt": receipt,
                     "last_action": getattr(obs, "last_action", None),
                     "score": read.get("value"), "state": read.get("state"), "raw_peak": game.best_value,
