@@ -2797,7 +2797,7 @@ def _mode_guide(track):
     if track == 'live':
         return '\n'.join(('Analysis s has the same perception, game time and separate mem. rgb and diff_regions available.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
+                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API. One ACT may chain known independent clicks or drags using semicolons. Recheck if the next target depends on the result.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 
 
@@ -3078,6 +3078,27 @@ def _target_vacated(before, now, xy):
     # A new object arriving at a planned destination is a reason to continue.
     a, b = (patch(im, *xy) for im in (before, now))
     return a.std() > 12 and b.std() <= 12 and np.abs(a-b).mean() > 16
+
+
+def _contact_stop(entry, target, original, now):
+    if not entry or entry.get('ack') != 'accepted':
+        return 'previous contact not confirmed'
+    if 'contact_before' not in entry:
+        return ''
+    def changed(a,b,xy):
+        def patch(im):
+            x,y = (round(v*(n-1)/999) for v,n in zip(xy,im.size))
+            return np.asarray(im.crop((x-16,y-16,x+16,y+16)),np.int16)
+        return (np.abs(patch(a)-patch(b)).max(-1)>CTL_TOL).mean()
+    if any(changed(original,now,target[k])>.5 for k in ('xy','xy2') if k in target):
+        return 'next target changed'
+    data,box,points = entry['contact_before']
+    previous = Image.open(io.BytesIO(data)).convert('RGB')
+    if box:
+        previous = previous.crop(box)
+    if not any(changed(previous,now,p) for p in points):
+        return 'no visible change at previous contact'
+    return ''
 
 
 def _turn_batch(ops, table, seq):
@@ -5073,6 +5094,12 @@ class QwenAgent:
                                 self.mode = 'turn-wait'
                                 return Action('skip'), 0.0
                             reason = 'next target appears to have disappeared'
+                        elif self.convo.guide=='manual' and self.run_entry and 'contact_before' in self.run_entry:
+                            if self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S:
+                                self.mode = 'turn-wait'
+                                return Action('skip'), 0.0
+                            reason = _contact_stop(self.run_entry, self.turn_ops[0],
+                                before.crop(crop) if crop else before, frame.crop(self.fbox) if self.fbox else frame)
                 if self.search_plan is not None:
                     ops, rest = self.turn_ops[:1], self.turn_ops[1:] or None
                 else:
@@ -5234,6 +5261,10 @@ class QwenAgent:
         if not turn:
             self.turn_experience.probes.clear()
         if turn and self.frames:
+            if self.turn_ops and self.convo.guide=='manual' and not self.search_plan:
+                points = [o[k] for o in ops if o['op'] in ('click','clicks','drag') for k in ('xy','xy2') if k in o]
+                if points:
+                    entry['contact_before'] = self.frames[-1][1], self.fbox, points
             if self.search_plan is None and self.plan_grid and not self.turn_experience.pending:
                 self.ordinary_before = self.frames[-1][1], self.plan_grid, self.fbox
             if self.search_plan is None and len(ops)==1 and ops[0].get('hypothesis'):
