@@ -1061,7 +1061,7 @@ class FlashNextBackend:
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'max_tokens': 2800, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
-        # Only settled grid turns can spend a long call without the Actor moving.
+        live = convo.guide == 'live'
         deadline = convo.deadline or time.monotonic()+COACH_STALE_S
         def allowance(cap):
             seconds = deadline - time.monotonic()
@@ -1122,12 +1122,12 @@ class FlashNextBackend:
             budget = allowance(SEARCH_TOKENS+2200)
             body['max_tokens'] = budget - min(2200, budget//4)
         else:
-            body['max_tokens'] = allowance(3600 if convo.repeat_allowed else 2800)
+            body['max_tokens'] = allowance(SEARCH_TOKENS if live else 3600 if convo.repeat_allowed else 2800)
         if body['max_tokens'] < 128:
             return _OUT_OF_TIME
         global CONVO_THINK_IN_CONTENT
         try:
-            ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+            ch, usage = post(body, LIVE_LIFETIME if live else SEARCH_LIFETIME if convo.deep else 150)
         except urllib.error.HTTPError as e:
             COACH_STATS['errors'] += 1
             if not overflow and e.code in (400, 422) and not CONVO_THINK_IN_CONTENT and any('reasoning_content' in m for m in convo.messages):
@@ -1139,7 +1139,7 @@ class FlashNextBackend:
                     if r:
                         m['content'] = '<think>\n' + r + '\n</think>\n\n' + m['content']
                 body['messages'] = [{'role': 'system', 'content': system}] + convo.messages + [user]
-                ch, usage = post(body, SEARCH_LIFETIME if convo.deep else 150)
+                ch, usage = post(body, LIVE_LIFETIME if live else SEARCH_LIFETIME if convo.deep else 150)
             else:
                 raise
         except Exception:
@@ -1236,7 +1236,7 @@ class FlashNextBackend:
             delivered = None
             repeat_issue = ''
             for attempt in range(3 if planning else 1):
-                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else 3400
+                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else SEARCH_TOKENS+1000 if live else 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
@@ -1270,7 +1270,7 @@ class FlashNextBackend:
                 try:
                     if not retry:
                         request.update(temperature=0.0, top_k=1, top_p=1.0)
-                    ch2, u = post(request, 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
+                    ch2, u = post(request, LIVE_LIFETIME if live else 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
                     ch2, u = {}, {}
@@ -4475,6 +4475,7 @@ def _live_frame(data):
 
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0
+LIVE_LIFETIME = 300.0  # room for 12K at the conservative initial rate, still bounded by game time
 COACH_STALE_S = 75.0   # coach replies older than this (game time since the request started) are dropped
 
 
@@ -5749,7 +5750,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.lifetime = min(c.remaining-2, LIVE_LIFETIME if not turns else SEARCH_LIFETIME if c.deep else COACH_STALE_S)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -5866,7 +5867,7 @@ class QwenAgent:
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096 + int(T('PLAN_MAX_TOKENS'))
-        if c.deep:
+        if c.deep or not (c.coding or self.turn_hold):
             reserve += SEARCH_TOKENS - 2800 + 4400
         if c.coding:
             reserve += 2200 + (4800 if c.repeat_allowed and not c.deep else 2800) - 2*int(T("PLAN_MAX_TOKENS"))
