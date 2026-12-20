@@ -663,3 +663,25 @@ def _refusal(last):
         return str(err or 'refused')[:160]
     return ''
 COMMIT_MAX_S = 1.5
+
+
+def apply_receipt(ran, entry, receipt):
+    if ran:
+        if receipt.get('dropped'):
+            ran['ack'] = 'dropped'
+            if 'board' in ran:
+                ran['accepted'] = False
+        if entry is not None and receipt.get('replaced'):
+            ran['replaced'] = True
+    if entry is None:
+        return
+    if receipt.get('notice') or receipt.get('tool') != entry['tool']:
+        entry['ack'] = 'unconfirmed'
+    elif receipt.get('ok') is True:
+        entry['ack'] = 'accepted'
+        entry['start'] = receipt.get('frame')
+    else:
+        entry['ack'] = 'refused' if receipt.get('ok') is False else 'unconfirmed'
+    entry['run_frame'] = receipt.get('run_frame')
+    if 'board' in entry:
+        entry['accepted'] = entry['ack'] == 'accepted' and not receipt.get('dropped')

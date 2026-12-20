@@ -17,7 +17,7 @@ from collections import deque
 from gga.protocol import Action
 from pathlib import Path
 from player.actions import (
-    COMMIT_MAX_S, Compiler, ToolTable, _command_line, _refusal, _target_vacated, _turn_batch,
+    COMMIT_MAX_S, apply_receipt, Compiler, ToolTable, _command_line, _refusal, _target_vacated, _turn_batch,
     fmt_program, norm_key, parse_program,
 )
 from player.history import (
@@ -263,6 +263,88 @@ class QwenAgent:
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
 
+        refused = _refusal(receipt)
+        frame, delta, active, boundary, ran, started = self._observe_frame(obs, info, el, receipt, refused)
+        W, H = int(info.get('width') or frame.width), int(info.get('height') or frame.height)
+        skey = _screen_key(self.prev_small)
+        if boundary is None:
+            self.mode = 'scene-check'
+            if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
+                return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
+            return Action('skip'), 0.0
+        if not MANAGER.ready():
+            self.mode = 'no-model'
+            ops = parse_program(UNSTICK[self.unstick_i % len(UNSTICK)])
+            self.unstick_i += 1
+            return self._send(ops, W, H, el, None), 1.0
+
+        if self.turn_hold or (self.ctl and self.ctl.on):
+            self.frozen = 0
+        since = None if self.plan_t is None else el - self.plan_t
+        need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
+                                               else T('PLAN_EVERY_S'))
+                     or (self.frozen >= 3 and since >= T('PLAN_MIN_GAP_S'))
+                     or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
+                     or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
+
+        self._consume_plan(el)
+        if self.search_plan is not None:
+            fast = self.search_plan.policy and self.search_plan.entry
+            if fast and (self.search_plan.entry['change'] is None or
+                         getattr(obs,'program_left_s',0) or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons'))) and el < self.turn_t + TURN_SETTLE_MAX_S:
+                self.mode = 'turn-wait'
+                return Action('skip'), 0.0
+            early_grid = None
+            if not fast and self.turn_until is not None and (el < self.turn_until or
+                    (self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S)):
+                early_grid = self._early_grid(frame, el, obs, receipt)
+                if early_grid is None:
+                    self.mode = 'turn-wait'
+                    return Action('skip'), 0.0
+            if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid):
+                self.mode = 'turn-wait'
+                return Action('skip'), 0.0
+        if self.turn_hold and not (self.ctl is not None and self.ctl.on):
+            need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
+                         and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
+        if self.ctl is not None and self.ctl.on:
+            observed_from, calls_at_reply = self.ctl.feedback_from
+            if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
+                need_plan = False
+            if self.ctl.blind() and not self.ctl.blind(31):
+                need_plan = True
+        if need_plan or self.ctl_handoff:
+            self._request_coach(info, el, refused, frame)
+
+        if self.ctl is not None and self.ctl.on:
+            calls = self.ctl.n
+            res = self._ctl_step(frame, el, delta, refused, W, H, skey)
+            if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
+                c = self.ctl
+                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
+            if res is not None:
+                return res
+            self._request_coach(info, el, refused, frame)
+
+        if self.turn_hold and not (self.ctl and self.ctl.on):
+            result = self._turn_step(obs, frame, el, receipt, active, refused, W, H, skey)
+            if result is not None:
+                return result
+
+        if (self.pending_plan and self.convo.repeat_allowed
+                and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
+                and el-self.plan_t < COACH_STALE_S):
+            self.mode = 'turn-wait'
+            return Action('skip'), 0.0
+
+        if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
+                and delta <= BIG_CHANGE and not refused):
+            self.mode = 'commit'
+            return Action('skip'), 0.0
+
+        return self._actor_step(obs, info, frame, el, refused, W, H, skey)
+
+    def _observe_frame(self, obs, info, el, receipt, refused):
         live = self.ctl and self.ctl.on
         cached = self.live_frame if live else None
         recent = getattr(obs, 'frames', None) or ()
@@ -315,32 +397,41 @@ class QwenAgent:
                 if window is not None:
                     local_motion |= np.count_nonzero(span[window] > 0.02) >= 2
         active = max(delta, motion) if self.prev_small is not None else 1.0
+        ran, started = self._receive_input(obs, receipt, el, delta, active)
+        self.win_active = max(self.win_active, active)
+        self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
+        previous, self.prev_small = self.prev_small, small
+
+        self._update_crop(frame, W, H, crop)
+        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
+                          started['cmd'] if started else None,history_preview if predicted_box == self.fbox else None)
+        boundary = self._live_change(previous, small, delta, el, refused)
+        self.play.actor_window(ran, started, obs, boundary, self.fbox)
+        if (boundary is None or boundary) and self.ctl:
+            self.ctl.effect = None
+            self.ctl.response_note = ''
+            self.macro_note = ''
+        if boundary is not None:
+            if boundary:
+                delta = max(delta, BIG_CHANGE + 1e-6)
+                self.coach_reply_can_act = False
+                if self.frames and self.steps > 2:
+                    self.big_before = (self.frames[-1][0], self.frames[-1][1], el)
+            self.frames.append((el, obs.image))
+            if not boundary and delta > BIG_CHANGE:
+                delta = 0.0
+            held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
+            self._observe_controller(frame, el, held, delta > BIG_CHANGE, reduced if predicted_box == self.fbox else None)
+            self.steps += 1
+        return frame, delta, active, boundary, ran, started
+
+    def _receive_input(self, obs, receipt, el, delta, active):
         if self.run_entry is not None and self.prev_small is not None:
             e = self.run_entry
             e['change'] = max(e['change'] or 0.0, delta)
             e['active'] = max(e['active'], active)
         ran = self.run_entry
-        if self.next_entry is not None:
-            entry = self.next_entry
-            if receipt.get('notice') or receipt.get('tool') != entry['tool']:
-                entry['ack'] = 'unconfirmed'
-            elif receipt.get('ok') is True:
-                entry['ack'] = 'accepted'
-            else:
-                entry['ack'] = 'refused' if receipt.get('ok') is False else 'unconfirmed'
-            entry['run_frame'] = receipt.get('run_frame')
-            if entry['ack'] == 'accepted':
-                entry['start'] = receipt.get('frame')
-            if receipt.get('replaced') and ran:
-                ran['replaced'] = True
-        if receipt.get('dropped') and ran:
-            ran['ack'] = 'dropped'
-        if self.next_entry is not None and 'board' in self.next_entry:
-            e = self.next_entry
-            e['accepted'] = (receipt.get('ok') is True and receipt.get('tool') == e['tool']
-                             and not receipt.get('notice') and not receipt.get('dropped'))
-        if receipt.get('dropped') and ran and 'board' in ran:
-            ran['accepted'] = False
+        apply_receipt(ran, self.next_entry, receipt)
         if self.next_entry is not None:
             self._finish(self.run_entry)
             self.run_entry, self.next_entry = self.next_entry, None
@@ -356,197 +447,105 @@ class QwenAgent:
                 and any(op['op'] not in ('wait', 'move') for op in ran.get('ops') or ())):
             self.actor_advanced = True
         self._timeline(ran, started, obs, receipt, prog)
-        self.win_active = max(self.win_active, active)
-        self.turn_still = self.turn_still + 1 if active < FROZEN_EPS and not local_motion else 0
-        previous, self.prev_small = self.prev_small, small
-        skey = _screen_key(small)
-
-        refused = _refusal(getattr(obs, 'last_action', None))
-        submitted = self.run_entry if self.run_entry is not ran else None
-        if submitted and submitted['tool'] == 'sequence':
-            if submitted['ack'] == 'refused':
+        if started and started['tool'] == 'sequence':
+            if started['ack'] == 'refused':
                 self.seq_refusals += 1
                 if self.seq_refusals >= 3:
                     self.use_sequence = False
-            elif submitted['ack'] == 'accepted':
+            elif started['ack'] == 'accepted':
                 self.seq_refusals = 0
 
-        self._update_crop(frame, W, H, crop)
-        self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
-                          submitted['cmd'] if submitted else None,history_preview if predicted_box==self.fbox else None)
-        boundary = self._live_change(previous, small, delta, el, refused)
-        self.play.actor_window(ran, started, obs, boundary, self.fbox)
-        if (boundary is None or boundary) and self.ctl:
-            self.ctl.effect = None
-            self.ctl.response_note = ''
-            self.macro_note = ''
-        if boundary is None:
-            self.mode = 'scene-check'
-            if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
-                return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
-            return Action('skip'), 0.0
-        if boundary:
-            delta = max(delta, BIG_CHANGE + 1e-6)
-            self.coach_reply_can_act = False
-            if self.frames and self.steps > 2:
-                self.big_before = (self.frames[-1][0], self.frames[-1][1], el)
-        self.frames.append((el, obs.image))
-        if not boundary and delta > BIG_CHANGE:
-            delta = 0.0
-        held = ran['cmd'] if ran is not None and el - ran['t'] < 2.0 else None
-        self._observe_controller(frame, el, held, delta > BIG_CHANGE, reduced if predicted_box==self.fbox else None)
-        self.steps += 1
+        return ran, started
 
-        if not MANAGER.ready():
-            self.mode = 'no-model'
-            ops = parse_program(UNSTICK[self.unstick_i % len(UNSTICK)])
-            self.unstick_i += 1
-            return self._send(ops, W, H, el, None), 1.0
+    def _consume_plan(self, el):
+        if not self.pending_plan or not self.pending_plan[0].done():
+            return
+        fut, fut_epoch = self.pending_plan
+        try:
+            advice = fut.result()
+        except Exception as e:
+            print('coach error:', repr(e)[:200])
+            advice = ''
+        self.pending_plan = None
+        if fut_epoch == self.game_epoch and advice and (not self.coach_reply_can_act or
+                self.plan_t is None or el - self.plan_t > self.convo.lifetime
+                or (self.convo.deadline is not None and time.monotonic() >= self.convo.deadline)):
+            self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
+        elif fut_epoch == self.game_epoch and advice:
+            if self.convo.deep and self.turn_hold:
+                self.turn_t = el
+            self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
+            if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
+                self.ctl.feedback_from = (el, self.ctl.n)
 
-        if self.turn_hold or (self.ctl and self.ctl.on):
-            self.frozen = 0
-        since = None if self.plan_t is None else el - self.plan_t
-        need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
-                                               else T('PLAN_EVERY_S'))
-                     or (self.frozen >= 3 and since >= T('PLAN_MIN_GAP_S'))
-                     or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
-                     or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
-
-        if self.pending_plan is not None:
-            fut, fut_epoch = self.pending_plan
-            if fut.done():
-                try:
-                    advice = fut.result()
-                except Exception as e:
-                    print('coach error:', repr(e)[:200])
-                    advice = ''
-                self.pending_plan = None
-                if fut_epoch == self.game_epoch and advice and (not self.coach_reply_can_act or
-                        self.plan_t is None or el - self.plan_t > self.convo.lifetime
-                        or (self.convo.deadline is not None and time.monotonic() >= self.convo.deadline)):
-                    self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
-                elif fut_epoch == self.game_epoch and advice:
-                    if self.convo.deep and self.turn_hold:
-                        self.turn_t = el
-                    self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
-                    if self.coach_reply_can_act and self.ctl is not None and self.ctl.on:
-                        self.ctl.feedback_from = (el, self.ctl.n)
-        if self.search_plan is not None:
-            fast = self.search_plan.policy and self.search_plan.entry
-            if fast and (self.search_plan.entry['change'] is None or
-                         getattr(obs,'program_left_s',0) or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons'))) and el < self.turn_t + TURN_SETTLE_MAX_S:
-                self.mode = 'turn-wait'
-                return Action('skip'), 0.0
-            early_grid = None
-            if not fast and self.turn_until is not None and (el < self.turn_until or
-                    (self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S)):
-                early_grid = self._early_grid(frame, el, obs, receipt)
-                if early_grid is None:
+    def _turn_step(self, obs, frame, el, receipt, active, refused, W, H, skey):
+        waiting_search = (self.pending_plan and self.convo.deep and self.coach_reply_can_act
+                          and el-self.plan_t <= self.convo.lifetime
+                          and time.monotonic() < self.convo.deadline)
+        if not waiting_search and el - self.turn_t > COACH_STALE_S + 15.0:
+            self.turn_before = self.turn_window = None
+            if self.turn_ops:
+                self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
+            self.turn_hold, self.turn_ops = False, None
+        elif self.turn_ops:
+            first = self.turn_until is None
+            reason = ''
+            if not first and self.search_plan is None:
+                held = getattr(obs, 'held', None) or {}
+                if refused or receipt.get('dropped') or receipt.get('ok') is False:
+                    reason = 'previous input refused or dropped'
+                elif (held.get('keys') or held.get('buttons') or getattr(obs, 'program_left_s', 0)
+                      or el < self.turn_until - TURN_SETTLE_S or receipt.get('run_frame') == getattr(obs, 'frame', -1)):
                     self.mode = 'turn-wait'
                     return Action('skip'), 0.0
-            if self._check_search(frame, el, obs, receipt, tick_deadline, early_grid):
-                self.mode = 'turn-wait'
-                return Action('skip'), 0.0
-        if self.turn_hold and not (self.ctl is not None and self.ctl.on):
-            need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
-                         and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
-        if self.ctl is not None and self.ctl.on:
-            observed_from, calls_at_reply = self.ctl.feedback_from
-            if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
-                need_plan = False
-            if self.ctl.blind() and not self.ctl.blind(31):
-                need_plan = True
-        if need_plan or self.ctl_handoff:
-            self._request_coach(info, el, refused, frame)
-
-        if self.ctl is not None and self.ctl.on:
-            calls = self.ctl.n
-            res = self._ctl_step(frame, el, delta, refused, W, H, skey)
-            if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
-                c = self.ctl
-                c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
-            if res is not None:
-                return res
-            self._request_coach(info, el, refused, frame)
-
-        if self.turn_hold and not (self.ctl is not None and self.ctl.on):
-            waiting_search = (self.pending_plan and self.convo.deep and self.coach_reply_can_act
-                              and el-self.plan_t <= self.convo.lifetime
-                              and time.monotonic() < self.convo.deadline)
-            if not waiting_search and el - self.turn_t > COACH_STALE_S + 15.0:
-                self.turn_before = self.turn_window = None
-                if self.turn_ops:
-                    self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
-                self.turn_hold, self.turn_ops = False, None
-            elif self.turn_ops:
-                first = self.turn_until is None
-                reason = ''
-                if not first and self.search_plan is None:
-                    held = getattr(obs, 'held', None) or {}
-                    if refused or receipt.get('dropped') or receipt.get('ok') is False:
-                        reason = 'previous input refused or dropped'
-                    elif (held.get('keys') or held.get('buttons') or getattr(obs, 'program_left_s', 0)
-                          or el < self.turn_until - TURN_SETTLE_S or receipt.get('run_frame') == getattr(obs, 'frame', -1)):
-                        self.mode = 'turn-wait'
-                        return Action('skip'), 0.0
-                    elif self.box != self.plan_box:
-                        reason = 'viewport changed'
-                    elif self.turn_reference and self.turn_ops[0]['op'] in ('click', 'clicks', 'drag'):
-                        data, crop = self.turn_reference
-                        before = Image.open(io.BytesIO(data)).convert('RGB')
-                        if _target_vacated(before.crop(crop) if crop else before,
-                                           frame.crop(self.fbox) if self.fbox else frame, self.turn_ops[0]['xy']):
-                            if self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S:
-                                self.mode = 'turn-wait'
-                                return Action('skip'), 0.0
-                            reason = 'next target appears to have disappeared'
-                if self.search_plan is not None:
-                    ops, rest = self.turn_ops[:1], self.turn_ops[1:] or None
-                else:
-                    ops, rest = _turn_batch(self.turn_ops, self.table, self.use_sequence)
-                if reason or not ops:
-                    self.unsent = 'Not sent (' + (reason or 'SDK limit') + '): ' + fmt_program(self.turn_ops)
-                    self.turn_ops, self.turn_until = None, el
-                    self.mode = 'turn-wait'
-                    return Action('skip'), 0.0
-                self.turn_ops = rest
-                self.mode = 'turn'
-                self.turn_moves += 1
-                if first:
-                    self.turn_before = self.frames[-1]
-                self.turn_still = 0
-                act = self._send(ops, W, H, el, skey)
-                if self.search_plan is not None:
-                    if act.tool=='skip' or self.next_entry is None:
-                        if not self.search_plan.policy: self.search_report.append(self.search_plan.progress())
-                        self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
-                        self.search_plan = self.turn_ops = None
-                    else:
-                        self.search_plan.sent += 1
-                        self.search_plan.entry = self.next_entry
-                        if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
-                            self.search_plan.previous = obs.image
-                    self.turn_t = el
-                self.turn_until = (el if self.search_plan and self.search_plan.policy else
-                                   el + self.lat_est + self.last_prog_s + TURN_SETTLE_S)
-                return act, 0.0
+                elif self.box != self.plan_box:
+                    reason = 'viewport changed'
+                elif self.turn_reference and self.turn_ops[0]['op'] in ('click', 'clicks', 'drag'):
+                    data, crop = self.turn_reference
+                    before = Image.open(io.BytesIO(data)).convert('RGB')
+                    if _target_vacated(before.crop(crop) if crop else before,
+                                       frame.crop(self.fbox) if self.fbox else frame, self.turn_ops[0]['xy']):
+                        if self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S:
+                            self.mode = 'turn-wait'
+                            return Action('skip'), 0.0
+                        reason = 'next target appears to have disappeared'
+            if self.search_plan is not None:
+                ops, rest = self.turn_ops[:1], self.turn_ops[1:] or None
             else:
-                if self.turn_until is not None and el >= self.turn_until + TURN_QUIET_S:
-                    self.turn_live = max(self.turn_live, active)
+                ops, rest = _turn_batch(self.turn_ops, self.table, self.use_sequence)
+            if reason or not ops:
+                self.unsent = 'Not sent (' + (reason or 'SDK limit') + '): ' + fmt_program(self.turn_ops)
+                self.turn_ops, self.turn_until = None, el
                 self.mode = 'turn-wait'
                 return Action('skip'), 0.0
-
-        if (self.pending_plan and self.convo.repeat_allowed
-                and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
-                and el-self.plan_t < COACH_STALE_S):
+            self.turn_ops = rest
+            self.mode = 'turn'
+            self.turn_moves += 1
+            if first:
+                self.turn_before = self.frames[-1]
+            self.turn_still = 0
+            act = self._send(ops, W, H, el, skey)
+            if self.search_plan is not None:
+                if act.tool=='skip' or self.next_entry is None:
+                    if not self.search_plan.policy: self.search_report.append(self.search_plan.progress())
+                    self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
+                    self.search_plan = self.turn_ops = None
+                else:
+                    self.search_plan.sent += 1
+                    self.search_plan.entry = self.next_entry
+                    if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
+                        self.search_plan.previous = obs.image
+                self.turn_t = el
+            self.turn_until = (el if self.search_plan and self.search_plan.policy else
+                               el + self.lat_est + self.last_prog_s + TURN_SETTLE_S)
+            return act, 0.0
+        else:
+            if self.turn_until is not None and el >= self.turn_until + TURN_QUIET_S:
+                self.turn_live = max(self.turn_live, active)
             self.mode = 'turn-wait'
             return Action('skip'), 0.0
 
-        if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
-                and delta <= BIG_CHANGE and not refused):
-            self.mode = 'commit'
-            return Action('skip'), 0.0
-
+    def _actor_step(self, obs, info, frame, el, refused, W, H, skey):
         self.frozen = self.frozen + 1 if self.win_active < FROZEN_EPS else 0
         self.win_active = 0.0
 
