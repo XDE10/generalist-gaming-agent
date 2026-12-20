@@ -319,6 +319,7 @@ if 'sense' in payload:
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
     ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
+    ns['s'].prev_img, ns['s'].dt = state.prev, meta['dt']
     ns['np'] = api['numpy'] = _vision_np()
     api['sdk'] = SimpleNamespace(s=ns['s'])
     ns['find'] = state.find
@@ -849,6 +850,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             player = snap.me() if snap else None
             data['sense'] = dict(api=_compute.sense_api,packages=os.path.dirname(os.path.dirname(_np.__file__)),
                                  shape=view.shape, mask=mask is not None, prev=prior is not None,
+                                 dt=snap.dt if prior is not None else 0.,
                                  time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
                                  player=[getattr(player,k) for k in Blob.__slots__] if player else None,
                                  tracks=getattr(snap,'tracks',()))
@@ -1853,6 +1855,7 @@ class CtlTracker:
 
     def reset(self):
         self.view = self.prev = None
+        self.dt = 0.
         self.changed_t = None
         self.tracks = []
         self.t = 0.0
@@ -1878,7 +1881,8 @@ class CtlTracker:
         if self.view is not None and view.shape != self.view.shape:
             self.reset()
         static = self.static_mask()
-        self.prev, self.view, self.t = self.view, view, float(t)
+        self.dt = float(t)-self.t if self.view is not None and t>self.t and not scene_change else 0.
+        self.prev, self.view, self.t = self.view if self.dt else None, view, float(t)
         if self.changed_t is None:
             self.changed_t = _np.full(view.shape[:2], self.t, _np.float32)
         elif self.prev is not None:
@@ -2222,6 +2226,7 @@ class CtlState:
         self.seen = {}                                # query -> blobs it found in this call (trace)
         self.samples, self.chosen = [], set()
         self._tracker = tracker if tracker is not None and tracker.view is cur else None
+        self.dt = getattr(self._tracker, 'dt', 0.)
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)   # camera moved
@@ -2238,6 +2243,8 @@ class CtlState:
             p = self._prev if self._tracker is None else getattr(self._tracker,'prev',None)
             self._cache['prev'] = _readonly(_rgb_plane(p,self._tracker)) if p is not None and p.shape==self._cur.shape else None
         return self._cache['prev']
+
+    prev_img = prev
 
     def blobs(self, mask, min_n=1):
         mask = _np.asarray(mask, dtype=bool)
@@ -2526,7 +2533,7 @@ class _TrialView:
     """A tracker observation, never the mutable live tracker."""
     def __init__(self, tr, t):
         import copy
-        self.t, self.view, self.prev = t, tr.view, tr.prev
+        self.t, self.view, self.prev, self.dt = t, tr.view, tr.prev, tr.dt
         self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
         self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view or p[0] is tr.prev)
         # Freeze just the current candidates used by lead(), including ambiguous matches.
@@ -2559,6 +2566,9 @@ class Controller:
     def call(self, cur, prev, el, tracker=None):
         """(command line, '') or (None, failure). An empty command line means: keep the current input."""
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker)
+        if s._tracker is None and prev is not None:
+            s.dt = max(0., el - getattr(self, '_sample_time', el))
+        self._sample_time = el
         t0 = _time.perf_counter()
         why = ''
         try:
@@ -2777,12 +2787,15 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
 CTL_COACH = '''For real-time play use MODE: live even for menus and probes. The Actor follows PLAN. ACT: none or one click, tap or timed hold before control takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev (previous or None). Test your own masks in Python, reuse inside control. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
+Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev_img (alias s.prev), s.dt (actual game seconds between frames; None image and 0 across scene cuts). Match objects across frames. Check both velocity components (new_xy-old_xy)/s.dt against observations before predicting. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
 Python probe example (choose features from observations):
 a=s.img
 contrast=a.max(2)-a.min(2)
 parts=s.blobs(contrast > contrast.mean()+contrast.std())
-print([(b.x,b.y,b.n,b.fill) for b in parts[:5]])
+print([(b.x,b.y,b.n) for b in parts[:5]], s.dt)
+if s.dt:
+    old=s.prev_img
+    print(np.abs(a-old).mean())
 Reuse the computation inside def control(s) and return your action string.
 Check the actual result before revising.'''
 
@@ -4550,6 +4563,45 @@ class PlayHistory:
         self.returns = deque(maxlen=2)
         self.last_scan = -1.
         self.last_command = None
+        self.clip = None
+
+    def capture(self, boundary):
+        # A persistent change of a previously stable edge mark may be a HUD event.
+        # Never infer loss or inject a score. Keep the approach across slow replies.
+        if len(self.recent) < 6:
+            return
+        rows = list(self.recent)[-6:]
+        if boundary:
+            j, cue = 5, 'scene changed'
+        else:
+            def rim(m):
+                return np.concatenate((m[:4].reshape(-1,3), m[-4:].reshape(-1,3),
+                                       m[4:-4,:4].reshape(-1,3), m[4:-4,-4:].reshape(-1,3))).astype(np.int16)
+            a,b,c,d,e,f = (rim(row[1]) for row in rows)
+            steady = (np.abs(a-d)<10) & (np.abs(b-d)<10) & (np.abs(c-d)<10)
+            faded = steady & (d-e>65) & (np.abs(e-f)<10)
+            if not faded.any():
+                return
+            j, cue = 4, 'stable edge mark faded'
+        self.clip = (cue, [rows[j-k] for k in (4,2,1,0)],rows[j-3:j+1])
+
+    def review(self, since):
+        clip, self.clip = self.clip, None
+        if not clip or clip[1][-1][0] <= since:
+            return
+        cue, rows, inputs = clip
+        panel = Image.new('RGB',(960,600))
+        for i,(t,_,jpeg,_,box) in enumerate(rows):
+            im = Image.open(io.BytesIO(jpeg)).convert('RGB')
+            if box:
+                im = im.crop(box)
+            im.thumbnail((480,300))
+            panel.paste(im,((i%2)*480+(480-im.width)//2,(i//2)*300+(300-im.height)//2))
+        panel.info['event_label'] = 'Replay (past, row-major), then NOW'
+        times = ', '.join(f'{r[0]:.2f}' for r in rows)
+        cmds = ' | '.join(f'{t:.2f}s {data[2]}' for t,_,_,data,_ in inputs if data[2])
+        return panel, (f'Replay: {cue} (not proof of death). Times {times}s, top left to bottom right. '
+                       f'Inputs: {cmds or "none confirmed"}. If hit, check approach and revise your prediction. NOW follows.')
 
     def observe(self, t, frame, jpeg, box, held, receipt, command=None, preview=None):
         if self.recent and self.recent[-1][4] != box:
@@ -4557,7 +4609,7 @@ class PlayHistory:
             self.anchors.clear()
             self.jumps.clear()
             self.sampled, self.last_event = -1.0, None
-            self.saved_event = self.last_command = None
+            self.saved_event = self.last_command = self.clip = None
             self.returns.clear()
         # Keep full pictures only in the short observation ring. Store sparse
         # fingerprints for older layouts, including the beginning of the game.
@@ -4584,7 +4636,9 @@ class PlayHistory:
         if self.recent:
             delta = np.abs(small[3:-3,5:-5].astype(np.int16)-self.recent[-1][1][3:-3,5:-5])
             self.jumps.append(((delta[...,0]>32) | (delta[...,1]>32) | (delta[...,2]>32)).mean())
-        self.recent.append((t, small, jpeg, (down, ack), box))
+        issued = (f"{command[:55]} start f{receipt.get('run_frame','?')}" if command and status=='ok'
+                  else 'held '+','.join(map(str,down)) if down else '')
+        self.recent.append((t, small, jpeg, (down, ack, issued), box))
         if t-self.sampled >= 1:
             self.remember(t, small)
         # A long generation may outlive the frame ring. Archive one observed
@@ -4747,7 +4801,7 @@ class PlayHistory:
         before, transient, after, evidence = event
         lines = [f'New visual event at {transient[0]:.2f}s, NOW {now:.2f}s. {evidence}',
                  'SDK samples (keys/buttons down at that instant, not proof of cause):']
-        for t, _, _, (down, ack), _ in (before, transient, after):
+        for t, _, _, (down, ack, _), _ in (before, transient, after):
             lines.append(f'{t:.2f}s {ack} held={",".join(down) or "none"}')
         lines.append('Check if the attempt ended or restarted. Effects alone do not establish an end. '
                      'Treat every ended attempt as a failure for learning. Skip win/loss classification. '
@@ -5021,6 +5075,8 @@ class QwenAgent:
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
+        if not self.turn_hold:
+            self.play.capture(boundary)
         self.frames.append((el, obs.image))
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
@@ -5602,7 +5658,12 @@ class QwenAgent:
         if review:
             text.append(review)
         event = self.play.take_event(max(since, action) if action is not None else since, action)
-        if event:
+        replay = self.play.review(since) if not turns else None
+        if replay:
+            panel, note = replay
+            imgs = [(el, panel), imgs[-1]]
+            text.append(note)
+        elif event:
             before, transient, after, evidence = event
             imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB'), coach=True))
                     for r in (before, transient, after) if r[0] < el] + imgs[-1:]
@@ -5641,7 +5702,7 @@ class QwenAgent:
                         'Use the full NOW grid for all actions.')
             zoom.info['event_label'] = 'NOW detail, not action coordinates'
             imgs.append((el, zoom))
-        elif not self.turn_hold and self.ctl and self.ctl.inspection:
+        elif not replay and not self.turn_hold and self.ctl and self.ctl.inspection:
             note, pair = self.ctl.inspection
             self.ctl.inspection = None
             text[-1] = text[-1].replace("NOW (last)", "NOW")
@@ -6193,6 +6254,8 @@ class QwenAgent:
             frame, box, el, held, changed = self.ctl_deferred.popleft()
             try:
                 self.ctl_vnow = reduced.result() if reduced and not self.ctl_deferred else ctl_view(frame, box)
+                if changed:
+                    self.ctl_samples.clear()
                 self.ctl_samples.append((el, self.ctl_vnow))
                 self.ctl_track.sources.append((self.ctl_vnow, frame, box))
                 sources = self.ctl_track.sources
