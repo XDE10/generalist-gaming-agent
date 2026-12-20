@@ -4225,15 +4225,20 @@ JOURNAL_NOTE_MAX = 450     # characters per SCREEN / LEARNED / PLAN line in the 
 
 DIFF_EPS, DIFF_MIN_SHARE = 24, .0005
 
-def _trial_pairs(events):
-    # Prefer two short responses to different inputs. Coordinates alone do not
-    # make a new key combination. Do not choose a reset or interpolate frames.
+def _trial_pairs(events, plan=''):
+    # Match literal controls only to prioritize pictures, never to infer intent.
     if not events: return []
     def channel(cmd):
         return re.sub(r'\s+\d+', '', cmd)
+    def mentioned(op):
+        words = op.split()
+        if words and words[0]=='hold' and len(words) in (3,5) and words[-1].isdigit():
+            op = ' '.join(words[:-1])
+        return bool(plan and op and re.search(r'(?<!\w)'+re.escape(op)+r'(?!\w)', plan, re.I))
     def rank(event):
         a,b,cmd = event
-        return (';' in cmd, cmd.startswith('wait'), abs(round(b-a,3)-.4), -b)
+        return (not any(map(mentioned,cmd.split('; '))), ';' in cmd, not plan and cmd.startswith('wait'),
+                abs(round((b-a)*1000)-400), -b)
     first = min(events,key=rank)
     others = [e for e in events if channel(e[2])!=channel(first[2])]
     if not others:
@@ -4484,9 +4489,12 @@ class QwenAgent:
         if (self.play_mode=='live' and ran and ran.get('ack')=='accepted' and ran.get('start') is not None
                 and ran['t'] >= self.play_start and ran['tool'] != 'skip'
                 and (self.trial_after is None or ran.get('plan_id') == self.plan_id)
-                and ran['start']<obs.frame and diff is not None and not ran.get('observed')):
+                and ran['start']<obs.frame and diff is not None and not ran.get('observed')
+                and (started or 'trial_start' not in ran or not getattr(obs,'program_left_s',0)
+                     or (obs.frame-ran['start'])/20 >= ran['commit'])):
             ran['observed'] = True
-            changed = 100*np.count_nonzero(diff>.04)/diff.size
+            response = np.abs(small-ran['trial_start']) if 'trial_start' in ran else diff
+            changed = 100*np.count_nonzero(response>.04)/response.size
             cut = ' replaced' if ran.get('replaced') else ''
             span = (ran.get('pictured'), ran['cmd'], ran['t'], ran['source'])
             who = f"Actor P{ran['plan_id']}" if ran.get('plan_id') else ran['source']
@@ -4534,6 +4542,8 @@ class QwenAgent:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
         if started and started.get('start') == obs.frame:
             started['pictured'],started['view'] = el,self.fbox
+            if self.play_mode=='live' and started['source']=='Actor' and started['commit']:
+                started['trial_start'] = small
         self.frames.append((el, obs.image))
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
@@ -5993,7 +6003,7 @@ class QwenAgent:
                 if self.big_before and start<self.big_before[2]: continue
                 spans.append((start,t,cmd))
                 self.convo.events.append((line,history[start],history[t]))
-            sample = _trial_pairs(spans)
+            sample = _trial_pairs(spans, self.actor_plan.partition('\n')[0] if self.trial_after is not None else '')
             labels = {}
             for a,b,cmd in sample:
                 labels.setdefault(a,[]).append('before '+cmd)
