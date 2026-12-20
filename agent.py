@@ -2216,6 +2216,8 @@ class CtlState:
         py = int(min(h - 1, max(0, y * h / 1000.0)))
         return tuple(int(v) for v in self._cur[py, px])
 
+    rgb = pixel
+
 
 class _Budget(BaseException):
     pass
