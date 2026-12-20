@@ -4814,14 +4814,26 @@ class PlayHistory:
         self.returns = deque(maxlen=2)
         self.last_scan = -1.
         self.last_command = None
-        self.clip = None
+        self.clips = deque()
+        self.film = deque(maxlen=40)
+        self.last_cue = -1.
 
-    def capture(self, boundary):
+    def capture(self, boundary, frames=(), onset=None):
+        now, _, jpg, _, box = self.recent[-1]
+        for item in frames:
+            if isinstance(item,(tuple,list)) and len(item)==2 and isinstance(item[0],(int,float)):
+                ts, data = item
+                if isinstance(data,bytes) and ts <= now and (not self.film or ts > self.film[-1][0]):
+                    self.film.append((ts,data))
+        if not self.film or self.film[-1][0] < now:
+            self.film.append((now,jpg))
         # A persistent change of a previously stable edge mark may be a HUD event.
         # Never infer loss or inject a score. Keep the approach across slow replies.
-        if len(self.recent) < 6:
+        if len(self.recent) < 6 or boundary is None:
             return
-        rows = list(self.recent)[-6:]
+        rows = [r for r in self.recent if onset is None or r[0]<=onset][-6:]
+        if len(rows)<6:
+            return
         if boundary:
             j, cue = 5, 'scene changed'
         else:
@@ -4834,25 +4846,38 @@ class PlayHistory:
             if not faded.any():
                 return
             j, cue = 4, 'stable edge mark faded'
-        self.clip = (cue, [rows[j-k] for k in (4,2,1,0)],rows[j-3:j+1])
-
-    def review(self, since):
-        clip, self.clip = self.clip, None
-        if not clip or clip[1][-1][0] <= since:
+        at = rows[j][0]
+        if at <= self.last_cue:
             return
-        cue, rows, inputs = clip
-        panel = Image.new('RGB',(960,600))
-        for i,(t,_,jpeg,_,box) in enumerate(rows):
-            im = Image.open(io.BytesIO(jpeg)).convert('RGB')
-            if box:
-                im = im.crop(box)
-            im.thumbnail((480,300))
-            panel.paste(im,((i%2)*480+(480-im.width)//2,(i//2)*300+(300-im.height)//2))
-        panel.info['event_label'] = 'Replay (past, row-major), then NOW'
-        times = ', '.join(f'{r[0]:.2f}' for r in rows)
-        cmds = ' | '.join(f'{t:.2f}s {data[2]}' for t,_,_,data,_ in inputs if data[2])
-        return panel, (f'Replay: {cue} (not proof of death). Times {times}s, top left to bottom right. '
-                       f'Inputs: {cmds or "none confirmed"}. If hit, check approach and revise your prediction. NOW follows.')
+        self.last_cue = at
+        # The change can occur between decisions. Retain the actual SDK subframes.
+        past = [(ts,data) for ts,data in self.film if ts<=at]
+        if not past:
+            return
+        seq = past[-5:]
+        if len(past)>5:
+            seq.insert(0,min(past[:-5],key=lambda x:abs(x[0]-(at-.6))))
+        inputs = ' | '.join(f'{t:.2f}s {data[2]}' for t,_,_,data,_ in rows[j-4:j] if data[2])
+        self.clips.append((cue,seq,box,inputs))
+
+    def review(self):
+        panels, notes = [], []
+        for _ in range(min(2,len(self.clips))):
+            cue, seq, box, inputs = self.clips.popleft()
+            panel = Image.new('RGB',(1152,480))
+            for i,(ts,jpeg) in enumerate(seq):
+                im = Image.open(io.BytesIO(jpeg))
+                if box:
+                    im = im.crop(box)
+                im.thumbnail((384,240))
+                panel.paste(im,((i%3)*384+(384-im.width)//2,(i//3)*240+(240-im.height)//2))
+            times = ', '.join(f'{ts:.2f}' for ts,_ in seq)
+            panel.info['event_label'] = f'Past replay ending {seq[-1][0]:.2f}s, row-major'
+            panels.append(panel)
+            notes.append(f'Replay: {cue}, frames {times}s. Earlier inputs: {inputs or "none confirmed"}.')
+        if panels:
+            notes.append('Not proof of damage. Before revising, trace what approached or hit what, which input preceded it, and how to test avoidance. Say if unclear. NOW last.')
+            return panels, ' '.join(notes)
 
     def observe(self, t, frame, jpeg, box, held, receipt, command=None, preview=None):
         if self.recent and self.recent[-1][4] != box:
@@ -4860,7 +4885,8 @@ class PlayHistory:
             self.anchors.clear()
             self.jumps.clear()
             self.sampled, self.last_event = -1.0, None
-            self.saved_event = self.last_command = self.clip = None
+            self.saved_event = self.last_command = None
+            self.film.clear()
             self.returns.clear()
         # Keep full pictures only in the short observation ring. Store sparse
         # fingerprints for older layouts, including the beginning of the game.
@@ -4887,7 +4913,7 @@ class PlayHistory:
         if self.recent:
             delta = np.abs(small[3:-3,5:-5].astype(np.int16)-self.recent[-1][1][3:-3,5:-5])
             self.jumps.append(((delta[...,0]>32) | (delta[...,1]>32) | (delta[...,2]>32)).mean())
-        issued = (f"{command[:55]} start f{receipt.get('run_frame','?')}" if command and status=='ok'
+        issued = (f"{command[:96]} start f{receipt.get('frame','?')}" + (' replaced prior' if receipt.get('replaced') else '') if command and status=='ok' and receipt.get('frame') is not None
                   else 'held '+','.join(map(str,down)) if down else '')
         self.recent.append((t, small, jpeg, (down, ack, issued), box))
         if t-self.sampled >= 1:
@@ -5309,9 +5335,15 @@ class QwenAgent:
                 self.seq_refusals = 0
 
         self._update_crop(frame, W, H, crop)
+        source = submitted and submitted.get('source')
+        if submitted and submitted.get('owner'):
+            source = f"controller@{submitted['owner'][1]:.1f}s"
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
-                          submitted['cmd'] if submitted else None,history_preview if predicted_box==self.fbox else None)
+                          f"{source} {submitted['cmd']}" if submitted and submitted['tool']!='skip' else None,history_preview if predicted_box==self.fbox else None)
+        onset = self.live_boundary[1] if self.live_boundary else None
         boundary = self._live_change(previous, small, delta, el, refused)
+        if not self.turn_hold:
+            self.play.capture(boundary, recent, onset if boundary else None)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
             self.ctl.response_note = ''
@@ -5326,8 +5358,6 @@ class QwenAgent:
             self.coach_reply_can_act = False
             if self.frames and self.steps > 2:
                 self.big_before = (self.frames[-1][0], self.frames[-1][1], el)   # the screen just before a scene change
-        if not self.turn_hold:
-            self.play.capture(boundary)
         self.frames.append((el, obs.image))
         if not boundary and delta > BIG_CHANGE:
             delta = 0.0  # returned to the pre-flash view
@@ -5911,10 +5941,10 @@ class QwenAgent:
         if review:
             text.append(review)
         event = self.play.take_event(max(since, action) if action is not None else since, action)
-        replay = self.play.review(since) if not turns else None
+        replay = self.play.review() if not turns else None
         if replay:
-            panel, note = replay
-            imgs = [(el, panel), imgs[-1]]
+            panels, note = replay
+            imgs = [(el, panel) for panel in panels] + imgs[-1:]
             text.append(note)
         elif event:
             before, transient, after, evidence = event
