@@ -3134,6 +3134,9 @@ def parse_program(text):
                             buttons.append('right')
                         else:
                             nk = norm_key(k)
+                            if not nk and re.fullmatch(r'[ad][ws]|[ws][ad]',lk):
+                                keys.extend(ch for ch in lk if ch not in keys)
+                                continue
                             if not nk:
                                 raise ValueError('invalid key in chord')
                             if nk not in keys:
