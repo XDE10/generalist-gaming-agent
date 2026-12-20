@@ -2665,8 +2665,11 @@ class Controller:
         self.n += 1
         if not why and dt > CTL_SLOW_S:
             why = f'call took {dt * 1000:.0f} ms'
-        if not why and out is not None and not isinstance(out, str):
-            why = f'returned {type(out).__name__}, not a command line'
+        if not why and out is not None:
+            try:
+                out = _action_text(out)
+            except (KeyError,TypeError,ValueError,RecursionError) as exc:
+                why = 'invalid controller output: '+str(exc)[:120]
         self.caught = getattr(s, "_caught", "") if not why else ""
         self.last_seen = s.seen
         self.samples = s.samples
@@ -2677,9 +2680,16 @@ class Controller:
             self.trace.append(('(error)', {q: len(b) for q, b in s.seen.items()}))
             return None, why
         out = (out or '').strip()
-        line = out.splitlines()[0].strip() if out else ''
-        if not line or line.upper().startswith('DONE') or parse_program(line):
+        line = out
+        issues=[]
+        if not line or line.upper().startswith('DONE') or parse_program(line,issues):
             self.errors = 0
+        elif issues:
+            self.errors += 1
+            self.err = issues[0]
+            return None, self.err
+        if issues:
+            self.err = issues[0]
         self.trace.append((line, {q: len(b) for q, b in s.seen.items()}))
         return line, ''
 
@@ -3047,124 +3057,281 @@ def _pick_line(text):
     return _command_line(text.splitlines()[0]) if text.strip() else ''
 
 
-def parse_program(text):
+def _action_text(obj, depth=0):
+    """Normalize structured replies to the same language used by the Actor and ACT."""
+    if depth > 5:
+        raise ValueError('nested action list')
+    if isinstance(obj, str):
+        return obj.strip()
+    if isinstance(obj, (list,tuple)):
+        if obj and isinstance(obj[0],str) and obj[0].lower() in _VERBS and all(isinstance(v,(str,int,float)) for v in obj[1:]) and len(obj)>1 and not any(isinstance(v,str) and v.split(' ')[0].lower() in _VERBS for v in obj[1:]):
+            return ' '.join(map(str,obj))
+        return '; '.join(_action_text(x, depth+1) for x in obj)
+    if not isinstance(obj,dict):
+        raise ValueError('expected an action string, dict or list')
+    d = {str(k).lower():v for k,v in obj.items()}
+    op = str(d.get('op') or d.get('action') or d.get('tool') or d.get('type') or '').lower()
+    if not op and len(d)==1:
+        k,v = next(iter(d.items()))
+        if k in ('actions','steps','sequence','cmd','command'):
+            return _action_text(v,depth+1)
+        if k in _VERBS:
+            if isinstance(v,dict):
+                return _action_text(dict(v,op=k),depth+1)
+            return k+' '+(' '.join(map(str,v)) if isinstance(v,(tuple,list)) else str(v))
+    if 'params' in d and isinstance(d['params'],dict):
+        d.update(d['params'])
+    if op=='sequence':
+        return _action_text(d['steps'],depth+1)
+    op = {'press_key':'tap','hold_keys':'hold','mouse_move':'move','mouse_click':'click'}.get(op,op)
+    if 'mouse' in d:
+        if isinstance(d['mouse'],(list,tuple,dict)):
+            d.setdefault('xy',d['mouse'])
+        if d['mouse']:
+            d.setdefault('button','left' if not isinstance(d['mouse'],str) else d['mouse'])
+    if not op and ('keys' in d or 'buttons' in d or 'button' in d):
+        op='hold'
+    if op not in _VERBS:
+        raise ValueError('unknown action '+repr(op))
+    if op in ('tap','press','key') and ('x' in d or 'xy' in d) and not ('key' in d or 'keys' in d):
+        op='click'
+    xy=d.get('xy',d.get('from',d.get('pos')))
+    if xy is None and any(k in d for k in ('x','x1','y','y1')):
+        xy=(d.get('x',d.get('x1')), d.get('y',d.get('y1')))
+    def point(v):
+        if isinstance(v,dict):
+            v=(v['x'],v['y'])
+        if not isinstance(v,(list,tuple)) or len(v)!=2 or not all(_NUM.fullmatch(str(k)) for k in v):
+            raise ValueError('expected x,y in 0..999')
+        return list(map(str,v))
+    args=[]
+    ms=d.get('duration_ms',d.get('ms',d.get('duration')))
+    if op in ('hold','keys','tap','press','key'):
+        def many(v):
+            return list(v) if isinstance(v,(tuple,list)) else [v] if v is not None else []
+        chord=list(map(str,many(d.get('keys',d.get('key')))))
+        buttons=many(d.get('buttons',d.get('button')))
+        for b in buttons:
+            name=str(b).lower()
+            if name not in _LMB | _RMB | {'left','right'}:
+                raise ValueError('unknown mouse button '+name)
+            chord.append('RMB' if name in _RMB or name=='right' else 'Mouse')
+        if not chord:
+            if xy is not None and not buttons:
+                op='move'
+            elif ms is not None:
+                op='wait'
+            else:
+                raise ValueError('missing keys or buttons')
+        else:
+            args.append('+'.join(chord))
+    if op=='click':
+        button=str(d.get('button',d.get('b','left'))).lower()
+        if button in _RMB or button=='right':
+            op='rclick'
+        elif button!='left' and button not in _LMB:
+            raise ValueError('unknown click button '+button)
+    if xy is not None:
+        args.extend(point(xy))
+    if op in ('drag','swipe'):
+        args.extend(point(d.get('xy2',d.get('to',(d.get('x2'),d.get('y2'))))))
+    if op in ('scroll','wheel'):
+        args.append(str(d['dy']))
+    if op in ('tap','key','press','clicks','click') and ('count' in d or 'n' in d):
+        if op=='click': op='clicks'
+        args.append(str(d.get('count',d.get('n'))))
+    if op=='type':
+        args.append(str(d['text']))
+    if ms is not None:
+        if op not in ('wait','idle','sleep','move','aim','hover','hold','keys','drag','swipe'):
+            raise ValueError('duration requires a timed command')
+        args.append(str(ms))
+    return ' '.join([op]+args)
+
+
+def parse_program(text, issues=None):
+    def problem(reason):
+        if issues is not None:
+            issues.append(reason[:175])
+    try:
+        if isinstance(text,str):
+            raw=text.strip()
+            if raw.startswith(('{','[')):
+                try:
+                    text=json.loads(raw)
+                except ValueError:
+                    text=_ast.literal_eval(raw)
+        line=_action_text(text)
+    except (KeyError,ValueError,TypeError,SyntaxError,RecursionError) as exc:
+        problem('Invalid action: '+str(exc))
+        return []
+    lines=[_command_line(r) for r in line.splitlines() if r.strip()]
+    if len(lines)>1 and all(re.split(r'[ (:]',r,1)[0].lower() in _VERBS for r in lines):
+        line='; '.join(lines)
+    else:
+        line=_pick_line(line)
+    if line.startswith(('{','[')) and isinstance(text,str) and line!=text.strip():
+        return parse_program(line,issues)
     ops = []
     line = _LITERAL_TAP.sub(
         lambda m: m[1] + m[2] + f'ascii{ord(next(c for c in m.groups()[2:] if c is not None)):02x}',
-        _pick_line(text),
+        line,
     )
     for part in re.split(r'[;|]', line):
-        keyboard = re.match(r'^\s*(?:tap|press|key|hold|keys)\b', part, re.I)
-        # In keyboard commands, a bare "=" (including in a chord) is a key.
-        separators = r'[,()]|(?<=\w)=|=(?=\w)' if keyboard else r'[,()=]'
-        toks = re.sub(separators, ' ', part).split()
-        if not toks:
+        part=part.strip()
+        part=re.sub(r'^taps\b','tap',part,flags=re.I)
+        if len(part)==1 and part.isascii() and part.isprintable() and (';' in line or '|' in line):
+            part=f'tap ascii{ord(part):02x}'
+        if part.lower()=='stop' and (';' in line or '|' in line):
+            problem('Ambiguous stop omitted; use wait 0 to release or DONE to hand back.')
             continue
-        verb = toks[0].lower().rstrip(':')
-        args = toks[1:]
-        if (verb in ('hold','keys') and len(args)>=3 and _NUM.fullmatch(args[1])
-                and any(k.lower() in _LMB | _RMB for k in args[0].split('+'))):
-            y, plus, extra = args[2].partition('+')
-            if plus and _NUM.fullmatch(y) and all(norm_key(k) for k in extra.split('+')):
-                args[0] += '+'+extra
-                args[2] = y
-        if keyboard:
-            # A chord is one token. Only immediately following numbers are parameters.
-            if not args:
-                continue
-            if (args[0].lower() == 'a' and len(args) > 1 and not _NUM.match(args[1])
-                    and args[1].lower() != 'to'):
-                continue  # "press a button" does not name the A key
-            for i in range(1, len(args)):
-                if not _NUM.match(args[i]):
-                    args = args[:i]
-                    break
-        if verb in ('hold', 'keys') and args[0] in '0123456789' and len(args[0]) == 1:
-            args[0] = f'ascii{ord(args[0]):02x}'
-        nums = [float(a) for a in args if _NUM.match(a)]
-        words = [a for a in args if not _NUM.match(a)]
-        xy = lambda i=0: (_clamp(int(nums[i]), 0, 999), _clamp(int(nums[i + 1]), 0, 999))
+        if not part:
+            continue
+        if not re.match(r'type\b',part,re.I):
+            part=re.sub(r'^(\w+)\((.*)\)$',r'\1 \2',part)
+            part=re.sub(r'(?i)^(hold|keys|tap|press)\s+\[([^]]+)\]',lambda m:m[1]+' '+'+'.join(
+                k.strip(" '\"") for k in m[2].split(',')),part)
+            part=re.sub(r'\s*\+\s*','+',part) if re.search(r'\w\s*\+\s*\w',part) else part
+            part=re.sub(r'(?i)(?<!\w)(\d+(?:\.\d+)?)\s*(ms|msec|seconds?|secs?|s)\b$',
+                        lambda m:str(round(float(m[1])*(1 if m[2].lower().startswith('m') else 1000))),part)
+            part=re.sub(r'(?i)\b(?:duration_ms|duration|ms|key|keys|button|x[12]?|y[12]?)\s*=\s*','',part)
         try:
-            if verb in ('click', 'lclick') and len(nums) >= 2:
-                ops.append({'op': 'click', 'xy': xy(), 'b': 'left'})
-            elif verb in ('rclick', 'rightclick') and len(nums) >= 2:
-                ops.append({'op': 'click', 'xy': xy(), 'b': 'right'})
-            elif verb in ('dblclick', 'doubleclick') and len(nums) >= 2:
-                ops.append({'op': 'clicks', 'xy': xy(), 'n': 2})
-            elif verb == 'clicks' and len(nums) >= 2:
-                n = int(nums[2]) if len(nums) >= 3 else 10
-                ops.append({'op': 'clicks', 'xy': xy(), 'n': _clamp(n, 1, 40)})
-            elif verb in ('move', 'hover', 'aim') and len(nums) >= 2:
-                ms = int(nums[2]) if len(nums) >= 3 else 0
-                ops.append({'op': 'move', 'xy': xy(), 'ms': _clamp(ms, 0, 3000)})
-            elif verb in ('drag', 'swipe') and len(nums) >= 4:
-                ops.append({'op': 'drag', 'xy': xy(0), 'xy2': xy(2)})
-            elif verb in ('scroll', 'wheel') and len(nums) >= 3:
-                dy = int(_clamp(int(nums[2]), -2000, 2000))
-                if dy != 0:
-                    ops.append({'op': 'scroll', 'xy': xy(0), 'dy': dy})
-            elif verb in ('tap', 'press', 'key'):
-                if args and len(args[0]) == 1 and args[0] in '0123456789':
-                    keys = [args[0]]
-                    counts = nums[1:]
-                else:
-                    keys = [norm_key(k) for w in words for k in w.split('+')]
-                    if not all(keys):
-                        continue
-                    counts = nums
-                if len(keys) == 1:
-                    n = _clamp(int(counts[0]), 1, 20) if counts else 1
-                    ops.append({'op': 'tap', 'key': keys[0], 'n': n})
-                elif keys:
-                    ops.append({'op': 'hold', 'keys': keys, 'buttons': [], 'xy': None, 'ms': 120})
-            elif verb in ('hold', 'keys') or (verb not in _VERBS and norm_key(toks[0]) and len(toks[0]) > 1):
-                if verb not in ('hold', 'keys'):
-                    if words:
-                        continue  # bare key shorthand accepts numbers only
-                    words = [toks[0]]
-                keys, buttons = [], []
-                for w in words:
-                    if w.startswith('+') and w[1:].lower() in _LMB | _RMB and len(nums) >= 2:
-                        w = w[1:]  # Empty movement prefix, mouse button only.
-                    for k in w.split('+'):
-                        lk = k.lower().strip()
-                        if lk in _LMB:
-                            buttons.append('left')
-                        elif lk in _RMB:
-                            buttons.append('right')
-                        else:
-                            nk = norm_key(k)
-                            if not nk and re.fullmatch(r'[ad][ws]|[ws][ad]',lk):
-                                keys.extend(ch for ch in lk if ch not in keys)
-                                continue
-                            if not nk:
-                                raise ValueError('invalid key in chord')
-                            if nk not in keys:
-                                keys.append(nk)
-                pos, ms = None, None
-                if len(nums) >= 3:
-                    pos, ms = xy(), int(nums[2])
-                elif len(nums) == 2:
-                    pos = xy()
-                elif len(nums) == 1:
-                    ms = int(nums[0])
-                if keys or buttons:
-                    ops.append({'op': 'hold', 'keys': keys, 'buttons': sorted(set(buttons)), 'xy': pos,
-                                'ms': None if ms is None else _clamp(ms, 0, 3000)})
-            elif verb in ('wait', 'sleep', 'idle'):
-                ops.append({'op': 'wait', 'ms': _clamp(int(nums[0]) if nums else 300, 0, 3000)})
-            elif verb == 'clear':
-                ops.append({'op': 'clear'})
-            elif verb == 'type':
-                txt = part.split(None, 1)[1].strip().strip('"\'') if len(part.split(None, 1)) > 1 else ''
-                if txt:
-                    ops.append({'op': 'type', 'text': txt[:30]})
-            elif verb in ('skip', 'noop'):
-                ops.append({'op': 'wait', 'ms': 300})
-        except (ValueError, IndexError):
-            continue
-        if len(ops) >= 12:
+            parsed = _parse_op(part)
+        except (ValueError, OverflowError, IndexError):
+            parsed = []
+        if not parsed:
+            problem('Not sent at '+repr(part[:90])+'; check command, keys, x/y or duration. Remaining steps not sent.')
             break
+        ops.extend(parsed)
+    return ops
+
+
+def _parse_op(part):
+    ops = []
+    keyboard = re.match(r'^\s*(?:tap|press|key|hold|keys)\b', part, re.I)
+    # In keyboard commands, a bare "=" (including in a chord) is a key.
+    separators = r'[,()]|(?<=\w)=|=(?=\w)' if keyboard else r'[,()=]'
+    toks = re.sub(separators, ' ', part).split()
+    if not toks:
+        return []
+    verb = toks[0].lower().rstrip(':')
+    args = toks[1:]
+    if verb=='click' and args and args[-1].lower() in ('right','left','rmb','lmb'):
+        verb='rclick' if args.pop().lower() in ('right','rmb') else 'click'
+    if verb=='click' and args and args[0].lower() in ('right','left','rmb','lmb'):
+        verb='rclick' if args.pop(0).lower() in ('right','rmb') else 'click'
+    if (verb in ('hold','keys') and len(args)>=3 and _NUM.fullmatch(args[1])
+            and any(k.lower() in _LMB | _RMB for k in args[0].split('+'))):
+        y, plus, extra = args[2].partition('+')
+        if plus and _NUM.fullmatch(y) and all(norm_key(k) for k in extra.split('+')):
+            args[0] += '+'+extra
+            args[2] = y
+    if keyboard:
+        # Collect adjacent key names before reading coordinates or duration.
+        if not args:
+            return []
+        i=1
+        while i<len(args) and not _NUM.match(args[i]):
+            if not all(norm_key(k) or k.lower() in _LMB|_RMB for k in args[i].split('+')):
+                break
+            i+=1
+        args=['+'.join(args[:i])]+args[i:]
+        if any(not _NUM.match(k) for k in args[1:]):
+            return []
+        if verb in ('tap','key','press') and any(k.lower() in _LMB|_RMB for k in args[0].split('+')):
+            if len(args)==3 and args[0].lower() in _LMB|_RMB:
+                return [{'op':'click','xy':tuple(_clamp(int(float(k)),0,999) for k in args[1:]),'b':'right' if args[0].lower() in _RMB else 'left'}]
+            verb='hold'
+            if len(args) in (1,3): args.append('120')
+    if verb in ('hold', 'keys') and args[0] in '0123456789' and len(args[0]) == 1:
+        args[0] = f'ascii{ord(args[0]):02x}'
+    nums = [float(a) for a in args if _NUM.match(a)]
+    words = [a for a in args if not _NUM.match(a)]
+    if keyboard and ((verb in ('tap','press','key') and len(nums)>1 and words)
+                     or (verb in ('hold','keys') and len(nums)>3)):
+        return []
+    xy = lambda i=0: (_clamp(int(nums[i]), 0, 999), _clamp(int(nums[i + 1]), 0, 999))
+    try:
+        if verb in ('click', 'lclick') and len(nums) >= 2:
+            ops.append({'op': 'click', 'xy': xy(), 'b': 'left'})
+        elif verb in ('rclick', 'rightclick') and len(nums) >= 2:
+            ops.append({'op': 'click', 'xy': xy(), 'b': 'right'})
+        elif verb in ('dblclick', 'doubleclick') and len(nums) >= 2:
+            ops.append({'op': 'clicks', 'xy': xy(), 'n': 2})
+        elif verb == 'clicks' and len(nums) >= 2:
+            n = int(nums[2]) if len(nums) >= 3 else 10
+            ops.append({'op': 'clicks', 'xy': xy(), 'n': _clamp(n, 1, 40)})
+        elif verb in ('move', 'hover', 'aim') and len(nums) >= 2:
+            ms = int(nums[2]) if len(nums) >= 3 else 0
+            ops.append({'op': 'move', 'xy': xy(), 'ms': _clamp(ms, 0, 3000)})
+        elif verb in ('drag', 'swipe') and len(nums) >= 4:
+            op={'op':'drag','xy':xy(0),'xy2':xy(2)}
+            if len(nums)>4: op['ms']=_clamp(int(nums[4]),0,3000)
+            ops.append(op)
+        elif verb in ('scroll', 'wheel') and len(nums) >= 3:
+            dy = int(_clamp(int(nums[2]), -2000, 2000))
+            if dy != 0:
+                ops.append({'op': 'scroll', 'xy': xy(0), 'dy': dy})
+        elif verb in ('tap', 'press', 'key'):
+            if args and len(args[0]) == 1 and args[0] in '0123456789':
+                keys = [args[0]]
+                counts = nums[1:]
+            else:
+                keys = [norm_key(k) for w in words for k in w.split('+')]
+                if not all(keys):
+                    return []
+                counts = nums
+            if len(keys) == 1:
+                n = _clamp(int(counts[0]), 1, 20) if counts else 1
+                ops.append({'op': 'tap', 'key': keys[0], 'n': n})
+            elif keys:
+                ops.append({'op': 'hold', 'keys': keys, 'buttons': [], 'xy': None, 'ms': 120})
+        elif verb in ('hold', 'keys') or (verb not in _VERBS and norm_key(toks[0]) and len(toks[0]) > 1):
+            if verb not in ('hold', 'keys'):
+                if words:
+                    return []  # bare key shorthand accepts numbers only
+                words = [toks[0]]
+            keys, buttons = [], []
+            for w in words:
+                if w.startswith('+') and w[1:].lower() in _LMB | _RMB and len(nums) >= 2:
+                    w = w[1:]  # Empty movement prefix, mouse button only.
+                for k in w.split('+'):
+                    lk = k.lower().strip()
+                    if lk in _LMB:
+                        buttons.append('left')
+                    elif lk in _RMB:
+                        buttons.append('right')
+                    else:
+                        nk = norm_key(k)
+                        if not nk and re.fullmatch(r'[ad][ws]|[ws][ad]',lk):
+                            keys.extend(ch for ch in lk if ch not in keys)
+                            continue
+                        if not nk:
+                            raise ValueError('invalid key in chord')
+                        if nk not in keys:
+                            keys.append(nk)
+            pos, ms = None, None
+            if len(nums) >= 3:
+                pos, ms = xy(), int(nums[2])
+            elif len(nums) == 2:
+                pos = xy()
+            elif len(nums) == 1:
+                ms = int(nums[0])
+            if keys or buttons:
+                ops.append({'op': 'hold', 'keys': keys, 'buttons': sorted(set(buttons)), 'xy': pos,
+                            'ms': None if ms is None else _clamp(ms, 0, 3000)})
+        elif verb in ('wait', 'sleep', 'idle'):
+            ops.append({'op': 'wait', 'ms': _clamp(int(nums[0]) if nums else 300, 0, 3000)})
+        elif verb == 'clear':
+            ops.append({'op': 'clear'})
+        elif verb == 'type':
+            txt = part.split(None, 1)[1].strip().strip('"\'') if len(part.split(None, 1)) > 1 else ''
+            if txt:
+                ops.append({'op': 'type', 'text': txt[:30]})
+        elif verb in ('skip', 'noop'):
+            ops.append({'op': 'wait', 'ms': 300})
+    except (ValueError, IndexError):
+        return []
     return ops
 
 
@@ -3179,7 +3346,7 @@ def fmt_program(ops):
         elif k == 'move':
             out.append(f"move {o['xy'][0]} {o['xy'][1]}" + (f" {o['ms']}" if o['ms'] else ''))
         elif k == 'drag':
-            out.append(f"drag {o['xy'][0]} {o['xy'][1]} {o['xy2'][0]} {o['xy2'][1]}")
+            out.append(f"drag {o['xy'][0]} {o['xy'][1]} {o['xy2'][0]} {o['xy2'][1]}" + (f" {o['ms']}" if 'ms' in o else ''))
         elif k == 'scroll':
             out.append(f"scroll {o['xy'][0]} {o['xy'][1]} {o['dy']}")
         elif k == 'clear':
@@ -3341,7 +3508,7 @@ class Compiler:
 
     def sequence(self, ops):
         steps, total, open_ms = [], 0, 0
-        cap = max(4, self.t.max_steps) - 1
+        cap = self.t.max_steps - 1
 
         def add(keys, buttons, ms, pos=None):
             nonlocal total
@@ -3357,9 +3524,13 @@ class Compiler:
         for i, o in enumerate(ops):
             if total >= MAX_PROGRAM_MS or len(steps) >= cap:
                 break
+            k = o['op']
+            cost = {'click':3, 'clicks':1+2*o.get('n',1), 'drag':10, 'tap':2*o.get('n',1),
+                    'clear':20, 'type':2*len(o.get('text',''))}.get(k,1)
+            if len(steps)+cost>cap:
+                break
             self.sent = i + 1
             last = i == len(ops) - 1
-            k = o['op']
             if k == 'click':
                 xy = self.pix(o['xy'])
                 # At 20 Hz, separate release from the next pointer move without extending the click.
@@ -3375,10 +3546,11 @@ class Compiler:
                 add([], [], max(40, o['ms']), self.pix(o['xy']))
             elif k == 'drag':
                 (x1, y1), (x2, y2) = self.pix(o['xy']), self.pix(o['xy2'])
-                add([], [], 30, (x1, y1)); add([], ['left'], 60, (x1, y1))
+                ms=o.get('ms',300)
+                add([], [], 30, (x1, y1)); add([], ['left'], ms//5, (x1, y1))
                 for j in range(1, 7):
-                    add([], ['left'], 30, (x1 + (x2 - x1) * j // 6, y1 + (y2 - y1) * j // 6))
-                add([], ['left'], 60, (x2, y2)); add([], [], 30)
+                    add([], ['left'], (j+2)*ms//10-(j+1)*ms//10, (x1 + (x2 - x1) * j // 6, y1 + (y2 - y1) * j // 6))
+                add([], ['left'], ms-ms*8//10, (x2, y2)); add([], [], 30)
             elif k == 'tap':
                 for _ in range(o['n']):
                     add([o['key']], [], 70); add([], [], 40)
@@ -3406,6 +3578,8 @@ class Compiler:
                 for ch in o['text']:
                     key = 'Space' if ch == ' ' else (ch.lower() if ch.isalpha() else ch)
                     add([key], [], 50); add([], [], 30)
+        if not steps:
+            return Action('skip')
         steps.append({'keys': [], 'buttons': [], 'x': self.px, 'y': self.py, 'duration_ms': 0})  # release all
         self.committed_ms = max(0, total - open_ms)
         if self.t.step_fields:
@@ -5341,7 +5515,9 @@ class QwenAgent:
                 print('actor error:', repr(e)[:160])
                 text = ''
 
-        ops = parse_program(text)
+        issues=[]
+        ops = parse_program(text,issues)
+        if issues: self._missed(issues[0])
         if self.mode == 'act' and not ops:
             # No intent to dispatch. Leave any scheduled program alone.
             self.actor_misses += 1
@@ -5896,7 +6072,9 @@ class QwenAgent:
             except ValueError as exc:
                 self.unsent = f'Not sent ({exc}): {act}'
                 act = ''
-        ops = parse_program('ACT: ' + act) if act else []
+        issues=[]
+        ops = parse_program('ACT: ' + act,issues) if act else []
+        if issues and act.lower() not in ('none','-'): self._missed(issues[0])
         busy = self.ctl is not None and self.ctl.on
         self.turn_live_prev, self.turn_live = self.turn_live, 0.0
 
