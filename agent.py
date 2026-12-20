@@ -2488,11 +2488,10 @@ SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
 PLAN: next tactic and predicted observable effect for a trial
 """
-OPENING = """Look at the screenshot, brief and controls. Reply on ONE line:
-MENU followed by the command to enter play if a start, tutorial or selection screen blocks play.
-TURNS alone if discrete moves wait for you (even with animation). Leave the position untouched.
-LIVE followed by the first action if timing matters or the world advances on its own, even on a grid.
-Commands: tap KEY, hold KEY MS, click X Y, drag X Y X2 Y2, move X Y, wait MS. Coordinates 0..999."""
+OPENING = """Reply with one word. MENU if a start, tutorial or selection screen blocks play.
+Otherwise classify normal gameplay from the rules, not just this instant:
+LIVE if the world advances between inputs or reaction time matters, even after a quiet setup phase or on a grid.
+TURNS if each move waits for the player. Ignore decorative motion, slide animations and clocks that only measure elapsed time."""
 
 TURN_GUIDE = """TURNS. You own every move. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. click X Y uses screen coordinates. Separate cells with semicolons.
@@ -4473,15 +4472,16 @@ class QwenAgent:
             return Action('skip'), 0.0
 
         if self.play_mode is None:
+            grid,self.board_cache = _board(frame,self.fbox,self.board_cache,self.desc)
+            brief = self._brief(info)
+            if grid:
+                brief += f'\nDetected {len(grid[0])-1} columns x {len(grid[1])-1} rows.'
             try:
-                choice = MANAGER.generate(OPENING,[self._view(frame)],self._brief(info),'',32,'line')
+                choice = MANAGER.generate(OPENING,[self._view(frame, coach=True)],brief,'',8,'line')
             except Exception:
                 return Action('skip'), 0.
-            tag, _, cmd = choice.strip().partition(' ')
-            tag = tag.strip('*:').lower()
-            if tag not in ('menu','turns','live'):
-                grid,self.board_cache = _board(frame,self.fbox,self.board_cache,self.desc)
-                tag,cmd = ('turns','') if grid else ('menu',choice)
+            answer = re.match(r'(?i)\W*(menu|turns|live)\b',choice)
+            tag = answer[1].lower() if answer else ('turns' if grid else 'menu')
             if tag!='menu':
                 self.play_mode = tag
                 self.play_start = self.frames[-1]
@@ -4492,8 +4492,8 @@ class QwenAgent:
                 self._request_coach(info,el,refused,frame)
                 self.mode = 'turn-wait'
                 return Action('skip'),0.
-            self.mode = 'act'
-            return self._send(parse_program(cmd),W,H,el,skey),T('ACT_SECONDS')
+            if tag=='menu':
+                return self._actor_step(frame,info,el,refused,skey,W,H)
 
         if self.turn_hold or (self.ctl and self.ctl.on):
             self.frozen = 0  # Only count consecutive Actor decision windows.
@@ -4644,12 +4644,15 @@ class QwenAgent:
             self.mode = 'commit'
             return Action('skip'), 0.0
 
+        return self._actor_step(frame,info,el,refused,skey,W,H)
+
+    def _actor_step(self,frame,info,el,refused,skey,W,H):
         self.frozen = self.frozen + 1 if self.win_active < FROZEN_EPS else 0
         self.win_active = 0.0
 
         if (self.frozen >= UNSTICK_AFTER and self.frozen % 2 == 0 and not self.turn_hold
                 and self.convo.guide != 'manual'
-                and not self.plan_grid and (el <= 4 or coach_reads_menu(self.notes))):
+                and not self.plan_grid and not (self.board_cache and self.board_cache[2]) and (el <= 4 or coach_reads_menu(self.notes))):
             self.mode = 'unstick'
             text = UNSTICK[self.unstick_i % len(UNSTICK)]
             self.unstick_i += 1
