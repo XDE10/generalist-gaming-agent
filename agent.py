@@ -28,7 +28,7 @@ from player.live import (
 )
 from player.model import (
     BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
-    FlashNextBackend, OPENING_MODE_PROMPT, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
+    FlashNextBackend, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_CONTROLLER, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
     _turn_mode, coach_reads_menu,
@@ -278,6 +278,15 @@ class QwenAgent:
                 need_plan = False
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
+        if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
+            if self.steps == 1:
+                self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
+            if (not self.plan_grid and (self.steps == 1 or not boundary)
+                    and el < self.frames[0][0] + 10 and len(self.frames) < self.frames.maxlen and self.frozen < 3):
+                need_plan = False
+        elif (self.pending_plan is None and not self.turn_hold and not self.ctl and self.play.plan
+              and self.plan_t is not None and self.play.issued > self.plan_t and not boundary):
+            need_plan = el - self.play.issued >= T('PLAN_MIN_GAP_S')
         if need_plan or self.ctl_handoff:
             self._request_coach(info, el, refused, frame)
 
@@ -916,7 +925,15 @@ class QwenAgent:
         if review:
             text.append(review)
         event = self.play.take_event(max(since, action) if action is not None else since, action)
-        if event:
+        trials = []
+        if not turns and not (self.ctl and self.ctl.on):
+            frames = dict(self.frames)
+            trials = self.play.trials(self.log, frames, max(since, bb[2] if bb else -1), self.fbox)
+        if trials:
+            if event:
+                text.append(f'Also observed at {event[1][0]:.2f}s: {event[3][:140]}')
+            imgs = self._trial_images(trials, frames, el, now, text)
+        elif event:
             before, transient, after, evidence = event
             imgs = [(r[0], self._view(Image.open(io.BytesIO(r[2])).convert('RGB'), coach=True))
                     for r in (before, transient, after) if r[0] < el] + imgs[-1:]
@@ -1023,17 +1040,43 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
-        guide = _mode_guide(track)
+        had_trial = c.trial
+        c.trial = bool(trials and not c.turns)
+        guide = TRIAL_GUIDE if c.trial else _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
         trims = c.trims
         self._convo_trim(info, el, imgs, text+'\n'+guide)
-        if c.guide != track or c.trims != trims or not c.messages:
+        if had_trial or c.guide != track or c.trims != trims or not c.messages:
             text += '\n'+guide
             c.guide = track
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
+
+    def _trial_images(self, trials, frames, el, now, text):
+        labels = {}
+        if self.play.plan:
+            text.append(f'Actor P{self.play.plan_id} issued at {self.play.issued:.2f}s: {self.play.plan}')
+        text.append('SDK observations. Compare the predicted and observed effects. Combined inputs do not isolate individual keys.')
+        for e in trials:
+            a, b = e['before'], e['after']
+            label = f"f{e['start']}→{e['observed_frame']}"
+            labels.setdefault(a, []).append('Before '+label)
+            labels.setdefault(b, []).append('After '+label)
+            cut = ' replaced' if e['interrupted'] else ''
+            text.append(f"Actor P{e['plan_id']} request f{e['actor_frame']}, {label} {e['cmd'][:100]}{cut}")
+        imgs = []
+        for t, names in labels.items():
+            if t == el:
+                continue
+            im = self._view(Image.open(io.BytesIO(frames[t])).convert('RGB'), coach=True)
+            im.thumbnail((640,640))
+            im.info['event_label'] = ', '.join(names)+f' at {t:.2f}s'
+            imgs.append((t,im))
+        now.info['event_label'] = ', '.join(labels.get(el, []) + [f'NOW at {el:.2f}s'])
+        text.append('Act on NOW (last).')
+        return imgs + [(el, now)]
 
     def _stale_target(self, xy):
         data, crop = self.turn_reference
@@ -1416,7 +1459,7 @@ class QwenAgent:
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(notes)
-            self.play.publish(fields.get('PLAN', ''), self.last_elapsed)
+            self.play.publish(fields.get('PLAN', '')[:JOURNAL_NOTE_MAX], self.last_elapsed)
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
         fields['_passive'] = not code or _stop_code(out[code.end():])
         if code or not _turn_mode(fields.get('MODE', '')):

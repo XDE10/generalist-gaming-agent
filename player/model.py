@@ -354,6 +354,7 @@ class CoachConvo:
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
         self.guide = None
+        self.trial = False
         self.programming = False
         self.repeat_allowed = False
         self.helpers, self.snapshot = {}, None
@@ -672,7 +673,9 @@ class FlashNextBackend:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
-                    if CTL_SCOPE not in answer:
+                    if convo.trial:
+                        instruction = 'Use the result for a short PLAN with one input and a visible prediction. Give MODE: live and CODE: none.'
+                    elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
@@ -727,7 +730,7 @@ class FlashNextBackend:
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
                     elif repeat_issue:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
-                    failure = 'Python returned no plan: ' if planning else 'Controller not installed: '
+                    failure = 'Python returned no plan: ' if planning or convo.trial else 'Controller not installed: '
                     convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER
                     break
@@ -801,6 +804,7 @@ TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys aft
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables or imports needed. np, math and random are built in.')
+TRIAL_GUIDE = '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). Give the fast player one test in PLAN with a visible cue, exact input and expected outcome. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.

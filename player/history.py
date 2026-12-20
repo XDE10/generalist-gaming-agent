@@ -1,7 +1,8 @@
 import hashlib
+import re
 import numpy as np
 from PIL import Image
-from collections import deque
+from collections import Counter, deque
 from .tracking import _history_image
 from .vision import ctl_blobs
 
@@ -100,6 +101,41 @@ class PlayHistory:
                 and started.get('ack') == 'accepted' and tick is not None and started.get('start') == tick
                 and boundary is False and not receipt.get('dropped') and obs.image):
             started.update(before=obs.elapsed_s, crop=box)
+
+    def trials(self, log, frames, since, box):
+        trials = [e for e in log if e.get('plan_id') == self.plan_id and 'after' in e
+                  and e['crop'] == box and e['before'] in frames and e['after'] in frames
+                  and e['t'] >= since and e['ack'] == 'accepted']
+        if not trials:
+            return []
+
+        def mentioned(cmd):
+            parts = cmd.split()
+            if not parts or not self.plan:
+                return False
+            if parts[0] == 'hold' and len(parts) in (3, 5):
+                parts.pop()
+            if re.search(r'(?<!\w)' + re.escape(' '.join(parts)) + r'(?!\w)', self.plan, re.I):
+                return True
+            return any(re.search(rf'(?<!\d){x}\s*[, ]\s*{y}(?!\d)', self.plan)
+                       for x,y in re.findall(r'\b(\d+) (\d+)\b', ' '.join(parts)))
+
+        def channel(e):
+            return re.sub(r'\s+\d+', '', e['cmd'])
+
+        frequency = Counter(map(channel, trials))
+        def rank(e):
+            actions = e['cmd'].split('; ')
+            return (not any(map(mentioned, actions)), e['cmd'].startswith('wait'), len(actions),
+                    -frequency[channel(e)] if not self.plan else 0, e['before'])
+
+        first = min(trials, key=rank)
+        rest = [e for e in trials if channel(e) != channel(first)]
+        if not rest:
+            rest = [e for e in trials if e['cmd'] != first['cmd']]
+        if not rest:
+            return [first]
+        return sorted((first, min(rest, key=rank)), key=lambda e: e['before'])
 
     def observe(self, t, frame, jpeg, box, held, receipt, command=None, preview=None):
         if self.recent and self.recent[-1][4] != box:

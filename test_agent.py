@@ -1,18 +1,23 @@
+import json
 import unittest
 from collections import deque
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
+
+from PIL import Image
 
 import agent
 
 
+def snapshot():
+    jpeg = BytesIO()
+    Image.new("RGB", (128, 80)).save(jpeg, "JPEG")
+    return jpeg.getvalue()
+
+
 class RecorderTests(unittest.TestCase):
     def test_native_trial_uses_the_instrumented_entry(self):
-        from io import BytesIO
-        from PIL import Image
-
-        jpeg = BytesIO()
-        Image.new("RGB", (128, 80)).save(jpeg, "JPEG")
         trace = deque(maxlen=agent.CTL_TRACE)
         original = agent.ctl_trial
 
@@ -23,13 +28,54 @@ class RecorderTests(unittest.TestCase):
         with patch.object(agent, 'ctl_trial', record):
             c = agent.QwenAgent().convo
             c.guide = 'live'
-            c.snapshot = (jpeg.getvalue(), None, None, None)
+            c.snapshot = (snapshot(), None, None, None)
             result = agent._compute(c, "TOOL: python\ndef control(s):\n    return 'tap a'\ninstall(control)")
         self.assertIsInstance(result, agent._Install)
         self.assertEqual(list(trace), [str(result)])
 
+    def test_probe_repair_is_not_discarded(self):
+        backend = agent.FlashNextBackend('', 'test')
+        c = agent.CoachConvo()
+        c.guide, c.trial, c.remaining, c.lifetime = 'live', True, 120, 75
+        c.snapshot = (snapshot(), None, None, None)
+        scripts = iter(['from PIL import Image', 'print(s.img.shape)'])
+
+        def post(request, timeout):
+            tool = dict(name='python', arguments=json.dumps(dict(code=next(scripts))))
+            msg = dict(content='', tool_calls=[dict(type='function', function=tool)])
+            return dict(message=msg, finish_reason='tool_calls'), dict(prompt_tokens=500, completion_tokens=40)
+
+        backend._post_full = post
+        backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
+        self.assertIn('ImportError', c.messages[-2]['content'])
+        self.assertIn('print(s.img.shape)', c.messages[-1]['content'])
+        self.assertIn(', 3)', c.tool_error)
+
 
 class HistoryTests(unittest.TestCase):
+    def test_plan_pair_survives_competing_actions_and_missing_frames(self):
+        history = agent.PlayHistory()
+        history.publish("Hold Mouse at (487,440) and check the effect", 2.0)
+        commands = ["click 10 30", "tap d", "tap d", "move 50 40",
+                    "move 487 440; hold Mouse 487 440 1200; tap s 2"]
+        log = [dict(t=i+2, cmd=cmd, plan_id=1, ack='accepted', crop=None,
+                    before=i+3, after=i+4) for i,cmd in enumerate(commands)]
+        last = log[-1]
+        self.assertIn(last, history.trials(log, range(9), 2, None))
+        self.assertNotIn(last, history.trials(log, range(8), 2, None))
+        self.assertFalse(history.trials(log, range(9), 2, (0, 0, 40, 40)))
+        history.publish(history.plan, 10)
+        self.assertFalse(history.trials(log, range(9), 2, None))
+
+    def test_new_receipt_does_not_confirm_an_earlier_click(self):
+        old = dict(board=True, accepted=True)
+        current = dict(tool='sequence', board=True)
+        agent.apply_receipt(old, current, dict(tool='sequence', ok=True, dropped=[1], frame=16))
+        self.assertEqual(old['ack'], 'dropped')
+        self.assertFalse(old['accepted'])
+        self.assertFalse(current['accepted'])
+        self.assertEqual(current['start'], 16)
+
     def test_wait_for_effect_or_replacement(self):
         history = agent.PlayHistory()
         def tick(frame, **receipt):
