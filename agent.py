@@ -309,6 +309,12 @@ class QwenAgent:
             self._request_coach(info, el, refused, frame)
 
         if self.ctl is not None and self.ctl.on:
+            if (self.run_entry and self.run_entry['source'] == 'Actor' and self.run_entry.get('ack') == 'accepted'
+                    and not boundary and not refused and not receipt.get('notice') and not receipt.get('dropped')
+                    and any((p['keys'] or p['buttons']) and p['start_frame'] >= obs.frame + info.get('grid_frames', 4)
+                            for p in getattr(obs, 'program', None) or ())):
+                self.mode = 'commit'
+                return Action('skip'), 0.0
             calls = self.ctl.n
             res = self._ctl_step(frame, el, delta, refused, W, H, skey)
             if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
@@ -396,7 +402,8 @@ class QwenAgent:
 
         self._update_crop(frame, W, H, crop)
         self.play.observe(el, frame, obs.image, self.fbox, getattr(obs, 'held', None) or {}, receipt,
-                          started['cmd'] if started else None,history_preview if predicted_box == self.fbox else None)
+                          f"{started['source']} {started['cmd']}" if started and started['ack'] == 'accepted' else None,
+                          history_preview if predicted_box == self.fbox else None)
         boundary = self._live_change(previous, small, delta, el, refused)
         self.play.actor_window(ran, started, obs, boundary, self.fbox)
         if (boundary is None or boundary) and self.ctl:
@@ -1814,17 +1821,20 @@ class Agent(Opening):
         elif scene is None:
             scene = Scene(obs.image)
         self._menu_state(obs, scene)
-        ctl = getattr(self.gemma, 'ctl', None)
-        if (self.on_menu and not (ctl is not None and ctl.on) and not getattr(self.gemma, 'turn_hold', False)
-                and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(self.gemma, 'notes', '')))):
+        g = self.gemma
+        if (self.on_menu and not playing and not getattr(g, 'turn_hold', False)
+                and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(g, 'notes', '')))):
             option = self._start_candidate(obs)
-            if option is not None:
-                self.previous = option.label
+            if option is not None or obs.elapsed_s - self.menu_since < START_PATIENCE_S:
+                action = self._play_candidate(option, obs.info) if option else Action('skip')
+                self.previous = option.label if option else 'skip'
+                if getattr(g, 'next_entry', None) or getattr(g, 'run_entry', None):
+                    g._observe_frame(obs, obs.info, obs.elapsed_s, la, _refusal(la))
+                    if option:
+                        g.next_entry = dict(source='Menu', cmd=option.label, t=obs.elapsed_s, tool=action.tool,
+                                            change=None, active=0.0, commit=0.0)
                 self.step_s = time.time() - began
-                return self._play_candidate(option, obs.info)
-            if obs.elapsed_s - self.menu_since < START_PATIENCE_S:
-                self.step_s = time.time() - began
-                return Action('skip')
+                return action
         if not playing:
             action = self.gemma.step(obs, tools)
         self.previous = self.gemma.last_action
