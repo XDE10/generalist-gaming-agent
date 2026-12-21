@@ -19,6 +19,35 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_opening_navigation_settles_before_planning(self):
+        game = agent.QwenAgent()
+        info = dict(controls='Swipe left to start. Swipe left to skip (no credit).')
+        obs = SimpleNamespace(info=info, image=snapshot(), elapsed_s=.2, frame=4, last_action={})
+        grid = ((0., .5, 1.),) * 2
+        with patch.object(agent.MANAGER, 'ready', return_value=True), \
+             patch.object(agent.MANAGER, 'generate', return_value='drag 700 500 200 500') as actor, \
+             patch.object(agent.BACKGROUND_COACH, 'available', return_value=True), \
+             patch.object(agent.BACKGROUND_COACH, 'start', return_value=Future()) as coach, \
+             patch.object(agent, '_board', side_effect=[(None, None), (grid, 'moving'), (grid, None)]) as board:
+            action, _ = game._step(obs, [])
+            self.assertEqual(action.tool, 'sequence')
+            self.assertFalse(game.turn_hold)
+            for f in (8, 12, 16, 20):
+                obs.frame, obs.elapsed_s = f, f / 20
+                obs.last_action = dict(tool='sequence' if f == 8 else 'skip', frame=f, ok=True)
+                obs.program_left_s = max(0, (20-f)/20)
+                self.assertEqual(game._step(obs, [])[0].tool, 'skip')
+                self.assertEqual(coach.call_count, int(f == 20))
+            self.assertIsNone(board.call_args.args[2])
+            self.assertTrue(game.convo.board_actions)
+            im = BytesIO()
+            Image.new("RGB", (128, 80), (16, 16, 16)).save(im, "JPEG")
+            obs.image = im.getvalue()
+            obs.frame, obs.elapsed_s = 24, 1.2
+            self.assertEqual(game._step(obs, [])[0].tool, 'skip')
+            self.assertEqual(game.turn_still, 0)
+            actor.assert_called_once()
+
     def test_manual_budget_skips_only_empty_futures(self):
         game = agent.QwenAgent()
         game.turn_hold = True
