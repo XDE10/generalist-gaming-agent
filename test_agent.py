@@ -349,5 +349,70 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(convo.history_cut(4), 6)
 
 
+class BoardTests(unittest.TestCase):
+    grid = ((0., .5, 1.), (0., .5, 1.))
+
+    def test_unpredicted_sequence_checks_new_board_before_next_input(self):
+        frame = Image.new("RGB",(128,80))
+        for after,stop in [([[0,1],[0,0]],False),([[0,1],[1,0]],True)]:
+            reader = agent.BoardReader()
+            plan = agent._GridPlan([("w",None),("d",None)],self.grid,[[1,0],[0,0]],"")
+            plan.entry = dict(cmd="tap w",ack="accepted",change=1)
+            plan.size,plan.index,plan.sent = frame.size,0,1
+            state = SimpleNamespace(search_plan=plan,turn_reference=(None,None),fbox=None,
+                                    plan_grid=self.grid,turn_still=3,turn_ops=[plan.steps[1][0]],
+                                    convo=SimpleNamespace(reader=reader),search_report=[])
+            with patch.object(reader,"read",return_value=after):
+                agent.QwenAgent._check_search(state,frame,5,None,{},early_grid=self.grid)
+            self.assertEqual(state.turn_ops is None,stop)
+            self.assertEqual(plan.index,int(not stop))
+
+    def test_offset_grid_and_no_board(self):
+        frame = Image.new('RGB', (600, 600), '#292936')
+        self.assertIsNone(agent._board(frame, None, None)[0])
+        for i in range(40, 361, 40):
+            frame.paste('white', (i, 40, i+2, 241))
+        for j in range(40, 241, 40):
+            frame.paste('white', (40, j, 361, j+2))
+        grid, cache = agent._board(frame, None, None)
+        self.assertEqual(tuple(len(axis)-1 for axis in grid), (8, 5))
+        self.assertIs(agent._board(frame, None, cache)[0], grid)
+        self.assertIn(round(grid[0][0]*600), range(40, 43))
+        agent._board_overlay(frame, *grid)
+
+    def test_cell_actions_and_long_plan(self):
+        line = agent._map_cells('cell 0 1; cell 1 0', self.grid)
+        self.assertEqual(line, 'click 250 749;click 749 250')
+        with self.assertRaises(ValueError):
+            agent._map_cells('cell 2 0', self.grid)
+        plan = agent._GridPlan([([0, 0, 1, 1], None)] * 86, self.grid, [[1, 2], [3, 4]], '')
+        plan.index = 0
+        self.assertEqual(len(plan.batch()), 64)
+        plan.index = 64
+        self.assertEqual(len(plan.batch()), 22)
+        self.assertEqual(plan.batch()[0]['xy2'], (749, 749))
+
+    def test_board_identity_and_resize(self):
+        reader = agent.BoardReader()
+        frame = Image.new('RGB', (120, 120), 'white')
+        frame.paste('red', (0, 0, 60, 60))
+        frame.paste('blue', (60, 0, 120, 60))
+        board = reader.read(frame, self.grid)
+        self.assertEqual(board, [[0, 1], [2, 2]])
+        self.assertEqual(reader.describe(board)[2]['cells'], [(0, 1), (1, 1)])
+        reader.record('click 250 250', board, board, self.grid)
+        self.assertEqual(reader.moves[0], (0, 0))
+        reader.read(frame, ((0., 1.), (0., 1.)))
+        self.assertFalse(reader.history)
+
+    def test_replaced_input_cannot_generate_feedback(self):
+        history = agent.TurnExperience()
+        entry = dict(ack='accepted', replaced=True, change=.2, cmd='tap a', t=1.)
+        history.sent(entry, snapshot(), self.grid, None)
+        self.assertEqual(history.feedback(Image.new('RGB', (128, 80)), self.grid, None), '')
+        self.assertFalse(history.pending)
+        self.assertIsNone(history.panel)
+
+
 if __name__ == '__main__':
     unittest.main()
