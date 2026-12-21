@@ -237,6 +237,13 @@ class CtlState:
 
     prev_img = prev
 
+    def region(self, x0, y0, x1, y1):
+        img = self.img
+        def span(a, b, size):
+            lo, hi = sorted(int(_clamp(p, 0, 999) * size / 1000) for p in (a, b))
+            return slice(lo, hi + 1)
+        return img[span(y0, y1, img.shape[0]), span(x0, x1, img.shape[1])]
+
     def blobs(self, mask, min_n=1):
         mask = _np.asarray(mask, dtype=bool)
         if mask.shape != self.img.shape[:2]:

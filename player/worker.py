@@ -233,7 +233,7 @@ if 'sense' in payload:
     state = CtlState(view,prev,{},meta['time'],0,'',track)
     def pixel(x,y):
         return rgb(_clamp(x,0,999), _clamp(y,0,999))
-    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, find=state.find, moving=state.moving, me=state.me,
+    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, region=state.region, find=state.find, moving=state.moving, me=state.me,
                              nearest=state.nearest, dist=state.dist, lead=state.lead,
                              shift=state.shift, W=state.W, H=state.H, t=state.t)
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))

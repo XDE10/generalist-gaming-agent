@@ -19,6 +19,22 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_live_observation_reports_actual_array_shape(self):
+        game = agent.QwenAgent()
+        im = Image.open(BytesIO(snapshot()))
+        for box in (None, (7, 11, 51, 76)):
+            game.fbox = box
+            game._observe_controller(im, 1., None, True)
+            brief = game._ctl_brief(1.)
+            self.assertIn('s.img.shape=' + str(game.ctl_track.view.shape), brief)
+            self.assertIn('s.blobs(mask)', brief)
+            self.assertIn('s.region(x0,y0,x1,y1)', brief)
+            self.assertIn('center x,y', brief)
+            state = agent.CtlState(game.ctl_track.view, None, {}, 0, 0, '', game.ctl_track)
+            self.assertEqual(state.region(999, 999, 0, 0).shape, state.img.shape)
+            self.assertEqual(state.region(999, 999, 999, 999).shape, (1, 1, 3))
+            self.assertFalse(state.region(330, 380, 420, 520).flags.writeable)
+
     def test_building_during_waves_leaves_input_with_actor(self):
         game = agent.QwenAgent()
         info = dict(description='Build towers to repel waves of enemies.', controls='Click to start.')

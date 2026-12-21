@@ -1712,7 +1712,7 @@ class QwenAgent:
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
 
     def _ctl_brief(self, el):
-        parts = ['Analysis: s.pixel(x,y) or rgb(x,y) on NOW. Coordinates 0..999.']
+        parts = []
         try:
             self._flush_controller()
             tr = self.ctl_track
@@ -1723,7 +1723,9 @@ class QwenAgent:
                 fr = list(self.frames)
                 cur = ctl_view(Image.open(io.BytesIO(fr[-1][1])).convert('RGB'), self.fbox)
                 prev = ctl_view(Image.open(io.BytesIO(fr[-2][1])).convert('RGB'), self.fbox) if len(fr) >= 2 else None
-            parts.append('COLOURS now (approximate rgb, share of the game area, largest blobs as x,y wxh on the '
+            parts.append(f'NOW s.img.shape={cur.shape} [row,col,RGB]. For 0..999 use s.region(x0,y0,x1,y1) '
+                         '(inclusive RGB crop) or s.rgb(x,y) (original pixel). s.blobs(mask) maps a full-image mask to 0..999.')
+            parts.append('COLOURS now (approximate rgb, share of the game area, blobs as center x,y wxh on the '
                          '0-999 grid; static = unchanged for 5 s):\n' + ctl_palette(cur, prev, tracker=tr))
         except Exception as e:
             print('ctl palette error:', repr(e)[:160])
