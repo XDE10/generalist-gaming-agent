@@ -927,8 +927,6 @@ class QwenAgent:
                       f'{100 * self.turn_live_prev:.1f}% a step): if things move on their own, the game is live.')
             text.append(t+' For turns, use the available tools or one ACT. A reset or skip is not proof of success.')
             history = self._turn_attempts()
-            if self.turn_evidence:
-                text.append(self.turn_evidence)
             if history:
                 text.append(history)
         if self.actor_misses:
@@ -1786,9 +1784,6 @@ class QwenAgent:
         self.convo.sense = _TrialView(tr, tr.t) if not self.turn_hold and getattr(tr,'view',None) is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
-        self.turn_evidence = self.turn_experience.observe(
-            frame.crop(self.fbox) if self.fbox and self.turn_hold else frame,
-            self.plan_grid if self.turn_hold else None)
         return earlier + [(now[0], self._view(frame, coach=True))]
 MODEL_AGENT = QwenAgent
 
