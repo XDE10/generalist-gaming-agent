@@ -379,8 +379,7 @@ class Controller:
                 f'Returns {prior[:55]!r}->{command[:55]!r}; SDK held at second frame {str(held)[:130]}. '
                 f'Last image: same patch before | after. After RGB 3x3 over '
                 f'{"patch" if patch_only else "old footprint"} row-major {grid}. '
-                'Check motion, occlusion or colour change. '
-                'If tracking failed, revise the detector from this evidence and keep working logic.')
+                'Check motion, occlusion or colour change.')
         self.inspection = note, pair.resize((640,320), Image.NEAREST)
 
     def blind(self, count=30):
@@ -432,8 +431,8 @@ class Controller:
                         f's.moving(tol={q[1]})')
                 last = self.last_seen.get(q)
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
-                         if last else 'nothing')
-                out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
+                         if last else 'nothing' if last is not None else 'not recorded')
+                out.append(f'  {name}: hits on {hits[q]}/{total[q]} recorded calls. Last call: {shown}')
             cmds = _collections.Counter(c for c, _ in self.trace)
             out.append(f'  Controller returns (last {len(self.trace)} calls, see Recent inputs for sends): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))

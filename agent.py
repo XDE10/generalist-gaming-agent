@@ -306,7 +306,7 @@ class QwenAgent:
         elif (self.pending_plan is None and not self.turn_hold and not self.ctl and self.play.plan
               and self.plan_t is not None and self.play.issued > self.plan_t and not boundary):
             need_plan = el - self.play.issued >= T('PLAN_MIN_GAP_S')
-        if need_plan or self.ctl_handoff:
+        if need_plan or (self.ctl_handoff and (not self.ctl or not self.ctl.on or self.ctl_handoff[3])):
             self._request_coach(info, el, refused, frame)
 
         if self.ctl is not None and self.ctl.on:
@@ -1748,6 +1748,8 @@ class QwenAgent:
             parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
             parts.append('CONTROLLER: none')
+        if self.previous_controller:
+            parts.append('CODE: rollback reinstalls a prior controller that sent accepted input, resetting s.t and s.mem.')
         if self.ctl_note:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
