@@ -271,7 +271,19 @@ class RecorderTests(unittest.TestCase):
         backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
         self.assertIn('ImportError', c.messages[-2]['content'])
         self.assertIn('print(s.img.shape)', c.messages[-1]['content'])
-        self.assertIn(', 3)', c.tool_error)
+        wire = agent._tool_messages(c.messages + [dict(role='user', content=c.tool_error)])
+        self.assertEqual(wire[-2]['role'], 'tool')
+        self.assertEqual(wire[-3]['tool_calls'][0]['id'], wire[-2]['tool_call_id'])
+        self.assertIn(', 3)', wire[-2]['content'])
+        self.assertNotIn(', 3)', wire[-1]['content'])
+
+    def test_last_measurement_keeps_the_tail_and_original_call(self):
+        convo = agent.CoachConvo()
+        result = 'begin' + 'x' * 4200 + 'end'
+        convo.add(dict(role='user', content='look'), 'TOOL: python\nprint(a)', '', 100, result)
+        wire = agent._tool_messages(convo.messages + [dict(role='user', content='next')])
+        self.assertEqual(wire[2]['content'], result)
+        self.assertEqual(json.loads(wire[1]['tool_calls'][0]['function']['arguments'])['code'], 'print(a)')
 
 
 class HistoryTests(unittest.TestCase):

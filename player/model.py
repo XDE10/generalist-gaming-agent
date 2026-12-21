@@ -427,8 +427,11 @@ class CoachConvo:
             cut += 2
         return cut
 
-    def add(self, user, out, thought, size):
-        self.messages += [user, self.assistant(out, thought)]
+    def add(self, user, out, thought, size, observation=None):
+        reply = self.assistant(out, thought)
+        if observation is not None and '_batch' not in reply and (call := _compute_request(out)):
+            reply['_batch'] = [(out[call.end():].strip(), observation)]
+        self.messages += [user, reply]
         self.turns += 1
         growth = size - self.tokens - (sum(self.pair_tokens) if not self.tokens else 0)
         self.pair_tokens.append(growth if growth > 0 else 8192)
@@ -683,7 +686,6 @@ class FlashNextBackend:
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
             delivered = None
-            repeat_issue = ''
             for attempt in range(3 if planning else 1):
                 target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else live_cap or 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
@@ -711,8 +713,6 @@ class FlashNextBackend:
                     instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
-                if retry and re.search(r'\brepeat\s*\(',out):
-                    repeat_issue = 'repeat returned no action: '+answer[:450]
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
                 request = dict(body, messages=body['messages'] + [
@@ -755,13 +755,8 @@ class FlashNextBackend:
                     convo.add(follow, final, reasoning, final_size)
                     break
                 if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
-                    convo.add(follow, final, reasoning, final_size)
-                    if re.search(r'\brepeat\s*\(',final):
-                        repeat_issue = 'repeat returned no action: '+delivered[:450]
-                    elif repeat_issue:
-                        repeat_issue += '\nLatest Python result: '+delivered[:900]
-                    failure = 'Python returned no plan: ' if planning or convo.trial or convo.actor_only else 'Controller not installed: '
-                    convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
+                    convo.add(follow, final, reasoning, final_size, delivered)
+                    convo.tool_error = 'Last Python call sent no action. Use its result to decide what to do now.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER
                     break
                 body = dict(body,messages=request['messages'])
