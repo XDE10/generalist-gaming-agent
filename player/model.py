@@ -623,7 +623,7 @@ class FlashNextBackend:
             size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
             if reserve is None:
                 reserve = 2200 if convo.coding and (not marker or _compute_request(out)) else int(max_new)
-            resume_cap = allowance(min(live_cap or reserve, CONVO_WINDOW - size - 64))
+            resume_cap = allowance(min(live_cap or reserve, CONVO_WINDOW - size - 64)) if reserve else 0
             if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
                 if resume_cap>=128:
                     draft = _native_reply(msg,'')
@@ -686,7 +686,9 @@ class FlashNextBackend:
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
             delivered = None
-            for attempt in range(3 if planning else 1):
+            attempts = 3 if planning else 2 if convo.trial else 1
+            for attempt in range(attempts):
+                closing = not planning and attempt > 0
                 target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else live_cap or 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
@@ -700,7 +702,7 @@ class FlashNextBackend:
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
                 if not planning and convo.guide=='live' and follow_cap>=128:
-                    retry = True
+                    retry = not closing
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
                     if convo.actor_only:
@@ -723,6 +725,10 @@ class FlashNextBackend:
                 try:
                     if not retry:
                         request.update(temperature=0.0, top_k=1, top_p=1.0)
+                    if closing:
+                        request.update(tool_choice='none', max_tokens=min(512, follow_cap))
+                        request['chat_template_kwargs']['enable_thinking'] = False
+                        repair_reserve = 0
                     ch2, u = post(request, 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
@@ -754,7 +760,7 @@ class FlashNextBackend:
                 if isinstance(delivered,(_GridPlan,_Install)):
                     convo.add(follow, final, reasoning, final_size)
                     break
-                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                if attempt+1==attempts or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size, delivered)
                     convo.tool_error = 'Last Python call sent no action. Use its result to decide what to do now.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER

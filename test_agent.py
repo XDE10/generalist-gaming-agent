@@ -272,21 +272,29 @@ class RecorderTests(unittest.TestCase):
         c.guide, c.trial, c.remaining, c.lifetime = 'live', True, 120, 75
         c.snapshot = (snapshot(), None, None, None)
         scripts = iter(['from PIL import Image', 'print(s.img.shape)'])
+        requests = []
+        plan = 'SCREEN: moving\nPLAN: Try one tap and check direction.\nMODE: live\nCODE: none'
 
         def post(request, timeout):
+            requests.append(request)
+            if request.get('tool_choice') == 'none':
+                return dict(message=dict(content=plan), finish_reason='stop'), dict(prompt_tokens=560, completion_tokens=35)
             tool = dict(name='python', arguments=json.dumps(dict(code=next(scripts))))
             msg = dict(content='', tool_calls=[dict(type='function', function=tool)])
             return dict(message=msg, finish_reason='tool_calls'), dict(prompt_tokens=500, completion_tokens=40)
 
         backend._post_full = post
-        backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
-        self.assertIn('ImportError', c.messages[-2]['content'])
-        self.assertIn('print(s.img.shape)', c.messages[-1]['content'])
-        wire = agent._tool_messages(c.messages + [dict(role='user', content=c.tool_error)])
-        self.assertEqual(wire[-2]['role'], 'tool')
-        self.assertEqual(wire[-3]['tool_calls'][0]['id'], wire[-2]['tool_call_id'])
-        self.assertIn(', 3)', wire[-2]['content'])
-        self.assertNotIn(', 3)', wire[-1]['content'])
+        self.assertEqual(backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000), plan)
+        self.assertEqual(len(requests), 3)
+        self.assertFalse(requests[-1]['chat_template_kwargs']['enable_thinking'])
+        wire = requests[-1]['messages']
+        self.assertEqual(wire[:-2], requests[1]['messages'])
+        self.assertIn('ImportError', wire[-3]['content'])
+        self.assertIn('print(s.img.shape)', wire[-2]['tool_calls'][0]['function']['arguments'])
+        self.assertEqual(wire[-1]['role'], 'tool')
+        self.assertEqual(wire[-2]['tool_calls'][0]['id'], wire[-1]['tool_call_id'])
+        self.assertIn(', 3)', wire[-1]['content'])
+        self.assertEqual(agent._tool_messages(c.messages)[:-1], wire[1:])
 
     def test_last_measurement_keeps_the_tail_and_original_call(self):
         convo = agent.CoachConvo()
