@@ -78,9 +78,11 @@ _START_CLICKS = [_StartCandidate(f"click {x}%,{y}%", target=(x / 100, y / 100))
 
 def start_candidates(controls):
     options = []
-    for sentence in re.split(r"(?<=[.;])\s+", controls or ""):
+    text = re.sub(r"\b(?:after|when)\b[^.;]*", "", controls or "", flags=re.I)
+    for sentence in re.split(r"[.;,]|\b(?:and|or)\s+(?=(?:press )?[A-Z]\s+to\b)", text):
         low = sentence.lower()
-        if not re.search(r"\b(start|begin|play|restart|again|continue)", low):
+        if (not re.search(r"\b(?:start|begin|play|continue|any key|in (?:the )?menu)\b", low)
+                or re.search(r"\b(?:restart|reset|retry|play again|drag|swipe|slide)", low)):
             continue
         keys = [key for word, key in _KEY_WORDS.items() if re.search(rf"\b{word}\b", low)]
         if "any key" in low:
@@ -89,8 +91,6 @@ def start_candidates(controls):
         options.extend(_StartCandidate(f"tap {key}", key) for key in keys)
         if "click" in low:
             options.extend(_START_CLICKS)
-    if not options:
-        return [_StartCandidate("tap Space", "Space"), _StartCandidate("tap Enter", "Enter"), *_START_CLICKS[:13]]
     return list(dict.fromkeys(options))
 
 
@@ -154,7 +154,7 @@ class Opening:
 
     def _start_candidate(self, obs):
         waited = obs.elapsed_s - self.menu_since
-        if self.steps % (START_EVERY if waited < START_PATIENCE_S else 5):
+        if not self.candidates or self.steps % (START_EVERY if waited < START_PATIENCE_S else 5):
             return None
         ordered = self.candidates
         if self.worked is not None:

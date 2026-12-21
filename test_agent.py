@@ -19,6 +19,17 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_restart_is_not_an_opening_instruction(self):
+        opening = agent.Opening()
+        for text, expected in [('Press any key to begin. R to play again.', ['Space']),
+                               ('Press Enter in the menu. R restarts.', ['Enter']),
+                               ('Drag left to start. Tap R to reset.', []),
+                               ('Moves begin immediately. R to retry.', [])]:
+            opening._new_game(dict(controls=text))
+            self.assertEqual([option.key for option in opening.candidates], expected)
+        self.assertFalse(agent.coach_reads_menu('SCREEN: Dialog cleared, ready to aim.'))
+        self.assertTrue(agent.coach_reads_menu('SCREEN: Game over. Click Retry.'))
+
     def test_live_observation_reports_actual_array_shape(self):
         game = agent.QwenAgent()
         im = Image.open(BytesIO(snapshot()))

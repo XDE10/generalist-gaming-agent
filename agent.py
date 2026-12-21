@@ -147,6 +147,7 @@ class QwenAgent:
         print('coach thinking so far:', COACH_STATS)
         self.steps = 0
         self.notes = ''
+        self.note_view = None
         self.big_before = None
         self.play = PlayHistory()
         self.ignored = ''
@@ -1451,7 +1452,10 @@ class QwenAgent:
             elif self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
                 self._missed('Controller not installed: no longer live.')
             else:
-                self._install_controller(str(out))
+                installed = self._install_controller(str(out))
+                if installed and self.note_view and self.note_view != self.turn_reference:
+                    self.notes = self.notes.partition('\n')[2]
+                    self.note_view = None
                 if getattr(out,'probe',''):
                     self.ctl_note += '\n'+out.probe
             return
@@ -1493,6 +1497,7 @@ class QwenAgent:
             del self.journal[:-JOURNAL_N]
         if notes:
             self.notes = '\n'.join(f'{k}: {notes[k]}' for k in reversed(notes))
+            self.note_view = self.turn_reference if 'SCREEN' in notes else None
             self.play.publish(notes.get('PLAN', ''), self.last_elapsed)
         if self.convo.actor_only:
             if fields.get('ACT', 'none').lower() != 'none' or fields.get('CODE', 'none').lower() != 'none':
@@ -1707,7 +1712,7 @@ class QwenAgent:
         if self.ctl is not None and self.ctl.src == code:
             self._ctl_resume(same_code=True)
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
-            return
+            return self.ctl.on
         self._remember_controller()
         if self.previous_controller == code:
             self.previous_controller = None
@@ -1717,6 +1722,7 @@ class QwenAgent:
         self.ctl_note = ''
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
+        return True
 
     def _ctl_brief(self, el):
         parts = []
@@ -1822,7 +1828,7 @@ class Agent(Opening):
             scene = Scene(obs.image)
         self._menu_state(obs, scene)
         g = self.gemma
-        if (self.on_menu and not playing and not getattr(g, 'turn_hold', False)
+        if (self.on_menu and self.candidates and not playing and not getattr(g, 'turn_hold', False)
                 and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(g, 'notes', '')))):
             option = self._start_candidate(obs)
             if option is not None or obs.elapsed_s - self.menu_since < START_PATIENCE_S:

@@ -816,16 +816,16 @@ class FlashNextBackend:
         for w, h in ((1024, 640), (1024, 576)):
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
-MENU_SCREEN_RE = re.compile(r'title|main menu|start menu|pause menu|game menu|menu screen|on the menu|'
-                            r'start screen|splash|press (any key|a key|space|enter|start)|'
-                            r'click (to |on )?(start|play|begin|continue)|tap to (start|play)|'
-                            r'play button|start button|game ?over|you (died|lose|lost)|try again|retry|'
-                            r'continue\?|paused|level (complete|cleared|select)|stage clear|victory|'
-                            r'you win|dialog|pop-?up|modal|enter (your )?name|loading', re.I)
+MENU_SCREEN_RE = re.compile(r'^(?:title|splash|game menu|start screen|results screen)\b|'
+                            r'\b(?:main menu|start menu|pause menu|menu screen|on the menu|'
+                            r'press (any key|a key|space|enter|start)|click (to |on )?(start|play|begin|continue|retry)|'
+                            r'tap to (start|play)|(play|start|retry) button|game[ -]?over|you (died|lose|lost)|'
+                            r'try again|paused|level (complete|cleared|select)|stage clear|victory|'
+                            r'you win|enter (your )?name|loading)\b|continue\?', re.I)
 
 
 def coach_reads_menu(notes):
-    screen = next((l for l in (notes or '').splitlines() if l.upper().startswith('SCREEN')), '')
+    screen = next((l[7:].strip() for l in (notes or '').splitlines() if l.upper().startswith('SCREEN:')), '')
     return bool(MENU_SCREEN_RE.search(screen))
 ACTOR_GUIDE = 'MODE: live. The fast player operates throughout. Give PLAN with a visible cue, a short action and its expected effect. Check the result next time. CODE: none.'
 PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
