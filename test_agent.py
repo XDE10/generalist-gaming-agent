@@ -19,6 +19,26 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_building_during_waves_leaves_input_with_actor(self):
+        game = agent.QwenAgent()
+        info = dict(description='Build towers to repel waves of enemies.', controls='Click to start.')
+        obs = SimpleNamespace(info=info, image=snapshot(), elapsed_s=.2, frame=4, last_action={})
+        with patch.object(agent.MANAGER, 'ready', return_value=True), \
+             patch.object(agent.MANAGER, 'generate', return_value='click 400 500') as actor, \
+             patch.object(agent, '_board') as board:
+            game._step(obs, [])
+            actor.assert_called_once()
+            text = game._plan_request(info, .2, False)[2]
+            board.assert_not_called()
+        self.assertEqual(game.convo.guide, 'live')
+        self.assertIn(agent.ACTOR_GUIDE, text)
+        self.assertNotIn('install(control)', text)
+        game._read_advice('MODE: turns\nACT: click 1 2\nPLAN: Test a button', 1.)
+        self.assertEqual(game.play.plan, 'Test a button')
+        self.assertFalse(game.turn_hold)
+        self.assertIsNone(game.turn_ops)
+        self.assertIn(agent.ACTOR_GUIDE, agent._compute(game.convo, "TOOL: python\ndef control(s): return ''\ninstall(control)"))
+
     def test_opening_navigation_settles_before_planning(self):
         game = agent.QwenAgent()
         info = dict(controls='Swipe left to start. Swipe left to skip (no credit).')

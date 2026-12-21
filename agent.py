@@ -27,7 +27,7 @@ from player.live import (
     ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block,
 )
 from player.model import (
-    BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
+    ACTOR_GUIDE, BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_CONTROLLER, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
@@ -154,6 +154,7 @@ class QwenAgent:
         self.plan_grid = self.board_cache = None
         self.turn_experience = TurnExperience()
         self.opening_drag = self.skip_direction = None
+        self.discrete = False
         self.unsent = self.turn_reference = None
         self.convo = CoachConvo(ctl_trial)
         self.search_plan = None
@@ -226,9 +227,15 @@ class QwenAgent:
             self._new_game()
         self.desc = desc
         if not self.steps:
+            rules = desc + ' ' + str(info.get('controls', ''))
             skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
-                             r'\b(?:do not count|no points|no credit)\b', str(info.get('controls', '')), re.I)
+                             r'\b(?:do not count|no points|no credit)\b', rules, re.I)
             self.opening_drag = skip[1].lower() if skip else None
+            self.discrete = bool(skip or re.search(
+                r'\b(?:turn[- ]based|move limit|(?:moves?|steps?) per (?:turn|press)|slide (?:\w+ )?tiles?)\b', rules, re.I))
+            self.convo.actor_only = not self.discrete and bool(
+                re.search(r'\b(?:tower defen[sc]e|waves?|hold off\b[^.]*\battacks?)\b', rules, re.I)
+                and re.search(r'\b(?:build|place|upgrade)\b[^.]*\b(?:towers?|turrets?|defenses?)\b', rules, re.I))
         self.last_elapsed = el
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
@@ -284,12 +291,9 @@ class QwenAgent:
             if self.ctl.blind() and not self.ctl.blind(31):
                 need_plan = True
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
-            discrete = self.opening_drag or re.search(
-                r'\b(?:turn[- ]based|move limit|(?:moves?|steps?) per (?:turn|press)|slide (?:\w+ )?tiles?)\b',
-                desc + ' ' + str(info.get('controls', '')), re.I)
-            if self.steps == 1 or discrete and (boundary or started or self.turn_still == 1):
+            if not self.convo.actor_only and (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
                 self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
-            if self.plan_grid and discrete:
+            if self.plan_grid and self.discrete:
                 self.turn_hold, self.turn_t = True, el
                 self.turn_until = el + (getattr(obs, 'program_left_s', 0.) or 0.)
                 need_plan = not started and self.turn_until == el and (self.steps == 1 or self.turn_still > 0)
@@ -890,7 +894,7 @@ class QwenAgent:
             text.append(self._journal_text(el))
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
-        if not self.convo.turns:
+        if not self.convo.turns and not self.convo.actor_only:
             text.append(OPENING_MODE_PROMPT)
         text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
@@ -1061,7 +1065,7 @@ class QwenAgent:
         track = 'board' if c.coding else 'manual' if turns else 'live'
         had_trial = c.trial
         c.trial = bool(trials and not c.turns)
-        guide = TRIAL_GUIDE if c.trial else _mode_guide(track)
+        guide = ACTOR_GUIDE if c.actor_only else TRIAL_GUIDE if c.trial else _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
@@ -1435,7 +1439,9 @@ class QwenAgent:
         if not allow_actions:
             return
         if isinstance(out,_Install):
-            if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
+            if self.convo.actor_only:
+                self._missed(ACTOR_GUIDE)
+            elif self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
                 self._missed('Controller not installed: no longer live.')
             else:
                 self._install_controller(str(out))
@@ -1481,6 +1487,10 @@ class QwenAgent:
         if notes:
             self.notes = '\n'.join(f'{k}: {notes[k]}' for k in reversed(notes))
             self.play.publish(notes.get('PLAN', ''), self.last_elapsed)
+        if self.convo.actor_only:
+            if fields.get('ACT', 'none').lower() != 'none' or fields.get('CODE', 'none').lower() != 'none':
+                self._missed('No direct action sent. '+ACTOR_GUIDE)
+            return
         if 'CODE' in fields:
             out = 'CODE: ' + fields['CODE']
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
@@ -1743,7 +1753,7 @@ class QwenAgent:
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
-        if self.ctl and self.ctl.on:
+        if self.convo.actor_only or self.ctl and self.ctl.on:
             self.plan_grid = self.board_cache = None
         else:
             self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)

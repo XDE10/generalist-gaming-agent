@@ -179,6 +179,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return im.crop(box) if box else im
     frame = raw(now) if current is None else current
     if settled is None and re.search(r'(?m)^install\s*\(',code):
+        if getattr(convo, 'actor_only', False):
+            return ACTOR_GUIDE
         if getattr(convo,'guide',None)!='live':
             return 'install is only available in live mode.'
         try:
@@ -377,6 +379,7 @@ class CoachConvo:
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
         self.guide = None
+        self.actor_only = False
         self.live_tokens = 12288
         self.trial = False
         self.programming = False
@@ -698,7 +701,9 @@ class FlashNextBackend:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
-                    if convo.trial:
+                    if convo.actor_only:
+                        instruction = ACTOR_GUIDE
+                    elif convo.trial:
                         instruction = 'If play waits for input, give MODE: turns and one ACT. If live, give a PLAN with one input and a visible prediction, MODE: live and CODE: none.'
                     elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
@@ -755,7 +760,7 @@ class FlashNextBackend:
                         repeat_issue = 'repeat returned no action: '+delivered[:450]
                     elif repeat_issue:
                         repeat_issue += '\nLatest Python result: '+delivered[:900]
-                    failure = 'Python returned no plan: ' if planning or convo.trial else 'Controller not installed: '
+                    failure = 'Python returned no plan: ' if planning or convo.trial or convo.actor_only else 'Controller not installed: '
                     convo.tool_error = (repeat_issue or failure+delivered[:700])+' Nothing sent.'
                     delivered = _NO_PLAN if planning else _NO_CONTROLLER
                     break
@@ -827,6 +832,7 @@ MENU_SCREEN_RE = re.compile(r'title|main menu|start menu|pause menu|game menu|me
 def coach_reads_menu(notes):
     screen = next((l for l in (notes or '').splitlines() if l.upper().startswith('SCREEN')), '')
     return bool(MENU_SCREEN_RE.search(screen))
+ACTOR_GUIDE = 'MODE: live. The fast player operates throughout. Give PLAN with a visible cue, a short action and its expected effect. Check the result next time. CODE: none.'
 PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
