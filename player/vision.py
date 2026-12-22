@@ -279,12 +279,12 @@ class CtlState:
 
     prev_img = prev
 
-    def xy_to_rc(self, x, y):
-        h, w = self.img.shape[:2]
+    def xy_to_rc(self, x, y, image=None):
+        h, w = (self.img if image is None else image).shape[:2]
         return round(_clamp(y,0,999)*(h-1)/999), round(_clamp(x,0,999)*(w-1)/999)
 
-    def rc_to_xy(self, r, c):
-        h, w = self.img.shape[:2]
+    def rc_to_xy(self, r, c, image=None):
+        h, w = (self.img if image is None else image).shape[:2]
         return round(999*_clamp(c,0,w-1)/max(w-1,1)), round(999*_clamp(r,0,h-1)/max(h-1,1))
 
     def region(self, x0, y0, x1, y1):

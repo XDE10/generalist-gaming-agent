@@ -292,7 +292,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
-    if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+    if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', code+'\n'+'\n'.join(convo.helpers.values())):
         snap = getattr(convo,'sense',None) if settled is None else None
         view = ctl_view(frame)
         if snap and not _np.array_equal(snap.view,view):
@@ -337,7 +337,11 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 if len(convo.crops) >= 3:
                     answer += '\nAdditional crops omitted (3 images per observation).'
                     break
-                crop = frame.crop(bounds)
+                if len(bounds) == 3:
+                    width,height,encoded = bounds
+                    crop = Image.frombytes('RGB',(width,height),base64.b64decode(encoded))
+                else:
+                    crop = frame.crop(bounds)
                 scale = min(768/max(crop.size), max(1, 128/min(crop.size)))
                 if scale != 1:
                     crop = crop.resize(tuple(max(1,round(x*scale)) for x in crop.size), Image.NEAREST if scale>1 else Image.LANCZOS)

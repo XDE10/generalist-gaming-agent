@@ -479,6 +479,26 @@ install(control)""")
             c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
             self.assertRegex(agent._compute(c, 'TOOL: python\n'+expr), 'AttributeError|ValueError')
 
+    def test_visual_probe_uses_the_selected_plane(self):
+        c = agent.CoachConvo()
+        buf = BytesIO()
+        Image.new("RGB",(960,540)).save(buf,"PNG")
+        c.snapshot = buf.getvalue(),buf.getvalue(),(24,32,936,508),None
+        c.snapshot_dt = 0.4
+        out = agent._compute(c, """TOOL: python
+assert s.dt == 0.4 and s.prev.shape == s.img.shape
+assert s.xy_to_rc(999,999,s.raw) == (475,911)
+assert s.rc_to_xy(475,911,s.raw) == (999,999)
+mask = s.img[:,:,0] > 0
+mask[s.xy_to_rc(999,999)] = True
+show(mask,'selection')
+show(s.prev,'before')
+assert not s.img.any()
+print('verified')""")
+        self.assertIn('verified',out)
+        self.assertEqual(c.crops[0][1].getpixel((-1,-1)),(255,0,255))
+        self.assertEqual(c.crops[1][1].getpixel((-1,-1)),(0,0,0))
+
     def test_inspect_image_is_transient(self):
         c = agent.CoachConvo()
         c.guide, c.remaining, c.snapshot = 'manual', 80, (snapshot(),None,None,None)
@@ -487,7 +507,7 @@ install(control)""")
         def post(request, timeout):
             requests.append(request)
             if len(requests) == 1:
-                tool = dict(name='python', arguments=json.dumps(dict(code='inspect(-10,1,1,1200)')))
+                tool = dict(name='python', arguments=json.dumps(dict(code='inspect(-10,1,1,1200); show(s.img)')))
                 return dict(message=dict(content='', tool_calls=[dict(type='function',function=tool)]), finish_reason='tool_calls'), {}
             return dict(message=dict(content='SCREEN: seen\nMODE: turns\nACT: tap a'), finish_reason='stop'), {}
         backend._post_full = post
@@ -496,6 +516,7 @@ install(control)""")
         self.assertEqual([x['role'] for x in msgs[-3:]], ['assistant','tool','user'])
         self.assertEqual(msgs[-3]['tool_calls'][0]['id'], msgs[-2]['tool_call_id'])
         self.assertEqual(msgs[-1]['content'][-1]['type'], 'image_url')
+        self.assertEqual(len(msgs[-1]['content']),4)
         self.assertNotIn('image_url', str(agent._tool_messages(c.messages)))
 
     def test_final_tool_result_prefills_only_the_wire(self):
