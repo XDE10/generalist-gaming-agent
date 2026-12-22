@@ -19,6 +19,13 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_numpy_measurements_survive_next_call(self):
+        c = agent.CoachConvo()
+        c.guide, c.repeat_allowed = 'manual', True
+        c.snapshot = snapshot(), None, None, None
+        agent._compute(c, "TOOL: python\nmem['xy'] = (np.mean([2,3]),np.sum([4,5]))")
+        self.assertEqual(agent._compute(c, "TOOL: python\nprint(mem['xy'])").splitlines()[0], '(2.5, 9)')
+
     def test_retained_function_tracks_executed_definition(self):
         c = agent.CoachConvo()
         c.guide = 'manual'

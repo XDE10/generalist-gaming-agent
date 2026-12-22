@@ -406,9 +406,14 @@ try:
         library = {k:v for k,v in library.items() if k in keep}
     name = None
     if failure is not None: raise failure
+    def memory_text(value):
+        if 'sense' in payload and int(_np.__version__.split('.')[0]) >= 2:
+            with _np.printoptions(legacy='1.25'):
+                return repr(value)
+        return repr(value)
     extra = []
     if 'scratch' in payload:
-        scratch = repr(ns['mem'])
+        scratch = memory_text(ns['mem'])
         try:
             if (type(ns['mem']) is not dict or len(scratch.encode())>32768
                     or ast.literal_eval(scratch)!=ns['mem']):
@@ -447,7 +452,7 @@ try:
         action = env[name]([row[:] for row in payload['board']])
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
-            memory = repr((env['mem'],states))
+            memory = memory_text((env['mem'],states))
             if len(memory)>32768:
                 raise ValueError('repeat memory exceeds 32K characters')
             try:
