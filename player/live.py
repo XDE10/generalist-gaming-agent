@@ -285,6 +285,8 @@ class Controller:
         line = out
         issues=[]
         if not line or line.upper().startswith('DONE') or parse_program(line,issues):
+            if isinstance(getattr(s, 'mem', None), dict):
+                self.mem = s.mem
             self.errors = 0
         elif issues:
             self.errors += 1

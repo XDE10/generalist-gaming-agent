@@ -250,6 +250,16 @@ class RecorderTests(unittest.TestCase):
         game._ctl_advice('CODE: none')
         self.assertIsNone(game.previous_controller)
 
+    def test_controller_carries_reassigned_memory_between_ticks(self):
+        source = "def control(s):\n    s.mem = {'i': s.mem.get('i', 0) + 1}\n    return 'tap a' if s.mem['i'] == 1 else 'tap b'"
+        fn, error = agent.ctl_compile(source)
+        self.assertFalse(error)
+        view = agent.ctl_view(Image.new('RGB', (128, 80)))
+        controller = agent.Controller(fn, source, 0)
+        self.assertEqual(controller.call(view, None, 0), ('tap a', ''))
+        self.assertEqual(controller.call(view, view, .2), ('tap b', ''))
+        self.assertEqual(agent.Controller(fn, source, 0).call(view, None, 0), ('tap a', ''))
+
     def test_native_trial_uses_the_instrumented_entry(self):
         trace = deque(maxlen=agent.CTL_TRACE)
         original = agent.ctl_trial
