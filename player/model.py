@@ -867,12 +867,16 @@ def coach_reads_menu(notes):
     screen = next((l[7:].strip() for l in (notes or '').splitlines() if l.upper().startswith('SCREEN:')), '')
     return bool(MENU_SCREEN_RE.search(screen))
 ACTOR_GUIDE = 'MODE: live. The fast player operates throughout. Give PLAN with a visible cue, a short action and its expected effect. Check the result next time. CODE: none.'
-PY_ANALYSIS = 'Python: np, cv2, Image, s.raw RGB, inspect(x0,y0,x1,y1). rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
-TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
+PY_ANALYSIS = '''Python: np, cv2, Image, inspect(x0,y0,x1,y1), rgb(x,y), diff_regions(). Actions and boxes use 0..999 x,y. Use detected b.x,b.y directly. Do not rescale them.
+For example, choose features from the image: a=s.img; contrast=a.max(2)-a.min(2); mask=contrast>contrast.mean()+contrast.std(); print([(b.x,b.y,b.w,b.h) for b in s.blobs(mask)[:5]]); show(mask,'check selection')
+In both Python and control, s.blobs(mask) accepts a full s.img or s.raw mask. To restrict detection pass box=(x0,y0,x1,y1) with a full s.img mask or a mask from s.region(*box); results stay in screen coordinates. s.img averages pixels; s.find preserves local peaks.
+Only in probes, show(rgb_array,label) previews a drawing; show(full_boolean_mask,label) highlights matches. If s.prev is available and s.dt>0, compare show(s.prev,'before') and show(s.img,'now') against the actual input. Check the prediction against the observed outcome before reusing it.'''
+TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
+               'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables or imports needed. np, math and random are built in.')
-TRIAL_GUIDE = '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). Give the fast player one test in PLAN with a visible cue, exact input and expected outcome. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
+TRIAL_GUIDE = PY_ANALYSIS + '\n' + '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). Give the fast player one test in PLAN with a visible cue, exact input and expected outcome. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
@@ -953,7 +957,7 @@ For uncertain rules, play([a]) can test a prediction. Learn from the actual resu
 
 def _mode_guide(track):
     if track == 'live':
-        return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. ACT directly, play(["click X Y","drag X Y X2 Y2"]) or repeat(choose). choose(s) sees each fresh frame, returns one command or None.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
