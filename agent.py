@@ -126,7 +126,6 @@ BACKGROUND_COACH = BackgroundCoach(FlashNextBackend(FLASH_URL, SERVED_MODEL_NAME
 JOURNAL_N = 8
 JOURNAL_FIELD_MAX = 400
 JOURNAL_MAX_CHARS = 4000
-JOURNAL_NOTE_MAX = 450
 
 
 class QwenAgent:
@@ -1509,20 +1508,14 @@ class QwenAgent:
                 self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
         fields = advice_fields(out)
-        notes = {}
-        room = 3 * JOURNAL_NOTE_MAX
-        for key in ('PLAN', 'LEARNED', 'SCREEN'):
-            value = fields.get(key, '')[:room if key == 'PLAN' else min(room, JOURNAL_NOTE_MAX)]
-            if value:
-                notes[key] = value
-                room -= len(value)
+        notes = {k: fields[k] for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)}
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
         if kept:
             self.journal.append((el, kept))
             del self.journal[:-JOURNAL_N]
         if notes:
-            self.notes = '\n'.join(f'{k}: {notes[k]}' for k in reversed(notes))
+            self.notes = '\n'.join(f'{k}: {notes[k]}' for k in notes)
             self.note_view = self.turn_reference if 'SCREEN' in notes else None
             self.play.publish(notes.get('PLAN', ''), self.last_elapsed)
         if self.convo.actor_only:

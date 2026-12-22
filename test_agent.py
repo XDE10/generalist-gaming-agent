@@ -210,9 +210,10 @@ repeat(choose)''')
             self.assertEqual(game.play.plan, plan)
             self.assertEqual(game.notes, 'PLAN: ' + plan)
             self.assertIn(game.notes, game._act_prompt({}, 21., None, None))
-        game._read_advice('SCREEN: ' + 'a' * 450 + '\nLEARNED: ' + 'b' * 450 + '\n' + body, 22.)
+        learned = 'b' * 450 + ' observed effect'
+        game._read_advice('SCREEN: Now\nLEARNED: ' + learned + '\n' + body, 22.)
         self.assertEqual(game.play.plan, plan)
-        self.assertEqual(len(game.notes), 1350 + len('SCREEN: \nLEARNED: \nPLAN: '))
+        self.assertIn('LEARNED: ' + learned + '\nPLAN: ' + plan, game._act_prompt({},22.,None,None))
         self.assertEqual(agent.advice_fields("PLAN: steer\n```python\ndef control(s): pass\n```")['PLAN'], 'steer')
 
     def test_replacement_waits_for_committed_inputs_only(self):
