@@ -98,6 +98,16 @@ class RecorderTests(unittest.TestCase):
             self.assertEqual(game.turn_still, 0)
             actor.assert_called_once()
 
+    def test_idle_turns_do_not_delegate_to_actor(self):
+        game = agent.QwenAgent()
+        game.turn_hold, game.turn_t, game.turn_until = True, 1., 2.
+        for t in (3., 92., 550.):
+            action,_ = game._turn_step(SimpleNamespace(), None, t, {}, 0., False, 100, 100, None)
+            self.assertEqual(action.tool, 'skip')
+            self.assertTrue(game.turn_hold)
+        game._turn_advice({'MODE':'live','PLAN':'try an input'})
+        self.assertFalse(game.turn_hold)
+
     def test_manual_budget_skips_only_empty_futures(self):
         game = agent.QwenAgent()
         game.turn_hold = True

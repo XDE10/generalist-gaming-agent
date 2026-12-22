@@ -486,15 +486,7 @@ class QwenAgent:
                 self.ctl.feedback_from = (el, self.ctl.n)
 
     def _turn_step(self, obs, frame, el, receipt, active, refused, W, H, skey):
-        waiting_search = (self.pending_plan and self.convo.deep and self.coach_reply_can_act
-                          and el-self.plan_t <= self.convo.lifetime
-                          and time.monotonic() < self.convo.deadline)
-        if not waiting_search and el - self.turn_t > COACH_STALE_S + 15.0:
-            self.turn_before = self.turn_window = None
-            if self.turn_ops:
-                self.unsent = "Not sent (timeout): " + fmt_program(self.turn_ops)
-            self.turn_hold, self.turn_ops = False, None
-        elif self.turn_ops:
+        if self.turn_ops:
             first = self.turn_until is None
             reason = ''
             if not first and self.search_plan is None:
