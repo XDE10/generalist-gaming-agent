@@ -19,6 +19,20 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_same_numpy_grid_and_segments_in_probe_and_control(self):
+        c = agent.CoachConvo()
+        c.guide = 'live'
+        c.snapshot = (snapshot(),None,None,None)
+        code = """def control(s):
+    y,x = np.mgrid[:2,:4]
+    a,b = np.split(x[1],[2])
+    return 'tap a' if (a+b).tolist()==[2,4] and y[1,0]==1 else 'tap b'
+"""
+        self.assertIn('tap a', agent._compute(c,'TOOL: python\n'+code+'print(control(s))'))
+        fn, err = agent.ctl_compile(code)
+        self.assertFalse(err)
+        self.assertEqual(fn(None),'tap a')
+
     def test_screen_plan_without_board(self):
         game = agent.QwenAgent()
         c = game.convo

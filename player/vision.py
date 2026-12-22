@@ -169,9 +169,9 @@ def _vision_np():
         if not set(kw) <= {'linewidth','precision','suppress','edgeitems','threshold'}:
             raise ValueError('Only numeric display options are supported')
         _np.set_printoptions(**kw)
-    names += (' ascontiguousarray asarray copy pad transpose reshape squeeze meshgrid indices '
-              'linspace stack hstack vstack column_stack concatenate ravel unravel_index '
-              'argpartition cumsum cumprod prod diff sort roll flip fliplr flipud rot90 '
+    names += (' ascontiguousarray copy pad transpose reshape squeeze meshgrid mgrid indices '
+              'linspace split hstack vstack column_stack ravel unravel_index '
+              'cumprod prod sort flip fliplr flipud rot90 '
               'isclose einsum dot matmul cross histogram histogram2d bincount quantile '
               'nan_to_num float16 uint32 uint64 inf nan diag eye tile repeat take select')
     linalg = SimpleNamespace(**{k:getattr(_np.linalg,k) for k in 'norm solve lstsq inv eig eigh svd det pinv'.split()})
