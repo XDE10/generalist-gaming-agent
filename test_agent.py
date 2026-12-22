@@ -319,6 +319,26 @@ repeat(choose)''')
         game.reset_game()
         call('live', [12288, 12288])
 
+    def test_complete_decisions_without_screen_do_not_force_a_rewrite(self):
+        for guide, reply in [('live','CODE: rollback v1'),('live','CODE: keep'),
+                             ('live','PLAN: Check the timer'),('manual','ACT: tap a'),
+                             ('board','MODE: turns\nACT: click 10 20')]:
+            backend = agent.FlashNextBackend('', 'test')
+            c = agent.QwenAgent().convo
+            c.guide = guide
+            with patch.object(backend, '_post_full', return_value=(
+                    dict(message=dict(content=reply), finish_reason='stop'),{})) as post:
+                actual = backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
+            self.assertEqual(actual,reply)
+            self.assertEqual(post.call_count,1)
+            if guide in ('manual','board'):
+                g = agent.QwenAgent()
+                g.convo.guide = guide
+                g.turn_hold = True
+                g._read_advice(actual,1.)
+                self.assertTrue(g.turn_ops)
+                self.assertFalse(g.convo.tool_error)
+
     def test_explicit_rollback_only_recovers_accepted_code(self):
         game = agent.QwenAgent()
         old = "def control(s): return 'tap a'"

@@ -1153,10 +1153,9 @@ class QwenAgent:
             canonical = fmt_program(ops).lower()
             single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
         keyboard = (self.convo.coding or self.convo.guide is not None) and len(ops)==1 and ops[0]['op']=='tap' and ops[0]['n']==1
-        if (single and 'MODE' not in fields and fields.get('_passive') and not busy
-                and self.convo.guide in ('board','manual')):
-            turns = True
         valid = mouse or waiting or single or keyboard
+        if not mode and valid and fields.get('_passive') and not busy and self.convo.guide in ('board','manual'):
+            mode, turns = 'turns', True
         if busy and turns and valid and fields.get('_passive'):
             self._ctl_stop('coach switched to turns', self.last_elapsed)
             self.turn_t = self.last_elapsed
