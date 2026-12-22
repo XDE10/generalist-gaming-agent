@@ -582,6 +582,7 @@ class QwenAgent:
         action = self._send(ops, W, H, el, skey)
         if self.mode == 'act' and self.next_entry:
             self.next_entry['plan_id'], self.next_entry['actor_frame'] = actor_request
+            self.next_entry['actor_crop'] = self.fbox
         return action, T('ACT_SECONDS')
 
     def _send(self, ops, W, H, el, skey):
@@ -1090,11 +1091,12 @@ class QwenAgent:
         text.append('SDK observations. Compare the predicted and observed effects. Combined inputs do not isolate individual keys.')
         for e in trials:
             a, b = e['before'], e['after']
-            label = f"f{e['start']}→{e['observed_frame']}"
+            label = f"f{e['actor_frame']}→{e['observed_frame']}"
             labels.setdefault(a, []).append('Before '+label)
             labels.setdefault(b, []).append('After '+label)
             cut = ' replaced' if e['interrupted'] else ''
-            text.append(f"Actor P{e['plan_id']} request f{e['actor_frame']}, {label} {e['cmd'][:100]}{cut}")
+            text.append(f"Actor P{e['plan_id']} {label}: {e['cmd']} accepted, SDK run f{e['run_frame']}{cut}; "
+                        f"observed {(e['observed_frame']-e['run_frame'])/20:.2f}s after start.")
         imgs = []
         for t, names in labels.items():
             if t == el:

@@ -92,15 +92,19 @@ class PlayHistory:
             if (boundary is not False or tick is None or ran['crop'] != box or ran.get('ack') != 'accepted'
                     or receipt.get('notice') or receipt.get('dropped') or not obs.image):
                 ran.pop('before')
-            elif tick > ran['start'] and (started or not getattr(obs, 'program_left_s', 0)
-                    or tick - ran['start'] >= max(1, round(20*ran['commit']))):
+            elif tick > ran['run_frame'] and (started or not getattr(obs, 'program_left_s', 0)
+                    or tick - ran['run_frame'] >= max(1, round(20*ran['commit']))):
                 ran['after'] = obs.elapsed_s
                 ran['observed_frame'] = tick
                 ran['interrupted'] = bool(receipt.get('replaced'))
         if (started and started.get('source') == 'Actor' and started['tool'] != 'skip'
                 and started.get('ack') == 'accepted' and tick is not None and started.get('start') == tick
                 and boundary is False and not receipt.get('dropped') and obs.image):
-            started.update(before=obs.elapsed_s, crop=box)
+            run = started.get('run_frame')
+            request = started.get('actor_frame')
+            if (run is not None and request is not None and request < run <= tick
+                    and started.get('t') is not None and started.get('actor_crop') == box):
+                started.update(before=started['t'], crop=box)
 
     def trials(self, log, frames, since, box):
         trials = [e for e in log if e.get('plan_id') == self.plan_id and 'after' in e

@@ -339,6 +339,27 @@ class HistoryTests(unittest.TestCase):
         self.assertFalse(current['accepted'])
         self.assertEqual(current['start'], 16)
 
+    def test_trial_before_is_earlier_than_sdk_execution(self):
+        game = agent.QwenAgent()
+        entry = dict(source='Actor', tool='sequence', ack='accepted', t=.8, actor_frame=16,
+                     run_frame=24, start=28, commit=.2, cmd='drag 153 531 100 531', plan_id=0)
+        obs = SimpleNamespace(frame=28, elapsed_s=1.4, image=snapshot(), last_action={})
+        game.play.actor_window(None,entry,obs,False,None)
+        self.assertEqual(entry['before'],.8)
+        obs.frame,obs.elapsed_s = 32,1.6
+        game.play.actor_window(entry,None,obs,False,None)
+        frames = {.8:snapshot(),1.6:snapshot()}
+        text = []
+        images = game._trial_images([entry],frames,1.6,Image.open(BytesIO(snapshot())),text)
+        self.assertEqual([t for t,_ in images],[.8,1.6])
+        self.assertIn('SDK run f24',str(text))
+        self.assertIn('0.40s after start',str(text))
+        for overrides in (dict(run_frame=None),dict(run_frame=15),dict(actor_crop=(0,0,10,10))):
+            fresh = dict(entry,**overrides)
+            fresh.pop('before')
+            game.play.actor_window(None,fresh,SimpleNamespace(frame=28,image=snapshot()),False,None)
+            self.assertNotIn('before',fresh)
+
     def test_wait_for_effect_or_replacement(self):
         history = agent.PlayHistory()
         def tick(frame, **receipt):
@@ -346,7 +367,7 @@ class HistoryTests(unittest.TestCase):
                                    last_action=receipt, program_left_s=.8)
 
         for loss in ('notice', 'dropped', 'replaced', 'complete'):
-            action = dict(source='Actor', tool='sequence', ack='accepted', start=12, commit=.8)
+            action = dict(source='Actor', tool='sequence', ack='accepted', t=.4, actor_frame=8, run_frame=11, start=12, commit=.8)
             history.actor_window(None, action, tick(12), False, None)
             history.actor_window(action, None, tick(16), False, None)
             self.assertNotIn('after', action)
