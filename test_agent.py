@@ -19,6 +19,16 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_long_wait_keeps_following_clicks_at_requested_time(self):
+        table = agent.ToolTable([])
+        ops = agent.parse_program('wait 28000; click 466 199; wait 500; click 497 761; wait 1000')
+        co = agent.Compiler(1600,1000,table,None)
+        steps = co.compile(ops,True).params['steps']
+        self.assertEqual([s['duration_ms'] for s in steps[:3]], [10000,10000,8000])
+        self.assertEqual(sum(bool(s['buttons']) for s in steps), 2)
+        self.assertEqual(co.sent,5)
+        self.assertEqual(agent._turn_batch(ops, table, True)[0],ops[:3])
+
     def test_same_numpy_grid_and_segments_in_probe_and_control(self):
         c = agent.CoachConvo()
         c.guide = 'live'

@@ -13,7 +13,6 @@ except Exception:
     NAMED_KEYS = set()
 NAMED_LOWER = {k.lower(): k for k in NAMED_KEYS}
 TRAIL_HOLD_MS = 1600
-MAX_PROGRAM_MS = 5000
 _ALIAS = {
     'space': 'Space', 'spacebar': 'Space', 'enter': 'Enter', 'return': 'Enter', 'esc': 'Escape',
     'escape': 'Escape', 'tab': 'Tab', 'shift': 'Shift', 'shiftleft': 'Shift', 'lshift': 'Shift',
@@ -349,7 +348,7 @@ def _parse_op(part):
                 ops.append({'op': 'hold', 'keys': keys, 'buttons': sorted(set(buttons)), 'xy': pos,
                             'ms': None if ms is None else _clamp(ms, 0, 3000)})
         elif verb in ('wait', 'sleep', 'idle'):
-            ops.append({'op': 'wait', 'ms': _clamp(int(nums[0]) if nums else 300, 0, 3000)})
+            ops.append({'op': 'wait', 'ms': max(0, int(nums[0]) if nums else 300)})
         elif verb == 'clear':
             ops.append({'op': 'clear'})
         elif verb == 'type':
@@ -440,7 +439,6 @@ def _turn_batch(ops, table, seq):
     if not seq or not table.has('sequence') or ops[0]['op'] == 'scroll':
         return ops[:1], ops[1:] or None
     nsteps = 1
-    ms = 0
     batch = []
     contact = False
     for i, op in enumerate(ops):
@@ -452,16 +450,13 @@ def _turn_batch(ops, table, seq):
             break
         if op['op'] == 'hold' and op['ms'] is None and i+1 < len(ops):
             op = dict(op, ms=300)
-        probe = Compiler(1000, 1000, _TURN_COST, None)
+        probe = Compiler(1000, 1000, table, None)
         steps = probe.sequence([op]).params['steps'][:-1]
-        cost = sum(s['duration_ms'] for s in steps)
-        if nsteps+len(steps)>table.max_steps or ms+cost>MAX_PROGRAM_MS:
+        if not steps or nsteps+len(steps)>table.max_steps:
             break
         batch.append(op)
         nsteps += len(steps)
-        ms += cost
     return batch, ops[len(batch):] or None
-_TURN_COST = ToolTable([])
 
 
 class Compiler:
@@ -542,11 +537,13 @@ class Compiler:
             total += ms
 
         for i, o in enumerate(ops):
-            if total >= MAX_PROGRAM_MS or len(steps) >= cap:
+            if len(steps) >= cap:
                 break
             k = o['op']
             cost = {'click':3, 'clicks':1+2*o.get('n',1), 'drag':10, 'tap':2*o.get('n',1),
                     'clear':20, 'type':2*len(o.get('text',''))}.get(k,1)
+            if k == 'wait':
+                cost = max(1, (o['ms'] + self.t.max_dur - 1) // self.t.max_dur)
             if len(steps)+cost>cap:
                 break
             self.sent = i + 1
@@ -579,7 +576,8 @@ class Compiler:
                     open_ms = ms
                 add(o['keys'], o['buttons'], ms, self.pix(o['xy']) if o['xy'] else None)
             elif k == 'wait':
-                add([], [], o['ms'])
+                for j in range(cost):
+                    add([], [], o['ms'] - j*self.t.max_dur)
             elif k == 'scroll':
                 add([], [], 30, self.pix(o['xy']))
                 skey = 'PageDown' if o['dy'] >= 0 else 'PageUp'
