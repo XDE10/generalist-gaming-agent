@@ -283,20 +283,28 @@ class RecorderTests(unittest.TestCase):
         c.snapshot = (snapshot(), None, None, None)
         scripts = iter(['from PIL import Image', 'print(s.img.shape)'])
 
+        requests = []
+
         def post(request, timeout):
+            requests.append(request)
+            if request.get('tool_choice') == 'none':
+                return dict(message=dict(content='SCREEN: ready\nMODE: live\nPLAN: watch\nCODE: none'), finish_reason='stop'), {}
             tool = dict(name='python', arguments=json.dumps(dict(code=next(scripts))))
             msg = dict(content='', tool_calls=[dict(type='function', function=tool)])
             return dict(message=msg, finish_reason='tool_calls'), dict(prompt_tokens=500, completion_tokens=40)
 
         backend._post_full = post
-        backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
-        self.assertIn('ImportError', c.messages[-2]['content'])
-        self.assertIn('print(s.img.shape)', c.messages[-1]['content'])
-        wire = agent._tool_messages(c.messages + [dict(role='user', content=c.tool_error)])
-        self.assertEqual(wire[-2]['role'], 'tool')
-        self.assertEqual(wire[-3]['tool_calls'][0]['id'], wire[-2]['tool_call_id'])
-        self.assertIn(', 3)', wire[-2]['content'])
-        self.assertNotIn(', 3)', wire[-1]['content'])
+        result = backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
+        self.assertIn('PLAN: watch', result)
+        self.assertEqual(len(requests), 3)
+        wire = requests[-1]['messages']
+        self.assertEqual(wire[:-2], requests[1]['messages'])
+        self.assertIn('ImportError', wire[-3]['content'])
+        self.assertIn(', 3)', wire[-1]['content'])
+        for i in (-1, -3):
+            self.assertEqual(wire[i]['role'], 'tool')
+            self.assertEqual(wire[i-1]['tool_calls'][0]['id'], wire[i]['tool_call_id'])
+        self.assertEqual(agent._tool_messages(c.messages)[:-1], wire[1:])
 
     def test_last_measurement_keeps_the_tail_and_original_call(self):
         convo = agent.CoachConvo()

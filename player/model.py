@@ -93,7 +93,6 @@ class _Batch(str):
 _OUT_OF_TIME = 'SCREEN: Time budget exhausted; nothing sent.'
 _INCOMPLETE = 'SCREEN: Incomplete post-tool reply; no action sent.'
 _NO_PLAN = 'SCREEN: Python did not submit a plan.'
-_NO_CONTROLLER = 'SCREEN: No controller installed.'
 _FINAL_REQUIRED = 'SCREEN: Final answer required. Python was not run; nothing sent.'
 
 
@@ -686,20 +685,21 @@ class FlashNextBackend:
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
                 return answer
             delivered = None
-            for attempt in range(3 if planning else 1):
-                target = (7200, 5700, 4600)[attempt] if convo.deep else 4000 if planning else live_cap or 3400
+            closing = False
+            for attempt in range(4 if planning else 2):
+                target = (7200, 5700, 4600)[min(attempt, 2)] if convo.deep else 4000 if planning else live_cap or 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
-                follow_cap = total if live_cap else total - repair_reserve
-                retry = planning and follow_cap >= 384
+                follow_cap = total if live_cap or closing else total - repair_reserve
+                retry = not closing and planning and follow_cap >= 384
                 final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                                'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
                                f'Give a final SCREEN: answer through {final_fields}. No further tools. '
                                'Check predictions against the next observed result; use only verified steps.')
-                if not planning and convo.guide=='live' and follow_cap>=128:
+                if not closing and not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
@@ -722,7 +722,8 @@ class FlashNextBackend:
                     chat_template_kwargs={'enable_thinking':True, 'preserve_thinking':True})
                 try:
                     if not retry:
-                        request.update(temperature=0.0, top_k=1, top_p=1.0)
+                        request.update(tool_choice='none', temperature=0.0, top_k=1, top_p=1.0)
+                        request['chat_template_kwargs']['enable_thinking'] = False
                     ch2, u = post(request, 90 if convo.deep else 60) if follow_cap>=128 else ({},{})
                 except (OSError, TimeoutError):
                     COACH_STATS['errors'] += 1
@@ -754,11 +755,11 @@ class FlashNextBackend:
                 if isinstance(delivered,(_GridPlan,_Install)):
                     convo.add(follow, final, reasoning, final_size)
                     break
-                if not planning or attempt==2 or allowance(768)<768 or final==out or final_size+6000>=CONVO_WINDOW:
+                if not allowance(768) or final_size + len(delivered.encode()) + 640 >= CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size, delivered)
-                    convo.tool_error = 'Last Python call sent no action. Use its result to decide what to do now.'
-                    delivered = _NO_PLAN if planning else _NO_CONTROLLER
+                    delivered = _OUT_OF_TIME
                     break
+                closing = not planning or attempt == 2 or final == out
                 body = dict(body,messages=request['messages'])
                 user,out,thought,size,answer = follow,final,reasoning,final_size,delivered
                 delivered = None

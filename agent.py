@@ -29,7 +29,7 @@ from player.live import (
 from player.model import (
     ACTOR_GUIDE, BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
-    _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_CONTROLLER, _NO_PLAN, _OUT_OF_TIME,
+    _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
     _turn_mode, advice_fields, coach_reads_menu,
 )
@@ -1474,7 +1474,7 @@ class QwenAgent:
             self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
             self.turn_ops = out.batch()
             return
-        if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _NO_CONTROLLER, _FINAL_REQUIRED):
+        if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _FINAL_REQUIRED):
             self.convo.tool_error = self.convo.tool_error or out.removeprefix('SCREEN: ')
             if self.turn_hold or self.convo.repeat_allowed:
                 self.turn_hold = True
