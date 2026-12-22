@@ -238,6 +238,9 @@ def lead(state, blob, seconds=0.2):
 
 
 class CtlState:
+    def request_handoff(self, reason):
+        self._handoff = str(reason).strip() or 'review requested'
+
     def __init__(self, cur, prev, mem, t, n, last, tracker=None, labeler=None):
         self._labeler = labeler
         self._cur, self._prev, self._cache = cur, prev, {}

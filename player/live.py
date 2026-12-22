@@ -228,6 +228,7 @@ class Controller:
         self.t0 = self.renewed = el
         self.cut = ''
         self.feedback_from = (el, 0)
+        self.report = self.requested = ''
         self.mem, self.n, self.errors, self.still = {}, 0, 0, 0
         self.last, self.last_t, self.err, self.on, self.stopped = '', -1e9, '', True, ''
         self.trace = _collections.deque(maxlen=CTL_TRACE)
@@ -265,6 +266,10 @@ class Controller:
                 if 0 < line <= len(kept):
                     why = f'L{kept[line - 1][0]}: {why}'
         dt = _time.perf_counter() - t0
+        reason = getattr(s, '_handoff', '')
+        if reason and reason != self.requested:
+            self.report = f'{el:.1f}s: {reason}'
+        self.requested = reason
         self.returned_none = out is None and not why
         self.n += 1
         if not why and dt > CTL_SLOW_S:
@@ -419,6 +424,7 @@ class Controller:
                 recovery += ' once the screen changes'
             head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
         out = [head]
+        if self.report: out.append('Review requested: ' + self.report)
         if self.cut: out.append(self.cut)
         if 'log' in self.mem: out.append('Last s.mem log: '+self._signal())
         if getattr(self, 'response_note', ''):

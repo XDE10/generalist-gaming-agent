@@ -347,6 +347,19 @@ repeat(choose)''')
         game._ctl_advice('CODE: none')
         self.assertIsNone(game.previous_controller)
 
+    def test_requested_review_keeps_acting_and_rearms(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 1.
+        game._install_controller("def control(s):\n    if s.n != 2: s.request_handoff('check')\n    return 'tap a'")
+        c = game.ctl
+        for i in range(4):
+            self.assertEqual(c.call(None, None, i+1.), ('tap a',''))
+            self.assertEqual(bool(c.report), i in (0,3))
+            if c.report:
+                self.assertIn('check',c.status(i+1.))
+            c.report = ''
+        self.assertTrue(c.on)
+
     def test_controller_carries_reassigned_memory_between_ticks(self):
         source = "def control(s):\n    s.mem = {'i': s.mem.get('i', 0) + 1}\n    return 'tap a' if s.mem['i'] == 1 else 'tap b'"
         fn, error = agent.ctl_compile(source)

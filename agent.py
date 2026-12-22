@@ -288,7 +288,7 @@ class QwenAgent:
             observed_from, calls_at_reply = self.ctl.feedback_from
             if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
                 need_plan = False
-            if self.ctl.blind() and not self.ctl.blind(31):
+            if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
                 need_plan = True
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
             if not self.convo.actor_only and (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
@@ -881,7 +881,7 @@ class QwenAgent:
             self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
-            if self.ctl: self.ctl.cut = ''
+            if self.ctl: self.ctl.cut = self.ctl.report = ''
             self.ctl_note = ''
             self.ctl_handoff = None
 
