@@ -121,7 +121,7 @@ def advice_fields(out):
         if not key:
             continue
         if key == 'CODE':
-            if not (_stop_code(value) or value.lower().rstrip('.!') in ('keep', 'rollback')):
+            if not (_stop_code(value) or re.fullmatch(r'keep|rollback(?: v[0-9]+)?', value.lower().rstrip('.!'))):
                 break
             if any(k in (None, 'CODE') for k, _ in parts[i+1:]):
                 break

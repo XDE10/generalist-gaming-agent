@@ -192,6 +192,7 @@ class QwenAgent:
         self.box = self.fbox = None
         self.view_box = None
         self.ctl = None
+        self.programs = {}
         self.previous_controller = None
         self.macro_note = ''
         self.ctl_cur = self.ctl_prev = None
@@ -1693,11 +1694,14 @@ class QwenAgent:
                 self._ctl_resume()
                 if not self.ctl.on:
                     self._missed('CODE keep not resumed: screen still frozen.')
-            elif head.rstrip('.!') == 'rollback':
-                if self.previous_controller:
-                    self._install_controller(self.previous_controller)
+            elif match := re.fullmatch(r'rollback(?: v([0-9]+))?', head.rstrip('.!')):
+                version = match[1]
+                src = self.previous_controller if not version else next(
+                    (s for s, run in self.programs.items() if str(run[0]) == version), None)
+                if src:
+                    self._install_controller(src)
                 else:
-                    self._missed('No previous controller ran this game.')
+                    self._missed(f'Unavailable in this game: {head}. Saved: '+', '.join(f'v{r[0]}' for r in self.programs.values()))
             elif _stop_code(head):
                 if self.ctl is not None:
                     self._ctl_stop('the coach said none', self.last_elapsed)
@@ -1714,6 +1718,7 @@ class QwenAgent:
         c = self.ctl
         if c and not c.errors and c.first_input and c.first_input['ack'] == 'accepted':
             self.previous_controller = c.src
+            self.programs[c.src] = c.version, c.t0, c.stop_t if not c.on else self.last_elapsed, c.n
 
     def _install_controller(self, code):
         el = self.last_elapsed
@@ -1736,7 +1741,9 @@ class QwenAgent:
         self._remember_controller()
         if self.previous_controller == code:
             self.previous_controller = None
+        prior = self.programs.get(code)
         self.ctl = Controller(fn, code, el)
+        self.ctl.version = prior[0] if prior else len(self.ctl_events) + 1
         self.convo.live_tokens = 6144
         self.macro_note = ''
         self.ctl_note = ''

@@ -360,6 +360,29 @@ repeat(choose)''')
             c.report = ''
         self.assertTrue(c.on)
 
+    def test_named_rollback_reuses_source_not_old_state(self):
+        game = agent.QwenAgent()
+        self.assertFalse(game.programs)
+        for i,k in enumerate('abc',1):
+            game.last_elapsed = float(i)
+            game._install_controller(f"def control(s): return 'tap {k}'")
+            game.ctl.mem['old'] = True
+            self.receipt(game)
+        self.assertEqual(list(game.programs.values())[0][:3], (1,1.,2.))
+        game._read_advice('MODE: live\nCODE: rollback v1',3.)
+        self.assertEqual((game.ctl.version,game.ctl.mem,game.ctl.t0),(1,{},3.))
+        self.assertIn('tap a',game.ctl.src)
+        self.receipt(game)
+        game._ctl_advice('CODE: rollback v77')
+        self.assertIn('Unavailable',game.unsent)
+        game._ctl_advice('CODE: rollback')
+        self.assertIn('tap c',game.ctl.src)
+        game._ctl_advice('CODE: none')
+        game._ctl_advice('CODE: rollback v3')
+        self.assertEqual(game.ctl.version, 3)
+        game.reset_game()
+        self.assertFalse(game.programs)
+
     def test_controller_carries_reassigned_memory_between_ticks(self):
         source = "def control(s):\n    s.mem = {'i': s.mem.get('i', 0) + 1}\n    return 'tap a' if s.mem['i'] == 1 else 'tap b'"
         fn, error = agent.ctl_compile(source)
