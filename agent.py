@@ -829,7 +829,7 @@ class QwenAgent:
             if receipts:
                 state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
                 rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
-                            f"frame={e.get('start')} observed change={ch}")
+                            f"run_frame={e.get('run_frame')} observed change={ch}")
                 continue
             rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
             if not receipts and e.get('unsent'):

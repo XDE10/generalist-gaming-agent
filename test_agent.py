@@ -33,6 +33,15 @@ class RecorderTests(unittest.TestCase):
         self.assertFalse(err)
         self.assertEqual(fn(None),'tap a')
 
+    def test_live_receipt_reports_execution_frame(self):
+        g = agent.QwenAgent()
+        e = dict(tool='click', t=9.8, source='Actor', cmd='click 567 68', change=None)
+        g.log.append(e)
+        for frame in (202, None):
+            agent.apply_receipt(None, e, dict(tool='click', ok=True, frame=204, run_frame=frame))
+            self.assertIn(f'run_frame={frame} ',g._log_text(1,receipts=True))
+            self.assertEqual(e['start'],204)
+
     def test_screen_plan_without_board(self):
         game = agent.QwenAgent()
         c = game.convo
