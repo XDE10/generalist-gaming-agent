@@ -351,7 +351,7 @@ try:
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
-        if failure and (fn.name in old or getattr(ns[fn.name],'__code__',None) is None
+        if failure and (ns[fn.name] is restored.get(fn.name) or getattr(ns[fn.name],'__code__',None) is None
                         or ns[fn.name].__code__.co_firstlineno != fn.lineno):
             continue
         if fn.name in safe or fn.name in reserved or len(fn.name)>48:

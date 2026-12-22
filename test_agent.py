@@ -19,6 +19,18 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_retained_function_tracks_executed_definition(self):
+        c = agent.CoachConvo()
+        c.guide = 'manual'
+        c.snapshot = snapshot(), None, None, None
+        def run(code):
+            return agent._compute(c, 'TOOL: python\n' + code)
+        run('def f(): return 1')
+        self.assertIn('ZeroDivisionError', run('def f(): return 2\nprint(1/0)'))
+        self.assertEqual(run('print(f())').splitlines()[0], '2')
+        run('print(1/0)\ndef f(): return 3')
+        self.assertEqual(run('print(f())').splitlines()[0], '2')
+
     def test_restart_is_not_an_opening_instruction(self):
         opening = agent.Opening()
         for text, expected in [('Press any key to begin. R to play again.', ['Space']),
