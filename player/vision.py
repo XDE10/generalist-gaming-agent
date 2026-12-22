@@ -287,16 +287,31 @@ class CtlState:
         h, w = (self.img if image is None else image).shape[:2]
         return round(999*_clamp(c,0,w-1)/max(w-1,1)), round(999*_clamp(r,0,h-1)/max(h-1,1))
 
-    def region(self, x0, y0, x1, y1):
+    def _region(self, x0, y0, x1, y1):
         r0,c0 = self.xy_to_rc(x0,y0)
         r1,c1 = self.xy_to_rc(x1,y1)
-        return self.img[min(r0,r1):max(r0,r1)+1, min(c0,c1):max(c0,c1)+1]
+        return slice(min(r0,r1),max(r0,r1)+1), slice(min(c0,c1),max(c0,c1)+1)
 
-    def blobs(self, mask, min_n=1):
+    def region(self, x0, y0, x1, y1):
+        return self.img[self._region(x0,y0,x1,y1)]
+
+    def blobs(self, mask, min_n=1, box=None):
         mask = _np.asarray(mask, dtype=bool)
-        if mask.shape != self.img.shape[:2]:
-            raise ValueError('mask must match s.img.shape[:2]')
-        return ctl_blobs(mask, min_n=min_n, img=self.img, static=self._static, cell=1,
+        image, static = self.img, self._static
+        if box is not None:
+            area = self._region(*box)
+            full = _np.zeros(image.shape[:2], dtype=bool)
+            if mask.shape == full.shape:
+                mask = mask[area]
+            if mask.shape != full[area].shape:
+                raise ValueError('Use s.img or s.region(*box) with this box')
+            full[area] = mask
+            mask = full
+        elif mask.shape != image.shape[:2]:
+            image, static = self.raw, None
+            if mask.shape != image.shape[:2]:
+                raise ValueError('Use a full s.img or s.raw mask, or pass box for a region')
+        return ctl_blobs(mask, min_n=min_n, img=image, static=static, cell=1,
                          labeler=self._labeler)
 
     def find(self, rgb, tol=CTL_TOL, min_n=1):

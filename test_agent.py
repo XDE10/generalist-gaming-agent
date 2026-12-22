@@ -491,6 +491,17 @@ assert s.xy_to_rc(999,999,s.raw) == (475,911)
 assert s.rc_to_xy(475,911,s.raw) == (999,999)
 mask = s.img[:,:,0] > 0
 mask[s.xy_to_rc(999,999)] = True
+box = (999,999,610,415)
+part = s.region(*box)[:,:,0] > 0
+part[-1,-1] = True
+target = s.blobs(mask)[0]
+for b in (s.blobs(part,box=box)[0],s.blobs(mask,box=box)[0]):
+    assert (b.x,b.y,b.n) == (target.x,target.y,1)
+assert not s.blobs(mask,box=(0,0,400,400))
+raw = s.raw[:,:,0] > 0
+raw[-1,-1] = True
+b = s.blobs(raw)[0]
+assert b.x>=998 and b.y>=998
 show(mask,'selection')
 show(s.prev,'before')
 assert not s.img.any()
