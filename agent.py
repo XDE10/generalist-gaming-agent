@@ -1651,8 +1651,9 @@ class QwenAgent:
             return
         if c.on:
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
+            c.stop_t = el
         c.effect = None
-        c.on, c.stopped, c.stop_t = False, why, el
+        c.on, c.stopped = False, why
         c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
         if drop:

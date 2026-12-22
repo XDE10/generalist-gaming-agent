@@ -336,6 +336,8 @@ repeat(choose)''')
             self.receipt(game)
         latest = game.ctl.src
         game._ctl_stop('scene change', 2.)
+        game._ctl_stop('the coach said none', 8.)
+        self.assertEqual(game.ctl.stop_t, 2.)
         game.log.extend([dict(source='Actor')] * game.log.maxlen)
         game._ctl_advice('CODE: none')
         game._ctl_advice('CODE: rollback')
