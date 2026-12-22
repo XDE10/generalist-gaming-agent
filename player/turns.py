@@ -27,19 +27,25 @@ class _GridPlan(str):
     def __new__(cls, plan, grid, board, note):
         steps = []
         for move, prediction in plan:
-            if isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
+            if grid and isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
                 start,end = _center(grid,*move[:2]), _center(grid,*move[-2:])
                 if len(move)==4 and start==end:
                     raise ValueError('drag needs different endpoints')
                 cmd = 'click %d %d'%start if len(move)==2 else 'drag %d %d %d %d'%(start+end)
             elif isinstance(move,str) and re.fullmatch(r'\w+',move) and norm_key(move):
                 cmd = 'tap '+norm_key(move)
+            elif isinstance(move,str):
+                cmd = move
             else:
-                raise ValueError('Expected cells or key name. For UI outside the board reply MODE: turns and ACT: click X Y (screen 0..999).')
+                raise ValueError('Use a key or screen command, or cell coordinates on a detected board.')
             if prediction is not None and (not isinstance(prediction,list) or len(prediction)!=len(board) or
                     any(not isinstance(r,list) or len(r)!=len(board[0]) or any(type(i)!=int for i in r) for r in prediction)):
                 raise ValueError('each prediction must match board dimensions and contain integer IDs')
-            steps.append((parse_program('ACT: '+cmd)[0],prediction))
+            issues = []
+            ops = parse_program('ACT: '+cmd, issues)
+            if issues or len(ops)!=1:
+                raise ValueError(issues[0] if issues else 'Pass each command as one list entry')
+            steps.append((ops[0],prediction))
         prefix = f'{len(steps)} steps. {note[:180]} ' if len(steps)>64 else ''
         suffix = '. '+note if note and note!='No output; use print or result.' else ''
         obj = super().__new__(cls,'Python proposed '+prefix+fmt_program([o for o,_ in steps[:64]])+suffix)

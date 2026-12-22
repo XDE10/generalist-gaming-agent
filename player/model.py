@@ -274,13 +274,13 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         board = convo.reader.read(frame,grid) if grid else None
     planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
     deadline = getattr(convo,'deadline',None) if settled is None else None
-    wall = 17.5 if settled is None else 1.5
+    wall = 17.5 if settled is None else 1.5 if board else 6.
     if deadline is not None:
         wall = min(wall,deadline-time.monotonic()-.5)
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
     cpu = min(16,max(1,int(wall-.5)))
-    data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+    data = dict(cpu=cpu, turns=convo.repeat_allowed or convo.guide=='manual', memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
@@ -292,7 +292,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
-    if re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+    if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image)\b', code+'\n'+'\n'.join(convo.helpers.values())):
         snap = getattr(convo,'sense',None) if settled is None else None
         view = ctl_view(frame)
         if snap and not _np.array_equal(snap.view,view):
@@ -301,7 +301,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
         prior_frame = None
         dt = snap.dt if prior is not None else 0.
-        if not snap and prev and settled is None and getattr(convo,'snapshot_dt',0):
+        if not snap and prev and (settled is None or not board) and getattr(convo,'snapshot_dt',0):
             im = raw(prev)
             if im.size == frame.size:
                 prior, prior_frame, dt = ctl_view(im), im, convo.snapshot_dt
@@ -350,8 +350,6 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
         return f'Compute stopped ({type(exc).__name__}); reduce search size. Prior helpers unchanged.'
-    if (plan or policy) and not convo.board_actions:
-        return 'No action sent. play/repeat require a settled turns grid. For a discrete move reply MODE: turns with one ACT.'
     if settled is None and state:
         convo.scratch = state.pop()
     if library is not None:
@@ -739,7 +737,7 @@ class FlashNextBackend:
                     elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
-                    instruction = ('No grid API here. Fix the computation if needed, then give SCREEN, MODE and ACT '
+                    instruction = ('Use play or repeat for screen actions, or give SCREEN, MODE and ACT '
                                    'using screen coordinates or keys. Nothing sent.')
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 observation = 'Python observation (no actions sent): ' + answer
@@ -950,7 +948,7 @@ def _mode_guide(track):
     if track == 'live':
         return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. No grid API; submit via ACT.')
+                'Python planning: up to 16 CPU seconds per call, less near deadline. ACT directly, play(["click X Y","drag X Y X2 Y2"]) or repeat(choose). choose(s) sees each fresh frame, returns one command or None.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0

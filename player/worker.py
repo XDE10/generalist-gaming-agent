@@ -77,14 +77,16 @@ MAX_PATH = 64
 plan = []
 policy = []
 def repeat(fn):
-    if not payload['board']:
-        raise ValueError('No action sent. repeat needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not payload['turns']:
+        raise ValueError('repeat needs MODE: turns')
     if policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
 def play(actions, predictions=None, *, start=None, render=None):
-    if not payload['board']:
-        raise ValueError('No action sent. play needs a turns board. Use MODE: turns with one ACT for a discrete move.')
+    if not payload['turns']:
+        raise ValueError('play needs MODE: turns')
+    if not payload['board'] and predictions is not None:
+        raise ValueError('No board for matrix predictions. Use play(actions) for screen commands.')
     if not isinstance(actions,(list,tuple)) or not actions or plan:
         raise ValueError('need one nonempty play plan')
     unverified = predictions is None
@@ -449,7 +451,7 @@ try:
                 if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
         if 's' in env: env['s'].mem = env['mem']
-        action = env[name]([row[:] for row in payload['board']])
+        action = env[name]([row[:] for row in payload['board']] if payload['board'] else env['s'])
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
             memory = memory_text((env['mem'],states))

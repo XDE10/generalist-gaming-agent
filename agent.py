@@ -267,7 +267,7 @@ class QwenAgent:
 
         self._consume_plan(el)
         if self.search_plan is not None:
-            fast = self.search_plan.policy and self.search_plan.entry
+            fast = self.search_plan.start is not None and self.search_plan.policy and self.search_plan.entry
             if fast and (self.search_plan.entry['change'] is None or
                          getattr(obs,'program_left_s',0) or any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons'))) and el < self.turn_t + TURN_SETTLE_MAX_S:
                 self.mode = 'turn-wait'
@@ -407,6 +407,10 @@ class QwenAgent:
                           history_preview if predicted_box == self.fbox else None)
         boundary = self._live_change(previous, small, delta, el, refused)
         self.play.actor_window(ran, started, obs, boundary, self.fbox)
+        if boundary and self.search_plan is not None and self.search_plan.start is None:
+            self.unsent = 'Scene changed. Not sent: '+fmt_program(self.turn_ops or [])
+            self.search_plan = self.turn_ops = None
+            self.turn_until = el
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
             self.ctl.response_note = ''
@@ -1299,9 +1303,38 @@ class QwenAgent:
             if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
                 return True
             reason = 'previous input still active'
-        elif e and plan.policy and plan.pending is None and not e.get('sampled'):
+        elif e and plan.start is not None and plan.policy and plan.pending is None and not e.get('sampled'):
             e['sampled'] = True
             return True
+        elif plan.start is None:
+            if self.fbox != crop:
+                reason = 'viewport changed'
+            elif e and plan.policy:
+                if plan.pending is None:
+                    import copy
+                    state = copy.copy(self.convo)
+                    plan.recent.append(e["cmd"] if obs.image == plan.previous else None)
+                    state.snapshot = (obs.image,plan.previous,crop,None)
+                    state.snapshot_time, state.snapshot_dt = el, el-plan.sample_time
+                    plan.sample_time, plan.previous = el, obs.image
+                    plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,'TOOL: python\nrepeat('+plan.policy+')',[],plan.memory)
+                    return True
+                try:
+                    prop = plan.pending.result()
+                except Exception as exc:
+                    prop = str(exc)
+                if not isinstance(prop,_GridPlan) or prop.policy != plan.policy:
+                    reason = str(prop)[:250]
+                elif len(plan.recent)>1 and plan.recent[-2]==plan.recent[-1]==fmt_program([prop.steps[0][0]]):
+                    reason = 'two identical frames after the same action'
+                else:
+                    plan.pending, plan.entry = None, None
+                    plan.steps, plan.memory = prop.steps, prop.memory
+                    self.turn_ops = plan.batch()
+            elif e:
+                plan.index += 1
+                plan.entry = None
+                if not self.turn_ops: self.turn_ops = plan.batch()
         elif e and self.turn_still < 3 and not plan.policy and early_grid is None:
             reason = 'board still moving'
         else:
@@ -1452,8 +1485,8 @@ class QwenAgent:
                     self.ctl_note += '\n'+out.probe
             return
         if isinstance(out,_GridPlan):
-            if not self.convo.board_actions:
-                self.unsent = 'Python plan not sent: no longer on a turns grid.'
+            if self.convo.guide not in ("board","manual"):
+                self.unsent = "Python plan not sent: left turns mode."
                 return
             if self.ctl and self.ctl.on:
                 self.unsent = 'Python plan not sent: controller owns input.'
@@ -1461,6 +1494,7 @@ class QwenAgent:
             out.entry, out.index, out.sent = None, 0, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
+                out.sample_time = getattr(self.convo,"snapshot_time",el)
                 out.recent = deque(maxlen=8)
                 out.previous = self.turn_reference[0]
             self.search_plan = out

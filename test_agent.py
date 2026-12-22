@@ -19,6 +19,45 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_screen_plan_without_board(self):
+        game = agent.QwenAgent()
+        c = game.convo
+        c.guide = 'manual'
+        c.snapshot = (snapshot(),None,None,None)
+        game.turn_reference = snapshot(), None
+        for ok in (True,False):
+            plan = agent._compute(c, "TOOL: python\nplay(['click 122 311', 'click 703 428'])")
+            self.assertIsInstance(plan, agent._GridPlan)
+            game._read_advice(plan, 1.)
+            game.turn_ops = game.turn_ops[1:]
+            game.turn_still = 3
+            plan.entry = dict(ack='accepted',change=.001)
+            game._check_search(Image.new('RGB',(128,80)), 2., SimpleNamespace(), {'ok':ok})
+            if ok:
+                self.assertEqual(agent.fmt_program(game.turn_ops),'click 703 428')
+            else:
+                self.assertIsNone(game.turn_ops)
+
+    def test_screen_repeat_uses_new_observation(self):
+        c = agent.CoachConvo()
+        c.guide = 'manual'
+        c.snapshot = (snapshot(),None,None,None)
+        out = agent._compute(c, '''TOOL: python
+def choose(s):
+    s.mem['n'] = s.mem.get('n', 0) + 1
+    if s.mem['n'] == 1: return 'tap a'
+    if s.pixel(0,0)[0] > 200: return 'tap b'
+repeat(choose)''')
+        self.assertEqual(agent.fmt_program([out.steps[0][0]]),'tap a')
+        buf = BytesIO()
+        Image.new('RGB',(128,80),'white').save(buf,'JPEG')
+        c.snapshot = (buf.getvalue(),snapshot(),None,None)
+        second = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
+        self.assertEqual(agent.fmt_program([second.steps[0][0]]),'tap b')
+        c.snapshot = (snapshot(),buf.getvalue(),None,None)
+        stop = agent._compute(c,'TOOL: python\nrepeat(choose)',[],second.memory)
+        self.assertIn('Policy stopped',stop)
+
     def test_numpy_measurements_survive_next_call(self):
         c = agent.CoachConvo()
         c.guide, c.repeat_allowed = 'manual', True
