@@ -1,6 +1,6 @@
 def _public(name):
     return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
-            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','resize','data','base'))
+            and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','save','show','getim','im','data','base'))
 
 
 def _get_public(obj, name, *default):
@@ -29,7 +29,9 @@ def numeric_modules(*, controller=False):
     for mod in order:
         names = getattr(mod, '__all__', vars(mod))
         modules[mod.__name__] = SimpleNamespace(**{k:getattr(mod,k) for k in names if _public(k)
-                and k not in ('SystemRandom','namedtuple','seed','getstate','setstate')})
+                and k not in ('SystemRandom','seed','getstate','setstate')})
+    rng = random.Random()
+    modules['random'] = SimpleNamespace(**{k:getattr(rng,k) for k in random.__all__ if hasattr(rng,k)},Random=random.Random)
     modules['functools'] = SimpleNamespace(**{k:getattr(functools,k) for k in
                            'cache lru_cache partial reduce cmp_to_key cached_property total_ordering'.split()})
     modules['string'] = SimpleNamespace(**{k:v for k,v in vars(string).items() if _public(k) and isinstance(v,str)})

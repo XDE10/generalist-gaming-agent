@@ -1780,6 +1780,7 @@ class QwenAgent:
             self.convo.reader.pending.append(('; '.join(e['cmd'] for e in entries),before[0],
                                               now[1],before[1],self.plan_grid,self.fbox))
         self.convo.snapshot_time = now[0]
+        self.convo.snapshot_dt = now[0] - chosen[-1][0] if chosen else 0.
         tr = self.ctl_track
         self.convo.sense = _TrialView(tr, tr.t) if not self.turn_hold and getattr(tr,'view',None) is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)

@@ -12,7 +12,7 @@ if sys.platform.startswith('linux'):
         if globals().get('output'): print(output[-400:],file=sys.stderr,flush=True)
         signal.raise_signal(sig)
     signal.signal(signal.SIGXCPU, cpu_limit)
-    resource.setrlimit(resource.RLIMIT_AS, ((768 if 'sense' in payload else 192)<<20,)*2)
+    resource.setrlimit(resource.RLIMIT_AS, (4 << 30,)*2)
     cpu = payload.get('cpu',1)
     resource.setrlimit(resource.RLIMIT_CPU, (cpu,cpu+1))
     resource.setrlimit(resource.RLIMIT_CORE, (0,0))
@@ -28,6 +28,17 @@ def cell(c,r):
     if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
         raise ValueError('out of grid')
     return tuple(round(999*(axis[i]+axis[i+1])/2) for axis,i in ((xs,c),(ys,r)))
+crops = []
+def inspect(x0,y0,x1,y1,label=''):
+    def span(a,b,n):
+        lo,hi = sorted(round(max(0,min(999,x))*(n-1)/999) for x in (a,b))
+        return lo,hi+1
+    left,right = span(x0,x1,w)
+    top,bottom = span(y0,y1,h)
+    name = f'{label} ({x0},{y0})-({x1},{y1})'
+    crops.append((name,[left,top,right,bottom]))
+    emit('inspect',name,right-left,'x',bottom-top)
+
 output = ''
 def emit(*args,sep=' ',end='\n'):
     global output
@@ -210,7 +221,7 @@ def search(start,actions,transition,goal):
     emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
     return None
 
-ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,cell=cell,grid=tuple(payload['shape']),
+ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,inspect=inspect,cell=cell,grid=tuple(payload['shape']),
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
@@ -218,7 +229,12 @@ if 'sense' in payload:
     meta = payload['sense']
     sys.path.append(meta['packages'])
     import numpy as _np
-    from vision import Blob, CtlState, _clamp, _vision_np
+    from vision import Blob, CtlState, vision_modules
+    try:
+        import cv2 as cv
+        cv.setNumThreads(1)
+    except ImportError:
+        cv = None
     shape = meta['shape']
     view = _np.frombuffer(pixels,_np.int16,math.prod(shape),w*h*3).reshape(shape)
     offset = w*h*3+view.nbytes
@@ -230,17 +246,15 @@ if 'sense' in payload:
     player = Blob(*meta['player']) if meta['player'] else None
     track = SimpleNamespace(view=view, t=meta['time'], shift=meta['shift'], tracks=meta['tracks'],
                             me=lambda:player, static_mask=lambda:mask)
-    state = CtlState(view,prev,{},meta['time'],0,'',track)
-    def pixel(x,y):
-        return rgb(_clamp(x,0,999), _clamp(y,0,999))
-    ns['s'] = SimpleNamespace(mem=ns["mem"], pixel=pixel, rgb=pixel, region=state.region, find=state.find, moving=state.moving, me=state.me,
-                             nearest=state.nearest, dist=state.dist, lead=state.lead,
-                             shift=state.shift, W=state.W, H=state.H, t=state.t)
+    track.prev, track.dt = prev, meta['dt']
+    state = CtlState(view,prev,ns['mem'],meta['time'],0,'',track,getattr(cv,'connectedComponents',None))
+    ns['s'] = state
+    state._cache['raw'] = _np.frombuffer(pixels,_np.uint8,w*h*3).reshape(h,w,3)
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
-    ns['s'].img, ns['s'].prev, ns['s'].blobs = state.img, state.prev, state.blobs
-    ns['s'].prev_img, ns['s'].dt = state.prev, meta['dt']
-    ns['np'] = api['np'] = api['numpy'] = _vision_np()
+    api.update(vision_modules(cv))
+    ns.update(np=api['np'], Image=api['PIL'].Image)
+    if cv is not None: ns['cv2'] = api['cv2']
     api['sdk'] = SimpleNamespace(s=ns['s'])
     ns['find'] = state.find
 reserved = set(ns)
@@ -429,6 +443,7 @@ try:
                 if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
                 if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
+        if 's' in env: env['s'].mem = env['mem']
         action = env[name]([row[:] for row in payload['board']])
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
@@ -453,7 +468,7 @@ try:
             output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
             del plan[i:]
             break
-    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra))
+    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra+[crops]))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
     where = ' -> '.join(f'{f.filename} L{f.lineno} {f.name}' for f in frames[-3:])
@@ -464,4 +479,4 @@ except Exception as exc:
     if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
         detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
     if output: detail += '\nBefore exception:\n'+output[-1800:]
-    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None]))
+    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None,crops]))

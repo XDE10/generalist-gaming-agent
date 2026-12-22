@@ -169,11 +169,41 @@ def _vision_np():
         if not set(kw) <= {'linewidth','precision','suppress','edgeitems','threshold'}:
             raise ValueError('Only numeric display options are supported')
         _np.set_printoptions(**kw)
-    return SimpleNamespace(arange=arange, set_printoptions=print_options, int=int,
+    names += (' ascontiguousarray asarray copy pad transpose reshape squeeze meshgrid indices '
+              'linspace stack hstack vstack column_stack concatenate ravel unravel_index '
+              'argpartition cumsum cumprod prod diff sort roll flip fliplr flipud rot90 '
+              'isclose einsum dot matmul cross histogram histogram2d bincount quantile '
+              'nan_to_num float16 uint32 uint64 inf nan diag eye tile repeat take select')
+    linalg = SimpleNamespace(**{k:getattr(_np.linalg,k) for k in 'norm solve lstsq inv eig eigh svd det pinv'.split()})
+    fft = SimpleNamespace(**{k:getattr(_np.fft,k) for k in 'fft fft2 ifft ifft2 rfft irfft rfft2 irfft2 fftshift ifftshift'.split()})
+    return SimpleNamespace(linalg=linalg, fft=fft, arange=arange, set_printoptions=print_options, int=int,
                            ones=lambda shape,dtype=float:filled(shape,1,dtype),
                            zeros=lambda shape,dtype=float:filled(shape,0,dtype),
                            full=lambda shape,fill_value,dtype=None:filled(shape,fill_value,dtype or _np.asarray(fill_value).dtype),
                            **{name:getattr(_np,name) for name in names.split()})
+
+
+def vision_modules(cv):
+    from types import SimpleNamespace
+    from PIL import Image, ImageDraw, ImageFilter, ImageOps
+    def tools(mod, names):
+        return SimpleNamespace(**{k:getattr(mod,k) for k in names.split() if hasattr(mod,k)})
+    image = tools(Image,'fromarray new blend composite merge alpha_composite NEAREST BILINEAR BICUBIC LANCZOS Resampling')
+    pil = SimpleNamespace(Image=image, ImageDraw=tools(ImageDraw,'Draw'),
+        ImageFilter=tools(ImageFilter,'GaussianBlur MedianFilter MaxFilter MinFilter FIND_EDGES SHARPEN BLUR'),
+        ImageOps=tools(ImageOps,'grayscale autocontrast invert mirror flip equalize crop fit expand'))
+    np = _vision_np()
+    api = dict(np=np,numpy=np,PIL=pil)
+    if cv is not None:
+        names = ('cvtColor inRange matchTemplate minMaxLoc connectedComponents connectedComponentsWithStats '
+                 'findContours contourArea boundingRect minAreaRect moments arcLength approxPolyDP '
+                 'Canny threshold adaptiveThreshold GaussianBlur medianBlur blur erode dilate morphologyEx '
+                 'getStructuringElement calcOpticalFlowPyrLK calcOpticalFlowFarneback goodFeaturesToTrack '
+                 'absdiff mean meanStdDev countNonZero findNonZero bitwise_and bitwise_or bitwise_not bitwise_xor '
+                 'resize split merge normalize distanceTransform Sobel Laplacian HoughLinesP HoughCircles '
+                 'circle rectangle line fillPoly warpAffine getRotationMatrix2D transform convexHull minEnclosingCircle')
+        api['cv2'] = tools(cv,names+' '+' '.join(k for k in dir(cv) if k.isupper() and isinstance(getattr(cv,k),int)))
+    return api
 
 
 def _rgb_plane(view, tracker):
@@ -223,6 +253,15 @@ class CtlState:
         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)
 
     @property
+    def raw(self):
+        if 'raw' not in self._cache:
+            if self._pixels is None:
+                raise ValueError('No original frame for this observation')
+            im, box = self._pixels
+            self._cache['raw'] = _np.asarray(im.crop(box) if box else im, dtype=_np.uint8)
+        return self._cache['raw']
+
+    @property
     def img(self):
         if 'img' not in self._cache:
             self._cache['img'] = _readonly(_rgb_plane(self._cur,self._tracker))
@@ -237,12 +276,18 @@ class CtlState:
 
     prev_img = prev
 
+    def xy_to_rc(self, x, y):
+        h, w = self.img.shape[:2]
+        return round(_clamp(y,0,999)*(h-1)/999), round(_clamp(x,0,999)*(w-1)/999)
+
+    def rc_to_xy(self, r, c):
+        h, w = self.img.shape[:2]
+        return round(999*_clamp(c,0,w-1)/max(w-1,1)), round(999*_clamp(r,0,h-1)/max(h-1,1))
+
     def region(self, x0, y0, x1, y1):
-        img = self.img
-        def span(a, b, size):
-            lo, hi = sorted(int(_clamp(p, 0, 999) * size / 1000) for p in (a, b))
-            return slice(lo, hi + 1)
-        return img[span(y0, y1, img.shape[0]), span(x0, x1, img.shape[1])]
+        r0,c0 = self.xy_to_rc(x0,y0)
+        r1,c1 = self.xy_to_rc(x1,y1)
+        return self.img[min(r0,r1):max(r0,r1)+1, min(c0,c1):max(c0,c1)+1]
 
     def blobs(self, mask, min_n=1):
         mask = _np.asarray(mask, dtype=bool)
@@ -308,6 +353,9 @@ class CtlState:
             l, t, r, b = box or (0, 0, im.width, im.height)
             return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
                                 round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
+        if 'raw' in self._cache:
+            h, w = self.raw.shape[:2]
+            return tuple(map(int, self.raw[round(_clamp(y,0,999)*(h-1)/999), round(_clamp(x,0,999)*(w-1)/999)]))
         h, w, _ = self._cur.shape
         px = int(min(w - 1, max(0, x * w / 1000.0)))
         py = int(min(h - 1, max(0, y * h / 1000.0)))

@@ -45,6 +45,9 @@ class RecorderTests(unittest.TestCase):
             self.assertEqual(state.region(999, 999, 0, 0).shape, state.img.shape)
             self.assertEqual(state.region(999, 999, 999, 999).shape, (1, 1, 3))
             self.assertFalse(state.region(330, 380, 420, 520).flags.writeable)
+            for x,y in ((1,2),(138,384),(833,977)):
+                r,c = state.xy_to_rc(x,y)
+                self.assertTrue((state.region(x,y,x,y)[0,0] == state.img[r,c]).all())
 
     def test_building_during_waves_leaves_input_with_actor(self):
         game = agent.QwenAgent()
@@ -276,6 +279,65 @@ class RecorderTests(unittest.TestCase):
         self.assertIsInstance(result, agent._Install)
         self.assertEqual(list(trace), [str(result)])
 
+    def test_shared_image_observation(self):
+        for mode in ('manual', 'board', 'live'):
+            if mode != 'live':
+                self.assertIn('s.raw', agent._mode_guide(mode))
+            self.assertNotIn('no s)', agent._mode_guide(mode))
+            c = agent.CoachConvo()
+            c.guide, c.repeat_allowed = mode, mode != 'live'
+            c.snapshot = (snapshot(), snapshot(), (8, 6, 108, 56), None)
+            c.snapshot_dt = .4
+            result = agent._compute(c, '''TOOL: python
+from collections import namedtuple
+from PIL import Image
+import random
+random.seed(1)
+assert not s.raw.flags.writeable and s.raw.shape == (50, 100, 3)
+assert s.dt == .4 and np.array_equal(s.prev, s.img)
+assert s.xy_to_rc(999,999) == (49,99)
+assert s.rc_to_xy(49,99) == (999,999)
+assert Image.fromarray(s.raw).size == (100,50)
+assert cv2.cvtColor(s.raw,cv2.COLOR_RGB2GRAY).shape == (50,100)
+print('verified')''')
+            self.assertTrue(result.startswith('verified'), result)
+
+    def test_shared_controller_bindings_after_probe(self):
+        c = agent.CoachConvo(agent.ctl_trial)
+        c.guide = 'live'
+        c.snapshot = (snapshot(), None, None, None)
+        for probe in ('', 'print(s.img.shape)\n'):
+            result = agent._compute(c, "TOOL: python\n" + probe + """def control(s):
+    gray = cv2.cvtColor(s.raw, cv2.COLOR_RGB2GRAY)
+    return 'tap s' if Image.fromarray(gray).size else ''
+install(control)""")
+            self.assertIsInstance(result, agent._Install, result)
+
+    def test_image_file_and_gui_access_stays_isolated(self):
+        for expr in ('Image.open', 'Image.new("RGB",(2,2)).save', 'Image.new("RGB",(2,2)).show', 'cv2.imread', 'np.load'):
+            c = agent.CoachConvo()
+            c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
+            self.assertRegex(agent._compute(c, 'TOOL: python\n'+expr), 'AttributeError|ValueError')
+
+    def test_inspect_image_is_transient(self):
+        c = agent.CoachConvo()
+        c.guide, c.remaining, c.snapshot = 'manual', 80, (snapshot(),None,None,None)
+        backend = agent.FlashNextBackend('', 'test')
+        requests = []
+        def post(request, timeout):
+            requests.append(request)
+            if len(requests) == 1:
+                tool = dict(name='python', arguments=json.dumps(dict(code='inspect(-10,1,1,1200)')))
+                return dict(message=dict(content='', tool_calls=[dict(type='function',function=tool)]), finish_reason='tool_calls'), {}
+            return dict(message=dict(content='SCREEN: seen\nMODE: turns\nACT: tap a'), finish_reason='stop'), {}
+        backend._post_full = post
+        backend._converse(c,'test',[],'probe','SCREEN:',1000)
+        msgs = requests[-1]['messages']
+        self.assertEqual([x['role'] for x in msgs[-3:]], ['assistant','tool','user'])
+        self.assertEqual(msgs[-3]['tool_calls'][0]['id'], msgs[-2]['tool_call_id'])
+        self.assertEqual(msgs[-1]['content'][-1]['type'], 'image_url')
+        self.assertNotIn('image_url', str(agent._tool_messages(c.messages)))
+
     def test_final_tool_result_prefills_only_the_wire(self):
         backend = agent.FlashNextBackend('http://test', 'test')
         msgs = [dict(role='tool',content='observed')]
@@ -296,7 +358,7 @@ class RecorderTests(unittest.TestCase):
         c = agent.CoachConvo()
         c.guide, c.trial, c.remaining, c.lifetime = 'live', True, 120, 75
         c.snapshot = (snapshot(), None, None, None)
-        scripts = iter(['from PIL import Image', 'print(s.img.shape)'])
+        scripts = iter(['import socket', 'print(s.img.shape)'])
 
         requests = []
 

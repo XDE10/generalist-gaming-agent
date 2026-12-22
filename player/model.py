@@ -40,9 +40,11 @@ def _tool_messages(messages):
         msg = msg.copy()
         serial = msg.pop('_serial',i)
         batch = msg.pop('_batch',None)
+        crops = msg.pop('_crops',None)
         text = msg.get('content')
         if msg['role']=='user' and isinstance(text,str) and text.startswith('Python observation') and result and result[-1]['role']=='tool':
             result[-1]['content'] = text
+            if crops: result.append(dict(role='user',content=crops))
             continue
         if msg['role']=='assistant' and i+1<len(messages) and isinstance(text,str):
             thought,marker,out = text.partition('</think>')
@@ -244,7 +246,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 need.update(defs.pop(k) for k in used)
                 src = '\n'.join(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),body[-2]])
                 table = symtable.symtable(src,'controller','exec')
-            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np'}
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2'}
             if missing:
                 return 'Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
             probe = _compute(convo,'TOOL: python\n'+prefix)
@@ -272,12 +274,12 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         board = convo.reader.read(frame,grid) if grid else None
     planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
     deadline = getattr(convo,'deadline',None) if settled is None else None
-    wall = 17.5 if planning else 1.5
+    wall = 17.5 if settled is None else 1.5
     if deadline is not None:
         wall = min(wall,deadline-time.monotonic()-.5)
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
-    cpu = min(16,max(1,int(wall-.5))) if planning else 1
+    cpu = min(16,max(1,int(wall-.5)))
     data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
@@ -290,30 +292,35 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
-        if re.search(r'\b(?:s|find|np|numpy)\b', code+'\n'+'\n'.join(convo.helpers.values())):
-            wall = min(3.,deadline-time.monotonic()-.5) if deadline else 3.
-            snap = getattr(convo,'sense',None)
-            view = ctl_view(frame)
-            if snap and not _np.array_equal(snap.view,view):
-                snap = None
-            mask = snap.mask if snap else None
-            prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
-            player = snap.me() if snap else None
-            data['sense'] = dict(packages=os.path.dirname(os.path.dirname(_np.__file__)),
-                                 shape=view.shape, mask=mask is not None, prev=prior is not None,
-                                 dt=snap.dt if prior is not None else 0.,
-                                 time=getattr(convo,'snapshot_time',None), shift=snap.shift if snap else (0,0,0),
-                                 player=[getattr(player,k) for k in Blob.__slots__] if player else None,
-                                 tracks=getattr(snap,'tracks',()))
-            extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
-                mask.astype(bool).tobytes() if mask is not None else b'')
-            extra += (_rgb_plane(snap.view,snap) if snap else _np.asarray(frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
-            if prior is not None:
-                extra += _rgb_plane(prior,snap).tobytes()
+    if re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+        snap = getattr(convo,'sense',None) if settled is None else None
+        view = ctl_view(frame)
+        if snap and not _np.array_equal(snap.view,view):
+            snap = None
+        mask = snap.mask if snap else None
+        prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
+        prior_frame = None
+        dt = snap.dt if prior is not None else 0.
+        if not snap and prev and settled is None and getattr(convo,'snapshot_dt',0):
+            im = raw(prev)
+            if im.size == frame.size:
+                prior, prior_frame, dt = ctl_view(im), im, convo.snapshot_dt
+        player = snap.me() if snap else None
+        data['sense'] = dict(packages=os.path.dirname(os.path.dirname(_np.__file__)),
+                             shape=view.shape, mask=mask is not None, prev=prior is not None,
+                             dt=dt,
+                             time=getattr(convo,'snapshot_time',0.), shift=snap.shift if snap else (0,0,0),
+                             player=[getattr(player,k) for k in Blob.__slots__] if player else None,
+                             tracks=getattr(snap,'tracks',()))
+        extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
+            mask.astype(bool).tobytes() if mask is not None else b'')
+        extra += (_rgb_plane(snap.view,snap) if snap else _np.asarray(frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
+        if prior is not None:
+            extra += (_rgb_plane(prior,snap) if snap else _np.asarray(prior_frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
     try:
         run = subprocess.run([sys.executable,'-I','-S','-B',str(Path(vision.__file__).with_name('worker.py'))],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
-              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1'),
+              env=dict({k:os.environ[k] for k in ('SystemRoot','WINDIR') if k in os.environ},OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1'),
               timeout=wall,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         if run.returncode:
             cause = 'worker exit '+str(run.returncode)
@@ -324,7 +331,21 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return 'Compute stopped: '+cause+'. No action sent; prior helpers unchanged.'
         if deadline is not None and time.monotonic()>=deadline:
             return 'Coach deadline reached after computation. Nothing sent.'
-        answer, library, plan, policy, *state = json.loads(run.stdout)
+        answer, library, plan, policy, *state, crops = json.loads(run.stdout)
+        if settled is None:
+            for label, bounds in crops:
+                if len(convo.crops) >= 3:
+                    answer += '\nAdditional crops omitted (3 images per observation).'
+                    break
+                crop = frame.crop(bounds)
+                scale = min(768/max(crop.size), max(1, 128/min(crop.size)))
+                if scale != 1:
+                    crop = crop.resize(tuple(max(1,round(x*scale)) for x in crop.size), Image.NEAREST if scale>1 else Image.LANCZOS)
+                if min(crop.size)<56:
+                    padded = Image.new('RGB',tuple(max(56,x) for x in crop.size))
+                    padded.paste(crop)
+                    crop = padded
+                convo.crops.append((label,crop))
     except subprocess.TimeoutExpired:
         return f'Compute stopped: wall time limit ({wall:.2f}s). No action sent; prior helpers unchanged.'
     except (OSError,ValueError) as exc:
@@ -353,8 +374,6 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
-    if re.search(r"(?m)^NameError at line \d+: name 's' is not defined", answer):
-        answer += '\nPython analysis has no s. Use rgb(x,y) and mem.'
     return answer + '\nRetained: ' + _signatures(convo.helpers)
 
 
@@ -383,6 +402,7 @@ class CoachConvo:
         self.trial = False
         self.programming = False
         self.repeat_allowed = False
+        self.crops = []
         self.helpers, self.snapshot = {}, None
         self.scratch, self.stalled_tools = '{}', 0
         self.reader = BoardReader()
@@ -680,6 +700,7 @@ class FlashNextBackend:
         if convo.snapshot:
             out = _native_reply(ch.get('message') or {},out)
         if convo.snapshot and _compute_request(out):
+            convo.crops = []
             before = (convo.scratch, convo.helpers.copy())
             stalls, convo.stalled_tools = convo.stalled_tools, 0
             planning = convo.repeat_allowed or convo.guide=='manual'
@@ -723,6 +744,10 @@ class FlashNextBackend:
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
+                if convo.crops:
+                    follow['_crops'] = [part for label,im in convo.crops for part in (
+                        dict(type='text',text='inspect '+label),dict(type='image_url',image_url=dict(url=self._data_url(im))))]
+                    convo.crops = []
                 request = dict(body, messages=body['messages'] + [
                     convo.assistant(out, thought), dict(follow,content=follow['content']+
                         ' Two rounds without progress. Try a safe playable move and check the result.') if stalled else follow],
@@ -739,7 +764,7 @@ class FlashNextBackend:
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
-                follow = request['messages'][-1]
+                follow = {k:v for k,v in request['messages'][-1].items() if k!='_crops'}
                 convo.add(user, out, thought, size)
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
@@ -837,7 +862,7 @@ def coach_reads_menu(notes):
     screen = next((l[7:].strip() for l in (notes or '').splitlines() if l.upper().startswith('SCREEN:')), '')
     return bool(MENU_SCREEN_RE.search(screen))
 ACTOR_GUIDE = 'MODE: live. The fast player operates throughout. Give PLAN with a visible cue, a short action and its expected effect. Check the result next time. CODE: none.'
-PY_ANALYSIS = 'Python analysis only (no s): rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
+PY_ANALYSIS = 'Python: np, cv2, Image, s.raw RGB, inspect(x0,y0,x1,y1). rgb(x,y) samples NOW; diff_regions() compares prior to NOW.'
 TURN_MEMORY = ('mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '

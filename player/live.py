@@ -12,7 +12,7 @@ from PIL import Image
 from .actions import _action_text, parse_program
 from .sandbox import _get_public, _public, _public_dir, _set_public, numeric_modules
 from .tracking import _cv
-from .vision import Blob, CTL_TOL, CtlState, _clamp, _vision_np
+from .vision import Blob, CTL_TOL, CtlState, _clamp, vision_modules
 
 CTL_MAX_S = 75.0
 CTL_MAX_ERR = 3
@@ -166,7 +166,7 @@ def ctl_compile(src):
         line = kept[e.lineno - 1][0] if e.lineno and 0 < e.lineno <= len(kept) else e.lineno
         return None, f'syntax error line {line}: {e.msg}'
     modules = numeric_modules(controller=True)
-    modules['np'] = modules['numpy'] = _vision_np()
+    modules.update(vision_modules(_cv))
     for node in _ast.walk(tree):
         if isinstance(node, _ast.ExceptHandler) and node.type is None:
             node.type = _ast.copy_location(_ast.Name(id='Exception', ctx=_ast.Load()), node)
@@ -189,6 +189,8 @@ def ctl_compile(src):
         return _array_import(name, *args, **kwargs)
     g = dict(_MATH_NAMES, np=modules['numpy'], math=modules['math'], random=modules['random'],
              Point=_make_point, Blob=Blob, __name__='controller', __builtins__=dict(_SAFE_BUILTINS, __import__=load))
+    g['Image'] = modules['PIL'].Image
+    if 'cv2' in modules: g['cv2'] = modules['cv2']
     try:
         _limited(exec, (compile(tree, _CTL_FILE, 'exec'), g), 5000)
     except BaseException as e:
