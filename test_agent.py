@@ -276,6 +276,21 @@ class RecorderTests(unittest.TestCase):
         self.assertIsInstance(result, agent._Install)
         self.assertEqual(list(trace), [str(result)])
 
+    def test_final_tool_result_prefills_only_the_wire(self):
+        backend = agent.FlashNextBackend('http://test', 'test')
+        msgs = [dict(role='tool',content='observed')]
+        body = dict(tool_choice='none',tools=[{}],messages=msgs,chat_template_kwargs=dict(enable_thinking=False))
+        with patch('urllib.request.urlopen') as post:
+            post.return_value.__enter__.return_value.read.return_value = json.dumps(
+                dict(choices=[dict(message=dict(content=' ready\nMODE: turns\nACT: tap a'))]))
+            reply,_ = backend._post_full(body,10)
+            wire = json.loads(post.call_args.args[0].data)
+        self.assertTrue(wire['continue_final_message'])
+        self.assertEqual(wire['messages'][:-1],msgs)
+        self.assertEqual(wire['messages'][-1]['content'],'<think>\n</think>\n\nSCREEN:')
+        self.assertEqual(reply['message']['content'],'SCREEN: ready\nMODE: turns\nACT: tap a')
+        self.assertFalse(body['chat_template_kwargs']['enable_thinking'])
+
     def test_probe_repair_is_not_discarded(self):
         backend = agent.FlashNextBackend('', 'test')
         c = agent.CoachConvo()

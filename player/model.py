@@ -506,11 +506,19 @@ class FlashNextBackend:
         return out
 
     def _post_full(self, body, timeout):
+        finish = body.get('tool_choice') == 'none' and body.get('tools') and not body.get('continue_final_message')
+        if finish:
+            body = dict(body, continue_final_message=True,
+                        chat_template_kwargs=dict(body['chat_template_kwargs'], enable_thinking=True),
+                        messages=body['messages']+[dict(role='assistant',content='<think>\n</think>\n\nSCREEN:')])
         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json'})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             d = json.loads(r.read())
-        return d['choices'][0], d.get('usage') or {}
+        reply = d['choices'][0]
+        if finish and reply['message'].get('content'):
+            reply['message']['content'] = 'SCREEN:' + reply['message']['content']
+        return reply, d.get('usage') or {}
 
     def _converse(self, convo, system, images, text, prefill, max_new):
         t0 = time.time()
