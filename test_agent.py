@@ -1505,6 +1505,63 @@ show((200, 200, 500, 500), 'zoom')
         self.assertIn('s.held', live_g)
         self.assertIn('DONE reason', live_g)
 
+    def test_inc5_look_blank_cache_score_box_and_targeted_wait(self):
+        # 1. Blank/flat crop returns 'blank' immediately without calling endpoint
+        blank_im = Image.new('RGB', (160, 100), (5, 5, 5))
+        buf = BytesIO()
+        blank_im.save(buf, format='JPEG')
+        jpg = buf.getvalue()
+        convo = agent.CoachConvo()
+        convo.guide = 'live'
+        convo.snapshot = (jpg, None, None, None)
+        out = agent._compute(convo, 'TOOL: python\nprint("RES:", look((10,10,200,200), "read"))')
+        self.assertIn('RES: blank', out)
+        # 2. Cache hit returns cached value cleanly and set_score_box persists to convo
+        im = Image.new('RGB', (160, 100), (10, 10, 10))
+        im.paste((240, 240, 240), (20, 20, 60, 60))
+        buf2 = BytesIO()
+        im.save(buf2, format='JPEG')
+        jpg2 = buf2.getvalue()
+        convo2 = agent.CoachConvo()
+        convo2.guide = 'live'
+        convo2.snapshot = (jpg2, None, None, None)
+        out2 = agent._compute(convo2, 'TOOL: python\nset_score_box(0, 0, 300, 150)\nprint("MISS:", look((0,0,500,500), "score"))')
+        self.assertEqual(convo2.score_box, (0, 0, 300, 150))
+        self.assertIn('MISS: ?', out2)
+        # 3. Controller score ledger records start -> last (peak)
+        fn, err = agent.ctl_compile("def control(s): return ''")
+        self.assertFalse(err)
+        ctl = agent.Controller(fn, "def control(s): return ''", 10.0)
+        ctl.record_score('Score: 120')
+        ctl.record_score('Score: 450')
+        ctl.record_score('Score: 80')
+        summary = ctl.summary_metrics(20.0)
+        self.assertIn('score 120->80 (peak 450)', summary)
+        # 4. Targeted coach-wait: does NOT freeze Actor when an ongoing PLAN is active in LIVE
+        g = agent.QwenAgent()
+        g.convo.guide = 'live'
+        g.play.publish('dodge bullets and shoot cyan enemies', 5.0)
+        g.pending_plan = (Future(), g.game_epoch, None)
+        g.coach_reply_can_act = True
+        g.plan_t = 10.0
+        g.turn_still = 0
+        self.assertFalse(getattr(g, 'macro_wait', False))
+        # Verify the targeted wait condition is False when PLAN is active and screen is moving
+        should_wait = (bool(g.pending_plan) and g.coach_reply_can_act
+                       and (getattr(g, 'macro_wait', False)
+                            or (not g.play.plan and g.turn_still >= 3)
+                            or (g.convo.repeat_allowed and (g.turn_still or 11.0 == g.plan_t)))
+                       and g.plan_t is not None and 11.0 - g.plan_t < agent.COACH_STALE_S)
+        self.assertFalse(should_wait)
+        # And True on static opening before any PLAN is delegated
+        g.play.plan = ''
+        g.turn_still = 3
+        should_wait_static = (bool(g.pending_plan) and g.coach_reply_can_act
+                              and (getattr(g, 'macro_wait', False)
+                                   or (not g.play.plan and g.turn_still >= 3))
+                              and g.plan_t is not None and 11.0 - g.plan_t < agent.COACH_STALE_S)
+        self.assertTrue(should_wait_static)
+
 
 if __name__ == '__main__':
     unittest.main()

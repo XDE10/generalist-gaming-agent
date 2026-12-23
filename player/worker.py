@@ -39,6 +39,86 @@ def inspect(x0,y0,x1,y1,label=''):
     crops.append((name,[left,top,right,bottom]))
     emit('inspect',name,right-left,'x',bottom-top)
 
+_look_cache = dict(payload.get('look_cache') or {})
+_look_updates = {}
+_look_calls = 0
+_score_box = None
+def _parse_box(args):
+    if len(args) == 1 and isinstance(args[0], (tuple, list)) and len(args[0]) == 4:
+        return tuple(int(round(v)) for v in args[0])
+    if len(args) == 4:
+        return tuple(int(round(v)) for v in args)
+    raise TypeError('Expected (x0, y0, x1, y1) or 4 coordinates in 0..999')
+def set_score_box(*args):
+    global _score_box
+    x0, y0, x1, y1 = _parse_box(args)
+    _score_box = [max(0, min(999, min(x0, x1))), max(0, min(999, min(y0, y1))),
+                  max(0, min(999, max(x0, x1))), max(0, min(999, max(y0, y1)))]
+    emit('score_box set:', tuple(_score_box))
+    return tuple(_score_box)
+def _encode_png(rgb_bytes, cw, ch):
+    import struct, zlib
+    def chunk(tag, data):
+        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+    stride = cw * 3
+    raw = b''.join(b'\x00' + rgb_bytes[y*stride:(y+1)*stride] for y in range(ch))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', cw, ch, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 1)) + chunk(b'IEND', b'')
+def look(*args, question='Read the exact visible text, numbers, or card rank/suit. Be concise and literal. If unreadable, say ?.'):
+    global _look_calls
+    if len(args) == 2 and isinstance(args[0], (tuple, list)) and len(args[0]) == 4 and isinstance(args[1], str):
+        box, question = args[0], args[1]
+    elif len(args) == 5 and isinstance(args[4], str):
+        box, question = args[:4], args[4]
+    else:
+        box = _parse_box(args)
+    x0, y0, x1, y1 = box
+    def span(a, b, n):
+        lo, hi = sorted(round(max(0, min(999, x)) * (n - 1) / 999) for x in (a, b))
+        return lo, hi + 1
+    left, right = span(x0, x1, w)
+    top, bottom = span(y0, y1, h)
+    cw, ch = right - left, bottom - top
+    if cw < 2 or ch < 2:
+        return 'blank'
+    crop_rgb = b''.join(pixels[3*(y*w + left):3*(y*w + right)] for y in range(top, bottom))
+    if max(crop_rgb) - min(crop_rgb) < 12:
+        return 'blank'
+    import hashlib
+    key = hashlib.md5(crop_rgb + b'|' + question.encode('utf-8', 'ignore')).hexdigest()[:20]
+    if key in _look_cache:
+        return _look_cache[key]
+    url, model = payload.get('look_url'), payload.get('look_model')
+    if not url or not model or _look_calls >= 12:
+        return '?'
+    _look_calls += 1
+    import base64 as _b64, urllib.request as _ur, re as _re
+    b64 = _b64.b64encode(_encode_png(crop_rgb, cw, ch)).decode('ascii')
+    body = {
+        'model': model, 'temperature': 0.0, 'top_p': 1.0, 'top_k': 1, 'max_tokens': 64,
+        'chat_template_kwargs': {'enable_thinking': False}, 'skip_special_tokens': True,
+        'messages': [
+            {'role': 'system', 'content': 'Read the exact visible text, numbers, or card rank/suit in this cropped game screenshot. Be concise and literal. If unreadable, say ?.'},
+            {'role': 'user', 'content': [
+                {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + b64}},
+                {'type': 'text', 'text': question},
+            ]},
+        ],
+    }
+    try:
+        opener = _ur.build_opener(_ur.ProxyHandler({}))
+        req = _ur.Request(url.rstrip('/') + '/v1/chat/completions', data=json.dumps(body).encode(),
+                          headers={'Content-Type': 'application/json'})
+        with opener.open(req, timeout=8) as r:
+            msg = json.loads(r.read())['choices'][0]['message']
+        ans = _re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip() or '?'
+    except Exception:
+        return '?'
+    _look_cache[key] = ans
+    _look_updates[key] = ans
+    return ans
+def _look_meta():
+    return {'look_updates': _look_updates, 'score_box': _score_box}
+
 output = ''
 def emit(*args,sep=' ',end='\n'):
     global output
@@ -222,6 +302,7 @@ def search(start,actions,transition,goal):
 ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,inspect=inspect,cell=cell,grid=tuple(payload['shape']),
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
+          look=look,set_score_box=set_score_box,
           source=lambda name:payload['helpers'].get(name,'No such helper'))
 if 'sense' in payload:
     meta = payload['sense']
@@ -281,6 +362,8 @@ if 'sense' in payload:
     ns.update(np=api['np'], math=api['math'], random=api['random'], Image=api['PIL'].Image, show=show)
     if cv is not None: ns['cv2'] = api['cv2']
     api['sdk'] = SimpleNamespace(s=ns['s'])
+    state.look = look
+    state.set_score_box = set_score_box
     ns['find'] = state.find
 reserved = set(ns)
 def validate(tree):
@@ -478,7 +561,7 @@ try:
                 raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
             pending.extend(links[key])
         if payload.get('live'):
-            print(json.dumps([output, library, [], name, memory_text((ns['mem'], {})), *extra, crops]))
+            print(json.dumps([output, library, [], name, memory_text((ns['mem'], {})), *extra, crops, _look_meta()]))
             sys.exit()
         env = {k:ns[k] for k in reserved}
         for src in library.values():
@@ -524,7 +607,7 @@ try:
             output = 'Not saved or sent: '+str(len(plan)-i)+' trailing moves (byte budget). '+output[:200]
             del plan[i:]
             break
-    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra+[crops]))
+    print(json.dumps([output or 'No output; use print or result.', library, plan, name]+([memory] if name and plan and 'memory' in payload else [])+extra+[crops, _look_meta()]))
 except Exception as exc:
     frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ('compute','retained')]
     where = ' -> '.join(f'{f.filename} L{f.lineno} {f.name}' for f in frames[-3:])
@@ -535,4 +618,4 @@ except Exception as exc:
     if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
         detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
     if output: detail += '\nBefore exception:\n'+output[-1800:]
-    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None,crops]))
+    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None,crops,_look_meta()]))

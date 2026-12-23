@@ -240,6 +240,7 @@ class Controller:
         self.t0 = self.run_t0 = self.streak_t = el
         self.ran_s = self.max_streak = 0.0
         self.resets = self.keeps = self.query_calls = self.hit_calls = 0
+        self.score_start = self.score_last = self.score_peak = None
         self.has_done = bool(_re.search(r'''['"]DONE\b''', src))
         self.cut = ''
         self.feedback_from = (el, 0)
@@ -269,12 +270,30 @@ class Controller:
         base = 16.0 if self.has_done and not self.keeps else CTL_PLAN_EVERY_S
         return min(28.0, base * (1.8 ** min(self.keeps, 3))) if self.keeps else base
 
+    def record_score(self, text):
+        if not text or text in ('?', 'blank'):
+            return
+        m = _re.search(r'-?\d+(?:,\d{3})*(?:\.\d+)?', str(text))
+        if not m:
+            return
+        try:
+            val = float(m.group(0).replace(',', ''))
+        except ValueError:
+            return
+        if self.score_start is None:
+            self.score_start = val
+        self.score_last = val
+        self.score_peak = val if self.score_peak is None else max(self.score_peak, val)
+
     def summary_metrics(self, el):
         ran = self.ran_s + (max(0.0, el - self.run_t0) if self.on else 0.0)
         streak = max(self.max_streak, max(0.0, el - self.streak_t) if self.on else 0.0)
         parts = [f'ran {ran:.0f}s', f'best streak {streak:.0f}s', f'{self.resets} resets']
         if self.query_calls:
             parts.append(f'hits {100 * self.hit_calls // self.query_calls}%')
+        if self.score_start is not None:
+            fmt = lambda v: str(int(v)) if v == int(v) else f'{v:.2g}'
+            parts.append(f'score {fmt(self.score_start)}->{fmt(self.score_last)} (peak {fmt(self.score_peak)})')
         return ', '.join(parts)
 
     def call(self, cur, prev, el, tracker=None, held=None, busy=False):

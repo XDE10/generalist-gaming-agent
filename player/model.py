@@ -312,7 +312,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 moves=list(convo.reader.moves) if board else [],
                 boundaries=list(convo.reader.boundaries) if board else [],
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
-                diff=change_report(raw(prev),frame) if prev else 'No prior frame.')
+                diff=change_report(raw(prev),frame) if prev else 'No prior frame.',
+                look_url=getattr(convo,'look_url',None), look_model=getattr(convo,'look_model',None),
+                look_cache=dict(list((getattr(convo,'look_cache',None) or {}).items())[-128:]))
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
@@ -364,7 +366,16 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return 'Compute stopped: '+cause+'. No action sent; prior helpers unchanged.'
         if deadline is not None and time.monotonic()>=deadline:
             return 'Coach deadline reached after computation. Nothing sent.'
-        answer, library, plan, policy, *state, crops = json.loads(run.stdout)
+        answer, library, plan, policy, *state, crops, meta = json.loads(run.stdout)
+        if isinstance(meta, dict):
+            if meta.get('look_updates'):
+                cache = getattr(convo, 'look_cache', None)
+                if isinstance(cache, dict):
+                    cache.update(meta['look_updates'])
+                    while len(cache) > 512:
+                        cache.pop(next(iter(cache)))
+            if meta.get('score_box'):
+                convo.score_box = tuple(meta['score_box'])
         if settled is None:
             for label, bounds in crops:
                 if len(convo.crops) >= 3:
@@ -450,6 +461,10 @@ class CoachConvo:
         self.deadline = None
         self.lifetime = COACH_STALE_S
         self.rate = None
+        self.look_cache = {}
+        self.look_url = None
+        self.look_model = None
+        self.score_box = None
 
     @property
     def board_actions(self):
@@ -576,8 +591,57 @@ class FlashNextBackend:
             reply['message']['content'] = 'SCREEN:' + reply['message']['content']
         return reply, d.get('usage') or {}
 
+    def look(self, frame, box, question, cache=None):
+        if frame is None or not box or len(box) != 4 or not self.url or not self.model:
+            return '?'
+        w, h = frame.size
+        def span(a, b, n):
+            lo, hi = sorted(round(max(0, min(999, x)) * (n - 1) / 999) for x in (a, b))
+            return lo, hi + 1
+        left, right = span(box[0], box[2], w)
+        top, bottom = span(box[1], box[3], h)
+        if right - left < 2 or bottom - top < 2:
+            return 'blank'
+        crop = frame.crop((left, top, right, bottom)).convert('RGB')
+        raw_bytes = crop.tobytes()
+        if max(raw_bytes) - min(raw_bytes) < 12:
+            return 'blank'
+        import hashlib
+        key = hashlib.md5(raw_bytes + b'|' + question.encode('utf-8', 'ignore')).hexdigest()[:20]
+        if isinstance(cache, dict) and key in cache:
+            return cache[key]
+        buf = io.BytesIO()
+        crop.save(buf, format='PNG')
+        b64 = base64.b64encode(buf.getvalue()).decode('ascii')
+        body = {
+            'model': self.model, 'temperature': 0.0, 'top_p': 1.0, 'top_k': 1, 'max_tokens': 48,
+            'chat_template_kwargs': {'enable_thinking': False}, 'skip_special_tokens': True,
+            'messages': [
+                {'role': 'system', 'content': 'Read the exact visible text, numbers, or card rank/suit in this cropped game screenshot. Be concise and literal. If unreadable, say ?.'},
+                {'role': 'user', 'content': [
+                    {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + b64}},
+                    {'type': 'text', 'text': question},
+                ]},
+            ],
+        }
+        try:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            req = urllib.request.Request(f'{self.url.rstrip("/")}/v1/chat/completions', data=json.dumps(body).encode(),
+                                         headers={'Content-Type': 'application/json'})
+            with opener.open(req, timeout=8) as r:
+                msg = json.loads(r.read())['choices'][0]['message']
+            ans = re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip() or '?'
+        except Exception:
+            return '?'
+        if isinstance(cache, dict):
+            cache[key] = ans
+            while len(cache) > 512:
+                cache.pop(next(iter(cache)))
+        return ans
+
     def _converse(self, convo, system, images, text, prefill, max_new):
         t0 = time.time()
+        convo.look_url, convo.look_model = self.url, self.model
         parts = []
         for im in images:
             if im.info.get('event_label'):
@@ -900,6 +964,7 @@ PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, ran
 - s.prev_raw is the full-resolution RGB for s.prev when available, else None. s.static is a boolean mask aligned with s.img (unchanged for 5s). Use mask & ~s.static only for moving targets; stationary targets can matter.
 - Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
 - Visual verification (probes only): show(mask, label, box=box) overlays any bool or cv2 uint8 mask on NOW (or image=s.prev); show(box, label) or inspect(x0,y0,x1,y1) zooms a 0..999 box at full resolution.
+- Fast text/card reader (probes & repeat only): look((x0,y0,x1,y1), question) reads crisp HUD numbers, button text, or ONE single card/slot from the full-res frame (~0.25s, cached when unchanged, returns "blank" on flat regions). Crop ONE complete target tightly (one score box or one single card column; never cut text in half or cram multiple columns). Call set_score_box(x0,y0,x1,y1) once you locate the score/wave HUD so the controller ledger tracks real score changes.
 Example probe:
 a = s.img; contrast = a.max(2) - a.min(2)
 mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 90))

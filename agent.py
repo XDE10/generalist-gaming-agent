@@ -105,6 +105,11 @@ class BackendManager:
                 self.state = 'starting'
             raise
 
+    def look(self, frame, box, question, cache=None):
+        if not self.ready():
+            return '?'
+        return self.flash.look(frame, box, question, cache=cache)
+
 
 MANAGER = BackendManager()
 PROBE_OPEN_S = 3.2
@@ -155,6 +160,7 @@ class QwenAgent:
         self.opening_drag = self.skip_direction = None
         self.discrete = False
         self.unsent = self.turn_reference = None
+        self.score_box = None
         self.convo = CoachConvo(ctl_trial)
         self.search_plan = None
         self.search_report = []
@@ -1699,10 +1705,29 @@ class QwenAgent:
         self.ctl_handoff = (el, c.n, why, c.src if why.startswith('error:') else '', stopped_view)
         return None
 
+    def _sample_score(self, frame=None):
+        if getattr(self.convo, 'score_box', None):
+            self.score_box = tuple(self.convo.score_box)
+        if not self.score_box or self.ctl is None or not MANAGER.ready():
+            return
+        try:
+            if frame is None and self.frames:
+                frame = Image.open(io.BytesIO(self.frames[-1][1])).convert('RGB')
+            if frame is None:
+                return
+            crop_view = frame.crop(self.fbox) if self.fbox else frame
+            ans = MANAGER.look(crop_view, self.score_box,
+                               'Read ONLY the single numeric score or wave number. If none visible, say ?.',
+                               cache=self.convo.look_cache)
+            self.ctl.record_score(ans)
+        except Exception:
+            pass
+
     def _ctl_stop(self, why, el, drop=False):
         c = self.ctl
         if c is None:
             return
+        self._sample_score()
         if c.on:
             c.pause(el)
             if why in ('scene change', 'frozen screen'):
@@ -1804,6 +1829,7 @@ class QwenAgent:
         prior = self.programs.get(code)
         self.ctl = Controller(fn, code, el)
         self.ctl.trims = self.convo.trims
+        self._sample_score()
         if prior:
             self.ctl.version = prior[0]
         else:
@@ -1834,6 +1860,7 @@ class QwenAgent:
         except Exception as e:
             print('ctl palette error:', repr(e)[:160])
         if self.ctl is not None:
+            self._sample_score()
             if getattr(self, 'macro_note', ''):
                 parts.append(self.macro_note)
             show_src = (not self.ctl.on) or bool(self.ctl.err) or self.ctl.blind() or (self.convo.trims > getattr(self.ctl, 'trims', 0))
