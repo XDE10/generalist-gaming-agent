@@ -263,6 +263,24 @@ print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
         self.assertIn('(255, 0, 0) 1',out)
         self.assertEqual(len(c.crops),2)
 
+    def test_mask_preview_uses_selected_frame(self):
+        buf = BytesIO()
+        Image.new('RGB',(128,80),'red').save(buf,'PNG')
+        c = agent.CoachConvo()
+        c.guide,c.snapshot,c.snapshot_dt = 'manual',(buf.getvalue(),snapshot(),None,None),.2
+        out = agent._compute(c,"""TOOL: python
+box=(0,0,360,360)
+mask=s.region(*box,image=s.prev)[:,:,0]==0
+show(mask,'before',box=box,image=s.prev)
+show(mask,'after',box=box,image=s.img)
+show(image=s.img)""")
+        self.assertEqual(len(c.crops),3,out)
+        a,b,d = [im for _,im in c.crops]
+        self.assertEqual(a.getpixel((0,0)),(255,0,255))
+        self.assertEqual(a.getpixel((a.width-1,0)),(0,0,0))
+        self.assertEqual(b.getpixel((b.width-1,0)),d.getpixel((0,0)))
+        self.assertEqual(d.getpixel((0,0)),(255,0,0))
+
     def test_live_observation_reports_actual_array_shape(self):
         game = agent.QwenAgent()
         im = Image.open(BytesIO(snapshot()))
