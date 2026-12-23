@@ -14,28 +14,34 @@ def _center(grid, x, y):
         raise ValueError('cell outside grid')
     return tuple(round(999*(axis[i]+axis[i+1])/2) for axis,i in zip(grid,(x,y)))
 
+def _cell_command(grid, coords):
+    start = _center(grid,*coords[:2])
+    if len(coords)==2:
+        return 'click %d %d'%start
+    end = _center(grid,*coords[2:])
+    if end==start:
+        raise ValueError('drag needs different endpoints')
+    return 'drag %d %d %d %d'%(start+end)
+
 def _map_cells(act, board):
-    def click(m):
-        return 'click %d %d' % _center(board,*map(int,m.groups()))
-    line = re.sub(r'(?i)(?:^|(?<=[;|]))\s*cell\s+(\d+)\s+(\d+)\s*(?=[;|]|$)',click,_command_line(act))
-    if re.search(r'(?i)\bcell\b',line):
-        raise ValueError('expected cell col row')
-    return line
+    def convert(m):
+        coords = m[2].lower().replace(' cell ',' ').split()
+        if len(coords)!=(4 if (m[1] or '').lower()=='drag' else 2):
+            raise ValueError('expected cell col row or drag cell c1 r1 c2 r2')
+        return _cell_command(board,list(map(int,coords)))
+    return re.sub(r'(?i)(?:^|(?<=[;|]))\s*(?:(drag|click)\s+)?cell\b([^;|]*)',convert,_command_line(act))
 
 class _GridPlan(str):
     policy = pending = memory = None
-    def __new__(cls, plan, grid, board, note):
+    def __new__(cls, plan, grid, board, note, *, sequence=False):
         steps = []
         for move, prediction in plan:
             if grid and isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
-                start,end = _center(grid,*move[:2]), _center(grid,*move[-2:])
-                if len(move)==4 and start==end:
-                    raise ValueError('drag needs different endpoints')
-                cmd = 'click %d %d'%start if len(move)==2 else 'drag %d %d %d %d'%(start+end)
+                cmd = _cell_command(grid,move)
             elif isinstance(move,str) and re.fullmatch(r'\w+',move) and norm_key(move):
                 cmd = 'tap '+norm_key(move)
             elif isinstance(move,str):
-                cmd = move
+                cmd = _map_cells(move,grid) if re.search(r"\bcell\b",move,re.I) else move
             else:
                 raise ValueError('Use a key or screen command, or cell coordinates on a detected board.')
             if prediction is not None and (not isinstance(prediction,list) or len(prediction)!=len(board) or
@@ -43,9 +49,9 @@ class _GridPlan(str):
                 raise ValueError('each prediction must match board dimensions and contain integer IDs')
             issues = []
             ops = parse_program('ACT: '+cmd, issues)
-            if issues or len(ops)!=1:
+            if issues or not ops or len(ops)!=1 and (not sequence or prediction is not None):
                 raise ValueError(issues[0] if issues else 'Pass each command as one list entry')
-            steps.append((ops[0],prediction))
+            steps.extend((op,prediction) for op in ops)
         prefix = f'{len(steps)} steps. {note[:180]} ' if len(steps)>64 else ''
         suffix = '. '+note if note and note!='No output; use print or result.' else ''
         obj = super().__new__(cls,'Python proposed '+prefix+fmt_program([o for o,_ in steps[:64]])+suffix)

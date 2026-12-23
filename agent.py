@@ -1140,37 +1140,23 @@ class QwenAgent:
         if issues and act.lower() not in ('none','-'): self._missed(issues[0])
         busy = self.ctl is not None and self.ctl.on
         self.turn_live_prev, self.turn_live = self.turn_live, 0.0
-
-
-        mouse = any(o.get('op') in ('click', 'clicks', 'drag') or (o.get('op') == 'hold' and o.get('buttons'))
-                    for o in ops)
-        waiting = (self.turn_hold or (busy and turns)) and ops and all(o['op'] == 'wait' for o in ops)
-        single = (self.turn_hold and len(ops) == 1 and ops[0]['op'] == 'tap' and ops[0]['n'] == 1
-                  and re.fullmatch(r'tap\s+(?:[^\s;|]+|[;|])(?:\s+1)?', _command_line(fields['ACT']), re.I))
-        if (self.turn_hold and fields.get('_passive') and turns
-                and [o['op'] for o in ops] == ['wait', 'tap'] and ops[1]['n'] == 1):
-            canonical = fmt_program(ops).lower()
-            single = _command_line(fields['ACT']).lower() in (canonical, canonical + ' 1')
-        keyboard = (self.convo.coding or self.convo.guide is not None) and len(ops)==1 and ops[0]['op']=='tap' and ops[0]['n']==1
-        valid = mouse or waiting or single or keyboard
-        if not mode and valid and fields.get('_passive') and not busy and self.convo.guide in ('board','manual'):
+        if not mode and ops and fields.get('_passive') and not busy and self.convo.guide in ('board','manual'):
             mode, turns = 'turns', True
-        if busy and turns and valid and fields.get('_passive'):
+        if busy and turns and ops and fields.get('_passive'):
             self._ctl_stop('coach switched to turns', self.last_elapsed)
             self.turn_t = self.last_elapsed
             busy = False
         if self.convo.guide in ('board','manual') and not busy and (
-                not mode or turns and not valid):
+                not mode or turns and not ops):
             self.turn_hold = True
             self.convo.tool_error = 'No valid ACT; nothing sent. Give one valid ACT or use python.'
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        if turns and valid and not busy:
+        if turns and ops and not busy:
             self.turn_hold, self.turn_ops, self.turn_until = True, ops, None
-            if keyboard and fields.get('PLAN'):
+            if len(ops)==1 and ops[0]['op']=='tap' and fields.get('PLAN'):
                 ops[0]['hypothesis'] = fields['PLAN'][:160]
-            if mouse or keyboard:
-                self.turn_t = self.last_elapsed
+            self.turn_t = self.last_elapsed
         else:
             self.turn_hold, self.turn_ops, self.turn_until = False, None, None
             self.turn_before = self.turn_window = None

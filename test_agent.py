@@ -864,6 +864,18 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(len(plan.batch()), 22)
         self.assertEqual(plan.batch()[0]['xy2'], (749, 749))
 
+    def test_act_and_play_share_cells_and_screen_actions(self):
+        game = agent.QwenAgent()
+        game.convo.guide = 'manual'
+        game.plan_grid = self.grid
+        for cmd in ('drag cell 0 1 1 0','tap a 3','tap a; tap b','move 50 70','hold a 400','type abc','clear','scroll 50 70 1'):
+            game._turn_advice(dict(MODE='turns',ACT=cmd))
+            plan = agent._GridPlan([(cmd,None)], self.grid, [[1,2],[3,4]], '',sequence=True)
+            self.assertTrue(game.turn_ops,cmd)
+            self.assertEqual(game.turn_ops,[op for op,pred in plan.steps])
+        with self.assertRaises(ValueError):
+            agent._GridPlan([('drag cell 1 1 2 2',None)],None,None,'')
+
     def test_board_identity_and_resize(self):
         reader = agent.BoardReader()
         frame = Image.new('RGB', (120, 120), 'white')
