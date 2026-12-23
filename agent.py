@@ -1615,8 +1615,6 @@ class QwenAgent:
                 why = 'error: ' + fail
             elif text.upper().startswith('DONE'):
                 why = 'it returned ' + text[:200]
-            elif not text and el - max(c.t0, c.last_t) > 5.0:
-                why = 'no command for five seconds'
             elif not text or (text == c.last and el - c.last_t < CTL_RESEND_S
                               and text.lower().startswith(('hold ', 'keys ', 'move '))
                               and len(parse_program(text)) == 1

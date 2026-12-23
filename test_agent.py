@@ -407,6 +407,22 @@ repeat(choose)""")
         self.assertIsNone(game._ctl_step(frame,76.4,1.,'',128,80,None))
         self.assertEqual(game.ctl.stopped,'scene change')
 
+    def test_controller_can_wait_between_inputs_without_losing_state(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 0.
+        game._install_controller("def control(s): return 'tap a' if s.t >= 6 else ''")
+        frame = Image.new('RGB',(128,80))
+        with patch.object(game, '_send',return_value='sent') as send:
+            game._ctl_step(frame,5.2,0.,'',128,80,None)
+            send.assert_not_called()
+            self.assertTrue(game.ctl.on)
+            self.assertEqual(game._ctl_step(frame,6.2,0.,'',128,80,None),('sent',0.))
+            send.assert_called_once()
+        for i in range(10):
+            if not game.ctl.on: break
+            game._ctl_step(frame,6.4+i*.2,0.,'',128,80,None)
+        self.assertEqual(game.ctl.stopped,'frozen screen')
+
     def test_probe_report_returns_to_current_coach(self):
         c = agent.CoachConvo()
         c.guide, c.snapshot = 'live', (snapshot(),None,None,None)
