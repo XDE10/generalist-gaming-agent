@@ -898,26 +898,26 @@ TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as method
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('install(control) bundles Retained functions you call. Pass s explicitly for fresh observations. '
-             'control(s) runs every 0.2s with fresh s.mem, s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
+             'control(s) runs every 0.2s. s.mem persists between calls until reinstalled. Use s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
 TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. Then reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis before automating. Only switch to MODE: turns if the world truly waits for each input.'''
 CTL_COACH = '''LIVE mode (reply MODE: live):
 - Choose one: (1) ongoing PLAN to guide the fast player; (2) one-shot ACT (with CODE: none) to run a single deliberate command or short timed sequence once and observe the result (keeps your previous PLAN intact); or (3) install a real-time controller via python ending with def control(s) then install(control) on its own line (validated on recorded frames immediately).
 - Controller contract: return one command line per 0.2s tick (e.g. hold w+Mouse 610 340, or short semicolon sequence). Return "" to keep waiting/let timed holds finish (check s.busy/s.held before replacing an active timed hold); wait 100 releases keys. For a finite test, return "DONE reason" to hand back with your findings; to request Coach review while keeping control, call s.request_handoff(reason) and keep returning commands.
 - Detection & tracking: s.find((r,g,b), tol=30, box=box), s.moving(tol=30, box=box), s.blobs(mask, box=box), s.nearest(blobs, x, y) (may return None), s.dist(a, b), s.me() (only when player track confirmed), s.lead(blob, 0.2), and direct blob velocity (b.vx, b.vy) / s.tracks.
 - Program memory & lifecycle: set s.mem['log'] (or scalar keys in s.mem) to report measurements to Coach. CODE: keep continues/resumes the current controller; CODE: none stops it; CODE: rollback vN reloads a saved version with fresh memory.
+Log what passed your filters, including misses. A missing target alone does not establish a scene change. Check the visible result independently.
 Example finite controller:
 def control(s):
     if s.t > 12:
-        s.mem['log'] = {'hits': s.mem.get('hits', 0)}
         return "DONE 12s trial complete"
     if s.busy:
         return ""
     targets = s.find((0, 200, 220), tol=45, box=(40, 100, 960, 940))
+    s.mem['log'] = (s.elapsed, len(targets))
     if not targets:
         return ""
     t = s.nearest(targets, 500, 500)
     tx, ty = s.lead(t, 0.2)
-    s.mem['hits'] = s.mem.get('hits', 0) + 1
     return f"hold Mouse {tx} {ty} 250"
 install(control)'''
 _COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom'

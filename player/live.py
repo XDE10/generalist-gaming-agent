@@ -457,7 +457,7 @@ class Controller:
                 last = self.last_seen.get(q)
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
                          if last else 'nothing')
-                out.append(f'  {name}: found something in {hits[q]} of the last {total[q]} calls; last call: {shown}')
+                out.append(f'  {name}: nonempty before your filters in {hits[q]}/{total[q]} calls; latest raw candidates: {shown}')
             cmds = _collections.Counter(c for c, _ in self.trace)
             out.append(f'  Controller returns (last {len(self.trace)} calls, see Recent inputs for sends): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))

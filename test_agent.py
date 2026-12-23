@@ -1216,6 +1216,16 @@ show((200, 200, 500, 500), 'zoom')
         live_g = agent._mode_guide('live')
         self.assertEqual(live_g.count('Example probe:'),1)
         self.assertIn('Example finite controller:',live_g)
+        example = live_g.split('Example finite controller:\n')[1].split('\ninstall(control)')[0]
+        fn,err = agent.ctl_compile(example)
+        self.assertFalse(err)
+        ctl = agent.Controller(fn,example,0.)
+        for i,color in enumerate(((0,200,220),(0,0,0))):
+            v = agent.ctl_view(Image.new('RGB',(160,100),color))
+            _,err = ctl.call(v,None,i*.2)
+            self.assertFalse(err)
+            self.assertEqual(ctl.mem['log'],(i*.2,1-i))
+        self.assertIn('nonempty before your filters in 1/2',ctl.status(.2))
         for track in ('trial','live','manual','board'):
             full = agent._mode_guide(track)
             delta = agent._mode_guide(track,include_analysis=False)
