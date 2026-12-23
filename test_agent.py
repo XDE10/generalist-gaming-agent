@@ -743,6 +743,23 @@ print('verified')""", board or [])
         ctl.call(v,v,81.5)
         self.assertEqual(ctl.mem['clock'],(81.5,1.5,.5))
 
+    def test_install_reuses_only_referenced_probe_helpers(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        agent._compute(c,"""TOOL: python
+import math
+LIMIT=5
+def distance(x): return math.sqrt(x) + LIMIT
+def choose(s): return 'tap a' if distance(s.n)==5 else 'tap b'
+def other(): return 42""")
+        for prefix,expected in [('', 'tap a'),('def distance(x): return 0\n','tap b')]:
+            out = agent._compute(c,'TOOL: python\n'+prefix+'def control(s): return choose(s)\ninstall(control)')
+            self.assertIsInstance(out,agent._Install,out)
+            self.assertNotIn('def other',out)
+            fn,err = agent.ctl_compile(str(out))
+            self.assertFalse(err)
+            self.assertEqual(fn(SimpleNamespace(n=0)),expected)
+
     def test_shared_controller_bindings_after_probe(self):
         c = agent.CoachConvo(agent.ctl_trial)
         c.guide = 'live'

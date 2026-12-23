@@ -1080,7 +1080,7 @@ class QwenAgent:
         had_trial = c.trial
         c.trial = bool(trials and not c.turns)
         guide = TRIAL_GUIDE if c.trial else _mode_guide(track)
-        if turns and c.helpers:
+        if c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
         trims, previous_guide = c.trims, c.guide

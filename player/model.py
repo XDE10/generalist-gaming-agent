@@ -212,9 +212,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return 'Install rejected: end with a standalone def control(s) then install(control).'
         src = _ast.get_source_segment(code,body[-2])
         probe = ''
-        if len(body)>2:
+        if len(body)>2 or convo.helpers:
             import symtable
-            prefix = '\n'.join(code.splitlines()[:body[-2].lineno-1])
+            prefix = '\n'.join(code.splitlines()[:body[-2].lineno-1]) if len(body)>2 else ''
             if re.search(r'(?m)^install\s*\(',prefix):
                 return 'Install rejected: use one final install(control).'
             try:
@@ -228,31 +228,39 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 return {x.get_name() for x in t.get_symbols() if x.is_declared_global() and x.is_assigned()}.union(
                     *(assigned(child) for child in t.get_children()))
             defs = {}
+            available = set(convo.helpers)
             for node in body[:-2]:
                 if isinstance(node, (_ast.FunctionDef, _ast.ClassDef)) and not node.decorator_list:
                     defs[node.name] = node
                 elif isinstance(node, (_ast.Import, _ast.ImportFrom)):
                     defs.update({a.asname or a.name:node for a in node.names})
                 elif isinstance(node,_ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],_ast.Name):
+                    available.discard(node.targets[0].id)
                     try:
                         _ast.literal_eval(node.value)
                     except (ValueError,TypeError):
                         continue
                     defs[node.targets[0].id] = node
             need = set()
+            saved = set()
             while True:
                 bound = {x.get_name() for x in table.get_symbols() if x.is_assigned() or x.is_imported()}
                 refs = external(table) - bound
                 used = refs & defs.keys()
-                if not used:
+                reused = (refs - used - saved) & available
+                if not used and not reused:
                     break
+                saved.update(reused)
                 need.update(defs.pop(k) for k in used)
-                src = '\n'.join(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),body[-2]])
+                parts = [v for k,v in convo.helpers.items() if k in saved]
+                parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),body[-2]])
+                src = '\n'.join(parts)
                 table = symtable.symtable(src,'controller','exec')
             missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2'}
-            if missing:
+            if missing and (prefix or saved):
                 return 'Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
-            probe = _compute(convo,'TOOL: python\n'+prefix)
+            if prefix:
+                probe = _compute(convo,'TOOL: python\n'+prefix)
         fn, error = ctl_compile(src)
         if fn is not None:
             tr = CtlTracker()
@@ -862,7 +870,8 @@ Only in probes, show(rgb_array,label) previews a drawing. For masks, show and s.
 TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
-CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
+CTL_SCOPE = ('install(control) includes Retained functions you call. Pass s explicitly for fresh observations. '
+             'control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables or imports needed. np, math and random are built in.')
 TRIAL_GUIDE = PY_ANALYSIS + '\n' + '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). For ongoing play guide the fast player in PLAN with a visible cue, exact input and expected outcome. For a one-off test give ACT instead. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
 CTL_COACH = '''If live: reply MODE: live. PLAN guides the fast player. ACT runs once (CODE: none), then you see the result. With ACT, PLAN stays in your journal rather than becoming a repeated instruction. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
