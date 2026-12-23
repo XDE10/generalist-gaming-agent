@@ -880,6 +880,17 @@ class BoardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent._GridPlan([('drag cell 1 1 2 2',None)],None,None,'')
 
+    def test_play_preserves_screen_tuples_and_cell_centers(self):
+        for grid in (None,self.grid):
+            for xy in ([561,74],[608,328,608,218],[300,400,800,400],[749,749]):
+                plan = agent._GridPlan([(xy,None)],grid,None,'')
+                op = plan.steps[0][0]
+                self.assertEqual(op['xy']+op.get('xy2',()),tuple(xy))
+        plan = agent._GridPlan([([1,1],None)],self.grid,None,'')
+        self.assertEqual(plan.steps[0][0]['xy'],(749,749))
+        with self.assertRaises(ValueError):
+            agent._GridPlan([('cell 561 74',None)],self.grid,None,'')
+
     def test_board_identity_and_resize(self):
         reader = agent.BoardReader()
         frame = Image.new('RGB', (120, 120), 'white')

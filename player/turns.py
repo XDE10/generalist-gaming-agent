@@ -36,8 +36,13 @@ class _GridPlan(str):
     def __new__(cls, plan, grid, board, note, *, sequence=False):
         steps = []
         for move, prediction in plan:
-            if grid and isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
-                cmd = _cell_command(grid,move)
+            if isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
+                if grid and all(0<=v<len(grid[i%2])-1 for i,v in enumerate(move)):
+                    cmd = _cell_command(grid,move)
+                elif all(0<=v<=999 for v in move):
+                    cmd = ('click %d %d' if len(move)==2 else 'drag %d %d %d %d') % tuple(move)
+                else:
+                    raise ValueError('screen coordinates must be in 0..999')
             elif isinstance(move,str) and re.fullmatch(r'\w+',move) and norm_key(move):
                 cmd = 'tap '+norm_key(move)
             elif isinstance(move,str):
