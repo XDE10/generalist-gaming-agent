@@ -5,13 +5,13 @@ from functools import lru_cache
 from .vision import ctl_blobs
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from .actions import _command_line, fmt_program, parse_program
+from .actions import _action_text, _command_line, fmt_program, parse_program
 
 TURN_SETTLE_S, TURN_SETTLE_MAX_S, TURN_QUIET_S, TURN_LIVE_EPS = .8, 3., 3., .008
 
 def _center(grid, x, y):
     if not grid or any(not 0 <= i < len(axis)-1 for axis,i in zip(grid,(x,y))):
-        raise ValueError('cell outside grid')
+        raise ValueError('cell outside grid; for screen points use ("click",x,y) or ("drag",x1,y1,x2,y2)')
     return tuple(round(999*(axis[i]+axis[i+1])/2) for axis,i in zip(grid,(x,y)))
 
 def _cell_command(grid, coords, verb=None):
@@ -37,20 +37,18 @@ class _GridPlan(str):
         steps = []
         for move, prediction in plan:
             if isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
-                if grid and all(0<=v<len(grid[i%2])-1 for i,v in enumerate(move)):
+                if grid:
                     cmd = _cell_command(grid,move)
-                elif grid and all(0<=v<=max(len(grid[0]),len(grid[1]))+1 for v in move):
-                    raise ValueError('cell outside grid; use "click X Y" or "drag X1 Y1 X2 Y2" for screen coordinates')
                 elif all(0<=v<=999 for v in move):
                     if len(move)==4 and move[:2]==move[2:]:
                         raise ValueError('drag needs different endpoints')
                     cmd = ('click %d %d' if len(move)==2 else 'drag %d %d %d %d') % tuple(move)
                 else:
                     raise ValueError('screen coordinates must be in 0..999')
-            elif isinstance(move,str):
-                cmd = _map_cells(move,grid) if re.search(r"\bcell\b",move,re.I) else move
             else:
-                raise ValueError('Use a key or screen command, or cell coordinates on a detected board.')
+                cmd = _action_text(move)
+                if re.search(r"\bcell\b",cmd,re.I):
+                    cmd = _map_cells(cmd,grid)
             if prediction is not None and (not isinstance(prediction,list) or len(prediction)!=len(board) or
                     any(not isinstance(r,list) or len(r)!=len(board[0]) or any(type(i)!=int for i in r) for r in prediction)):
                 raise ValueError('each prediction must match board dimensions and contain integer IDs')

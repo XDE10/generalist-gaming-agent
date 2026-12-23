@@ -392,10 +392,10 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return end
     if plan:
         try:
-            ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and any(isinstance(k,str) for k in plan[0][0])
+            ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and all(isinstance(k,str) for k in plan[0][0])
             if ranked:
                 keys = plan[0][0]
-                if not 1<=len(keys)<=8 or not all(isinstance(k,str) for k in keys):
+                if not 1<=len(keys)<=8:
                     raise ValueError('rank 1..8 key names')
                 options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
                 plan = [(keys[0],None)]
@@ -970,7 +970,7 @@ Follow the latest mode guide for action fields. If switching to turns include on
 OPENING_MODE_PROMPT = """Choose MODE from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live — use PLAN for ongoing play, or one-shot ACT (e.g. tap w, click X Y; wait MS; click U V) to test one hypothesis without entering turns. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2, tap KEY) or use board Python tools."""
 TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, cell c r, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
-grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat(), integer tuples (c,r) or (c1,r1,c2,r2) are board cells; use explicit strings "click X Y" or "drag X1 Y1 X2 Y2" for screen coordinates. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
+grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat() bare pairs and quadruples on a board always mean cells. For screen points use ("click",b.x,b.y), ("drag",x1,y1,x2,y2) or command strings. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
 play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
 When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh s.rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.

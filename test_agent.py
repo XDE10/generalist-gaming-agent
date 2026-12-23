@@ -1038,10 +1038,11 @@ class BoardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent._GridPlan([('drag cell 1 1 2 2',None)],None,None,'')
 
-    def test_play_preserves_screen_tuples_and_cell_centers(self):
+    def test_play_keeps_screen_and_cell_units_distinct(self):
         for grid in (None,self.grid):
-            for xy in ([561,74],[608,328,608,218],[300,400,800,400],[749,749]):
-                plan = agent._GridPlan([(xy,None)],grid,None,'')
+            for xy in ([1,1],[561,74],[608,328,608,218],[300,400,800,400],[749,749]):
+                move = ['click' if len(xy)==2 else 'drag',*xy] if grid else xy
+                plan = agent._GridPlan([(move,None)],grid,None,'')
                 op = plan.steps[0][0]
                 self.assertEqual(op['xy']+op.get('xy2',()),tuple(xy))
         plan = agent._GridPlan([([1,1],None)],self.grid,None,'')
@@ -1155,13 +1156,17 @@ show((200, 200, 500, 500), 'zoom')
             self.assertEqual(agent._map_cells(verb+' cell 3 4',grid),verb+' 699 899')
         with self.assertRaises(ValueError):
             agent._GridPlan([('drag 1 2 to cell 3 4',None)],grid,None,'')
-        with self.assertRaises(ValueError):
-            agent._GridPlan([([5, 2], None)], grid, None, '')
+        for point in ([5,2],[8,2],[561,74],[1,1,5,2]):
+            with self.assertRaisesRegex(ValueError,'cell outside grid'):
+                agent._GridPlan([(point,None)],grid,None,'')
         with self.assertRaises(ValueError):
             agent._GridPlan([([100, 100, 100, 100], None)], grid, None, '')
-        # Large screen coords still accepted cleanly
-        plan = agent._GridPlan([([561, 74], None)], grid, None, '')
-        self.assertEqual(plan.steps[0][0]['xy'], (561, 74))
+        c = agent.CoachConvo()
+        c.guide,c.repeat_allowed,c.snapshot = 'board',True,(snapshot(),None,None,grid)
+        for code in ("play([('click',1,2)])","def choose(b): return ('click',1,2)\nrepeat(choose)"):
+            plan = agent._compute(c,'TOOL: python\n'+code)
+            self.assertIsInstance(plan,agent._GridPlan,plan)
+            self.assertEqual(plan.steps[0][0]['xy'],(1,2))
 
     def test_live_mode_punctuation_bare_keys_numpy_mem_and_rollback_fresh(self):
         self.assertEqual(agent.advice_fields('ACT: tap *')['ACT'],'tap *')
