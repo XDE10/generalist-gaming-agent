@@ -255,16 +255,18 @@ if 'sense' in payload:
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
     api.update(vision_modules(cv))
-    def show(image, label='preview'):
+    def show(image, label='preview', box=None):
         import base64
         if len(crops) >= 3:
             return emit('Additional preview omitted (3 images per observation).')
         a = _np.asarray(image)
         if a.dtype == bool and a.ndim == 2:
-            src = state.img if a.shape == state.img.shape[:2] else state.raw
-            mask = a
-            a = src.copy()
-            a[mask] = (255,0,255)
+            if box is None and a.shape not in (state.img.shape[:2],state.raw.shape[:2]):
+                a = _np.repeat(a[:,:,None],3,axis=2)*255
+            else:
+                src, mask = state._mask(a,box)
+                a = src.copy()
+                a[mask] = (255,0,255)
         if a.ndim != 3 or a.shape[2] != 3 or not a.size:
             raise ValueError('show expects RGB or a boolean mask matching s.img or s.raw')
         data = _np.clip(a,0,255).astype(_np.uint8,order='C')

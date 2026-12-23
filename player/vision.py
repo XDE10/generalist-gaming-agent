@@ -125,7 +125,7 @@ def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
         rgb = (int(col[0][i] / c), int(col[1][i] / c), int(col[2][i] / c)) if col is not None else (0, 0, 0)
         out.append(Blob(int((sx[i] / c + 0.5) * gx), int((sy[i] / c + 0.5) * gy),
                         max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
-                        int(x0[i] * gx), int(y0[i] * gy), int((x1[i] + 1) * gx) - 1, int((y1[i] + 1) * gy) - 1,
+                        int(x0[i] * gx), int(y0[i] * gy), ((int(x1[i])+1)*1000-1)//w, ((int(y1[i])+1)*1000-1)//h,
                         *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
                         fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
     return out
@@ -279,60 +279,77 @@ class CtlState:
 
     prev_img = prev
 
-    def xy_to_rc(self, x, y, image=None):
-        h, w = (self.img if image is None else image).shape[:2]
-        return round(_clamp(y,0,999)*(h-1)/999), round(_clamp(x,0,999)*(w-1)/999)
+    def xy_to_rc(self, x, y, image=None, box=None):
+        plane = self.img if image is None else image
+        h,w = plane.shape[:2]
+        r,c = round(_clamp(y,0,999)*(h-1)/999),round(_clamp(x,0,999)*(w-1)/999)
+        if box is not None:
+            rows,cols = self._area(box,plane)
+            return r-rows.start,c-cols.start
+        return r,c
 
-    def rc_to_xy(self, r, c, image=None):
-        h, w = (self.img if image is None else image).shape[:2]
+    def rc_to_xy(self, r, c, image=None, box=None):
+        plane = self.img if image is None else image
+        h,w = plane.shape[:2]
+        if box is not None:
+            rows,cols = self._area(box,plane)
+            r,c = r+rows.start,c+cols.start
         return round(999*_clamp(c,0,w-1)/max(w-1,1)), round(999*_clamp(r,0,h-1)/max(h-1,1))
 
-    def _region(self, x0, y0, x1, y1):
-        r0,c0 = self.xy_to_rc(x0,y0)
-        r1,c1 = self.xy_to_rc(x1,y1)
+    def _area(self, box, image):
+        r0,c0 = self.xy_to_rc(*box[:2],image)
+        r1,c1 = self.xy_to_rc(*box[2:],image)
         return slice(min(r0,r1),max(r0,r1)+1), slice(min(c0,c1),max(c0,c1)+1)
 
-    def region(self, x0, y0, x1, y1):
-        return self.img[self._region(x0,y0,x1,y1)]
+    def region(self, x0, y0, x1, y1, image=None):
+        image = self.img if image is None else image
+        return image[self._area((x0,y0,x1,y1),image)]
 
-    def blobs(self, mask, min_n=1, box=None):
+    def _mask(self, mask, box, image=None):
         mask = _np.asarray(mask, dtype=bool)
-        image, static = self.img, self._static
-        if box is not None:
-            area = self._region(*box)
-            full = _np.zeros(image.shape[:2], dtype=bool)
-            if mask.shape == full.shape:
-                mask = mask[area]
-            if mask.shape != full[area].shape:
-                raise ValueError('Use s.img or s.region(*box) with this box')
-            full[area] = mask
-            mask = full
-        elif mask.shape != image.shape[:2]:
-            image, static = self.raw, None
-            if mask.shape != image.shape[:2]:
-                raise ValueError('Use a full s.img or s.raw mask, or pass box for a region')
-        return ctl_blobs(mask, min_n=min_n, img=image, static=static, cell=1,
+        for plane in ((image,) if image is not None else (self.img, None)):
+            if plane is None:
+                plane = self.raw
+            shape = plane.shape[:2]
+            if box is None:
+                if mask.shape == shape:
+                    return plane, mask
+            else:
+                area = self._area(box,plane)
+                if mask.shape == shape or mask.shape == plane[area].shape[:2]:
+                    full = _np.zeros(shape,dtype=bool)
+                    full[area] = mask[area] if mask.shape == shape else mask
+                    return plane, full
+        raise ValueError('Match the full image or pass the same box used for s.region')
+
+    def blobs(self, mask, min_n=1, box=None, image=None):
+        plane, mask = self._mask(mask,box,image)
+        return ctl_blobs(mask, min_n=min_n, img=plane, static=self._static, cell=1,
                          labeler=self._labeler)
 
-    def find(self, rgb, tol=CTL_TOL, min_n=1):
-        key = ('f', tuple(int(v) for v in list(rgb)[:3]), int(tol), int(min_n))
-        if key not in self._cache:
-            d = _np.abs(self._cur - _np.array(key[1], dtype=_np.int16)).max(-1)
-            self._cache[key] = ctl_blobs(d <= tol, min_n=min_n, img=self._cur, static=self._static)
-        if len(self.seen) < 12:
-            self.seen[('find', key[1], key[2])] = self._cache[key]
-        return list(self._cache[key])
+    def find(self, rgb, tol=CTL_TOL, min_n=1, box=None):
+        return self._detect(tuple(int(v) for v in list(rgb)[:3]),tol,min_n,box)
 
-    def moving(self, tol=CTL_TOL, min_n=1):
-        key = ('m', int(tol), int(min_n))
+    def moving(self, tol=CTL_TOL, min_n=1, box=None):
+        return self._detect(None,tol,min_n,box)
+
+    def _detect(self, rgb, tol, min_n, box):
+        query = ('moving',int(tol)) if rgb is None else ('find',rgb,int(tol))
+        if box is not None:
+            query += (tuple(box),)
+        key = query + (int(min_n),)
         if key not in self._cache:
-            if self._prev is None or self._prev.shape != self._cur.shape:
-                self._cache[key] = []
+            if rgb is not None:
+                mask = _np.abs(self._cur - _np.array(rgb,dtype=_np.int16)).max(-1) <= tol
+            elif self._prev is not None and self._prev.shape == self._cur.shape:
+                mask = ctl_motion_mask(self._cur,self._prev,tol)
             else:
-                self._cache[key] = ctl_blobs(ctl_motion_mask(self._cur, self._prev, tol), min_n=min_n,
-                                             img=self._cur, static=self._static)
-        if len(self.seen) < 12:
-            self.seen[('moving', key[1])] = self._cache[key]
+                mask = None
+            if mask is not None and box is not None:
+                _, mask = self._mask(mask,box,self._cur)
+            self._cache[key] = [] if mask is None else ctl_blobs(mask,min_n=min_n,img=self._cur,static=self._static)
+        if len(self.seen)<12:
+            self.seen[query] = self._cache[key]
         return list(self._cache[key])
 
     def me(self):

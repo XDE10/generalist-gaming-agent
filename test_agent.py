@@ -158,6 +158,43 @@ repeat(choose)""")
         self.assertFalse(agent.coach_reads_menu('SCREEN: Dialog cleared, ready to aim.'))
         self.assertTrue(agent.coach_reads_menu('SCREEN: Game over. Click Retry.'))
 
+    def test_box_queries_share_screen_coordinates(self):
+        import numpy as np
+        im = Image.new('RGB',(1280,720))
+        im.putpixel((0,0),(255,0,0))
+        im.paste((255,0,0),(780,400,813,424))
+        g = agent.QwenAgent()
+        g._observe_controller(im,1.,None,True)
+        cur = g.ctl_track.view
+        s = agent.CtlState(cur,np.zeros_like(cur),{},1,0,'',g.ctl_track)
+        box = (540,510,850,710)
+        edge = s.blobs(s.raw[:,:,0]>0)[-1]
+        self.assertEqual((edge.x0,edge.x1),(0,0))
+        for image in (s.img,s.raw):
+            start = s.rc_to_xy(0,0,image=image,box=box)
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(start,box)),4)
+            self.assertEqual(s.xy_to_rc(*start,image=image,box=box),(0,0))
+            mask = s.region(*box,image=image)[:,:,0]>100
+            item, = s.blobs(mask,box=box)
+            whole, = s.blobs(image[:,:,0]>100,box=box)
+            self.assertEqual((item.x,item.y),(whole.x,whole.y))
+            self.assertEqual(s.rgb(item.x,item.y),(255,0,0))
+        self.assertEqual(len(s.find((255,0,0),box=box)),1)
+        self.assertEqual(len(s.moving(box=box)),1)
+        buf = BytesIO()
+        im.save(buf,'PNG')
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'manual',(buf.getvalue(),None,None,None)
+        out = agent._compute(c,"""TOOL: python
+box=(540,510,850,710)
+mask=s.region(*box,image=s.raw)[:,:,0]>100
+show(mask,box=box)
+show(mask)
+b,=s.blobs(mask,box=box)
+print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
+        self.assertIn('(255, 0, 0) 1',out)
+        self.assertEqual(len(c.crops),2)
+
     def test_live_observation_reports_actual_array_shape(self):
         game = agent.QwenAgent()
         im = Image.open(BytesIO(snapshot()))

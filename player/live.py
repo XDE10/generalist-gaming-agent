@@ -435,6 +435,8 @@ class Controller:
             for q in list(total)[:8]:
                 name = (f's.find({q[1]}, tol={q[2]})' if q[0] == 'find' else 's.me()' if q[0] == 'me' else
                         f's.moving(tol={q[1]})')
+                if isinstance(q[-1],tuple):
+                    name = name[:-1]+f', box={q[-1]})'
                 last = self.last_seen.get(q)
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
                          if last else 'nothing')
