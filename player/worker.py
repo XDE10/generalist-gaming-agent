@@ -338,6 +338,8 @@ try:
         failure = exc
         plan.clear()
         policy.clear()
+    if 'sense' in payload and getattr(state,'_handoff',''):
+        emit('Probe report (already with Coach, not a live controller):',state._handoff)
     if ObservedQueue.pops==1 and not plan and not policy:
         emit('Only one deque pop overall. If no solution, check successors and action format.')
     if 'result' in ns:

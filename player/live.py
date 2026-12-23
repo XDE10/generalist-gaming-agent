@@ -267,7 +267,7 @@ class Controller:
         dt = _time.perf_counter() - t0
         reason = getattr(s, '_handoff', '')
         if reason and reason != self.requested:
-            self.report = f'{el:.1f}s: {reason}'
+            self.report += ('\n' if self.report else '') + f'{el:.1f}s: {reason}'
         self.requested = reason
         self.returned_none = out is None and not why
         self.n += 1

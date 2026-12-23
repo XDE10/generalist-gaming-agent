@@ -1736,6 +1736,7 @@ class QwenAgent:
             self._ctl_resume(same_code=True)
             if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return self.ctl.on
+        pending = self.ctl.report if self.ctl else ''
         self._remember_controller()
         if self.previous_controller == code:
             self.previous_controller = None
@@ -1744,7 +1745,7 @@ class QwenAgent:
         self.ctl.version = prior[0] if prior else len(self.ctl_events) + 1
         self.convo.live_tokens = 6144
         self.macro_note = ''
-        self.ctl_note = ''
+        self.ctl_note = 'Previous controller requested review: ' + pending if pending else ''
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
         return True

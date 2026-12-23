@@ -407,6 +407,14 @@ repeat(choose)""")
         self.assertIsNone(game._ctl_step(frame,76.4,1.,'',128,80,None))
         self.assertEqual(game.ctl.stopped,'scene change')
 
+    def test_probe_report_returns_to_current_coach(self):
+        c = agent.CoachConvo()
+        c.guide, c.snapshot = 'live', (snapshot(),None,None,None)
+        reply = agent._compute(c, "TOOL: python\ns.request_handoff('compare again')")
+        self.assertIn('Probe report',reply)
+        self.assertIn('compare again',reply)
+        self.assertNotIn('compare again',agent._compute(c,'TOOL: python\nprint(s.dt)'))
+
     def test_requested_review_keeps_acting_and_rearms(self):
         game = agent.QwenAgent()
         game.last_elapsed = 1.
@@ -420,6 +428,15 @@ repeat(choose)""")
             c.report = ''
         self.assertTrue(c.on)
 
+    def test_reports_waiting_on_one_review_are_delivered_together(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 1.
+        game._install_controller("def control(s):\n    s.request_handoff('first' if s.n<2 else 'second')\n    return 'tap a'")
+        c = game.ctl
+        for i in range(3):
+            self.assertEqual(c.call(None,None,i+1.), ('tap a',''))
+        self.assertEqual(c.report.splitlines(),['1.0s: first','3.0s: second'])
+
     def test_named_rollback_reuses_source_not_old_state(self):
         game = agent.QwenAgent()
         self.assertFalse(game.programs)
@@ -429,7 +446,9 @@ repeat(choose)""")
             game.ctl.mem['old'] = True
             self.receipt(game)
         self.assertEqual(list(game.programs.values())[0][:3], (1,1.,2.))
+        game.ctl.report = 'test not finished'
         game._read_advice('MODE: live\nCODE: rollback v1',3.)
+        self.assertIn('test not finished',game._ctl_brief(3.))
         self.assertEqual((game.ctl.version,game.ctl.mem,game.ctl.t0),(1,{},3.))
         self.assertIn('tap a',game.ctl.src)
         self.receipt(game)
