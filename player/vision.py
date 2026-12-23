@@ -34,9 +34,7 @@ class Blob:
             if k not in Blob.__slots__ and k != 'rgb':
                 raise KeyError(k)
             return getattr(self, k)
-        if isinstance(k, int) and k in (2, 3):
-            return (self.w, self.h)[k - 2]
-        return (self.x, self.y)[k]
+        return (self.x, self.y, self.w, self.h)[k] if isinstance(k,slice) or k>=0 else (self.x,self.y)[k]
 
     def __iter__(self):
         return iter((self.x, self.y))
@@ -216,14 +214,16 @@ def vision_modules(cv):
                  'resize split merge normalize distanceTransform Sobel Laplacian HoughLinesP HoughCircles '
                  'circle rectangle line fillPoly warpAffine getRotationMatrix2D transform convexHull minEnclosingCircle')
         api['cv2'] = tools(cv,names+' '+' '.join(k for k in dir(cv) if k.isupper() and isinstance(getattr(cv,k),int)))
-        for fn_name in ('cvtColor','Canny','threshold','adaptiveThreshold','GaussianBlur','medianBlur','blur','inRange','resize','goodFeaturesToTrack'):
-            if hasattr(cv, fn_name):
-                orig = getattr(cv, fn_name)
-                setattr(api['cv2'], fn_name, lambda src,*args,_f=orig,**kw: _f(_rgb8(src),*args,**kw))
-        for fn_name in ('matchTemplate','calcOpticalFlowFarneback'):
-            if hasattr(cv, fn_name):
-                orig = getattr(cv, fn_name)
-                setattr(api['cv2'], fn_name, lambda a,b,*args,_f=orig,**kw: _f(_rgb8(a),_rgb8(b),*args,**kw))
+        def rgb_call(fn,inputs):
+            def call(*args,**kw):
+                args = tuple(_rgb8(a) if i<len(inputs) else a for i,a in enumerate(args))
+                return fn(*args,**{k:_rgb8(v) if k in inputs else v for k,v in kw.items()})
+            return call
+        for name in ('cvtColor','Canny','threshold','adaptiveThreshold','GaussianBlur','medianBlur','blur','inRange','resize','goodFeaturesToTrack','matchTemplate','calcOpticalFlowFarneback'):
+            inputs = {'matchTemplate':('image','templ'),'calcOpticalFlowFarneback':('prev','next'),
+                      'Canny':('image',),'goodFeaturesToTrack':('image',)}.get(name,('src',))
+            if hasattr(cv,name):
+                setattr(api['cv2'],name,rgb_call(getattr(cv,name),inputs))
     return api
 
 
@@ -244,19 +244,20 @@ def _readonly(a):
     return _np.frombuffer(a.tobytes(), _np.int16).reshape(a.shape) if a is not None else None
 
 
-def lead(state, blob, seconds=0.2):
-    point = state._xy(blob)
-    tracker = state._tracker
+def _velocity(tracker, blob):
     if not tracker or not isinstance(blob, Blob):
-        return point
+        return (0.,0.)
     matches = [tr for tr in tracker.tracks
                if tr['seen'] == tracker.t and _near_rgb(tr['rgb'], blob.rgb)
                and abs(tr['x'] - blob.x) + abs(tr['y'] - blob.y) <= 14]
-    if len(matches) != 1 or not matches[0].get('velocity'):
-        return point
+    return (matches[0].get('velocity') or (0.,0.)) if len(matches)==1 else (0.,0.)
+
+
+def lead(state, blob, seconds=0.2):
+    point = state._xy(blob)
     dt = min(0.45, max(0.0, float(seconds)))
     return tuple(int(_clamp(round(q + _clamp(dt * v, -100, 100)), 0, 999))
-                 for q, v in zip(point, matches[0]['velocity']))
+                 for q, v in zip(point, _velocity(state._tracker,blob)))
 
 
 class CtlState:
@@ -268,7 +269,7 @@ class CtlState:
         self._cur, self._prev, self._cache = cur, prev, {}
         self._sources = tuple(getattr(tracker, 'sources', ()) or ())
         self._pixels = next(((im, box) for v, im, box in self._sources if v is cur), None)
-        self._regions, self._region_refs = {}, []
+        self._regions = {}
         self.mem, self.t, self.n, self.last = mem, t, n, last
         self.elapsed = t
         self.W = self.H = 1000
@@ -315,7 +316,7 @@ class CtlState:
 
     def _resolve_plane(self, image, box):
         if image is not None and id(image) in self._regions:
-            src, reg_box = self._regions[id(image)]
+            _, src, reg_box = self._regions[id(image)]
             return src, reg_box if box is None else box
         return image, box
 
@@ -351,21 +352,17 @@ class CtlState:
             box = tuple(args)
         else:
             raise TypeError('region expects (x0, y0, x1, y1) or a 4-tuple box')
-        src = self.img if image is None else image
-        if id(src) in self._regions:
-            src, _ = self._regions[id(src)]
+        src, _ = self._resolve_plane(self.img if image is None else image, None)
         crop = src[self._area(box, src)]
-        if len(self._region_refs) < 32:
-            self._regions[id(crop)] = (src, box)
-            self._region_refs.append(crop)
+        self._regions[id(crop)] = (crop, src, box)
         return crop
 
     def box_mask(self, box, image=None):
-        image, _ = self._resolve_plane(image, None)
+        image, crop = self._resolve_plane(image, None)
         plane = self.img if image is None else image
         mask = _np.zeros(plane.shape[:2],dtype=bool)
         mask[self._area(box,plane)] = True
-        return mask
+        return mask if crop is None else mask[self._area(crop,plane)]
 
     def _mask(self, mask, box, image=None):
         image, box = self._resolve_plane(image, box)
@@ -392,13 +389,8 @@ class CtlState:
         raise ValueError('Match the full image or pass the same box used for s.region')
 
     def _attach_vel(self, blobs):
-        if not blobs or not self.tracks:
-            return blobs
         for b in blobs:
-            matches = [tr for tr in self.tracks if _near_rgb(tr['rgb'], b.rgb)
-                       and abs(tr['x'] - b.x) + abs(tr['y'] - b.y) <= 14]
-            if len(matches) == 1:
-                b.vx, b.vy = matches[0]['vx'], matches[0]['vy']
+            b.vx, b.vy = _velocity(self._tracker,b)
         return blobs
 
     def blobs(self, mask, min_n=1, box=None, image=None):
@@ -407,7 +399,8 @@ class CtlState:
                                          labeler=self._labeler))
         if len(self.seen) < 12:
             key = ('blobs', tuple(box)) if box is not None else ('blobs',)
-            self.seen[key] = out
+            if out or key not in self.seen:
+                self.seen[key] = out
         return out
 
     def find(self, rgb, tol=CTL_TOL, min_n=1, box=None):

@@ -1113,10 +1113,14 @@ class Unify4PillarsTests(unittest.TestCase):
         self.assertEqual(len(b_full[0]), 2)
         self.assertEqual(b_full[0][-1], b_full[0].y)
         self.assertIn(('blobs', box), s.seen)
-        # Clamping out-of-box xy_to_rc prevents negative wraparound
+        for _ in range(40):
+            crop = s.region(box)
+        self.assertTrue(np.array_equal(s.box_mask(box,image=crop),mask))
+        self.assertEqual(s.blobs(mask,image=crop)[0][:4],b_full[0][:4])
+        s.blobs(np.zeros_like(mask),box=box)
+        self.assertTrue(s.seen['blobs',box])
         r, c = s.xy_to_rc(0, 0, box=box)
         self.assertEqual((r, c), (0, 0))
-        # Worker python: OpenCV int16 auto-cast, uint8 mask show(), 4-tuple box show(), @lru_cache retention
         convo = agent.CoachConvo()
         buf = BytesIO()
         im.save(buf, 'PNG')
@@ -1129,6 +1133,7 @@ def score_xy(x, y):
     return x + y
 mask = cv2.inRange(s.img, (180, 0, 0), (255, 80, 80))
 edges = cv2.Canny(s.img, 50, 150)
+assert cv2.matchTemplate(image=edges,templ=edges,method=cv2.TM_SQDIFF).shape==(1,1)
 print(mask.dtype, edges.dtype, len(s.blobs(mask)), score_xy(3, 4), math.hypot(3, 4))
 show(mask, 'red')
 show((200, 200, 500, 500), 'zoom')
