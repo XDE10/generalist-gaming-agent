@@ -66,13 +66,13 @@ class RecorderTests(unittest.TestCase):
             game.pending_plan = result,game.game_epoch, None
             game.coach_reply_can_act = True
             with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='tap a') as actor, patch.object(agent.BACKGROUND_COACH,'available',return_value=True), patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as coach:
-                for frame,remaining,expected in [(24,.1,'skip'),(28,0,'sequence'),(32,.2 if accepted else 0,'skip' if accepted else 'press_key'),(36,0,'press_key')]:
+                for frame,remaining,expected in [(24,.1,'skip'),(28,0,'sequence'),(32,.2 if accepted else 0,'skip'),(36,0,'skip')]:
                     obs.frame,obs.elapsed_s,obs.program_left_s = frame,frame/20,remaining
                     obs.last_action = dict(ok=accepted if frame==32 else True,frame=frame,run_frame=frame,tool='sequence' if frame==32 else 'skip')
                     self.assertEqual(game._step(obs,[])[0].tool, expected)
                     self.assertFalse(game.turn_hold)
                     if not accepted and frame == 32: break
-                actor.assert_called_once()
+                actor.assert_not_called()
                 self.assertNotIn('click exactly once',game.notes)
                 self.assertFalse(game.play.plan)
                 self.assertIn('click exactly once',game.journal[-1][1]['PLAN'])
@@ -130,6 +130,69 @@ class RecorderTests(unittest.TestCase):
         self.assertIsNone(game.pending_plan)
         self.assertTrue(game.ctl.on)
         self.assertFalse(game.turn_ops)
+
+    def test_live_program_handoff(self):
+        g = agent.QwenAgent()
+        c = g.convo
+        c.guide = 'live'
+        c.snapshot = (snapshot(), None, None, None)
+        g.turn_reference = snapshot(), None
+        g.last_elapsed = g.plan_t = 2.4
+        g._install_controller("def control(s): return 'tap a'")
+        out = agent._compute(c, """TOOL: python
+mem['n'] = 0
+def choose(s):
+    s.mem['n'] += 1
+    if s.mem['n'] > 1: return 'DONE tested'
+    return 'tap b' if s.pixel(0,0)[0] > 200 else 'tap a'
+repeat(choose)""")
+        self.assertIsInstance(out, agent._GridPlan)
+        self.assertFalse(out.steps)
+        f = Future()
+        f.set_result(out)
+        g.pending_plan = f, g.game_epoch, None
+        g.coach_reply_can_act = True
+        self.assertIs(g._consume_plan(21., True), False)
+        self.assertTrue(g.ctl.on)
+        g.last_elapsed = 22.
+        g._consume_plan(22.)
+        self.assertFalse(g.ctl.on)
+        im = Image.new('RGB', (128,80), 'white')
+        b = BytesIO()
+        im.save(b,'JPEG')
+        obs = SimpleNamespace(image=b.getvalue())
+        for t in (22.,23.):
+            self.assertTrue(g._check_search(im,t,obs,{}))
+            out.pending.result(10)
+            g._check_search(im,t+.2,obs,{})
+            if t == 22.:
+                self.assertEqual(agent.fmt_program(g.turn_ops),'tap b')
+                g.turn_ops = None
+                out.entry = dict(ack='accepted',change=.01,cmd='tap b')
+        self.assertFalse(g.turn_hold)
+        self.assertIsNone(g.search_plan)
+        self.assertIn('DONE tested',str(g.search_report))
+        self.assertIn('2',c.scratch)
+        play = agent._compute(c,"TOOL: python\nplay(['click 20 30'])")
+        g._read_advice(play,24.)
+        g._check_search(im,24.,obs,{'dropped':[{}]})
+        self.assertFalse(g.turn_hold)
+        self.assertIsNone(g.turn_ops)
+
+    def test_coach_observation_owns_input_until_reply(self):
+        g = agent.QwenAgent()
+        with patch.object(g, '_actor_step') as actor, patch.object(agent,'_board',return_value=(None,None)), \
+             patch.object(agent.BACKGROUND_COACH,'available',return_value=True), \
+             patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as start:
+            for t in (.2, .4, .6, .8, 2.4, 10., 22.):
+                obs = SimpleNamespace(image=snapshot(),frame=int(t*20),elapsed_s=t,info={},last_action={})
+                self.assertEqual(g._step(obs,[])[0].tool,'skip')
+            actor.assert_not_called()
+            start.assert_called_once()
+            g.pending_plan[0].set_result('MODE: live\nCODE: none\nPLAN: move left')
+            obs.frame,obs.elapsed_s = 444,22.2
+            g._step(obs,[])
+            actor.assert_called_once()
 
     def test_screen_plan_without_board(self):
         game = agent.QwenAgent()
@@ -600,7 +663,9 @@ show(image=s.img)""")
             backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
             self.assertEqual(sent[-2:], limit)
 
+        game.convo.trial = True
         call('live', [12288, 12208])
+        game.convo.trial = False
         game.last_elapsed = 1.
         game._install_controller('invalid syntax')
         call('live', [12288, 12208])
@@ -762,7 +827,7 @@ show(image=s.img)""")
             self.assertTrue(game.ctl.on)
             self.assertEqual(game._ctl_step(frame,6.2,0.,'',128,80,None),('sent',0.))
             send.assert_called_once()
-        for i in range(10):
+        for i in range(agent.CTL_STILL + 2):
             if not game.ctl.on: break
             game._ctl_step(frame,6.4+i*.2,0.,'',128,80,None)
         self.assertEqual(game.ctl.stopped,'frozen screen')
@@ -1194,9 +1259,10 @@ class BoardTests(unittest.TestCase):
             plan = agent._GridPlan([("w",None),("d",None)],self.grid,[[1,0],[0,0]],"")
             plan.entry = dict(cmd="tap w",ack="accepted",change=1)
             plan.size,plan.index,plan.sent = frame.size,0,1
-            state = SimpleNamespace(search_plan=plan,turn_reference=(None,None),fbox=None,
-                                    plan_grid=self.grid,turn_still=3,turn_ops=[plan.steps[1][0]],
-                                    convo=SimpleNamespace(reader=reader),search_report=[])
+            state = agent.QwenAgent()
+            state.search_plan,state.turn_reference = plan,(None,None)
+            state.plan_grid,state.turn_still,state.turn_ops = self.grid,3,[plan.steps[1][0]]
+            state.convo.reader,state.convo.guide = reader,'board'
             with patch.object(reader,"read",return_value=after):
                 agent.QwenAgent._check_search(state,frame,5,None,{},early_grid=self.grid)
             self.assertEqual(state.turn_ops is None,stop)

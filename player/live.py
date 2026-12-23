@@ -19,7 +19,8 @@ CTL_SLOW_S = 0.12
 CTL_MAX_LINES = 120000
 CTL_RESEND_S = 1.0
 CTL_SRC_MAX = 49152
-CTL_STILL = 8
+CTL_STILL = 30
+CTL_STILL_WARN = 15
 CTL_TRACE = 50
 _SAFE_BUILTINS = {k: getattr(_builtins, k) for k in (
     'abs', 'min', 'max', 'len', 'range', 'sorted', 'enumerate', 'zip', 'int', 'float', 'round', 'sum', 'any', 'all',

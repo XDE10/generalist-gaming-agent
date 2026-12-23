@@ -469,8 +469,10 @@ def ctl_palette(cur, prev=None, k=9, tracker=None):
         if bg is not None and max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2])) < CTL_TOL:
             continue
         bl = ctl_blobs(mask, limit=999, min_n=2, static=static)
+        bl = [b for b in bl if not (b.static and b.w >= 600 and b.h >= 600)]
         if not bl:
             continue
+        bl.sort(key=lambda b: (b.static, -b.n))
         shown += 1
         more = f' (+{len(bl) - 6} more)' if len(bl) > 6 else ''
         lines.append(f'  ({r},{g},{b}) {100 * share:.1f}%: ' + ' '.join(map(repr, bl[:6])) + more)

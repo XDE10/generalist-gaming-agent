@@ -306,7 +306,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
     cpu = min(16,max(1,int(wall-.5)))
-    data = dict(cpu=cpu, turns=convo.repeat_allowed or convo.guide=='manual', memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
+    data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
                 moves=list(convo.reader.moves) if board else [],
@@ -391,11 +391,11 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         convo.scratch = state.pop()
     if library is not None:
         convo.helpers = library
-    if policy and not plan:
+    if policy and not plan and not data.get('live'):
         end = _PolicyEnd('Policy stopped, no action. '+answer[:500])
         end.scratch = state[0] if state else convo.scratch
         return end
-    if plan:
+    if plan or policy:
         try:
             ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and all(isinstance(k,str) for k in plan[0][0])
             if ranked:
@@ -767,10 +767,10 @@ class FlashNextBackend:
                                'Check predictions against the next observed result; use only verified steps.')
                 if not closing and not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
-                    instruction = ('Use the result to submit only def control(s) then install(control) '
+                    instruction = ('Use the result to submit play([...]), repeat(choose), or def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, MODE, CODE and PLAN or ACT. No more probes.')
                     if convo.trial:
-                        instruction = ('If play waits for input, give MODE: turns and one ACT. '
+                        instruction = ('You can submit play([...]) or repeat(choose). If play waits for input, give MODE: turns and one ACT. '
                                        'If live and controls/targets are already clear, submit def control(s) then install(control) in one python call, '
                                        'or give ongoing PLAN or one-shot ACT with a visible prediction, MODE: live and CODE: none.')
                         if CTL_SCOPE not in answer:
@@ -906,15 +906,15 @@ mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 9
 parts = s.blobs(mask)
 print([(b, b.vx, b.vy) for b in parts[:5]], s.dt)
 show(mask, 'targets')
-If b is your chosen blob, s.rgb(*b) samples its center. Return ("click", *b) or ("drag", *b, *dest) from control, or use play([("click", *b)]) in turns. No scaling or crop offsets.'''
+If b is your chosen blob, s.rgb(*b) samples its center. Return ("click", *b) or ("drag", *b, *dest) from control, or use play([("click", *b)]) for a fixed target. No scaling or crop offsets.'''
 TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('install(control) bundles Retained functions you call. Pass s explicitly for fresh observations. '
              'control(s) runs every 0.2s. s.mem persists between calls until reinstalled. Use s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
-TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. If live and targets/controls are clear, you may submit def control(s) then install(control) directly via Python; otherwise reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis first. Only switch to MODE: turns if the world truly waits for each input.'''
+TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. Use play for fixed inputs or repeat for fresh observations. If live and targets/controls are clear, you may submit def control(s) then install(control) directly via Python; otherwise reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis first. Only switch to MODE: turns if the world truly waits for each input.'''
 CTL_COACH = '''LIVE mode (reply MODE: live):
-- Choose one: (1) ongoing PLAN to guide the fast player; (2) one-shot ACT (with CODE: none) to run a single deliberate command or short timed sequence once and observe the result (keeps your previous PLAN intact); or (3) install a real-time controller via python ending with def control(s) then install(control) on its own line (validated on recorded frames immediately).
+- Choose one: (1) ongoing PLAN to guide the fast player; (2) one-shot ACT (with CODE: none) to run a single deliberate command or short timed sequence once and observe the result (keeps your previous PLAN intact); (3) run play or repeat; or (4) install a real-time controller via python ending with def control(s) then install(control) on its own line (validated on recorded frames immediately).
 - Controller contract: return one command line per 0.2s tick (e.g. hold w+Mouse 610 340, or short semicolon sequence). Return "" to keep waiting/let timed holds finish (check s.busy/s.held before replacing an active timed hold); wait 100 releases keys. For a finite test, return "DONE reason" to hand back with your findings; to request Coach review while keeping control, call s.request_handoff(reason) and keep returning commands.
 - Detection & tracking: s.find((r,g,b), tol=30, box=box), s.moving(tol=30, box=box), s.blobs(mask, box=box), s.nearest(blobs, x, y) (may return None), s.dist(a, b), s.me() (only when player track confirmed), s.lead(blob, 0.2), and direct blob velocity (b.vx, b.vy) / s.tracks.
 - Program memory & lifecycle: set s.mem['log'] (or scalar keys in s.mem) to report measurements to Coach. CODE: keep continues/resumes the current controller; CODE: none stops it; CODE: rollback vN reloads a saved version with fresh memory.
@@ -998,14 +998,18 @@ search returns (moves, predicted boards) up to 64 steps. Reuse working functions
 For uncertain rules, play([a]) can test a prediction. Learn from the actual result. For budgeted choices consider DP. For varying outcomes consider expected value over possible replies (expectimax). Test stronger ideas as evidence accumulates.'''
 
 
+SCREEN_PROGRAM = ('ACT directly or submit a Python program to take control. play(["click X Y","drag X Y X2 Y2"]) runs fixed inputs. '
+                  'For changing targets use repeat(choose). choose(s) sees each fresh frame, returns one command. '
+                  'Keep observations in s.mem. Return None or "DONE reason" to share final mem with Coach.')
+
 def _mode_guide(track, include_analysis=True):
     head = (PY_ANALYSIS,) if include_analysis else ()
     if track == 'trial':
-        return '\n'.join(head + (TRIAL_GUIDE,))
+        return '\n'.join(head + (TRIAL_GUIDE, SCREEN_PROGRAM))
     if track == 'live':
-        return '\n'.join(head + (CTL_COACH, CTL_SCOPE))
+        return '\n'.join(head + (CTL_COACH, CTL_SCOPE, SCREEN_PROGRAM))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. ACT directly, play(["click X Y","drag X Y X2 Y2"]) or repeat(choose). choose(s) sees each fresh frame, returns one command. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach.')
+                'Python planning: up to 16 CPU seconds per call, less near deadline. ' + SCREEN_PROGRAM)
     return '\n'.join(head + (TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0

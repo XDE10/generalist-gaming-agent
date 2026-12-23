@@ -295,7 +295,7 @@ class QwenAgent:
             observed_from, calls_at_reply = self.ctl.feedback_from
             if el - observed_from < self.ctl.review_gap() or self.ctl.n <= calls_at_reply:
                 need_plan = False
-            if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
+            if self.ctl.report or self.ctl.still >= 15 or (self.ctl.blind() and not self.ctl.blind(31)):
                 need_plan = True
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
             if (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
@@ -306,13 +306,19 @@ class QwenAgent:
                 need_plan = not started and self.turn_until == el and (self.steps == 1 or self.turn_still > 0)
                 if not need_plan:
                     self.board_cache = None
-            if (not self.plan_grid and (self.steps == 1 or not boundary)
+            if (not self.plan_grid and not self.opening_drag and self.turn_still == self.steps - 1
+                    and BACKGROUND_COACH.available()):
+                if self.turn_still < 3:
+                    self.mode = 'observe'
+                    return Action('skip'), 0.0
+                need_plan = True
+            elif (not self.plan_grid and (self.steps == 1 or not boundary)
                     and el < self.frames[0][0] + 10 and len(self.frames) < self.frames.maxlen and self.frozen < 3):
                 need_plan = False
-        elif (self.pending_plan is None and not self.turn_hold and not self.ctl and self.play.plan
+        elif (self.pending_plan is None and not self.turn_hold and not (self.ctl and self.ctl.on) and self.play.plan
               and self.plan_t is not None and self.play.issued > self.plan_t and not boundary):
             need_plan = el - self.play.issued >= T('PLAN_MIN_GAP_S')
-        if need_plan or self.ctl_handoff:
+        if need_plan or self.ctl_handoff or (self.search_report and not self.turn_hold):
             self._request_coach(info, el, refused, frame)
 
         if self.ctl is not None and self.ctl.on:
@@ -336,10 +342,12 @@ class QwenAgent:
             if result is not None:
                 return result
 
-        if (self.pending_plan and self.convo.repeat_allowed
-                and self.coach_reply_can_act and (self.turn_still or el == self.plan_t)
-                and el-self.plan_t < COACH_STALE_S):
-            self.mode = 'turn-wait'
+        if (self.pending_plan and self.coach_reply_can_act
+                and (getattr(self, 'macro_wait', False)
+                     or (not self.play.plan and self.turn_still >= 3)
+                     or (self.convo.repeat_allowed and (self.turn_still or el == self.plan_t)))
+                and self.plan_t is not None and el - self.plan_t < COACH_STALE_S):
+            self.mode = 'coach-wait'
             return Action('skip'), 0.0
 
         if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
@@ -415,8 +423,7 @@ class QwenAgent:
         self.play.actor_window(ran, started, obs, boundary, self.fbox)
         if boundary and self.search_plan is not None and self.search_plan.start is None:
             self.unsent = 'Scene changed. Not sent: '+fmt_program(self.turn_ops or [])
-            self.search_plan = self.turn_ops = None
-            self.turn_until = el
+            self._finish_program(el)
         if (boundary is None or boundary) and self.ctl:
             self.ctl.effect = None
             self.ctl.response_note = ''
@@ -488,13 +495,12 @@ class QwenAgent:
             self.convo.scratch, self.convo.helpers = memory
             self.ignored = 'The previous review predated the controller stop. Its proposed actions, code and memory edits were not applied.'
             return
-        if running and self.coach_reply_can_act and isinstance(advice, str):
-            fields = advice_fields(advice,self.convo.guide)
-            if _live_mode(fields.get('MODE','')) and not _stop_code(fields.get('ACT') or 'none'):
+        if advice and self.coach_reply_can_act and (running or getattr(self, 'macro_wait', False)):
+            if isinstance(advice, (_GridPlan, _Install)):
                 return False
-        if (getattr(self, 'macro_wait', False) and self.coach_reply_can_act and isinstance(advice, str)
-                and re.search(r'(?im)^[ \t]*(?:def\s+control\s*\(|[*# ]*CODE[* ]*:\s*rollback\b)', advice)):
-            return
+            fields = advice_fields(advice,self.convo.guide)
+            if not _stop_code(fields.get('ACT') or 'none') or _ROLLBACK.fullmatch(fields.get('CODE','').lower()) or 'def control(' in advice:
+                return False
         self.pending_plan = None
         if advice and (not self.coach_reply_can_act or
                 self.plan_t is None or el - self.plan_t > self.convo.lifetime
@@ -550,7 +556,8 @@ class QwenAgent:
                 if act.tool=='skip' or self.next_entry is None:
                     if not self.search_plan.policy: self.search_report.append(self.search_plan.progress())
                     self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
-                    self.search_plan = self.turn_ops = None
+                    self._finish_program(el)
+                    return act, 0.0
                 else:
                     self.search_plan.sent += 1
                     self.search_plan.entry = self.next_entry
@@ -965,7 +972,7 @@ class QwenAgent:
             text.append(self.convo.tool_error)
             self.convo.tool_error = ''
         if self.search_report:
-            text.append('Python execution (check your predictions and repair the model):\n' +
+            text.append('Python execution:\n' +
                         '\n'.join(self.search_report))
             self.search_report = []
         brief = '' if turns else self._ctl_brief(el)
@@ -1321,6 +1328,8 @@ class QwenAgent:
         result = plan.pending.result()
         if isinstance(result, _PolicyEnd):
             self.convo.scratch = result.scratch
+            if result.scratch != '{}':
+                self.search_report.append('Final mem (Python): ' + result.scratch[:500] + ('…' if len(result.scratch)>500 else ''))
         return result
 
     def _repeat_observation(self, plan, image, el):
@@ -1362,9 +1371,10 @@ class QwenAgent:
         elif plan.start is None:
             if self.fbox != crop:
                 reason = 'viewport changed'
-            elif e and plan.policy:
+            elif plan.policy and (e or not plan.steps):
                 if plan.pending is None:
-                    plan.recent.append(e["cmd"] if obs.image == plan.previous else None)
+                    if e:
+                        plan.recent.append(e["cmd"] if obs.image == plan.previous else None)
                     state = self._repeat_observation(plan,obs.image,el)
                     plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,'TOOL: python\nrepeat('+plan.policy+')',[],plan.memory)
                     return True
@@ -1510,8 +1520,12 @@ class QwenAgent:
                 self.search_report.append(plan.progress())
             if reason:
                 self.search_report.append('Stopped: '+reason+'. Not sent: '+(fmt_program(self.turn_ops) if self.turn_ops else 'none'))
-            self.search_plan = self.turn_ops = None
-            self.turn_until = el
+            self._finish_program(el)
+
+    def _finish_program(self, el):
+        self.search_plan = self.turn_ops = None
+        self.turn_hold = self.convo.guide != 'live'
+        self.turn_until = el if self.turn_hold else None
 
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
@@ -1528,12 +1542,8 @@ class QwenAgent:
                     self.ctl_note += '\n'+out.probe
             return
         if isinstance(out,_GridPlan):
-            if self.convo.guide not in ("board","manual"):
-                self.unsent = "Python plan not sent: left turns mode."
-                return
             if self.ctl and self.ctl.on:
-                self.unsent = 'Python plan not sent: controller owns input.'
-                return
+                self._ctl_stop('coach submitted a Python program', self.last_elapsed)
             out.entry, out.index, out.sent = None, 0, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
@@ -1793,6 +1803,7 @@ class QwenAgent:
             self.previous_controller = None
         prior = self.programs.get(code)
         self.ctl = Controller(fn, code, el)
+        self.ctl.trims = self.convo.trims
         if prior:
             self.ctl.version = prior[0]
         else:
@@ -1825,7 +1836,9 @@ class QwenAgent:
         if self.ctl is not None:
             if getattr(self, 'macro_note', ''):
                 parts.append(self.macro_note)
-            parts.append(f'CONTROLLER: v{self.ctl.version} ' + self.ctl.status(el) + '\n' + self.ctl.src)
+            show_src = (not self.ctl.on) or bool(self.ctl.err) or self.ctl.blind() or (self.convo.trims > getattr(self.ctl, 'trims', 0))
+            head = f'CONTROLLER: v{self.ctl.version} ' + self.ctl.status(el)
+            parts.append(head + ('\n' + self.ctl.src if show_src else ' (code unchanged in history above)'))
         else:
             parts.append('CONTROLLER: none')
         saved = [f'v{v} {a:.1f}-{b:.1f}s {n} calls, {note}, {why}'

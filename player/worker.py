@@ -77,14 +77,10 @@ MAX_PATH = 64
 plan = []
 policy = []
 def repeat(fn):
-    if not payload['turns']:
-        raise ValueError('repeat needs MODE: turns')
     if policy or plan or not callable(fn):
         raise ValueError('choose one repeat(function) OR play(...)')
     policy.append(fn)
 def play(actions, predictions=None, *, start=None, render=None):
-    if not payload['turns']:
-        raise ValueError('play needs MODE: turns')
     if not payload['board'] and predictions is not None:
         raise ValueError('No board for matrix predictions. Use play(actions) for screen commands.')
     if not isinstance(actions,(list,tuple)) or not actions or plan:
@@ -481,6 +477,9 @@ try:
             if (library[key]!=saved[key] if key in saved else ns.get(key) is not restored.get(key)):
                 raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
             pending.extend(links[key])
+        if payload.get('live'):
+            print(json.dumps([output, library, [], name, memory_text((ns['mem'], {})), *extra, crops]))
+            sys.exit()
         env = {k:ns[k] for k in reserved}
         for src in library.values():
             exec(compile(src,'retained','exec'),env)
