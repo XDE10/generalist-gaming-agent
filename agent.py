@@ -161,6 +161,7 @@ class QwenAgent:
         self.discrete = False
         self.unsent = self.turn_reference = None
         self.score_box = None
+        self.program_wait = False
         self.convo = CoachConvo(ctl_trial)
         self.search_plan = None
         self.search_report = []
@@ -350,7 +351,8 @@ class QwenAgent:
 
         if (self.pending_plan and self.coach_reply_can_act
                 and (getattr(self, 'macro_wait', False)
-                     or (not self.play.plan and self.turn_still >= 3)
+                     or getattr(self, 'program_wait', False)
+                     or self.turn_still >= 3
                      or (self.convo.repeat_allowed and (self.turn_still or el == self.plan_t)))
                 and self.plan_t is not None and el - self.plan_t < COACH_STALE_S):
             self.mode = 'coach-wait'
@@ -1194,7 +1196,7 @@ class QwenAgent:
 
     def _turn_advice(self, fields):
         mode = fields.get('MODE','').strip()
-        turns = _turn_mode(mode)
+        turns = _turn_mode(mode) or (not mode and self.turn_hold)
         act = fields.get('ACT', '').strip()
         if _stop_code(act):
             act = ''
@@ -1213,8 +1215,7 @@ class QwenAgent:
             self._ctl_stop('coach switched to turns', self.last_elapsed)
             self.turn_t = self.last_elapsed
             busy = False
-        if self.convo.guide in ('board','manual') and not busy and (
-                not mode or turns and not ops):
+        if self.convo.guide in ('board','manual') and not busy and turns and not ops:
             self.turn_hold = True
             self.convo.tool_error = 'No valid ACT; nothing sent. Give one valid ACT or use python.'
             self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
@@ -1225,7 +1226,7 @@ class QwenAgent:
                 ops[0]['hypothesis'] = fields['PLAN'][:160]
             self.turn_t = self.last_elapsed
         else:
-            live = _live_mode(mode) and not busy
+            live = (_live_mode(mode) or (not mode and not self.turn_hold)) and not busy
             self.turn_hold, self.turn_ops, self.turn_until = False, (ops or None) if live else None, None
             self.turn_before = self.turn_window = None
 
@@ -1531,15 +1532,18 @@ class QwenAgent:
     def _finish_program(self, el):
         self.search_plan = self.turn_ops = None
         self.turn_hold = self.convo.guide != 'live'
+        self.program_wait = not self.turn_hold
         self.turn_until = el if self.turn_hold else None
 
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
             return
         if isinstance(out,_Install):
-            if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
-                self._missed('Controller not installed: no longer live.')
+            if self.search_plan is not None:
+                self._missed('Controller not installed: Python plan still running.')
             else:
+                self.turn_hold = False
+                self.program_wait = False
                 installed = self._install_controller(out)
                 if installed and self.note_view and self.note_view != self.turn_reference:
                     self.notes = self.notes.partition('\n')[2]
@@ -1550,6 +1554,7 @@ class QwenAgent:
         if isinstance(out,_GridPlan):
             if self.ctl and self.ctl.on:
                 self._ctl_stop('coach submitted a Python program', self.last_elapsed)
+            self.program_wait = False
             out.entry, out.index, out.sent = None, 0, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
@@ -1558,7 +1563,7 @@ class QwenAgent:
                 out.previous = self.turn_reference[0]
             self.search_plan = out
             self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
-            self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
+            self.turn_hold,self.turn_until,self.turn_t = True,None,el
             self.turn_ops = out.batch()
             return
         if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _FINAL_REQUIRED):
@@ -1567,7 +1572,15 @@ class QwenAgent:
                 self.turn_hold = True
                 self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
+        self.program_wait = False
         fields = advice_fields(out,self.convo.guide)
+        if fields.get('SCORE_BOX'):
+            nums = [int(x) for x in re.findall(r'\d+', fields['SCORE_BOX'])[:4]]
+            if len(nums) == 4:
+                x0, y0, x1, y1 = nums
+                box = (max(0,min(999,min(x0,x1))), max(0,min(999,min(y0,y1))),
+                       max(0,min(999,max(x0,x1))), max(0,min(999,max(y0,y1))))
+                self.score_box = self.convo.score_box = box
         notes = {k: fields[k] for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)}
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}

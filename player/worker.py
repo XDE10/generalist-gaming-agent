@@ -447,28 +447,41 @@ try:
     imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
     saved = {}
     literals = {}
+    for prev_src in old.values():
+        try:
+            for node in ast.parse(prev_src).body:
+                if isinstance(node, ast.FunctionDef):
+                    pos_pairs = list(zip(node.args.args[-len(node.args.defaults):], node.args.defaults)) if node.args.defaults else []
+                    for a, d in pos_pairs + list(zip(node.args.kwonlyargs, node.args.kw_defaults)):
+                        if d is not None and a.arg not in reserved and a.arg not in safe:
+                            try:
+                                ast.literal_eval(d)
+                                literals[a.arg] = d
+                            except (ValueError, TypeError):
+                                pass
+        except SyntaxError:
+            pass
     for stmt in tree.body:
         if isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
             key = stmt.targets[0].id
+            if key in reserved or key in safe or key not in ns:
+                continue
             try:
                 value = ast.literal_eval(stmt.value)
-                if key not in reserved and key not in safe and len(repr(value))<=2048 and key in ns and repr(value)==repr(ns[key]):
+                if len(repr(value))<=2048 and repr(value)==repr(ns[key]):
                     literals[key] = stmt.value
+                    continue
             except (ValueError,TypeError):
-                if not (policy and key.isupper() and key in ns and key not in reserved and key not in safe
-                        and (type(ns[key]) in (int,float) or
-                             (type(ns[key]) in (list,tuple,dict) and len(ns[key])<=256))):
-                    continue
-                expr = compile(ast.Expression(stmt.value),'table','eval')
-                names = globals_used(expr) | {op.argval for op in dis.get_instructions(expr) if op.opname=='LOAD_NAME'}
-                if names - literals.keys() - {'range','len','tuple','list','dict'}:
-                    continue
-                try:
-                    value = repr(ns[key])
-                    if len(value)<=2048 and ast.literal_eval(value)==ns[key]:
-                        literals[key] = ast.parse(value,mode='eval').body
-                except (SyntaxError,ValueError,TypeError,RecursionError):
-                    pass
+                pass
+            val = ns[key]
+            if not (type(val) in (int,float,bool,str) or (type(val) in (list,tuple,dict) and len(val)<=256)):
+                continue
+            try:
+                txt_val = repr(val)
+                if len(txt_val)<=2048 and ast.literal_eval(txt_val)==val:
+                    literals[key] = ast.parse(txt_val,mode='eval').body
+            except (SyntaxError,ValueError,TypeError,RecursionError):
+                pass
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
@@ -482,6 +495,8 @@ try:
         if not standalone(fn,literals):
             emit('Ran this turn only:',fn.name)
             continue
+        fn.args.defaults = [literals[d.id] if isinstance(d,ast.Name) and d.id in literals else d for d in fn.args.defaults]
+        fn.args.kw_defaults = [literals[d.id] if isinstance(d,ast.Name) and d.id in literals else d for d in fn.args.kw_defaults]
         used = globals_used(compile(ast.unparse(fn),'fn','exec'))
         for key in sorted(used & literals.keys()):
             if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):

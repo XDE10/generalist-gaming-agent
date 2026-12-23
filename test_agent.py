@@ -1562,6 +1562,46 @@ show((200, 200, 500, 500), 'zoom')
                               and g.plan_t is not None and 11.0 - g.plan_t < agent.COACH_STALE_S)
         self.assertTrue(should_wait_static)
 
+    def test_inc5_worker_const_retention_cross_turn_and_score_box_field(self):
+        # 1. Exact V5CA06 Klondike pattern: computed float constants (856/999.0) + default-arg COLX=COLX + cross-turn update
+        im = Image.new('RGB', (160, 100), (20, 80, 20))
+        buf = BytesIO()
+        im.save(buf, format='JPEG')
+        jpg = buf.getvalue()
+        convo = agent.CoachConvo()
+        convo.guide = 'live'
+        convo.snapshot = (jpg, None, None, None)
+        code1 = """TOOL: python
+COLX = [134, 256, 378]
+SX = 856 / 999.0
+Q = "Read card"
+def choose(s, COLX=COLX, SX=SX, Q=Q):
+    return f"click {COLX[0]} {int(100*SX)}"
+repeat(choose)
+"""
+        res1 = agent._compute(convo, code1)
+        self.assertIsInstance(res1, agent._GridPlan)
+        self.assertEqual(res1.policy, 'choose')
+        self.assertIn('choose', convo.helpers)
+        # 2. Subsequent turn updates choose() referencing COLX, SX, Q without redefining them
+        code2 = """TOOL: python
+def choose(s):
+    return f"click {COLX[1]} {int(200*SX)}"
+repeat(choose)
+"""
+        res2 = agent._compute(convo, code2)
+        self.assertIsInstance(res2, agent._GridPlan)
+        self.assertEqual(res2.policy, 'choose')
+        # 3. SCORE_BOX text field sets score_box cleanly & program_wait holds Actor after _finish_program
+        g = agent.QwenAgent()
+        g.convo.guide = 'live'
+        g.turn_reference = (jpg, None)
+        g._read_advice("SCREEN: playing\nSCORE_BOX: 650 10 960 95\nMODE: live\nPLAN: keep shooting", 10.0)
+        self.assertEqual(g.score_box, (650, 10, 960, 95))
+        self.assertEqual(g.convo.score_box, (650, 10, 960, 95))
+        g._finish_program(12.0)
+        self.assertTrue(g.program_wait)
+
 
 if __name__ == '__main__':
     unittest.main()
