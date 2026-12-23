@@ -91,6 +91,23 @@ repeat(choose)''')
         stop = agent._compute(c,'TOOL: python\nrepeat(choose)',[],second.memory)
         self.assertIn('Policy stopped',stop)
 
+    def test_repeat_restores_callable_defaults_and_mutable_state(self):
+        c = agent.CoachConvo()
+        c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
+        first = agent._compute(c, """TOOL: python
+import random
+def move(i): return 'tap a' if i == 1 else 'tap b'
+def choose(s, cache=[], fn=move, *, pick=random.sample):
+    cache.append(1)
+    return pick([fn(len(cache))],1)[0]
+repeat(choose)""")
+        self.assertEqual(agent.fmt_program([first.steps[0][0]]),'tap a')
+        second = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
+        self.assertEqual(agent.fmt_program([second.steps[0][0]]),'tap b')
+        result = agent._compute(c,"TOOL: python\ndef transient(s, x=s.img): return x")
+        self.assertIn('Ran this turn only',result)
+        self.assertNotIn('transient',c.helpers)
+
     def test_numpy_measurements_survive_next_call(self):
         c = agent.CoachConvo()
         c.guide, c.repeat_allowed = 'manual', True

@@ -296,9 +296,11 @@ def standalone(fn,literals):
             if arg is None: continue
             if isinstance(arg,ast.Name) and arg.id in literals:
                 defaults[i] = literals[arg.id]
+            if isinstance(arg,ast.Name) and (arg.id in old or arg.id in saved) and callable(ns.get(arg.id)):
+                continue
             if (isinstance(arg,ast.Attribute) and isinstance(arg.value,ast.Name)
-                    and arg.value.id=='time' and arg.attr in ('monotonic','perf_counter')
-                    and ns.get('time') is api['time']):
+                    and arg.value.id in api and ns.get(arg.value.id) is api[arg.value.id]
+                    and callable(getattr(api[arg.value.id],arg.attr,None))):
                 continue
             try: ast.literal_eval(defaults[i])
             except (ValueError,TypeError): return False
@@ -388,11 +390,13 @@ try:
         saved[fn.name] = source
     library = {**old,**saved}
     while True:
-        invalid, links = {}, {}
+        invalid, links, bindings = {}, {}, {}
         for name,src in library.items():
             code = compile(src,'fn','exec')
             local = {op.argval for op in dis.get_instructions(code) if op.opname=='STORE_NAME'}
-            required = globals_used(code)-local-safe.keys()-reserved
+            defaults = {op.argval for op in dis.get_instructions(code) if op.opname=='LOAD_NAME'}-local
+            bindings[name] = defaults & library.keys()
+            required = (globals_used(code)|defaults)-local-safe.keys()-reserved
             links[name] = required & library.keys()
             missing = required-library.keys()
             if missing:
@@ -405,6 +409,9 @@ try:
             else:
                 del library[name]
             emit('Not retained:',name,'pass as arguments:',missing)
+    if any(bindings.values()):
+        from graphlib import TopologicalSorter
+        library = {k:library[k] for k in TopologicalSorter(bindings).static_order()}
     if len(library)>16 or sum(map(len,library.values()))>49152:
         keep = set()
         roots = [k for k in library if policy and ns.get(k) is policy[0]]
@@ -454,8 +461,8 @@ try:
         for src in library.values():
             exec(compile(src,'retained','exec'),env)
         def snapshot(fn):
-            args = {i:v for i,v in enumerate(fn.__defaults__ or ()) if v is not time.monotonic and v is not time.perf_counter}
-            kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if v is not time.monotonic and v is not time.perf_counter}
+            args = {i:v for i,v in enumerate(fn.__defaults__ or ()) if not callable(v)}
+            kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if not callable(v)}
             return args,kwargs,vars(fn)
         if payload.get('memory'):
             data,states = ast.literal_eval(payload['memory'])
