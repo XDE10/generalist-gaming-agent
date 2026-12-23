@@ -591,17 +591,17 @@ show(image=s.img)""")
             backend._converse(c, 'test', [], 'probe', 'SCREEN:', 1000)
             self.assertEqual(sent[-2:], limit)
 
-        call('live', [12288, 12288])
+        call('live', [12288, 12208])
         game.last_elapsed = 1.
         game._install_controller('invalid syntax')
-        call('live', [12288, 12288])
+        call('live', [12288, 12208])
         game._install_controller("def control(s): return 'tap a'")
-        call('live', [6144, 6144])
+        call('live', [6144, 6064])
         game._ctl_advice('CODE: none')
-        call('live', [6144, 6144])
+        call('live', [6144, 6064])
         call('manual', [2800, 3000])
         game.reset_game()
-        call('live', [12288, 12288])
+        call('live', [12288, 12208])
 
     def test_complete_decisions_without_screen_do_not_force_a_rewrite(self):
         for guide, reply in [('live','CODE: rollback v1'),('live','CODE: keep'),
@@ -622,6 +622,38 @@ show(image=s.img)""")
                 g._read_advice(actual,1.)
                 self.assertTrue(g.turn_ops)
                 self.assertFalse(g.convo.tool_error)
+
+    def test_controller_ledger_tracks_streak_resets_hits_and_backoff(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 10.0
+        done_src = "def control(s):\n    s.find((255,0,0))\n    if s.t > 20: return 'DONE ok'\n    return 'tap a'"
+        self.assertTrue(game._install_controller(done_src))
+        self.assertEqual(game.ctl.review_gap(), 16.0)
+        import numpy as np
+        img = np.zeros((40, 40, 3), np.int16)
+        img[10:15, 10:15] = (255, 0, 0)
+        game.ctl.call(img, None, 12.0)
+        game.ctl.call(np.zeros((40, 40, 3), np.int16), None, 22.0)
+        game.ctl.first_input = dict(ack='accepted', cmd='tap a', tool='press_key', change=0.05)
+        game.ctl.mark_reset(22.0)
+        game._ctl_advice('CODE: keep')
+        self.assertEqual(game.ctl.keeps, 1)
+        self.assertAlmostEqual(game.ctl.review_gap(), 10.8, places=2)
+        game._ctl_advice('CODE: keep')
+        self.assertAlmostEqual(game.ctl.review_gap(), 19.44, places=2)
+        game._ctl_advice('CODE: keep')
+        self.assertEqual(game.ctl.review_gap(), 28.0)
+        game.last_elapsed = 40.0
+        status = game.ctl.status(40.0)
+        self.assertIn('ran 30s', status)
+        self.assertIn('best streak 18s', status)
+        self.assertIn('1 resets', status)
+        self.assertIn('hits 50%', status)
+        game._install_controller("def control(s): return 'tap b'")
+        self.assertEqual(game.ctl.review_gap(), agent.CTL_PLAN_EVERY_S)
+        brief = game._ctl_brief(41.0)
+        self.assertIn('Saved runs', brief)
+        self.assertIn('ran 30s, best streak 18s, 1 resets, hits 50%', brief)
 
     def test_explicit_rollback_only_recovers_accepted_code(self):
         game = agent.QwenAgent()

@@ -236,7 +236,10 @@ class Controller:
 
     def __init__(self, fn, src, el):
         self.fn, self.src = fn, src
-        self.t0 = el
+        self.t0 = self.run_t0 = self.streak_t = el
+        self.ran_s = self.max_streak = 0.0
+        self.resets = self.keeps = self.query_calls = self.hit_calls = 0
+        self.has_done = bool(_re.search(r'''['"]DONE\b''', src))
         self.cut = ''
         self.feedback_from = (el, 0)
         self.report = self.requested = ''
@@ -247,6 +250,31 @@ class Controller:
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
         self.first_input = None
+
+    def pause(self, el):
+        if self.on:
+            self.ran_s += max(0.0, el - self.run_t0)
+            self.max_streak = max(self.max_streak, max(0.0, el - self.streak_t))
+
+    def resume(self, el):
+        self.run_t0 = self.streak_t = el
+
+    def mark_reset(self, el):
+        self.max_streak = max(self.max_streak, max(0.0, el - self.streak_t))
+        self.streak_t = el
+        self.resets += 1
+
+    def review_gap(self):
+        base = 16.0 if self.has_done and not self.keeps else CTL_PLAN_EVERY_S
+        return min(28.0, base * (1.8 ** min(self.keeps, 3))) if self.keeps else base
+
+    def summary_metrics(self, el):
+        ran = self.ran_s + (max(0.0, el - self.run_t0) if self.on else 0.0)
+        streak = max(self.max_streak, max(0.0, el - self.streak_t) if self.on else 0.0)
+        parts = [f'ran {ran:.0f}s', f'best streak {streak:.0f}s', f'{self.resets} resets']
+        if self.query_calls:
+            parts.append(f'hits {100 * self.hit_calls // self.query_calls}%')
+        return ', '.join(parts)
 
     def call(self, cur, prev, el, tracker=None, held=None, busy=False):
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
@@ -292,6 +320,10 @@ class Controller:
                 why = 'invalid controller output: '+str(exc)[:120]
         self.caught = getattr(s, "_caught", "") if not why else ""
         self.last_seen = s.seen
+        if s.seen:
+            self.query_calls += 1
+            if any(s.seen.values()):
+                self.hit_calls += 1
         self.samples = s.samples
         self.focus = {q: [b for b in bs if id(b) in s.chosen] for q, bs in s.seen.items()} if s.chosen else {}
         if why:
@@ -430,10 +462,11 @@ class Controller:
         return scalar(v)[:320] if v is not None else ''
 
     def status(self, el):
+        metrics = self.summary_metrics(el)
         if self.on:
-            head = f'running for {el - self.t0:.0f} s ({self.n} calls)'
+            head = f'running for {el - self.t0:.0f} s ({self.n} calls; {metrics})'
         else:
-            head = f'paused ({self.stopped}) after {self.n} calls'
+            head = f'paused ({self.stopped}) after {self.n} calls ({metrics})'
         head += ' | CODE: keep '+('continues' if self.on else 'resumes')+' this program. CODE: none stops it for Actor.'
         out = [head]
         if self.report: out.append('Review requested: ' + self.report)

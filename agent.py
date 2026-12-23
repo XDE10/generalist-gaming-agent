@@ -256,7 +256,7 @@ class QwenAgent:
         if self.turn_hold or (self.ctl and self.ctl.on):
             self.frozen = 0
         since = None if self.plan_t is None else el - self.plan_t
-        need_plan = (since is None or since >= (CTL_PLAN_EVERY_S if self.ctl is not None and self.ctl.on
+        need_plan = (since is None or since >= (self.ctl.review_gap() if self.ctl is not None and self.ctl.on
                                                else T('PLAN_EVERY_S'))
                      or (self.frozen >= 3 and since >= T('PLAN_MIN_GAP_S'))
                      or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
@@ -293,7 +293,7 @@ class QwenAgent:
                          and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
         if self.ctl is not None and self.ctl.on:
             observed_from, calls_at_reply = self.ctl.feedback_from
-            if el - observed_from < CTL_PLAN_EVERY_S or self.ctl.n <= calls_at_reply:
+            if el - observed_from < self.ctl.review_gap() or self.ctl.n <= calls_at_reply:
                 need_plan = False
             if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
                 need_plan = True
@@ -1029,6 +1029,8 @@ class QwenAgent:
             if 'resembles earlier' in evidence:
                 trace = ' | '.join(dict.fromkeys(r[3][1][:160] for r in (before,transient)))
                 self.play.returns.append(f'{transient[0]:.1f}s {evidence[:110]} Inputs: {trace}')
+                if self.ctl and self.ctl.on:
+                    self.ctl.mark_reset(transient[0])
             self.play.last_event = (after[0], after[1])
         elif bb and bb[2] > since:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'), coach=True)), imgs[-1]]
@@ -1692,6 +1694,9 @@ class QwenAgent:
         if c is None:
             return
         if c.on:
+            c.pause(el)
+            if why in ('scene change', 'frozen screen'):
+                c.mark_reset(el)
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
             c.stop_t = el
         c.effect = None
@@ -1706,6 +1711,7 @@ class QwenAgent:
         c = self.ctl
         el = self.last_elapsed
         if not c.on:
+            c.resume(el)
             suffix = ' (same code)' if same_code else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
@@ -1725,6 +1731,7 @@ class QwenAgent:
         head = rest.strip().splitlines()[0].strip().strip('`*_').lower().rstrip('.!') if rest.strip() else ''
         if 'def control' not in rest:
             if head == 'keep' and self.ctl is not None:
+                self.ctl.keeps += 1
                 self._ctl_resume()
             elif match := _ROLLBACK.fullmatch(head):
                 version = match[1]
@@ -1752,13 +1759,14 @@ class QwenAgent:
         c = self.ctl
         if c and not c.errors and c.first_input and c.first_input['ack'] == 'accepted':
             self.previous_controller = c.src
+            end_t = c.stop_t if not c.on else self.last_elapsed
             e = c.first_input
-            note = 'first accepted: '+e.get('cmd',e['tool'])[:80]
+            note = f'({c.summary_metrics(end_t)}), first accepted: '+e.get('cmd',e['tool'])[:80]
             if e.get('change') is not None:
                 note += f" (screen change {e['change']:.1%})"
             if log := c._signal():
                 note += ' program log: '+log
-            self.programs[c.src] = c.version, c.t0, c.stop_t if not c.on else self.last_elapsed, c.n, note, c.stopped or 'replaced'
+            self.programs[c.src] = c.version, c.t0, end_t, c.n, note, c.stopped or 'replaced'
 
     def _install_controller(self, code, fresh=False):
         el = self.last_elapsed

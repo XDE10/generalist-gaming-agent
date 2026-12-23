@@ -752,7 +752,8 @@ class FlashNextBackend:
             delivered = None
             closing = False
             for attempt in range(4 if planning else 3):
-                target = (7200, 5700, 4600)[min(attempt, 2)] if convo.deep else 4000 if planning else live_cap or 3400
+                live_follow = max(2048, live_cap - generated) if live_cap else 3400
+                target = (7200, 5700, 4600)[min(attempt, 2)] if convo.deep else 4000 if planning else live_follow
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
@@ -769,7 +770,11 @@ class FlashNextBackend:
                     instruction = ('Use the result to submit only def control(s) then install(control) '
                                    'in one final python call, or give SCREEN, MODE, CODE and PLAN or ACT. No more probes.')
                     if convo.trial:
-                        instruction = 'If play waits for input, give MODE: turns and one ACT. If live, give ongoing PLAN or one-shot ACT with a visible prediction, MODE: live and CODE: none.'
+                        instruction = ('If play waits for input, give MODE: turns and one ACT. '
+                                       'If live and controls/targets are already clear, submit def control(s) then install(control) in one python call, '
+                                       'or give ongoing PLAN or one-shot ACT with a visible prediction, MODE: live and CODE: none.')
+                        if CTL_SCOPE not in answer:
+                            instruction += ' ' + CTL_SCOPE
                     elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -796,6 +801,7 @@ class FlashNextBackend:
                     COACH_STATS['errors'] += 1
                     ch2, u = {}, {}
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u, reserve=repair_reserve)
+                generated += int(u.get('completion_tokens') or 0)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
                 follow = {k:v for k,v in request['messages'][-1].items() if k!='_crops'}
@@ -906,7 +912,7 @@ TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as method
                'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('install(control) bundles Retained functions you call. Pass s explicitly for fresh observations. '
              'control(s) runs every 0.2s. s.mem persists between calls until reinstalled. Use s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
-TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. Then reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis before automating. Only switch to MODE: turns if the world truly waits for each input.'''
+TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. If live and targets/controls are clear, you may submit def control(s) then install(control) directly via Python; otherwise reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis first. Only switch to MODE: turns if the world truly waits for each input.'''
 CTL_COACH = '''LIVE mode (reply MODE: live):
 - Choose one: (1) ongoing PLAN to guide the fast player; (2) one-shot ACT (with CODE: none) to run a single deliberate command or short timed sequence once and observe the result (keeps your previous PLAN intact); or (3) install a real-time controller via python ending with def control(s) then install(control) on its own line (validated on recorded frames immediately).
 - Controller contract: return one command line per 0.2s tick (e.g. hold w+Mouse 610 340, or short semicolon sequence). Return "" to keep waiting/let timed holds finish (check s.busy/s.held before replacing an active timed hold); wait 100 releases keys. For a finite test, return "DONE reason" to hand back with your findings; to request Coach review while keeping control, call s.request_handoff(reason) and keep returning commands.
