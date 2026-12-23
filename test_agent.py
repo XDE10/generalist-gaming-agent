@@ -92,6 +92,27 @@ class RecorderTests(unittest.TestCase):
                 self.assertEqual(game.turn_hold, (mode or guide) != 'live')
                 self.assertEqual(game.turn_ops[0]['op'],'tap')
 
+    def test_macro_python_uses_the_same_before_frame_as_coach(self):
+        game = agent.QwenAgent()
+        game.table = agent.ToolTable([])
+        game.convo.guide = 'live'
+        game.plan_t = 2.4
+        game.full = True
+        for t,red in [(22.,0),(22.2,20),(22.4,22)]:
+            buf = BytesIO()
+            frame = Image.new('RGB',(128,80),(red,0,0))
+            frame.save(buf,'PNG')
+            game.frames.append((t,buf.getvalue()))
+            game._observe_controller(frame,t,None,False)
+        game.turn_before = game.frames[0]
+        game.prev_small = agent._small(frame)
+        game.run_entry = dict(source='macro',t=22.,cmd='tap w',ack='accepted',run_frame=441)
+        request = game._plan_request({},22.4,'',frame)
+        self.assertIn('run_frame=441',request[2])
+        self.assertEqual(request[1][0].getpixel((0,0)),(0,0,0))
+        result = agent._compute(game.convo,"TOOL: python\nprint(int(s.prev[0,0,0]),round(s.dt,2),int(s.img[0,0,0]))")
+        self.assertIn('0 0.4 22',result)
+
     def test_live_macro_respects_scene_and_controller(self):
         game = agent.QwenAgent()
         game.convo.guide = 'live'

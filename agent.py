@@ -615,7 +615,7 @@ class QwenAgent:
                     self.last_prog_s = 0.
                     self.last_action = self.unsent
                     return Action('skip')
-        comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn or self.mode == 'macro' else self.box)
+        comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn else self.box)
         if turn:
             self.turn_window = None
             for op in ops:
@@ -645,6 +645,8 @@ class QwenAgent:
                  'commit': min(comp.committed_ms / 1000.0, COMMIT_MAX_S) if action.tool == 'sequence' else 0.0}
         entry['source'] = ('Python' if self.search_plan is not None else 'Coach' if turn else
                            'Controller' if self.mode=='ctl' else 'Actor' if self.mode=='act' else self.mode)
+        if self.mode == 'macro':
+            entry['box'] = self.box
         if entry['source'] == 'Controller' and self.ctl and action.tool != 'skip':
             entry['owner'] = self.ctl.owner
             if action.tool == 'sequence' and (len(ops) > 1 or ops[0].get('n', 1) > 1):
@@ -975,7 +977,25 @@ class QwenAgent:
         if not macro and not turns and not (self.ctl and self.ctl.on):
             frames = dict(self.frames)
             trials = self.play.trials(self.log, frames, max(since, bb[2] if bb else -1), self.fbox)
-        if trials:
+        if macro and before:
+            imgs = imgs[-2:]
+            imgs[0][1].info['event_label'] = f'Before submission at {before[0]:.2f}s'
+            text.append(f"One-shot test: requested from {since:.2f}s, submitted at {e['t']:.2f}s, "
+                        f"SDK {e.get('ack','pending')} run_frame={e.get('run_frame')}, NOW {el:.2f}s. "
+                        "Compare the submission frame with NOW, not the earlier request.")
+            if event:
+                text.append(event[3][:180])
+            if (bb and bb[2] > before[0]) or self.box != e.get('box'):
+                text.append('Scene or viewport changed during the test. Do not infer motion across the cut.')
+                self.convo.snapshot_dt = 0.
+            snap = self.convo.sense
+            if snap is not None:
+                snap.prev, snap.dt, snap.shift = None, self.convo.snapshot_dt, (0.,0.,0.)
+                if snap.dt:
+                    prior = Image.open(io.BytesIO(before[1])).convert('RGB')
+                    snap.prev = ctl_view(prior,self.fbox)
+                    snap.sources += ((snap.prev,prior,self.fbox),)
+        elif trials:
             if event:
                 text.append(f'Also observed at {event[1][0]:.2f}s: {event[3][:140]}')
             imgs = self._trial_images(trials, frames, el, now, text)
