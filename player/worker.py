@@ -250,6 +250,7 @@ if 'sense' in payload:
                             me=lambda:player, static_mask=lambda:mask)
     track.prev, track.dt = prev, meta['dt']
     state = CtlState(view,prev,ns['mem'],meta['time'],0,'',track,getattr(cv,'connectedComponents',None))
+    state.budget = lambda: max(0.,min(1-time.process_time()/payload['cpu'],(meta['deadline']-time.monotonic())/meta['wall']))
     ns['s'] = state
     state._cache['raw'] = _np.frombuffer(pixels,_np.uint8,w*h*3).reshape(h,w,3)
     planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))

@@ -58,7 +58,10 @@ class _Budget(BaseException):
 
 def _limited(fn, args, max_lines=CTL_MAX_LINES):
     left = max_lines
-    deadline = _time.perf_counter() + CTL_SLOW_S - 0.005
+    window = CTL_SLOW_S - 0.005
+    deadline = _time.perf_counter() + window
+    if len(args)==1:
+        args[0].budget = lambda: max(0.,min(left/max_lines,(deadline-_time.perf_counter())/window))
 
     def tracer(frame, event, arg):
         nonlocal left

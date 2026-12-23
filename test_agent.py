@@ -732,6 +732,7 @@ print('verified')''')
             c = game._repeat_observation(plan,now,81.5)
             out = agent._compute(c, """TOOL: python
 assert s.elapsed==81.5 and s.dt==.5
+assert 0<=s.budget()<=1
 assert s.prev[0,0,0]==0 and s.img[0,0,0]==255
 print('verified')""", board or [])
             self.assertIn('verified',out)
@@ -742,6 +743,17 @@ print('verified')""", board or [])
         ctl.call(v,None,81.)
         ctl.call(v,v,81.5)
         self.assertEqual(ctl.mem['clock'],(81.5,1.5,.5))
+
+    def test_search_can_return_before_compute_limit(self):
+        src = """def control(s):
+    t = s.elapsed
+    while s.budget() > .9:
+        pass
+    return 'tap w' if t == s.elapsed else ''"""
+        fn,err = agent.ctl_compile(src)
+        self.assertFalse(err)
+        v = agent.ctl_view(Image.open(BytesIO(snapshot())))
+        self.assertEqual(agent.Controller(fn,src,10.).call(v,None,12.),('tap w',''))
 
     def test_install_reuses_only_referenced_probe_helpers(self):
         c = agent.CoachConvo()
