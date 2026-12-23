@@ -884,7 +884,7 @@ class FlashNextBackend:
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
 PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, random, cv2, Image, s):
-- Coordinates: actions, boxes=(x0,y0,x1,y1), Blob fields (x,y,w,h,x0,y0,x1,y1,n,fill,rgb,vx,vy,static) and s.rgb(x,y) all use 0..999 screen coordinates. Act directly on b.x, b.y; never rescale blob coordinates manually.
+- Actions, boxes=(x0,y0,x1,y1), s.rgb(x,y) and blob geometry (x,y,w,h,x0,y0,x1,y1) use 0..999. Act directly on b.x,b.y. Compare sizes with b.area (fraction of the full view, even for a region). b.fill is density inside the bounding box. b.n counts matched image pixels, not w*h. Also available: rgb,vx,vy,static.
 - Planes & regions: s.img is the reduced RGB int16 array [row,col,3]; s.prev is the prior s.img (None across scene cuts); s.raw is the original full-res uint8 RGB crop. Use s.region(box, image=s.img|s.raw|s.prev) to crop by 0..999 box, s.blobs(mask, box=box) for connected components in 0..999, s.find(rgb, tol=30, box=box) for peak-preserving colour blobs, s.moving(tol=30, box=box) for frame motion, and s.box_mask(box) to include/exclude regions (e.g. mask &= ~s.box_mask(hud_box)). Passing a crop from s.region(box) as image= maps back to full 0..999 automatically; use s.xy_to_rc(x,y) / s.rc_to_xy(r,c) only when indexing arrays directly.
 - Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
 - Visual verification (probes only): show(mask, label, box=box) overlays any bool or cv2 uint8 mask on NOW (or image=s.prev); show(box, label) or inspect(x0,y0,x1,y1) zooms a 0..999 box at full resolution.
@@ -892,7 +892,7 @@ Example probe:
 a = s.img; contrast = a.max(2) - a.min(2)
 mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 90))
 parts = s.blobs(mask)
-print([(b.x, b.y, b.w, b.h, b.vx, b.vy) for b in parts[:5]], s.dt)
+print([(b, b.vx, b.vy) for b in parts[:5]], s.dt)
 show(mask, 'targets')'''
 TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '

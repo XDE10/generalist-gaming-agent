@@ -253,6 +253,21 @@ repeat(choose)""")
                 self.assertEqual(cmd.tool,'skip')
             self.assertEqual(game.unstick_i,0)
 
+    def test_blob_area_uses_the_full_plane(self):
+        import numpy as np
+        mask = np.zeros((158,232),bool)
+        mask[80:85,30:34] = True
+        mask[80,30] = False
+        for k in (1,4):
+            pixels = mask.repeat(k,0).repeat(k,1)
+            s = agent.CtlState(np.zeros((*pixels.shape,3),np.int16),None,{},0,0,'')
+            b, = s.blobs(pixels)
+            self.assertEqual((b.w,b.h,b.n),(17,31,19*k*k))
+            self.assertEqual(b.fill,19/20)
+            self.assertEqual(b.area,19/mask.size)
+            self.assertIn(f'n={b.n}px',repr(b))
+            self.assertEqual(s.blobs(pixels,box=(0,0,999,999))[0].area,b.area)
+
     def test_box_queries_share_screen_coordinates(self):
         import numpy as np
         im = Image.new('RGB',(1280,720))
@@ -275,6 +290,8 @@ repeat(choose)""")
             self.assertEqual(int((selected & (image[:,:,0]>100)).sum()),int(mask.sum()))
             item, = s.blobs(mask,box=box)
             whole, = s.blobs(image[:,:,0]>100,box=box)
+            self.assertEqual(item.area,whole.area)
+            self.assertEqual(item.area,item.n/(image.shape[0]*image.shape[1]))
             self.assertEqual((item.x,item.y),(whole.x,whole.y))
             self.assertEqual(s.rgb(item.x,item.y),(255,0,0))
         self.assertEqual(len(s.find((255,0,0),box=box)),1)
@@ -290,6 +307,7 @@ show(mask,box=box)
 show(mask)
 assert s.box_mask(box,image=s.raw).sum()==mask.size
 b,=s.blobs(mask,box=box)
+assert b.area == b.n / (s.raw.shape[0]*s.raw.shape[1])
 print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
         self.assertIn('(255, 0, 0) 1',out)
         self.assertEqual(len(c.crops),2)

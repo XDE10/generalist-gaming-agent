@@ -12,14 +12,14 @@ def _clamp(v, lo, hi):
 
 
 class Blob:
-    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill', 'vx', 'vy')
+    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill', 'vx', 'vy', 'area')
 
-    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None, vx=0.0, vy=0.0):
+    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None, vx=0.0, vy=0.0, area=None):
         self.x, self.y, self.w, self.h, self.n = x, y, w, h, n
         self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
         self.r, self.g, self.b = r, g, b
         self.static = static
-        self.fill = fill
+        self.fill, self.area = fill, area
         self.vx, self.vy = vx, vy
 
     @property
@@ -27,7 +27,8 @@ class Blob:
         return (self.r, self.g, self.b)
 
     def __repr__(self):
-        return f'({self.x},{self.y} {self.w}x{self.h}{" static" if self.static else ""})'
+        size = '' if self.area is None else f' n={self.n}px area={self.area:.4g}'
+        return f'({self.x},{self.y} {self.w}x{self.h}{size}{" static" if self.static else ""})'
 
     def __getitem__(self, k):
         if isinstance(k, str):
@@ -130,7 +131,7 @@ def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
                         max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
                         int(x0[i] * gx), int(y0[i] * gy), ((int(x1[i])+1)*1000-1)//w, ((int(y1[i])+1)*1000-1)//h,
                         *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
-                        fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1))))
+                        fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1)), area=float(c)/(w*h)))
     return out
 
 
