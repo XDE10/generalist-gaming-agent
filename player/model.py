@@ -987,6 +987,8 @@ For uncertain rules, play([a]) can test a prediction. Learn from the actual resu
 
 def _mode_guide(track, include_analysis=True):
     head = (PY_ANALYSIS,) if include_analysis else ()
+    if track == 'trial':
+        return '\n'.join(head + (TRIAL_GUIDE,))
     if track == 'live':
         return '\n'.join(head + (CTL_COACH, CTL_SCOPE))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else

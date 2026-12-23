@@ -28,7 +28,7 @@ from player.live import (
 )
 from player.model import (
     BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
-    FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, PY_ANALYSIS, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
+    FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _PolicyEnd, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _live_mode, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
     _turn_mode, advice_fields, _ROLLBACK,
@@ -1081,22 +1081,19 @@ class QwenAgent:
             text += ('\nUse the extra budget only for reusable code or hard search. '
                      'For simple probes or known moves act promptly. Test learned rules on history before play.')
         track = 'board' if c.coding else 'manual' if turns else 'live'
-        had_trial = c.trial
-        c.trial = bool(trials and not c.turns)
-        trims, previous_guide = c.trims, c.guide
-        if c.trial:
-            guide = PY_ANALYSIS + '\n' + TRIAL_GUIDE
-        else:
-            guide = _mode_guide(track, include_analysis=not (had_trial and bool(c.messages)))
+        changed = c.trial or c.guide != track
+        c.guide, c.trial = track, bool(trials and not c.turns)
+        mode = 'trial' if c.trial else track
+        guide = _mode_guide(mode)
         if c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
-        c.recovery_head = self._brief(info)+'\n'+_mode_guide(track)+'\n'
-        c.guide = track
+        c.recovery_head = self._brief(info)+'\n'+guide+'\n'
+        trims = c.trims
         self._convo_trim(info, el, imgs, text+'\n'+guide)
-        if had_trial or previous_guide != track or c.trims != trims or not c.messages:
-            if c.trims != trims and not c.trial:
-                guide = _mode_guide(track, include_analysis=True)
+        if c.trims != trims or not c.messages:
             text += '\n'+guide
+        elif changed:
+            text += '\n'+_mode_guide(mode, include_analysis=False)
         return (SYSTEM_PLAN, [im for _, im in imgs], text, 'SCREEN:', T('PLAN_MAX_TOKENS'), 'plan',
                 None, self.convo)
 
