@@ -422,6 +422,12 @@ class CtlState:
         return blobs
 
     def blobs(self, mask, min_n=1, box=None, image=None):
+        if isinstance(mask, (list, tuple)) and all(isinstance(b, Blob) for b in mask):
+            out = [b for b in mask if b.n >= min_n]
+            if box is not None:
+                x0, y0, x1, y1 = min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3])
+                out = [b for b in out if x0 <= b.x <= x1 and y0 <= b.y <= y1]
+            return out
         plane, mask = self._mask(mask,box,image)
         out = self._attach_vel(ctl_blobs(mask, min_n=min_n, img=plane, static=self._static, cell=1,
                                          labeler=self._labeler))

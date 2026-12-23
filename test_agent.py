@@ -265,6 +265,15 @@ repeat(choose)""")
         self.assertEqual(g.unsent,'Unsent ACT: earlier command')
         self.assertIn('Return commands only',g._act_prompt({},.6,'',None))
 
+    def test_blob_list_preserves_detections(self):
+        im = Image.new('RGB', (160, 100))
+        im.paste((220, 40, 40), (40, 20, 60, 40))
+        s = agent.CtlState(agent.ctl_view(im), None, {}, 0., 1, None)
+        found = s.find((220,40,40))
+        self.assertIs(s.blobs(found, box=(500,500,0,0))[0], found[0])
+        self.assertEqual(s.blobs(found, min_n=found[0].n+1), [])
+        self.assertEqual(s.blobs([], box=(0,0,999,999)), [])
+
     def test_blob_area_uses_the_full_plane(self):
         import numpy as np
         mask = np.zeros((158,232),bool)
