@@ -31,7 +31,7 @@ from player.model import (
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, PY_ANALYSIS, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _PolicyEnd, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _live_mode, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
-    _turn_mode, advice_fields,
+    _turn_mode, advice_fields, _ROLLBACK,
 )
 from player.opening import Opening, START_PATIENCE_S, Scene
 from player.tracking import (
@@ -1688,9 +1688,9 @@ class QwenAgent:
             return self._install_controller(rest)
         head = rest.strip().splitlines()[0].strip().strip('`*_').lower().rstrip('.!') if rest.strip() else ''
         if 'def control' not in rest:
-            if head.startswith('keep') and self.ctl is not None:
+            if head == 'keep' and self.ctl is not None:
                 self._ctl_resume()
-            elif match := re.match(r'^rollback(?:\s+v?([0-9]+))?(?:\b|$)', head):
+            elif match := _ROLLBACK.fullmatch(head):
                 version = match[1]
                 src = self.previous_controller if not version else (
                     self.ctl.src if self.ctl and str(self.ctl.version) == version and not self.ctl.errors

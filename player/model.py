@@ -113,6 +113,9 @@ def _stop_code(text):
     return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
 
 
+_ROLLBACK = re.compile(r'rollback(?:\s+(?:to\s+)?v?(\d+))?')
+
+
 def advice_fields(out, guide=None):
     parts = []
     for line in out.splitlines():
@@ -129,7 +132,7 @@ def advice_fields(out, guide=None):
             continue
         if key == 'CODE':
             head = value.strip().strip('`*_').lower().rstrip('.!')
-            if not (_stop_code(value) or re.match(r'^(?:keep|rollback(?:\s+v?\d+)?)\b', head)):
+            if not (_stop_code(value) or head=='keep' or _ROLLBACK.fullmatch(head)):
                 break
             if any(k in (None, 'CODE') for k, _ in parts[i+1:]):
                 break
