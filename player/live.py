@@ -202,22 +202,28 @@ def ctl_compile(src):
 
 def ctl_trial(fn, src, samples, tracker):
     if not samples:
-        return ''
+        return '', ''
     shadow = Controller(fn, src, samples[0][0])
     prev = None
-    error = ''
+    errors = []
     missing = 0
     for t, view in samples:
         text, error = shadow.call(view, prev, t, tracker)
         missing += shadow.returned_none
-        if text and not text.upper().startswith('DONE') and not parse_program(text):
-            error = 'unreadable command ' + text[:60]
+        if text and text.upper().startswith('DONE'):
+            break
+        if text and not parse_program(text):
+            error = 'unreadable command '+text[:60]
         if error:
-            shadow = Controller(fn, src, t)
+            errors.append(error)
         elif text:
             shadow.last = text
         prev = view
-    return 'All trials returned None. ' + _CTL_RETURN if missing == len(samples) else error
+    if missing == len(samples):
+        return 'All trials returned None. '+_CTL_RETURN, ''
+    if errors and (len(errors)==len(samples) or shadow.errors>=CTL_MAX_ERR):
+        return errors[0], ''
+    return '', 'Trial on historical frames: '+errors[0] if errors else ''
 
 
 class Controller:

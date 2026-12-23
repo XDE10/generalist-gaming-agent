@@ -1481,7 +1481,7 @@ class QwenAgent:
             elif self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
                 self._missed('Controller not installed: no longer live.')
             else:
-                installed = self._install_controller(str(out))
+                installed = self._install_controller(out)
                 if installed and self.note_view and self.note_view != self.turn_reference:
                     self.notes = self.notes.partition('\n')[2]
                     self.note_view = None
@@ -1585,10 +1585,12 @@ class QwenAgent:
             frame, box, el, held, changed = self.ctl_deferred.popleft()
             try:
                 self.ctl_vnow = reduced.result() if reduced and not self.ctl_deferred else ctl_view(frame, box)
-                self.ctl_samples.append((el, self.ctl_vnow))
                 self.ctl_track.sources.append((self.ctl_vnow, frame, box))
                 sources = self.ctl_track.sources
                 changed = changed or (len(sources)>1 and sources[-2][2]!=box)
+                if changed:
+                    self.ctl_samples.clear()
+                self.ctl_samples.append((el,self.ctl_vnow))
                 self.ctl_track.update(self.ctl_vnow, el, held, scene_change=changed)
                 if changed:
                     self.ctl_track.prev = None
@@ -1714,10 +1716,12 @@ class QwenAgent:
 
     def _install_controller(self, code):
         el = self.last_elapsed
+        tested, code = isinstance(code,_Install), str(code)
+        note = ''
         fn, err = ctl_compile(code)
-        if fn is not None and (self.ctl is None or self.ctl.src != code):
+        if fn is not None and not tested and (self.ctl is None or self.ctl.src != code):
             self._flush_controller()
-            t_err = ctl_trial(fn, code, list(self.ctl_samples), self.ctl_track)
+            t_err, note = ctl_trial(fn, code, list(self.ctl_samples), self.ctl_track)
             if t_err:
                 fn, err = None, t_err
             else:
@@ -1738,7 +1742,7 @@ class QwenAgent:
         self.ctl.version = prior[0] if prior else len(self.ctl_events) + 1
         self.convo.live_tokens = 6144
         self.macro_note = ''
-        self.ctl_note = 'Previous controller requested review: ' + pending if pending else ''
+        self.ctl_note = '\n'.join(filter(None, (note,'Previous controller requested review: '+pending if pending else '')))
         self.ctl_cur = self.ctl_prev = None
         self.ctl_events.append(f'start {el:.1f}s:\n{code}')
         return True
@@ -1801,7 +1805,7 @@ class QwenAgent:
         self.convo.snapshot_time = now[0]
         self.convo.snapshot_dt = now[0] - chosen[-1][0] if chosen else 0.
         tr = self.ctl_track
-        self.convo.sense = _TrialView(tr, tr.t) if not self.turn_hold and getattr(tr,'view',None) is not None else None
+        self.convo.sense = _TrialView(tr, tr.t, self.ctl_samples) if not self.turn_hold and getattr(tr,'view',None) is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         return earlier + [(now[0], self._view(frame, coach=True))]

@@ -570,6 +570,32 @@ print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
         self.assertIsInstance(result, agent._Install)
         self.assertEqual(list(trace), [str(result)])
 
+    def test_native_trial_keeps_evidence_across_samples(self):
+        game = agent.QwenAgent()
+        im = Image.open(BytesIO(snapshot())).convert('RGB')
+        for i in range(3):
+            game._observe_controller(im,i*.2,None,i==0)
+        game._flush_controller()
+        c = game.convo
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        tr = game.ctl_track
+        c.sense = agent._TrialView(tr,tr.t,game.ctl_samples)
+        self.assertEqual(len(c.sense.samples),3)
+        proposal = agent._compute(c,"""TOOL: python
+def control(s):
+    s.mem['n'] = s.mem.get('n',0)+1
+    if s.mem['n']==2: return s.mem['seq']
+    return 'tap a'
+install(control)""")
+        self.assertIsInstance(proposal,agent._Install)
+        with patch.object(agent,'ctl_trial',side_effect=AssertionError('duplicate trial')):
+            game._read_advice(proposal,1.)
+        self.assertIn('KeyError',game.ctl_note)
+        self.assertEqual(game.ctl.mem,{})
+        game._observe_controller(im,1.,None,True)
+        game._flush_controller()
+        self.assertEqual(len(game.ctl_samples),1)
+
     def test_shared_image_observation(self):
         for mode in ('manual', 'board', 'live'):
             if mode != 'live':

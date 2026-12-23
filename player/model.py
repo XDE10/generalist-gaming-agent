@@ -262,12 +262,11 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             snap = getattr(convo,'sense',None)
             if snap and _np.array_equal(snap.view,view):
                 tr, view = snap, snap.view
-            error = convo.trial_controller(fn,src,[(0.,view)],tr)
+            error, note = convo.trial_controller(fn,src,getattr(tr,'samples',()) or [(0.,view)],tr)
         if error:
             return 'Install rejected: '+error+'\n'+CTL_SCOPE
         candidate = _Install(src)
-        if probe:
-            candidate.probe = 'Analysis before install: ' + probe[:320]
+        candidate.probe = '\n'.join(filter(None, (note, 'Analysis before install: '+probe[:320] if probe else '')))
         return candidate
     board = settled
     if not convo.board_actions:

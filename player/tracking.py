@@ -487,11 +487,12 @@ def ctl_palette(cur, prev=None, k=9, tracker=None):
 
 
 class _TrialView:
-    def __init__(self, tr, t):
+    def __init__(self, tr, t, samples=()):
         import copy
         self.t, self.view, self.prev, self.dt = t, tr.view, tr.prev, tr.dt
         self.shift, self.mask, self.player = tr.shift, tr.static_mask(), copy.copy(tr.me())
-        self.sources = tuple(p for p in getattr(tr,'sources',()) if p[0] is tr.view or p[0] is tr.prev)
+        self.samples = tuple(samples)
+        self.sources = tuple(getattr(tr,'sources',()))
 
         self.tracks = [dict(seen=t, x=b['x'], y=b['y'], rgb=b['rgb'], velocity=b.get('velocity'))
                        for b in getattr(tr,'tracks',()) if b['seen']==tr.t]
