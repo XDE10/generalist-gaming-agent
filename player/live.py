@@ -235,7 +235,6 @@ class Controller:
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
         self.first_input = None
-        self.frozen_frame = None
 
     def call(self, cur, prev, el, tracker=None):
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
@@ -417,10 +416,8 @@ class Controller:
         if self.on:
             head = f'running for {el - self.t0:.0f} s ({self.n} calls)'
         else:
-            recovery = 'CODE: keep resumes it'
-            if self.stopped == 'frozen screen':
-                recovery += ' once the screen changes'
-            head = f'paused ({self.stopped}) after {self.n} calls; {recovery}'
+            head = f'paused ({self.stopped}) after {self.n} calls'
+        head += ' | CODE: keep '+('continues' if self.on else 'resumes')+' this program. CODE: none stops it for Actor.'
         out = [head]
         if self.report: out.append('Review requested: ' + self.report)
         if self.cut: out.append(self.cut)

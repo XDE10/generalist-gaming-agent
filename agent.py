@@ -1656,7 +1656,6 @@ class QwenAgent:
             c.stop_t = el
         c.effect = None
         c.on, c.stopped = False, why
-        c.frozen_frame = self.prev_small if why == 'frozen screen' else None
         self.ctl_cur = self.ctl_prev = None
         if drop:
             self.ctl_note = self.ctl_note or f'your last controller was dropped: {why}'
@@ -1667,17 +1666,11 @@ class QwenAgent:
         c = self.ctl
         el = self.last_elapsed
         if not c.on:
-            if c.stopped == 'frozen screen':
-                frame, frozen = self.prev_small, c.frozen_frame
-                if frame is None or frozen is None or np.abs(frame - frozen).mean() < FROZEN_EPS:
-                    self.ctl_events.append(f'ignore resume {el:.1f}s: screen still frozen')
-                    return
             suffix = ' (same code)' if same_code else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
-            c.frozen_frame = None
             c.last, c.last_t = '', el
-        c.on, c.errors = True, 0
+        c.on, c.errors, c.stopped = True, 0, ''
 
     def _missed(self, note):
         self.unsent = (self.unsent+'\n' if self.unsent else '') + note
@@ -1693,8 +1686,6 @@ class QwenAgent:
         if 'def control' not in rest:
             if head.startswith('keep') and self.ctl is not None:
                 self._ctl_resume()
-                if not self.ctl.on:
-                    self._missed('CODE keep not resumed: screen still frozen.')
             elif match := re.fullmatch(r'rollback(?: v([0-9]+))?', head.rstrip('.!')):
                 version = match[1]
                 src = self.previous_controller if not version else next(
@@ -1737,7 +1728,6 @@ class QwenAgent:
             return
         if self.ctl is not None and self.ctl.src == code:
             self._ctl_resume(same_code=True)
-            if not self.ctl.on: self._missed('CODE not resumed: unchanged frozen scene.')
             return self.ctl.on
         pending = self.ctl.report if self.ctl else ''
         self._remember_controller()

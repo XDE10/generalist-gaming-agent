@@ -442,6 +442,15 @@ repeat(choose)""")
             if not game.ctl.on: break
             game._ctl_step(frame,6.4+i*.2,0.,'',128,80,None)
         self.assertEqual(game.ctl.stopped,'frozen screen')
+        c = game.ctl
+        c.mem['trial'] = 7
+        game._read_advice('MODE: live\nCODE: keep',9.)
+        self.assertIs(c,game.ctl)
+        self.assertTrue(c.on)
+        self.assertEqual((c.still,c.stopped,c.mem['trial']),(0,'',7))
+        self.assertIn('CODE: keep continues',c.status(9.))
+        game._read_advice('MODE: live\nCODE: none',10.)
+        self.assertIsNone(game.ctl)
 
     def test_probe_report_returns_to_current_coach(self):
         c = agent.CoachConvo()
