@@ -478,8 +478,8 @@ class QwenAgent:
             print('coach error:', repr(e)[:200])
             advice = ''
         if running and fut_epoch == self.game_epoch and self.coach_reply_can_act and isinstance(advice, str):
-            fields = advice_fields(advice)
-            if fields.get('MODE','').lower() == 'live' and fields.get('ACT','none').lower() not in ('none','-',''):
+            fields = advice_fields(advice,self.convo.guide)
+            if fields.get('MODE','').lower() == 'live' and not _stop_code(fields.get('ACT') or 'none'):
                 return False
         if (getattr(self, 'macro_wait', False) and self.coach_reply_can_act and isinstance(advice, str)
                 and re.search(r'(?im)^[ \t]*(?:def\s+control\s*\(|[*# ]*CODE[* ]*:\s*rollback\b)', advice)):
@@ -1137,10 +1137,8 @@ class QwenAgent:
         mode = fields.get('MODE','').strip()
         turns = _turn_mode(mode)
         act = fields.get('ACT', '')
-        if ((turns or (not mode and self.convo.guide in ('board','manual')))
-                and re.fullmatch(r'Arrow(?:Left|Right|Up|Down)', act.strip(), re.I)):
+        if re.fullmatch(r'Arrow(?:Left|Right|Up|Down)', act.strip(), re.I):
             act = 'tap '+act.strip()
-            fields = dict(fields, ACT=act)
         if re.search(r'\bcell\b', act, re.I):
             try:
                 act = _map_cells(act, self.plan_grid)
@@ -1152,8 +1150,6 @@ class QwenAgent:
         if issues and act.lower() not in ('none','-'): self._missed(issues[0])
         busy = self.ctl is not None and self.ctl.on
         self.turn_live_prev, self.turn_live = self.turn_live, 0.0
-        if not mode and ops and fields.get('_passive') and not busy and self.convo.guide in ('board','manual'):
-            mode, turns = 'turns', True
         if busy and turns and ops and fields.get('_passive'):
             self._ctl_stop('coach switched to turns', self.last_elapsed)
             self.turn_t = self.last_elapsed
@@ -1509,7 +1505,7 @@ class QwenAgent:
                 self.turn_hold = True
                 self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
             return
-        fields = advice_fields(out)
+        fields = advice_fields(out,self.convo.guide)
         notes = {k: fields[k] for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)}
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}

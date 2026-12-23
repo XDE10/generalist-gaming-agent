@@ -109,7 +109,7 @@ def _stop_code(text):
     return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
 
 
-def advice_fields(out):
+def advice_fields(out, guide=None):
     parts = []
     for line in out.splitlines():
         if m := _FIELD.match(line):
@@ -129,6 +129,8 @@ def advice_fields(out):
             if any(k in (None, 'CODE') for k, _ in parts[i+1:]):
                 break
         fields[key] = value
+    if guide and not fields.get('MODE') and not _stop_code(fields.get('ACT') or 'none'):
+        fields['MODE'] = 'live' if guide == 'live' else 'turns'
     return fields
 
 
@@ -802,11 +804,10 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or final
-        fields = advice_fields(out)
+        fields = advice_fields(out,convo.guide)
         complete = ('SCREEN' in out.upper() or
                     (live_cap and not _turn_mode(fields.get('MODE','')) and (fields.get('PLAN') or fields.get('CODE'))) or
-                    (not _stop_code(fields.get('ACT') or 'none') and (fields.get('MODE','').lower()=='live' or _turn_mode(fields.get('MODE','')) or
-                     (not fields.get('MODE') and convo.guide in ('board','manual')))))
+                    (not _stop_code(fields.get('ACT') or 'none') and (fields.get('MODE','').lower()=='live' or _turn_mode(fields.get('MODE','')))))
         if ch.get('finish_reason') == 'length' or not complete:
             final_cap = allowance(live_cap or int(max_new))
             if final_cap < 128:

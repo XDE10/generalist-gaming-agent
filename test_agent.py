@@ -62,7 +62,7 @@ class RecorderTests(unittest.TestCase):
             obs = SimpleNamespace(info={}, image=snapshot(), frame=20, elapsed_s=1., last_action={})
             game._observe_frame(obs,{},1.,{},False)
             result = Future()
-            result.set_result('PLAN: click exactly once\nMODE: live\nACT: click 123 345; wait 200; click 456 789\nCODE: none')
+            result.set_result('PLAN: click exactly once\nACT: click 123 345; wait 200; click 456 789\nCODE: none')
             game.pending_plan = result,game.game_epoch
             game.coach_reply_can_act = True
             with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='tap a') as actor, patch.object(agent.BACKGROUND_COACH,'available',return_value=True), patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as coach:
@@ -81,6 +81,16 @@ class RecorderTests(unittest.TestCase):
                 self.assertIn('macro click 123 345',coach.call_args.args[0][2])
                 if accepted:
                     self.assertAlmostEqual(game.convo.snapshot_dt,.4)
+
+    def test_one_action_preserves_the_current_mode(self):
+        for guide in ('live','manual','board'):
+            for mode in ('','live','turns'):
+                game = agent.QwenAgent()
+                game.convo.guide = guide
+                game.turn_hold = guide != 'live'
+                game._read_advice(('MODE: '+mode+'\n' if mode else '')+'ACT: tap w',1.)
+                self.assertEqual(game.turn_hold, (mode or guide) != 'live')
+                self.assertEqual(game.turn_ops[0]['op'],'tap')
 
     def test_live_macro_respects_scene_and_controller(self):
         game = agent.QwenAgent()
