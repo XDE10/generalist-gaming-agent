@@ -387,8 +387,7 @@ class Controller:
                 f'Returns {prior[:55]!r}->{command[:55]!r}; SDK held at second frame {str(held)[:130]}. '
                 f'Last image: same patch before | after. After RGB 3x3 over '
                 f'{"patch" if patch_only else "old footprint"} row-major {grid}. '
-                'Check motion, occlusion or colour change. '
-                'If tracking failed, revise the detector from this evidence and keep working logic.')
+                'Check motion, occlusion or colour change.')
         self.inspection = note, pair.resize((640,320), Image.NEAREST)
 
     def blind(self, count=30):

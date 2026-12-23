@@ -670,6 +670,13 @@ print('verified')""")
 
 
 class HistoryTests(unittest.TestCase):
+    def test_event_reports_observations_without_declaring_failure(self):
+        rows = [(i,None,None,(['a'],'accepted'),None) for i in range(3)]
+        text = agent.PlayHistory().describe((*rows,'layout changed'),3)
+        self.assertIn('layout changed',text)
+        self.assertIn('1.00s accepted held=a',text)
+        self.assertNotIn('failure',text)
+
     def test_plan_pair_survives_competing_actions_and_missing_frames(self):
         history = agent.PlayHistory()
         history.publish("Hold Mouse at (487,440) and check the effect", 2.0)

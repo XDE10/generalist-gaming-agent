@@ -978,8 +978,7 @@ class QwenAgent:
             self.play.last_event = (after[0], after[1])
         elif bb and bb[2] > since:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'), coach=True)), imgs[-1]]
-            text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. If the attempt ended, '
-                        'review it as a failure and improve the preceding action. Use current controls.')
+            text.append(f'Scene boundary: pre-change {bb[0]:.2f}s, then NOW. Check what changed and the current objective.')
         else:
             ages = ', '.join(f'{el-t:.1f} s ago' for t, _ in imgs[:-1])
             diff = self._diff_image(imgs[-2][1], imgs[-1][1]) if len(imgs) >= 2 else None

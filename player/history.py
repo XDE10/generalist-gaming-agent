@@ -311,7 +311,7 @@ class PlayHistory:
             result = (f'Layout at {rows[post][0]:.1f}s resembles earlier t={stamp:.1f}s '
                       f'({err:.1%} differing interior samples). {patch}')
             if abrupt and patch.startswith('Contrasting'):
-                result += ' Possible restart or recurrent scene. Check failure/respawn FIRST.'
+                result += ' Possible restart or recurrent scene.'
         else:
             result = 'No earlier match verified. ' + self._return_patch(rows[k][1],rows[i][1],rows[j][1])
         if not abrupt and not match and peak < 0.01:
@@ -324,10 +324,8 @@ class PlayHistory:
                  'SDK samples (keys/buttons down at that instant, not proof of cause):']
         for t, _, _, (down, ack), _ in (before, transient, after):
             lines.append(f'{t:.2f}s {ack} held={",".join(down) or "none"}')
-        lines.append('Check if the attempt ended or restarted. Effects alone do not establish an end. '
-                     'Treat every ended attempt as a failure for learning. Skip win/loss classification. '
-                     'Keep the working prefix, identify the last decision to improve and try a concrete change '
-                     'before that point next time. If the scene changed, follow the current objective.')
+        lines.append('Check the visible objective and counters for progress, restart or a temporary effect. '
+                     'Keep useful actions. What does the evidence support?')
         return '\n'.join(lines)
 
 
