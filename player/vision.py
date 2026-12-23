@@ -183,12 +183,20 @@ def _vision_np():
                            **{name:getattr(_np,name) for name in names.split()})
 
 
+def _rgb8(a):
+    if (getattr(a,'dtype',None) == _np.int16 and a.ndim == 3 and a.shape[2] in (3,4)
+            and a.size and a.min() >= 0 and a.max() <= 255):
+        return a.astype(_np.uint8)
+    return a
+
+
 def vision_modules(cv):
     from types import SimpleNamespace
     from PIL import Image, ImageDraw, ImageFilter, ImageOps
     def tools(mod, names):
         return SimpleNamespace(**{k:getattr(mod,k) for k in names.split() if hasattr(mod,k)})
     image = tools(Image,'fromarray new blend composite merge alpha_composite NEAREST BILINEAR BICUBIC LANCZOS Resampling')
+    image.fromarray = lambda obj,*args,**kw: Image.fromarray(_rgb8(obj),*args,**kw)
     pil = SimpleNamespace(Image=image, ImageDraw=tools(ImageDraw,'Draw'),
         ImageFilter=tools(ImageFilter,'GaussianBlur MedianFilter MaxFilter MinFilter FIND_EDGES SHARPEN BLUR'),
         ImageOps=tools(ImageOps,'grayscale autocontrast invert mirror flip equalize crop fit expand'))
@@ -203,6 +211,7 @@ def vision_modules(cv):
                  'resize split merge normalize distanceTransform Sobel Laplacian HoughLinesP HoughCircles '
                  'circle rectangle line fillPoly warpAffine getRotationMatrix2D transform convexHull minEnclosingCircle')
         api['cv2'] = tools(cv,names+' '+' '.join(k for k in dir(cv) if k.isupper() and isinstance(getattr(cv,k),int)))
+        api['cv2'].cvtColor = lambda src,*args,**kw: cv.cvtColor(_rgb8(src),*args,**kw)
     return api
 
 

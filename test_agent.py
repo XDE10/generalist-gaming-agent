@@ -712,6 +712,8 @@ assert s.xy_to_rc(999,999) == (49,99)
 assert s.rc_to_xy(49,99) == (999,999)
 assert Image.fromarray(s.raw).size == (100,50)
 assert cv2.cvtColor(s.raw,cv2.COLOR_RGB2GRAY).shape == (50,100)
+assert np.array_equal(cv2.cvtColor(s.img,cv2.COLOR_RGB2GRAY),cv2.cvtColor(s.img.astype(np.uint8),cv2.COLOR_RGB2GRAY))
+assert Image.fromarray(s.prev).mode=='RGB' and (s.img-1).min()==-1
 print('verified')''')
             self.assertTrue(result.startswith('verified'), result)
 
@@ -778,7 +780,8 @@ def other(): return 42""")
         c.snapshot = (snapshot(), None, None, None)
         for probe in ('', 'print(s.img.shape)\n'):
             result = agent._compute(c, "TOOL: python\n" + probe + """def control(s):
-    gray = cv2.cvtColor(s.raw, cv2.COLOR_RGB2GRAY)
+    gray = cv2.cvtColor(s.img, cv2.COLOR_RGB2GRAY)
+    assert Image.fromarray(s.img).mode=='RGB'
     return 'tap s' if Image.fromarray(gray).size else ''
 install(control)""")
             self.assertIsInstance(result, agent._Install, result)
