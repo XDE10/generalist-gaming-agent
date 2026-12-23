@@ -377,6 +377,19 @@ repeat(choose)''')
         game._ctl_advice('CODE: none')
         self.assertIsNone(game.previous_controller)
 
+    def test_review_in_flight_does_not_expire_active_controller(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 1.
+        game._install_controller("def control(s): return 'tap a'")
+        game.pending_plan = (Future(), game.game_epoch)
+        frame = Image.new('RGB', (128,80))
+        with patch.object(game, '_send', return_value='sent') as send:
+            self.assertEqual(game._ctl_step(frame,76.2,0.,'',128,80,None), ('sent',0.))
+            send.assert_called_once()
+        self.assertTrue(game.ctl.on)
+        self.assertIsNone(game._ctl_step(frame,76.4,1.,'',128,80,None))
+        self.assertEqual(game.ctl.stopped,'scene change')
+
     def test_requested_review_keeps_acting_and_rearms(self):
         game = agent.QwenAgent()
         game.last_elapsed = 1.

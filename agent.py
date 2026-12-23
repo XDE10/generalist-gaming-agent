@@ -23,7 +23,7 @@ from player.history import (
     PlayHistory, UPSCALE_TO, _jpeg_of, _screen_key, _small, change_report, content_box,
 )
 from player.live import (
-    CTL_MAX_ERR, CTL_MAX_S, CTL_PLAN_EVERY_S, CTL_RESEND_S, CTL_STILL, CTL_TRACE, Controller, _FIELD, _limited,
+    CTL_MAX_ERR, CTL_PLAN_EVERY_S, CTL_RESEND_S, CTL_STILL, CTL_TRACE, Controller, _FIELD, _limited,
     ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block,
 )
 from player.model import (
@@ -1594,8 +1594,7 @@ class QwenAgent:
     def _ctl_step(self, frame, el, delta, refused, W, H, skey):
         c = self.ctl
         why = ('scene change' if delta > BIG_CHANGE else
-               'input refused: ' + refused[:60] if refused else
-               'not renewed by the coach' if el - c.renewed > CTL_MAX_S else '')
+               'input refused: ' + refused[:60] if refused else '')
         if not why:
             self.ctl_prev, self.ctl_cur = self.ctl_cur, (self.ctl_vnow if self.ctl_vnow is not None
                                                         else ctl_view(frame, self.fbox))
@@ -1675,7 +1674,7 @@ class QwenAgent:
             c.still = 0
             c.frozen_frame = None
             c.last, c.last_t = '', el
-        c.on, c.renewed, c.errors = True, el, 0
+        c.on, c.errors = True, 0
 
     def _missed(self, note):
         self.unsent = (self.unsent+'\n' if self.unsent else '') + note

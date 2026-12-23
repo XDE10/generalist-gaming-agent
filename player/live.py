@@ -14,7 +14,6 @@ from .sandbox import _get_public, _public, _public_dir, _set_public, numeric_mod
 from .tracking import _cv
 from .vision import Blob, CTL_TOL, CtlState, _clamp, vision_modules
 
-CTL_MAX_S = 75.0
 CTL_MAX_ERR = 3
 CTL_SLOW_S = 0.12
 CTL_MAX_LINES = 120000
@@ -225,7 +224,7 @@ class Controller:
 
     def __init__(self, fn, src, el):
         self.fn, self.src = fn, src
-        self.t0 = self.renewed = el
+        self.t0 = el
         self.cut = ''
         self.feedback_from = (el, 0)
         self.report = self.requested = ''
