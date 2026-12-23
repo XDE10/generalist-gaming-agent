@@ -90,6 +90,9 @@ def _native_reply(msg, text):
     return out
 
 
+class _PolicyEnd(str):
+    pass
+
 class _Batch(str):
     pass
 _OUT_OF_TIME = 'SCREEN: Time budget exhausted; nothing sent.'
@@ -359,7 +362,9 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     if library is not None:
         convo.helpers = library
     if policy and not plan:
-        return 'Policy stopped, no action. '+answer[:500]
+        end = _PolicyEnd('Policy stopped, no action. '+answer[:500])
+        end.scratch = state[0] if state else convo.scratch
+        return end
     if plan:
         try:
             ranked = policy and len(plan)==1 and plan[0][1] is None and isinstance(plan[0][0],list) and any(isinstance(k,str) for k in plan[0][0])
@@ -943,7 +948,7 @@ TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves
 grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. Actions: (c,r), (c,r,c2,r2) drag, or key name. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
 play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
-When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Use private persistent mem for predictions and observations. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
+When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
 Plain defs and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -959,7 +964,7 @@ def _mode_guide(track):
     if track == 'live':
         return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
-                'Python planning: up to 16 CPU seconds per call, less near deadline. ACT directly, play(["click X Y","drag X Y X2 Y2"]) or repeat(choose). choose(s) sees each fresh frame, returns one command or None.')
+                'Python planning: up to 16 CPU seconds per call, less near deadline. ACT directly, play(["click X Y","drag X Y X2 Y2"]) or repeat(choose). choose(s) sees each fresh frame, returns one command. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach.')
     return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0

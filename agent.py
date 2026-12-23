@@ -29,7 +29,7 @@ from player.live import (
 from player.model import (
     ACTOR_GUIDE, BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
-    _Batch, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
+    _Batch, _PolicyEnd, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
     _turn_mode, advice_fields, coach_reads_menu,
 )
@@ -1277,6 +1277,12 @@ class QwenAgent:
         if self.turn_still and last is not None and 0 < el-last <= .201:
             return grid
 
+    def _policy_result(self, plan):
+        result = plan.pending.result()
+        if isinstance(result, _PolicyEnd):
+            self.convo.scratch = result.scratch
+        return result
+
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
         plan = self.search_plan
         reason = ''
@@ -1319,7 +1325,7 @@ class QwenAgent:
                     plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,'TOOL: python\nrepeat('+plan.policy+')',[],plan.memory)
                     return True
                 try:
-                    prop = plan.pending.result()
+                    prop = self._policy_result(plan)
                 except Exception as exc:
                     prop = str(exc)
                 if not isinstance(prop,_GridPlan) or prop.policy != plan.policy:
@@ -1354,7 +1360,7 @@ class QwenAgent:
                 elif not e:
                     if plan.policy and plan.pending is not None:
                         try:
-                            proposal = plan.pending.result()
+                            proposal = self._policy_result(plan)
                         except Exception as exc:
                             proposal = 'Policy error: '+str(exc)[:160]
                         plan.pending = None
@@ -1442,7 +1448,7 @@ class QwenAgent:
                                 else:
                                     proposal = 'ranked keys exhausted without visible change'
                             else:
-                                proposal = plan.pending.result()
+                                proposal = self._policy_result(plan)
                         except Exception as exc:
                             proposal = 'Policy error: '+str(exc)[:200]
                         if not isinstance(proposal,_GridPlan) or proposal.policy!=plan.policy:

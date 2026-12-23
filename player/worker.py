@@ -437,8 +437,7 @@ try:
             with _np.printoptions(legacy='1.25'):
                 return repr(value)
         return repr(value)
-    extra = []
-    if 'scratch' in payload:
+    def scratch_text():
         scratch = memory_text(ns['mem'])
         try:
             if (type(ns['mem']) is not dict or len(scratch.encode())>32768
@@ -446,7 +445,8 @@ try:
                 raise ValueError()
         except (ValueError,TypeError,SyntaxError,RecursionError):
             raise ValueError('mem must be a literal dict <=32 KiB. Previous mem kept. Reduce data and retry.')
-        extra = [scratch]
+        return scratch
+    extra = [scratch_text()] if 'scratch' in payload else []
     if policy:
         name = next((n for n in library if ns.get(n) is policy[0]),None)
         if plan or not name or (name in saved and library.get(name)!=saved[name]):
@@ -476,6 +476,9 @@ try:
                 vars(fn).update(attrs)
         if 's' in env: env['s'].mem = env['mem']
         action = env[name]([row[:] for row in payload['board']] if payload['board'] else env['s'])
+        if isinstance(action,str) and action.split()[:1] == ['DONE']:
+            emit(action)
+            action = None
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
             memory = memory_text((env['mem'],states))
@@ -490,7 +493,8 @@ try:
         if len(plan)>1:
             raise ValueError('repeat permits one move per settled board')
         if not plan:
-            emit('Policy returned None; hand back to Coach.')
+            extra = [scratch_text()]
+            emit('Policy ended; hand back to Coach.')
     size = 0
     for i,item in enumerate(plan):
         size += len(json.dumps(item))+2

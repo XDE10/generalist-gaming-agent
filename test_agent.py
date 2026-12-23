@@ -91,6 +91,26 @@ repeat(choose)''')
         stop = agent._compute(c,'TOOL: python\nrepeat(choose)',[],second.memory)
         self.assertIn('Policy stopped',stop)
 
+    def test_repeat_returns_last_observation_only_when_consumed(self):
+        game = agent.QwenAgent()
+        c = game.convo
+        c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
+        first = agent._compute(c,"""TOOL: python
+def choose(s):
+    mem['count'] = mem.get('count',0)+1
+    if mem['count']==1: return 'tap a'
+    return 'DONE inspected'
+repeat(choose)""")
+        final = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
+        self.assertEqual(c.scratch,'{}')
+        first.pending = Future()
+        first.pending.set_result(final)
+        self.assertIn('DONE inspected',game._policy_result(first))
+        self.assertIn('count',c.scratch)
+        self.assertIn('2',agent._compute(c,"TOOL: python\nprint(mem['count'])"))
+        game.reset_game()
+        self.assertEqual(game.convo.scratch,'{}')
+
     def test_repeat_restores_callable_defaults_and_mutable_state(self):
         c = agent.CoachConvo()
         c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
