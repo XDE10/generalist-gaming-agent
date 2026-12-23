@@ -882,7 +882,7 @@ CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per ins
              'No tool variables or imports needed. np, math and random are built in.')
 TRIAL_GUIDE = PY_ANALYSIS + '\n' + '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). Give the fast player one test in PLAN with a visible cue, exact input and expected outcome. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
 CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. DONE hands back. CODE: keep preserves or resumes the controller; none stops it.
+Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev_img (alias s.prev), s.dt (actual game seconds between frames; None image and 0 across scene cuts). Match objects across frames. Check both velocity components (new_xy-old_xy)/s.dt against observations before predicting. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
 Python probe example (choose features from observations):
@@ -894,7 +894,7 @@ if s.dt:
     old=s.prev_img
     print(np.abs(a-old).mean())
 Reuse the computation inside def control(s) and return your action string.
-Check the actual result before revising.'''
+Check the observed effect before revising. For a finite test, return "DONE reason" with the result. To request review while playing, call s.request_handoff(reason) and keep returning commands. A sample of s.mem is shown automatically; set s.mem['log'] to choose the evidence yourself. CODE: rollback vN reloads saved code with fresh memory.'''
 _COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom'
 _COMMAND_ROWS = '''; MS = milliseconds):
   click X Y               left click

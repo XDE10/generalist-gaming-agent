@@ -532,6 +532,16 @@ print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
             game.ctl.mem['old'] = True
             self.receipt(game)
         self.assertEqual(list(game.programs.values())[0][:3], (1,1.,2.))
+        self.assertIn('old=True',game.ctl.status(3.))
+        game.ctl.mem['log'] = 'test observation'
+        self.assertEqual(game.ctl._signal(),'test observation')
+        game.frames.append((3.,snapshot()))
+        guide = agent._mode_guide('live')
+        for hint in ('request_handoff','DONE reason','rollback vN'):
+            self.assertIn(hint,guide)
+        brief = game._ctl_brief(3.)
+        for hint in ('CONTROLLER: v3','rollback vN','v1 1.0-2.0s','first accepted: click'):
+            self.assertIn(hint,brief)
         game.ctl.report = 'test not finished'
         game._read_advice('MODE: live\nCODE: rollback v1',3.)
         self.assertIn('test not finished',game._ctl_brief(3.))

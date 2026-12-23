@@ -1698,7 +1698,13 @@ class QwenAgent:
         c = self.ctl
         if c and not c.errors and c.first_input and c.first_input['ack'] == 'accepted':
             self.previous_controller = c.src
-            self.programs[c.src] = c.version, c.t0, c.stop_t if not c.on else self.last_elapsed, c.n
+            e = c.first_input
+            note = 'first accepted: '+e.get('cmd',e['tool'])[:80]
+            if e.get('change') is not None:
+                note += f" (screen change {e['change']:.1%})"
+            if log := c._signal():
+                note += ' program log: '+log
+            self.programs[c.src] = c.version, c.t0, c.stop_t if not c.on else self.last_elapsed, c.n, note, c.stopped or 'replaced'
 
     def _install_controller(self, code):
         el = self.last_elapsed
@@ -1754,9 +1760,13 @@ class QwenAgent:
         if self.ctl is not None:
             if getattr(self, 'macro_note', ''):
                 parts.append(self.macro_note)
-            parts.append('CONTROLLER: ' + self.ctl.status(el) + '\n' + self.ctl.src)
+            parts.append(f'CONTROLLER: v{self.ctl.version} ' + self.ctl.status(el) + '\n' + self.ctl.src)
         else:
             parts.append('CONTROLLER: none')
+        saved = [f'v{v} {a:.1f}-{b:.1f}s {n} calls, {note}, {why}'
+                 for src,(v,a,b,n,note,why) in self.programs.items() if not self.ctl or src != self.ctl.src]
+        if saved:
+            parts.append('Saved runs (CODE: rollback vN, fresh state):\n'+'\n'.join(saved))
         if self.ctl_note:
             parts.append(self.ctl_note)
         return '\n'.join(parts)

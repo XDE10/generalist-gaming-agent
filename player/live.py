@@ -401,7 +401,7 @@ class Controller:
                 all(cmd==recent[0][0] and seen and not any(seen.values()) for cmd,seen in recent))
 
     def _signal(self):
-        v = self.mem.get('log')
+        v = self.mem.get('log', self.mem or None)
         def scalar(x, depth=0):
             if x is None: return "None"
             if depth<3 and type(x) in (list,tuple,dict):
@@ -427,7 +427,7 @@ class Controller:
         out = [head]
         if self.report: out.append('Review requested: ' + self.report)
         if self.cut: out.append(self.cut)
-        if 'log' in self.mem: out.append('Last s.mem log: '+self._signal())
+        if signal := self._signal(): out.append('Program memory (self-reported): '+signal)
         if getattr(self, 'response_note', ''):
             out.append(self.response_note)
         if self.on and self.blind():
