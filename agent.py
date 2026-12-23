@@ -12,6 +12,7 @@ import time
 import warnings
 from PIL import Image
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from gga.protocol import Action
 from pathlib import Path
 from player.actions import (
@@ -105,13 +106,14 @@ class BackendManager:
                 self.state = 'starting'
             raise
 
-    def look(self, frame, box, question, cache=None):
+    def look(self, frame, box, question, cache=None, lock=None):
         if not self.ready():
             return '?'
-        return self.flash.look(frame, box, question, cache=cache)
+        return self.flash.look(frame, box, question, cache=cache, lock=lock)
 
 
 MANAGER = BackendManager()
+_SCORE_POOL = ThreadPoolExecutor(max_workers=1)
 PROBE_OPEN_S = 3.2
 
 
@@ -161,6 +163,7 @@ class QwenAgent:
         self.discrete = False
         self.unsent = self.turn_reference = None
         self.score_box = None
+        self._score_future = None
         self.program_wait = False
         self.convo = CoachConvo(ctl_trial)
         self.search_plan = None
@@ -302,7 +305,7 @@ class QwenAgent:
             observed_from, calls_at_reply = self.ctl.feedback_from
             if el - observed_from < self.ctl.review_gap() or self.ctl.n <= calls_at_reply:
                 need_plan = False
-            if self.ctl.report or self.ctl.still >= 15 or (self.ctl.blind() and not self.ctl.blind(31)):
+            if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
                 need_plan = True
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
             if (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
@@ -1333,6 +1336,9 @@ class QwenAgent:
 
     def _policy_result(self, plan):
         result = plan.pending.result()
+        rstate = getattr(plan, '_repeat_state', None)
+        if getattr(rstate, 'score_box', None):
+            self.convo.score_box = self.score_box = tuple(rstate.score_box)
         if isinstance(result, _PolicyEnd):
             self.convo.scratch = result.scratch
             if result.scratch != '{}':
@@ -1345,6 +1351,7 @@ class QwenAgent:
         state.snapshot = (image,plan.previous,self.turn_reference[1],self.plan_grid if plan.start is not None else None)
         state.snapshot_time, state.snapshot_dt = el, el-plan.sample_time
         plan.sample_time, plan.previous = el, image
+        plan._repeat_state = state
         return state
 
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
@@ -1718,29 +1725,49 @@ class QwenAgent:
         self.ctl_handoff = (el, c.n, why, c.src if why.startswith('error:') else '', stopped_view)
         return None
 
-    def _sample_score(self, frame=None):
+    def _sample_score(self, frame=None, jpeg=None, ctl=None, force=False):
         if getattr(self.convo, 'score_box', None):
             self.score_box = tuple(self.convo.score_box)
-        if not self.score_box or self.ctl is None or not MANAGER.ready():
+        target = ctl or self.ctl
+        if not self.score_box or target is None or not MANAGER.ready():
             return
-        try:
-            if frame is None and self.frames:
-                frame = Image.open(io.BytesIO(self.frames[-1][1])).convert('RGB')
-            if frame is None:
+        if self._score_future is not None and not self._score_future.done():
+            return
+        if frame is None and jpeg is None:
+            if not self.frames:
                 return
-            crop_view = frame.crop(self.fbox) if self.fbox else frame
-            ans = MANAGER.look(crop_view, self.score_box,
-                               'Read ONLY the single numeric score or wave number. If none visible, say ?.',
-                               cache=self.convo.look_cache)
-            self.ctl.record_score(ans)
-        except Exception:
-            pass
+            jpeg = self.frames[-1][1]
+        box, fbox = self.score_box, self.fbox
+        cache, lock = self.convo.look_cache, self.convo.look_lock
+        def _run():
+            try:
+                im = frame if frame is not None else Image.open(io.BytesIO(jpeg)).convert('RGB')
+                crop_view = im.crop(fbox) if fbox else im
+                w, h = crop_view.size
+                lo_x, hi_x = sorted(round(max(0, min(999, x)) * (w - 1) / 999) for x in (box[0], box[2]))
+                lo_y, hi_y = sorted(round(max(0, min(999, y)) * (h - 1) / 999) for y in (box[1], box[3]))
+                if hi_x + 1 - lo_x < 2 or hi_y + 1 - lo_y < 2:
+                    return
+                patch = np.asarray(crop_view.crop((lo_x, lo_y, hi_x + 1, hi_y + 1)), np.int16)
+                prev_patch = getattr(target, '_score_patch', None)
+                if not force and prev_patch is not None and prev_patch.shape == patch.shape and int(np.abs(patch - prev_patch).max()) < 12:
+                    return
+                target._score_patch = patch
+                ans = MANAGER.look(crop_view, box,
+                                   'Read ONLY the single numeric score or wave number. If none visible, say ?.',
+                                   cache=cache, lock=lock)
+                target.record_score(ans)
+            except Exception:
+                pass
+        self._score_future = _SCORE_POOL.submit(_run)
 
     def _ctl_stop(self, why, el, drop=False):
         c = self.ctl
         if c is None:
             return
-        self._sample_score()
+        sample_jpeg = (self.frames[-2][1] if why == 'scene change' and len(self.frames) >= 2
+                       else self.frames[-1][1] if self.frames else None)
+        self._sample_score(jpeg=sample_jpeg, ctl=c, force=True)
         if c.on:
             c.pause(el)
             if why in ('scene change', 'frozen screen'):
@@ -1842,7 +1869,7 @@ class QwenAgent:
         prior = self.programs.get(code)
         self.ctl = Controller(fn, code, el)
         self.ctl.trims = self.convo.trims
-        self._sample_score()
+        self._sample_score(ctl=self.ctl, force=True)
         if prior:
             self.ctl.version = prior[0]
         else:

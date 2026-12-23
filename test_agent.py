@@ -712,9 +712,9 @@ show(image=s.img)""")
         game.ctl.mark_reset(22.0)
         game._ctl_advice('CODE: keep')
         self.assertEqual(game.ctl.keeps, 1)
-        self.assertAlmostEqual(game.ctl.review_gap(), 10.8, places=2)
+        self.assertEqual(game.ctl.review_gap(), 28.0)
         game._ctl_advice('CODE: keep')
-        self.assertAlmostEqual(game.ctl.review_gap(), 19.44, places=2)
+        self.assertEqual(game.ctl.review_gap(), 28.0)
         game._ctl_advice('CODE: keep')
         self.assertEqual(game.ctl.review_gap(), 28.0)
         game.last_elapsed = 40.0
@@ -725,6 +725,12 @@ show(image=s.img)""")
         self.assertIn('hits 50%', status)
         game._install_controller("def control(s): return 'tap b'")
         self.assertEqual(game.ctl.review_gap(), agent.CTL_PLAN_EVERY_S)
+        game._ctl_advice('CODE: keep')
+        self.assertAlmostEqual(game.ctl.review_gap(), 10.8, places=2)
+        game._ctl_advice('CODE: keep')
+        self.assertAlmostEqual(game.ctl.review_gap(), 19.44, places=2)
+        game._ctl_advice('CODE: keep')
+        self.assertEqual(game.ctl.review_gap(), 28.0)
         brief = game._ctl_brief(41.0)
         self.assertIn('Saved runs', brief)
         self.assertIn('ran 30s, best streak 18s, 1 resets, hits 50%', brief)
@@ -1125,6 +1131,7 @@ print('verified')""")
             reply,_ = backend._post_full(body,10)
             wire = json.loads(post.call_args.args[0].data)
         self.assertTrue(wire['continue_final_message'])
+        self.assertNotIn('tool_choice', wire)
         self.assertEqual(wire['messages'][:-1],msgs)
         self.assertEqual(wire['messages'][-1]['content'],'<think>\n</think>\n\nSCREEN:')
         self.assertEqual(reply['message']['content'],'SCREEN: ready\nMODE: turns\nACT: tap a')
@@ -1601,6 +1608,85 @@ repeat(choose)
         self.assertEqual(g.convo.score_box, (650, 10, 960, 95))
         g._finish_program(12.0)
         self.assertTrue(g.program_wait)
+
+    def test_p0_audit_fixes_blank_guard_kv_score_async_and_live_play_fallback(self):
+        # 1. Per-channel blank guard catches solid colored felt (15, 110, 45) in BOTH worker.py and FlashNextBackend.look
+        green_im = Image.new('RGB', (640, 640), (15, 110, 45))
+        buf = BytesIO()
+        green_im.save(buf, format='JPEG')
+        green_jpg = buf.getvalue()
+        convo = agent.CoachConvo()
+        convo.guide = 'live'
+        convo.snapshot = (green_jpg, None, None, None)
+        out = agent._compute(convo, 'TOOL: python\nprint("FELT:", look((0,0,999,999), "card"))')
+        self.assertIn('FELT: blank', out)
+        backend = agent.FlashNextBackend('http://test', 'test')
+        self.assertEqual(backend.look(green_im, (0, 0, 999, 999), 'card'), 'blank')
+        # 2. '?' responses are NOT cached; oversized crops (>512px) are downsampled cleanly
+        big = Image.new('RGB', (800, 600), (10, 10, 10))
+        big.paste((240, 240, 240), (50, 50, 200, 200))
+        cache = {}
+        with patch('urllib.request.build_opener') as mk:
+            mk.return_value.open.return_value.__enter__.return_value.read.return_value = json.dumps(
+                dict(choices=[dict(message=dict(content='?'))])).encode()
+            ans = backend.look(big, (0, 0, 999, 999), 'score', cache=cache, lock=convo.look_lock)
+        self.assertEqual(ans, '?')
+        self.assertEqual(cache, {})
+        # 3. _post_full strips tool_choice='none' even when continue_final_message is already True
+        body_resume = dict(tool_choice='none', tools=[{}], continue_final_message=True,
+                           messages=[dict(role='user', content='hi')],
+                           chat_template_kwargs=dict(enable_thinking=True))
+        with patch('urllib.request.urlopen') as post:
+            post.return_value.__enter__.return_value.read.return_value = json.dumps(
+                dict(choices=[dict(message=dict(content='ok'))]))
+            backend._post_full(body_resume, 10)
+            wire = json.loads(post.call_args.args[0].data)
+        self.assertNotIn('tool_choice', wire)
+        self.assertIn('tools', wire)
+        # 4. record_score ignores clock timestamps (01:45) and formats 1234.5 without scientific notation
+        fn, err = agent.ctl_compile("def control(s): return ''")
+        self.assertFalse(err)
+        ctl = agent.Controller(fn, "def control(s): return ''", 0.0)
+        ctl.record_score('01:45')
+        self.assertIsNone(ctl.score_start)
+        ctl.record_score('Time 01:45 Score: 1234.5')
+        self.assertEqual(ctl.score_start, 1234.5)
+        self.assertIn('score 1234.5->1234.5 (peak 1234.5)', ctl.summary_metrics(10.0))
+        # 5. _ctl_stop('scene change') samples pre-cut frame frames[-2] asynchronously
+        g = agent.QwenAgent()
+        g.score_box = (0, 0, 500, 500)
+        pre_im = Image.new('RGB', (160, 100), (10, 10, 10))
+        pre_im.paste((250, 250, 250), (10, 10, 60, 60))
+        post_im = Image.new('RGB', (160, 100), (200, 10, 10))
+        b_pre, b_post = BytesIO(), BytesIO()
+        pre_im.save(b_pre, format='JPEG')
+        post_im.save(b_post, format='JPEG')
+        g.frames.append((10.0, b_pre.getvalue()))
+        g.frames.append((10.2, b_post.getvalue()))
+        g.ctl = ctl
+        seen_pixels = []
+        def fake_look(frame, box, q, cache=None, lock=None):
+            seen_pixels.append(frame.getpixel((0, 0)))
+            return '420'
+        with patch.object(agent.MANAGER, 'ready', return_value=True), \
+             patch.object(agent.MANAGER, 'look', side_effect=fake_look):
+            g._ctl_stop('scene change', 10.2)
+            self.assertIsNotNone(g._score_future)
+            g._score_future.result(timeout=5)
+        self.assertTrue(seen_pixels and seen_pixels[0][0] < 50)
+        self.assertEqual(ctl.score_last, 420.0)
+        # 6. MODE: live text fallback ACT: play([...]) parses into _GridPlan instead of silent drop
+        c_live = agent.CoachConvo()
+        c_live.guide = 'live'
+        c_live.snapshot = (green_jpg, None, None, None)
+        backend2 = agent.FlashNextBackend('http://test', 'test')
+        backend2._post_full = lambda req, lim: (
+            dict(message=dict(content='SCREEN: golf\nMODE: live\nACT: play([("drag", 500, 600, 300, 400)])'), finish_reason='stop'),
+            dict(prompt_tokens=100, completion_tokens=30),
+        )
+        plan = backend2._converse(c_live, 'sys', [], 'obs', 'SCREEN:', 512)
+        self.assertIsInstance(plan, agent._GridPlan)
+        self.assertEqual(plan.steps[0][0], {'op': 'drag', 'xy': (500, 600), 'xy2': (300, 400)})
 
 
 if __name__ == '__main__':

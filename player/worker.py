@@ -81,7 +81,20 @@ def look(*args, question='Read the exact visible text, numbers, or card rank/sui
     if cw < 2 or ch < 2:
         return 'blank'
     crop_rgb = b''.join(pixels[3*(y*w + left):3*(y*w + right)] for y in range(top, bottom))
-    if max(crop_rgb) - min(crop_rgb) < 12:
+    if max(cw, ch) > 512:
+        step = max(2, (max(cw, ch) + 511) // 512)
+        ncw, nch = (cw + step - 1) // step, (ch + step - 1) // step
+        stride, s3, n3 = cw * 3, step * 3, ncw * 3
+        out_buf = bytearray(ncw * nch * 3)
+        dst = 0
+        for y in range(0, ch, step):
+            row = crop_rgb[y * stride : y * stride + stride]
+            out_buf[dst : dst + n3 : 3] = row[0::s3]
+            out_buf[dst + 1 : dst + n3 : 3] = row[1::s3]
+            out_buf[dst + 2 : dst + n3 : 3] = row[2::s3]
+            dst += n3
+        crop_rgb, cw, ch = bytes(out_buf), ncw, nch
+    if max(max(crop_rgb[c::3]) - min(crop_rgb[c::3]) for c in range(3)) < 12:
         return 'blank'
     import hashlib
     key = hashlib.md5(crop_rgb + b'|' + question.encode('utf-8', 'ignore')).hexdigest()[:20]
@@ -108,13 +121,14 @@ def look(*args, question='Read the exact visible text, numbers, or card rank/sui
         opener = _ur.build_opener(_ur.ProxyHandler({}))
         req = _ur.Request(url.rstrip('/') + '/v1/chat/completions', data=json.dumps(body).encode(),
                           headers={'Content-Type': 'application/json'})
-        with opener.open(req, timeout=8) as r:
+        with opener.open(req, timeout=4) as r:
             msg = json.loads(r.read())['choices'][0]['message']
         ans = _re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip() or '?'
     except Exception:
         return '?'
-    _look_cache[key] = ans
-    _look_updates[key] = ans
+    if ans != '?':
+        _look_cache[key] = ans
+        _look_updates[key] = ans
     return ans
 def _look_meta():
     return {'look_updates': _look_updates, 'score_box': _score_box}

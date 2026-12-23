@@ -7,6 +7,7 @@ import os
 import re
 import signal
 import sys
+import threading
 import time
 import urllib.request
 from PIL import Image
@@ -300,12 +301,18 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         board = convo.reader.read(frame,grid) if grid else None
     planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
     deadline = getattr(convo,'deadline',None) if settled is None else None
-    wall = 17.5 if settled is None else 1.5 if board else 6.
+    wall = 17.5 if settled is None else 1.5 if board else 8.
     if deadline is not None:
         wall = min(wall,deadline-time.monotonic()-.5)
         if wall < .15:
             return 'Coach deadline reached before computation. Nothing sent.'
     cpu = min(16,max(1,int(wall-.5)))
+    look_lock = getattr(convo, 'look_lock', None)
+    if look_lock is not None:
+        with look_lock:
+            look_snap = dict(list((getattr(convo,'look_cache',None) or {}).items())[-128:])
+    else:
+        look_snap = dict(list((getattr(convo,'look_cache',None) or {}).items())[-128:])
     data = dict(cpu=cpu, memory=memory, size=frame.size, code=code, helpers=convo.helpers, grid=grid or [[],[]],
                 objects=convo.reader.describe(board) if board else {},
                 board=board,history=list(convo.reader.history) if board else [],
@@ -314,7 +321,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 shape=[len(a)-1 for a in grid] if grid else [0,0],
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.',
                 look_url=getattr(convo,'look_url',None), look_model=getattr(convo,'look_model',None),
-                look_cache=dict(list((getattr(convo,'look_cache',None) or {}).items())[-128:]))
+                look_cache=look_snap)
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
@@ -371,9 +378,15 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             if meta.get('look_updates'):
                 cache = getattr(convo, 'look_cache', None)
                 if isinstance(cache, dict):
-                    cache.update(meta['look_updates'])
-                    while len(cache) > 512:
-                        cache.pop(next(iter(cache)))
+                    if look_lock is not None:
+                        with look_lock:
+                            cache.update(meta['look_updates'])
+                            while len(cache) > 512:
+                                cache.pop(next(iter(cache)))
+                    else:
+                        cache.update(meta['look_updates'])
+                        while len(cache) > 512:
+                            cache.pop(next(iter(cache)))
             if meta.get('score_box'):
                 convo.score_box = tuple(meta['score_box'])
         if settled is None:
@@ -462,6 +475,7 @@ class CoachConvo:
         self.lifetime = COACH_STALE_S
         self.rate = None
         self.look_cache = {}
+        self.look_lock = threading.Lock()
         self.look_url = None
         self.look_model = None
         self.score_box = None
@@ -582,6 +596,8 @@ class FlashNextBackend:
             body = dict(body, continue_final_message=True,
                         chat_template_kwargs=dict(body['chat_template_kwargs'], enable_thinking=True),
                         messages=body['messages']+[dict(role='assistant',content='<think>\n</think>\n\nSCREEN:')])
+        if body.get('tool_choice') == 'none' and body.get('tools'):
+            body = {k: v for k, v in body.items() if k != 'tool_choice'}
         req = urllib.request.Request(f'{self.url}/v1/chat/completions', data=json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json'})
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -591,7 +607,7 @@ class FlashNextBackend:
             reply['message']['content'] = 'SCREEN:' + reply['message']['content']
         return reply, d.get('usage') or {}
 
-    def look(self, frame, box, question, cache=None):
+    def look(self, frame, box, question, cache=None, lock=None):
         if frame is None or not box or len(box) != 4 or not self.url or not self.model:
             return '?'
         w, h = frame.size
@@ -603,13 +619,21 @@ class FlashNextBackend:
         if right - left < 2 or bottom - top < 2:
             return 'blank'
         crop = frame.crop((left, top, right, bottom)).convert('RGB')
+        if max(crop.size) > 512:
+            crop.thumbnail((512, 512), Image.LANCZOS)
         raw_bytes = crop.tobytes()
-        if max(raw_bytes) - min(raw_bytes) < 12:
+        if max(max(raw_bytes[c::3]) - min(raw_bytes[c::3]) for c in range(3)) < 12:
             return 'blank'
         import hashlib
         key = hashlib.md5(raw_bytes + b'|' + question.encode('utf-8', 'ignore')).hexdigest()[:20]
-        if isinstance(cache, dict) and key in cache:
-            return cache[key]
+        if isinstance(cache, dict):
+            if lock is not None:
+                with lock:
+                    hit = cache.get(key)
+            else:
+                hit = cache.get(key)
+            if hit is not None:
+                return hit
         buf = io.BytesIO()
         crop.save(buf, format='PNG')
         b64 = base64.b64encode(buf.getvalue()).decode('ascii')
@@ -628,15 +652,21 @@ class FlashNextBackend:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             req = urllib.request.Request(f'{self.url.rstrip("/")}/v1/chat/completions', data=json.dumps(body).encode(),
                                          headers={'Content-Type': 'application/json'})
-            with opener.open(req, timeout=8) as r:
+            with opener.open(req, timeout=4) as r:
                 msg = json.loads(r.read())['choices'][0]['message']
             ans = re.sub(r'(?s)<think>.*?</think>', '', (msg.get('content') or '')).strip() or '?'
         except Exception:
             return '?'
-        if isinstance(cache, dict):
-            cache[key] = ans
-            while len(cache) > 512:
-                cache.pop(next(iter(cache)))
+        if isinstance(cache, dict) and ans != '?':
+            if lock is not None:
+                with lock:
+                    cache[key] = ans
+                    while len(cache) > 512:
+                        cache.pop(next(iter(cache)))
+            else:
+                cache[key] = ans
+                while len(cache) > 512:
+                    cache.pop(next(iter(cache)))
         return ans
 
     def _converse(self, convo, system, images, text, prefill, max_new):
@@ -934,24 +964,28 @@ class FlashNextBackend:
         if prefill and not _FIELD.match(out) and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
-        if convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)):
-            act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
-            if len(act)==1 and re.match(r'(play|repeat)\s*\(', act[0]):
-                try:
-                    call = _ast.parse(act[0].strip(), mode='eval').body
-                    if not (isinstance(call,_ast.Call) and isinstance(call.func,_ast.Name)
-                            and call.func.id=='play' and len(call.args)==1 and not call.keywords):
-                        raise ValueError
-                    moves = _ast.literal_eval(call.args[0])
-                    if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=64 or not convo.probe_board:
-                        raise ValueError('Expected 1..64 moves and a visible board.')
+        act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
+        if convo.snapshot and len(act) == 1 and re.match(r'(play|repeat)\s*\(', act[0]):
+            is_board = bool(convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)))
+            try:
+                call = _ast.parse(act[0].strip(), mode='eval').body
+                if not (isinstance(call,_ast.Call) and isinstance(call.func,_ast.Name)
+                        and call.func.id=='play' and len(call.args)==1 and not call.keywords):
+                    raise ValueError
+                moves = _ast.literal_eval(call.args[0])
+                if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=64 or (is_board and not convo.probe_board):
+                    raise ValueError('Expected 1..64 moves' + (' and a visible board.' if is_board else '.'))
+                if is_board:
                     first = list(moves[0]) if isinstance(moves[0],tuple) else moves[0]
                     note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
                     return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
-                except (ValueError,SyntaxError,RecursionError) as exc:
-                    result = str(exc) or 'Use the python tool with a defined function for code.'
-                convo.tool_error = 'ACT not sent. '+result[:300]
-                return _NO_PLAN
+                steps = [(list(m) if isinstance(m,tuple) else m, None) for m in moves[:8]]
+                note = 'Unsent tail: '+repr(moves[8:])[:200] if len(moves)>8 else ''
+                return _GridPlan(steps, None, None, note)
+            except (ValueError,SyntaxError,RecursionError) as exc:
+                result = str(exc) or 'Use the python tool with a defined function for code.'
+            convo.tool_error = 'ACT not sent. '+result[:300]
+            return _NO_PLAN
         return out
 
     def warmup(self):

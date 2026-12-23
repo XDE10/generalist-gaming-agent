@@ -267,13 +267,14 @@ class Controller:
         self.resets += 1
 
     def review_gap(self):
-        base = 16.0 if self.has_done and not self.keeps else CTL_PLAN_EVERY_S
+        base = 16.0 if self.has_done else CTL_PLAN_EVERY_S
         return min(28.0, base * (1.8 ** min(self.keeps, 3))) if self.keeps else base
 
     def record_score(self, text):
         if not text or text in ('?', 'blank'):
             return
-        m = _re.search(r'-?\d+(?:,\d{3})*(?:\.\d+)?', str(text))
+        cleaned = _re.sub(r'\b\d{1,2}:\d{2}(?::\d{2})?\b', ' ', str(text))
+        m = _re.search(r'-?\d+(?:,\d{3})*(?:\.\d+)?', cleaned)
         if not m:
             return
         try:
@@ -292,7 +293,7 @@ class Controller:
         if self.query_calls:
             parts.append(f'hits {100 * self.hit_calls // self.query_calls}%')
         if self.score_start is not None:
-            fmt = lambda v: str(int(v)) if v == int(v) else f'{v:.2g}'
+            fmt = lambda v: str(int(v)) if v == int(v) else f'{v:.2f}'.rstrip('0').rstrip('.')
             parts.append(f'score {fmt(self.score_start)}->{fmt(self.score_last)} (peak {fmt(self.score_peak)})')
         return ', '.join(parts)
 
