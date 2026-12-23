@@ -11,6 +11,14 @@ def _clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+def _pixel_index(q, size):
+    return round(_clamp(q, 0, 999) * (size - 1) / 999)
+
+
+def _screen_coord(i, size):
+    return round(float(i) * 999 / max(1, size - 1))
+
+
 class Blob:
     __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill', 'vx', 'vy', 'area')
 
@@ -127,9 +135,9 @@ def _blob_stats(h,w,lb,xb,yb,cnt,order,img,static):
     for i in order:
         c = cnt[i]
         rgb = (int(col[0][i] / c), int(col[1][i] / c), int(col[2][i] / c)) if col is not None else (0, 0, 0)
-        out.append(Blob(int((sx[i] / c + 0.5) * gx), int((sy[i] / c + 0.5) * gy),
+        out.append(Blob(_screen_coord(sx[i] / c, w), _screen_coord(sy[i] / c, h),
                         max(1, int((x1[i] - x0[i] + 1) * gx)), max(1, int((y1[i] - y0[i] + 1) * gy)), int(c),
-                        int(x0[i] * gx), int(y0[i] * gy), ((int(x1[i])+1)*1000-1)//w, ((int(y1[i])+1)*1000-1)//h,
+                        _screen_coord(x0[i], w), _screen_coord(y0[i], h), _screen_coord(x1[i], w), _screen_coord(y1[i], h),
                         *rgb, static=bool(stc is not None and stc[i] >= 0.9 * c),
                         fill=float(c) / int((x1[i] - x0[i] + 1) * (y1[i] - y0[i] + 1)), area=float(c)/(w*h)))
     return out
@@ -325,7 +333,7 @@ class CtlState:
         image, box = self._resolve_plane(image, box)
         plane = self.img if image is None else image
         h,w = plane.shape[:2]
-        r,c = round(_clamp(y,0,999)*(h-1)/999),round(_clamp(x,0,999)*(w-1)/999)
+        r,c = _pixel_index(y,h), _pixel_index(x,w)
         if box is not None:
             rows,cols = self._area(box,plane)
             rh, rw = max(1, rows.stop - rows.start), max(1, cols.stop - cols.start)
@@ -339,7 +347,7 @@ class CtlState:
         if box is not None:
             rows,cols = self._area(box,plane)
             r,c = r+rows.start,c+cols.start
-        return round(999*_clamp(c,0,w-1)/max(w-1,1)), round(999*_clamp(r,0,h-1)/max(h-1,1))
+        return _screen_coord(_clamp(c,0,w-1),w), _screen_coord(_clamp(r,0,h-1),h)
 
     def _area(self, box, image):
         r0,c0 = self.xy_to_rc(*box[:2],image)
@@ -464,14 +472,9 @@ class CtlState:
         if self._pixels is not None:
             im, box = self._pixels
             l, t, r, b = box or (0, 0, im.width, im.height)
-            return im.getpixel((round(l + _clamp(x, 0, 999) * (r-l-1) / 999),
-                                round(t + _clamp(y, 0, 999) * (b-t-1) / 999)))
-        if 'raw' in self._cache:
-            h, w = self.raw.shape[:2]
-            return tuple(map(int, self.raw[round(_clamp(y,0,999)*(h-1)/999), round(_clamp(x,0,999)*(w-1)/999)]))
-        h, w, _ = self._cur.shape
-        px = int(min(w - 1, max(0, x * w / 1000.0)))
-        py = int(min(h - 1, max(0, y * h / 1000.0)))
-        return tuple(int(v) for v in self._cur[py, px])
+            return im.getpixel((l + _pixel_index(x,r-l), t + _pixel_index(y,b-t)))
+        plane = self._cache.get('raw', self._cur)
+        h,w = plane.shape[:2]
+        return tuple(map(int, plane[_pixel_index(y,h), _pixel_index(x,w)]))
 
     rgb = pixel

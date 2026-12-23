@@ -268,6 +268,48 @@ repeat(choose)""")
             self.assertIn(f'n={b.n}px',repr(b))
             self.assertEqual(s.blobs(pixels,box=(0,0,999,999))[0].area,b.area)
 
+    def test_blob_center_sample_and_click_agree_with_viewport(self):
+        import numpy as np
+        for w,h in ((232,158),(928,632),(1280,720)):
+            comp = agent.Compiler(w+94,h+36,agent.ToolTable([]),None,(47,18,w+47,h+18))
+            plane = np.zeros((h,w,3),np.int16)
+            for x,y in ((0,0),(w-1,h-1),(w//3,h//4)):
+                plane[y,x] = (255,0,0)
+                s = agent.CtlState(plane,None,{},0,0,'')
+                b, = s.blobs(s.img[:,:,0]>0)
+                self.assertEqual(tuple(b),s.rc_to_xy(y,x))
+                self.assertEqual(comp.pix(tuple(b)),(47+s.xy_to_rc(*b)[1],18+s.xy_to_rc(*b)[0]))
+                if max(w,h)<=1000:
+                    self.assertEqual(s.rgb(*b),(255,0,0))
+                    self.assertEqual(comp.pix(tuple(b)),(47+x,18+y))
+                plane[y,x] = 0
+
+    def test_region_target_goes_directly_to_live_and_turns(self):
+        frame = Image.new('RGB',(1600,1000))
+        frame.putpixel((1234,809),(255,0,0))
+        box = (336,190,1264,822)
+        buf = BytesIO()
+        frame.save(buf,'PNG')
+        probe = """roi=s.region((750,720,999,999),image=s.raw)
+b,=s.blobs(roi[:,:,0]>0,image=roi)
+assert s.rgb(*b)==(255,0,0)
+"""
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'manual',(buf.getvalue(),None,box,None)
+        path = agent._compute(c,'TOOL: python\n'+probe+"play([('click',*b)])")
+        game = agent.QwenAgent()
+        game.fbox = game.box = box
+        game._observe_controller(frame,1.,None,True)
+        src = "def control(s):\n    "+probe.replace('\n','\n    ')+"return ('click',*b)"
+        fn,err = agent.ctl_compile(src)
+        self.assertFalse(err)
+        ctl = agent.Controller(fn,src,0.)
+        _,err = ctl.call(game.ctl_track.view,None,1.,game.ctl_track)
+        self.assertFalse(err)
+        self.assertEqual(ctl.ops[0]['xy'],path.steps[0][0]['xy'])
+        comp = agent.Compiler(*frame.size,agent.ToolTable([]),None,box)
+        self.assertEqual(comp.pix(ctl.ops[0]['xy']),(1234,809))
+
     def test_box_queries_share_screen_coordinates(self):
         import numpy as np
         im = Image.new('RGB',(1280,720))

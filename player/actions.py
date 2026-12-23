@@ -4,7 +4,7 @@ import json
 import numpy as np
 import re
 from gga.protocol import Action, normalize_key
-from .vision import _clamp
+from .vision import _clamp, _pixel_index
 
 try:
     from gga.protocol import NAMED_KEYS as _NAMED_KEYS
@@ -433,7 +433,7 @@ class ToolTable:
 
 def _target_vacated(before, now, xy):
     def patch(im, x, y):
-        a, b = round(x*im.width/999), round(y*im.height/999)
+        a, b = _pixel_index(x,im.width), _pixel_index(y,im.height)
         return np.asarray(im.crop((a-16,b-16,a+16,b+16)).convert("L"), np.int16)
     a, b = (patch(im, *xy) for im in (before, now))
     return a.std() > 12 and b.std() <= 12 and np.abs(a-b).mean() > 16
@@ -475,8 +475,8 @@ class Compiler:
     def pix(self, xy):
         x0, y0, x1, y1 = self.box
         bw, bh = max(1, x1 - x0), max(1, y1 - y0)
-        rx = int(round(x0 + xy[0] * (bw - 1) / 999))
-        ry = int(round(y0 + xy[1] * (bh - 1) / 999))
+        rx = x0 + _pixel_index(xy[0],bw)
+        ry = y0 + _pixel_index(xy[1],bh)
         return (int(_clamp(rx, 0, max(0, self.W - 1))), int(_clamp(ry, 0, max(0, self.H - 1))))
 
     def single(self, o):
