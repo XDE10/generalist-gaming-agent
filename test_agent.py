@@ -203,8 +203,24 @@ repeat(choose)""")
                                ('Moves begin immediately. R to retry.', [])]:
             opening._new_game(dict(controls=text))
             self.assertEqual([option.key for option in opening.candidates], expected)
-        self.assertFalse(agent.coach_reads_menu('SCREEN: Dialog cleared, ready to aim.'))
-        self.assertTrue(agent.coach_reads_menu('SCREEN: Game over. Click Retry.'))
+
+    def test_static_frames_do_not_override_actor(self):
+        game = agent.QwenAgent()
+        game.notes = 'SCREEN: Title/Galactic Empire/System Cronza panels visible.'
+        game.table = agent.ToolTable([])
+        frame = Image.open(BytesIO(snapshot()))
+        with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='tap a') as actor:
+            for frozen in (5,63):
+                game.frozen = frozen
+                cmd,_ = game._actor_step(SimpleNamespace(frame=20),{},frame,1.,'',128,80,None)
+                self.assertEqual((game.mode,cmd.tool),('act','press_key'))
+            self.assertEqual(actor.call_count,2)
+        with patch.object(agent.MANAGER,'ready',return_value=False):
+            for t, plan in ((4., None), (1., 0.5)):
+                game.plan_t = plan
+                cmd,_ = game._actor_step(SimpleNamespace(frame=20),{},frame,t,'',128,80,None)
+                self.assertEqual(cmd.tool,'skip')
+            self.assertEqual(game.unstick_i,0)
 
     def test_box_queries_share_screen_coordinates(self):
         import numpy as np

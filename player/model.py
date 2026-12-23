@@ -854,17 +854,6 @@ class FlashNextBackend:
         for w, h in ((1024, 640), (1024, 576)):
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
-MENU_SCREEN_RE = re.compile(r'^(?:title|splash|game menu|start screen|results screen)\b|'
-                            r'\b(?:main menu|start menu|pause menu|menu screen|on the menu|'
-                            r'press (any key|a key|space|enter|start)|click (to |on )?(start|play|begin|continue|retry)|'
-                            r'tap to (start|play)|(play|start|retry) button|game[ -]?over|you (died|lose|lost)|'
-                            r'try again|paused|level (complete|cleared|select)|stage clear|victory|'
-                            r'you win|enter (your )?name|loading)\b|continue\?', re.I)
-
-
-def coach_reads_menu(notes):
-    screen = next((l[7:].strip() for l in (notes or '').splitlines() if l.upper().startswith('SCREEN:')), '')
-    return bool(MENU_SCREEN_RE.search(screen))
 PY_ANALYSIS = '''Python: np, cv2, Image, inspect(x0,y0,x1,y1), rgb(x,y), diff_regions(). Actions and boxes use 0..999 x,y. Act directly on b.x,b.y. Use b.fill for density, b.rgb for mean colour and s.rgb(b.x,b.y) for the original centre pixel.
 For example, choose features from the image: a=s.img; contrast=a.max(2)-a.min(2); mask=contrast>contrast.mean()+contrast.std(); print([(b.x,b.y,b.w,b.h) for b in s.blobs(mask)[:5]]); show(mask,'check selection')
 Python and control: s.blobs(mask) accepts full s.img or s.raw masks. For box=(x0,y0,x1,y1), use s.find(rgb,box=box), s.moving(box=box) or a=s.region(*box,image=s.raw) and s.blobs(mask,box=box,image=s.raw) for a local mask. Combine screen regions directly, e.g. mask &= ~(s.box_mask(box1) | s.box_mask(box2)). s.img averages pixels, s.raw is original uint8 RGB, s.find preserves local peaks. For array indices use s.xy_to_rc(x,y) or s.rc_to_xy(row,col). For a crop pass the same box=box and source image (image=s.raw for original pixels).

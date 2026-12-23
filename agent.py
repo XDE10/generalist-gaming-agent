@@ -31,7 +31,7 @@ from player.model import (
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _PolicyEnd, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
-    _turn_mode, advice_fields, coach_reads_menu,
+    _turn_mode, advice_fields,
 )
 from player.opening import Opening, START_PATIENCE_S, Scene
 from player.tracking import (
@@ -116,7 +116,6 @@ def T(key):
 
 IMG_SIDE = 1024
 FROZEN_EPS = 0.004
-UNSTICK_AFTER = 6
 GRID_OVERLAY = True
 UNSTICK = [
     'click 500 500', 'tap Enter', 'tap Space', 'click 500 620', 'click 500 760', 'tap ArrowDown; tap Enter',
@@ -253,12 +252,6 @@ class QwenAgent:
                 self.mode = 'commit'
                 return Action('skip'), 0.0
             self._request_coach(info, el, refused, frame)
-        if not MANAGER.ready():
-            self.mode = 'no-model'
-            ops = parse_program(UNSTICK[self.unstick_i % len(UNSTICK)])
-            self.unstick_i += 1
-            return self._send(ops, W, H, el, None), 1.0
-
         if self.turn_hold or (self.ctl and self.ctl.on):
             self.frozen = 0
         since = None if self.plan_t is None else el - self.plan_t
@@ -566,31 +559,32 @@ class QwenAgent:
         self.frozen = self.frozen + 1 if self.win_active < FROZEN_EPS else 0
         self.win_active = 0.0
 
-        if (self.frozen >= UNSTICK_AFTER and self.frozen % 2 == 0
-                and (coach_reads_menu(self.notes) or (self.frozen >= 60 and self.frozen % 8 == 0))):
-            self.mode = 'unstick'
-            text = UNSTICK[self.unstick_i % len(UNSTICK)]
+        if not MANAGER.ready():
+            self.mode = 'no-model'
+            if self.plan_t is not None or el > PROBE_OPEN_S:
+                return Action('skip'), 0.0
+            ops = parse_program(UNSTICK[self.unstick_i % len(UNSTICK)])
             self.unstick_i += 1
-        else:
-            self.mode = 'act'
-            img = self._view(frame)
-            try:
-                actor_request = self.play.plan_id, getattr(obs, 'frame', None)
-                text = MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info, el, refused, skey), '',
-                                        T('ACT_MAX_TOKENS'), 'line')
-            except Exception as e:
-                print('actor error:', repr(e)[:160])
-                text = ''
+            return self._send(ops, W, H, el, None), 1.0
+        self.mode = 'act'
+        img = self._view(frame)
+        try:
+            actor_request = self.play.plan_id, getattr(obs, 'frame', None)
+            text = MANAGER.generate(SYSTEM_ACT, [img], self._act_prompt(info, el, refused, skey), '',
+                                    T('ACT_MAX_TOKENS'), 'line')
+        except Exception as e:
+            print('actor error:', repr(e)[:160])
+            text = ''
 
         issues=[]
         ops = parse_program(text,issues)
         if issues: self._missed(issues[0])
-        if self.mode == 'act' and not ops:
+        if not ops:
             self.actor_misses += 1
             self.last_action = '[act] no parsed command'
             return Action('skip'), T('ACT_SECONDS')
         action = self._send(ops, W, H, el, skey)
-        if self.mode == 'act' and self.next_entry:
+        if self.next_entry:
             self.next_entry['plan_id'], self.next_entry['actor_frame'] = actor_request
             self.next_entry['actor_crop'] = self.fbox
         return action, T('ACT_SECONDS')
@@ -684,7 +678,7 @@ class QwenAgent:
             if self.search_plan is None and len(ops)==1 and ops[0].get('hypothesis'):
                 entry['hypothesis'] = ops[0]['hypothesis']
             self.turn_experience.sent(entry, self.frames[-1][1], self.plan_grid, self.fbox)
-        if opening and self.plan_t is not None and not turn and self.mode in ('act','repeat','unstick') and action.tool!='skip':
+        if opening and self.plan_t is not None and not turn and self.mode in ('act','repeat') and action.tool!='skip':
             self.turn_hold, self.turn_ops, self.turn_t = True, None, el
             self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
             self.coach_reply_can_act = False
@@ -1860,7 +1854,7 @@ class Agent(Opening):
         self._menu_state(obs, scene)
         g = self.gemma
         if (self.on_menu and self.candidates and not playing and not getattr(g, 'turn_hold', False)
-                and (obs.elapsed_s <= PROBE_OPEN_S or coach_reads_menu(getattr(g, 'notes', '')))):
+                and obs.elapsed_s <= PROBE_OPEN_S and getattr(g,'plan_t',None) is None):
             option = self._start_candidate(obs)
             if option is not None or obs.elapsed_s - self.menu_since < START_PATIENCE_S:
                 action = self._play_candidate(option, obs.info) if option else Action('skip')
