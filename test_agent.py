@@ -1065,5 +1065,136 @@ class BoardTests(unittest.TestCase):
         self.assertIsNone(history.panel)
 
 
+class Unify4PillarsTests(unittest.TestCase):
+    def test_trial_frames_use_identical_box_downsampling_and_reject_now_crash(self):
+        g = agent.QwenAgent()
+        for i in range(3):
+            im = Image.new('RGB', (960, 600))
+            im.putpixel((6, 6), (255, 255, 255))
+            g._observe_controller(im, 1. + .2 * i, None, False)
+            g._flush_controller()
+        seen = []
+        def probe(s):
+            seen.append((s.n, int(s.img.max()), int(s.raw.max())))
+            return 'tap a'
+        err, note = agent.ctl_trial(probe, '', list(g.ctl_samples), g.ctl_track)
+        self.assertEqual(err, '')
+        self.assertEqual([x[1] for x in seen], [seen[-1][1]] * 3)
+        self.assertTrue(all(x[2] == 255 for x in seen))
+        # Crash on frames 1 & 2 (including NOW) must be rejected, not installed
+        ok = g._install_controller("def control(s):\n    return 'tap a' if not s.n else 1/0")
+        self.assertFalse(ok)
+        self.assertIsNone(g.ctl)
+        self.assertIn('never installed', (g.unsent or '').lower())
+
+    def test_vision_opencv_region_mask_and_blob_velocity(self):
+        import numpy as np
+        im = Image.new('RGB', (640, 400), (10, 20, 30))
+        im.paste((220, 40, 40), (200, 120, 280, 200))
+        g = agent.QwenAgent()
+        g._observe_controller(im, 1.0, None, False)
+        g._flush_controller()
+        tr = g.ctl_track
+        v = tr.view
+        s = agent.CtlState(v, v, {}, 1.0, 0, '', tr, held={'keys': ['w']}, busy=True)
+        self.assertEqual(s.held, ('w',))
+        self.assertTrue(s.busy)
+        self.assertEqual(s.pixel(360, 400), s.rgb(360, 400))
+        self.assertIs(s.prev_img, s.prev)
+        box = (250, 250, 500, 600)
+        crop1 = s.region(box)
+        crop2 = s.region(*box)
+        self.assertEqual(crop1.shape, crop2.shape)
+        mask = np.ones(crop1.shape[:2], bool)
+        b_full = s.blobs(mask, box=box)
+        b_crop = s.blobs(mask, box=box, image=crop1)
+        self.assertEqual(len(b_full), 1)
+        self.assertEqual((b_full[0].x, b_full[0].y), (b_crop[0].x, b_crop[0].y))
+        self.assertEqual(len(b_full[0]), 2)
+        self.assertEqual(b_full[0][-1], b_full[0].y)
+        self.assertIn(('blobs', box), s.seen)
+        # Clamping out-of-box xy_to_rc prevents negative wraparound
+        r, c = s.xy_to_rc(0, 0, box=box)
+        self.assertEqual((r, c), (0, 0))
+        # Worker python: OpenCV int16 auto-cast, uint8 mask show(), 4-tuple box show(), @lru_cache retention
+        convo = agent.CoachConvo()
+        buf = BytesIO()
+        im.save(buf, 'PNG')
+        convo.guide = 'manual'
+        convo.snapshot = (buf.getvalue(), None, None, None)
+        out = agent._compute(convo, """TOOL: python
+from functools import lru_cache
+@lru_cache(maxsize=16)
+def score_xy(x, y):
+    return x + y
+mask = cv2.inRange(s.img, (180, 0, 0), (255, 80, 80))
+edges = cv2.Canny(s.img, 50, 150)
+print(mask.dtype, edges.dtype, len(s.blobs(mask)), score_xy(3, 4), math.hypot(3, 4))
+show(mask, 'red')
+show((200, 200, 500, 500), 'zoom')
+""")
+        self.assertNotIn('Error', out)
+        self.assertIn('uint8 uint8 1 7 5.0', out)
+        self.assertEqual(len(convo.crops), 2)
+        self.assertIn('score_xy', convo.helpers)
+
+    def test_cell_and_grid_ambiguity_rejected(self):
+        grid = ((0., .2, .4, .6, .8, 1.), (0., .2, .4, .6, .8, 1.))
+        for bad in ('rclick cell 3 4', 'move cell 2 3', 'drag 1 2 to cell 3 4'):
+            with self.assertRaises(ValueError):
+                agent._map_cells(bad, grid)
+        with self.assertRaises(ValueError):
+            agent._GridPlan([([5, 2], None)], grid, None, '')
+        with self.assertRaises(ValueError):
+            agent._GridPlan([([100, 100, 100, 100], None)], grid, None, '')
+        # Large screen coords still accepted cleanly
+        plan = agent._GridPlan([([561, 74], None)], grid, None, '')
+        self.assertEqual(plan.steps[0][0]['xy'], (561, 74))
+
+    def test_live_mode_punctuation_bare_keys_numpy_mem_and_rollback_fresh(self):
+        import numpy as np
+        g = agent.QwenAgent()
+        g.convo.guide = 'live'
+        g.play.plan = 'dodge enemies'
+        g.play.issued = 1.0
+        g._read_advice('MODE: **live**.\nACT: Space\nCODE: none', 2.0)
+        self.assertFalse(g.turn_hold)
+        self.assertEqual(g.turn_ops[0]['op'], 'tap')
+        self.assertEqual(g.turn_ops[0]['key'], 'Space')
+        # LIVE one-shot ACT preserves existing Actor PLAN
+        self.assertEqual(g.play.plan, 'dodge enemies')
+        # NumPy scalars format cleanly in s.mem
+        g.last_elapsed = 3.0
+        self.assertTrue(g._install_controller("def control(s): return 'tap a'"))
+        g.ctl.first_input = {'ack': 'accepted', 'tool': 'press_key', 'cmd': 'tap a'}
+        g.ctl.mem['log'] = [np.int64(4), np.float32(1.25), np.bool_(True)]
+        sig = g.ctl._signal()
+        self.assertIn('4', sig)
+        self.assertIn('1.25', sig)
+        self.assertIn('True', sig)
+        self.assertNotIn('…', sig)
+        # Rollback paused version resets state and t0
+        g.ctl.mem['k'] = 99
+        g._ctl_stop('frozen screen', 4.0)
+        g.last_elapsed = 5.0
+        g._ctl_advice('CODE: `rollback 1`')
+        self.assertTrue(g.ctl.on)
+        self.assertEqual(g.ctl.mem, {})
+        self.assertEqual(g.ctl.t0, 5.0)
+        self.assertEqual(g.ctl.version, 1)
+
+    def test_rationalized_prompts_no_duplication_and_full_commands(self):
+        self.assertIn('rclick X Y', agent.SYSTEM_PLAN)
+        self.assertIn('scroll X Y DY', agent.SYSTEM_PLAN)
+        self.assertIn('tap w', agent.OPENING_MODE_PROMPT)
+        live_g = agent._mode_guide('live')
+        self.assertEqual(live_g.count('contrast = a.max(2)-a.min(2)'), 0)
+        self.assertNotIn('s.pixel(', live_g)
+        self.assertNotIn('s.prev_img', live_g)
+        self.assertIn('s.rgb(x,y)', live_g)
+        self.assertIn('s.held', live_g)
+        self.assertIn('DONE reason', live_g)
+
+
 if __name__ == '__main__':
     unittest.main()

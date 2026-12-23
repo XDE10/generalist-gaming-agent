@@ -210,7 +210,7 @@ def ctl_trial(fn, src, samples, tracker):
     prev = None
     errors = []
     missing = 0
-    for t, view in samples:
+    for i, (t, view) in enumerate(samples, 1):
         text, error = shadow.call(view, prev, t, tracker)
         missing += shadow.returned_none
         if text and text.upper().startswith('DONE'):
@@ -218,15 +218,20 @@ def ctl_trial(fn, src, samples, tracker):
         if text and not parse_program(text):
             error = 'unreadable command '+text[:60]
         if error:
-            errors.append(error)
+            errors.append((i, t, error))
         elif text:
             shadow.last = text
         prev = view
     if missing == len(samples):
         return 'All trials returned None. '+_CTL_RETURN, ''
-    if errors and (len(errors)==len(samples) or shadow.errors>=CTL_MAX_ERR):
-        return errors[0], ''
-    return '', 'Trial on historical frames: '+errors[0] if errors else ''
+    if errors:
+        last_failed = errors[-1][0] == len(samples)
+        first_i, first_t, first_err = errors[0]
+        msg = f'frame {first_i} of {len(samples)} (t={first_t:.1f}s): {first_err}'
+        if last_failed or len(errors) >= 2 or len(errors) == len(samples):
+            return msg, ''
+        return '', 'Trial on earlier frame: ' + msg
+    return '', ''
 
 
 class Controller:
@@ -245,11 +250,11 @@ class Controller:
         self.owner = (id(self), el)
         self.first_input = None
 
-    def call(self, cur, prev, el, tracker=None):
+    def call(self, cur, prev, el, tracker=None, held=None, busy=False):
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
-                     labeler=getattr(_cv, 'connectedComponents', None))
+                     labeler=getattr(_cv, 'connectedComponents', None), held=held, busy=busy)
         s.elapsed = el
-        if s._tracker is None and prev is not None:
+        if s._tracker is None and prev is not None and cur is not None and prev.shape == cur.shape:
             s.dt = max(0., el - getattr(self, '_sample_time', el))
         self._sample_time = el
         t0 = _time.perf_counter()
@@ -411,16 +416,19 @@ class Controller:
             if depth<3 and type(x) in (list,tuple,dict):
                 if type(x) is dict:
                     from itertools import islice
-                    return '{'+', '.join(scalar(k,3)+'='+scalar(y,depth+1) for k,y in islice(x.items(),5))+'}'
+                    return '{'+', '.join(scalar(k,3)+'='+scalar(y,depth+1) for k,y in islice(x.items(),8))+'}'
                 return '['+', '.join(scalar(y,depth+1) for y in x[-6:])+']'
-            if type(x) is float:
-                return str(round(x,2))
-            if type(x) is str:
-                return x[:64]
-            if type(x) in (bool, float) or type(x) is int and x.bit_length()<256:
-                return str(x)
+            if isinstance(x, (bool, _np.bool_)):
+                return str(bool(x))
+            if isinstance(x, (float, _np.floating)):
+                return str(round(float(x), 2))
+            if isinstance(x, str):
+                return x[:80]
+            if isinstance(x, (int, _np.integer)):
+                iv = int(x)
+                return str(iv) if iv.bit_length() < 256 else '…'
             return '…'
-        return scalar(v)[:200] if v is not None else ''
+        return scalar(v)[:320] if v is not None else ''
 
     def status(self, el):
         if self.on:
@@ -444,9 +452,9 @@ class Controller:
                     hits[q] += k > 0
             for q in list(total)[:8]:
                 name = (f's.find({q[1]}, tol={q[2]})' if q[0] == 'find' else 's.me()' if q[0] == 'me' else
-                        f's.moving(tol={q[1]})')
+                        's.blobs()' if q[0] == 'blobs' else f's.moving(tol={q[1]})')
                 if isinstance(q[-1],tuple):
-                    name = name[:-1]+f', box={q[-1]})'
+                    name = name[:-1]+(', ' if not name.endswith('()') else '')+f'box={q[-1]})'
                 last = self.last_seen.get(q)
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
                          if last else 'nothing')

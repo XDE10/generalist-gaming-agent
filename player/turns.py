@@ -29,7 +29,10 @@ def _map_cells(act, board):
         if len(coords)!=(4 if (m[1] or '').lower()=='drag' else 2):
             raise ValueError('expected cell col row or drag cell c1 r1 c2 r2')
         return _cell_command(board,list(map(int,coords)))
-    return re.sub(r'(?i)(?:^|(?<=[;|]))\s*(?:(drag|click)\s+)?cell\b([^;|]*)',convert,_command_line(act))
+    out = re.sub(r'(?i)(?:^|(?<=[;|]))\s*(?:(drag|click)\s+)?cell\b([^;|]*)',convert,_command_line(act))
+    if re.search(r'(?i)\bcell\b', out):
+        raise ValueError('expected cell col row or drag cell c1 r1 c2 r2')
+    return out
 
 class _GridPlan(str):
     policy = pending = memory = None
@@ -39,7 +42,11 @@ class _GridPlan(str):
             if isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
                 if grid and all(0<=v<len(grid[i%2])-1 for i,v in enumerate(move)):
                     cmd = _cell_command(grid,move)
+                elif grid and all(0<=v<=max(len(grid[0]),len(grid[1]))+1 for v in move):
+                    raise ValueError('cell outside grid; use "click X Y" or "drag X1 Y1 X2 Y2" for screen coordinates')
                 elif all(0<=v<=999 for v in move):
+                    if len(move)==4 and move[:2]==move[2:]:
+                        raise ValueError('drag needs different endpoints')
                     cmd = ('click %d %d' if len(move)==2 else 'drag %d %d %d %d') % tuple(move)
                 else:
                     raise ValueError('screen coordinates must be in 0..999')

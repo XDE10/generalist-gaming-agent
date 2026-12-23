@@ -105,6 +105,10 @@ def _turn_mode(mode):
     return bool(re.match(r'^\s*\**\s*turns?\b', mode, re.I))
 
 
+def _live_mode(mode):
+    return bool(re.match(r'^\s*\**\s*live\b', mode, re.I))
+
+
 def _stop_code(text):
     return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
 
@@ -113,7 +117,7 @@ def advice_fields(out, guide=None):
     parts = []
     for line in out.splitlines():
         if m := _FIELD.match(line):
-            parts.append((m[1].upper(), line[m.end():].removeprefix('**').strip()))
+            parts.append((m[1].upper(), line[m.end():].strip().strip('*').strip()))
         elif line.strip():
             if parts and parts[-1][0] == 'PLAN' and not line.lstrip().startswith(('```', 'def control(')):
                 parts[-1] = ('PLAN', (parts[-1][1] + ' ' + line.strip()).strip())
@@ -124,7 +128,8 @@ def advice_fields(out, guide=None):
         if not key:
             continue
         if key == 'CODE':
-            if not (_stop_code(value) or re.fullmatch(r'keep|rollback(?: v[0-9]+)?', value.lower().rstrip('.!'))):
+            head = value.strip().strip('`*_').lower().rstrip('.!')
+            if not (_stop_code(value) or re.match(r'^(?:keep|rollback(?:\s+v?\d+)?)\b', head)):
                 break
             if any(k in (None, 'CODE') for k, _ in parts[i+1:]):
                 break
@@ -165,6 +170,14 @@ def _tool_reply(text):
             return 'TOOL: python\n'+call[1]
         return 'TOOL: python'
     return text if _compute_request(text) else 'TOOL: python'
+
+
+def _sense_matches(snap, view, now, box, current):
+    if snap is None or snap.view is None:
+        return False
+    if current is None and getattr(snap, 'snapshot_key', None) == (now, box):
+        return True
+    return _np.array_equal(snap.view, view)
 
 
 def _compute(convo, out, settled=None, memory=None, current=None):
@@ -268,7 +281,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             tr.sources = [(view,frame,None)]
             tr.view = view
             snap = getattr(convo,'sense',None)
-            if snap and _np.array_equal(snap.view,view):
+            if _sense_matches(snap, view, now, box, current):
                 tr, view = snap, snap.view
             error, note = convo.trial_controller(fn,src,getattr(tr,'samples',()) or [(getattr(convo,'snapshot_time',0.),view)],tr)
         if error:
@@ -305,8 +318,10 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', code+'\n'+'\n'.join(convo.helpers.values())):
         snap = getattr(convo,'sense',None) if settled is None else None
         view = ctl_view(frame)
-        if snap and not _np.array_equal(snap.view,view):
+        if snap and not _sense_matches(snap, view, now, box, current):
             snap = None
+        if snap:
+            view = snap.view
         mask = snap.mask if snap else None
         prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
         prior_frame = None
@@ -728,7 +743,7 @@ class FlashNextBackend:
                 return answer
             delivered = None
             closing = False
-            for attempt in range(4 if planning else 2):
+            for attempt in range(4 if planning else 3):
                 target = (7200, 5700, 4600)[min(attempt, 2)] if convo.deep else 4000 if planning else live_cap or 3400
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 total = allowance(min(target, max(0, room)))
@@ -803,7 +818,9 @@ class FlashNextBackend:
                     convo.add(follow, final, reasoning, final_size, delivered)
                     delivered = _OUT_OF_TIME
                     break
-                closing = not planning or attempt == 2 or final == out
+                repair = (convo.guide == 'live' and attempt == 0 and delivered.startswith('Install rejected')
+                          and allowance(2048) >= 1024)
+                closing = (not planning and not repair) or attempt == 2 or final == out
                 body = dict(body,messages=request['messages'])
                 user,out,thought,size,answer = follow,final,reasoning,final_size,delivered
                 delivered = None
@@ -815,7 +832,7 @@ class FlashNextBackend:
         fields = advice_fields(out,convo.guide)
         complete = ('SCREEN' in out.upper() or
                     (live_cap and not _turn_mode(fields.get('MODE','')) and (fields.get('PLAN') or fields.get('CODE'))) or
-                    (not _stop_code(fields.get('ACT') or 'none') and (fields.get('MODE','').lower()=='live' or _turn_mode(fields.get('MODE','')))))
+                    (not _stop_code(fields.get('ACT') or 'none') and (_live_mode(fields.get('MODE','')) or _turn_mode(fields.get('MODE','')))))
         if ch.get('finish_reason') == 'length' or not complete:
             final_cap = allowance(live_cap or int(max_new))
             if final_cap < 128:
@@ -863,32 +880,43 @@ class FlashNextBackend:
         for w, h in ((1024, 640), (1024, 576)):
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
-PY_ANALYSIS = '''Python: np, cv2, Image, inspect(x0,y0,x1,y1), rgb(x,y), diff_regions(). In probes, repeat and control, s.elapsed is game seconds at this frame, s.dt is seconds since s.prev. For time since controller installation use s.t. Actions and boxes use 0..999 x,y. Act directly on b.x,b.y. Use b.fill for density, b.rgb for mean colour and s.rgb(b.x,b.y) for the original centre pixel.
-Frame times stay fixed during a call. For iterative search, s.budget() estimates the fraction of this call left (1 to 0). Check inside small steps and return your best completed result before it runs out.
-For example, choose features from the image: a=s.img; contrast=a.max(2)-a.min(2); mask=contrast>contrast.mean()+contrast.std(); print([(b.x,b.y,b.w,b.h) for b in s.blobs(mask)[:5]]); show(mask,'check selection')
-Python and control: s.blobs(mask) accepts full s.img or s.raw masks. For box=(x0,y0,x1,y1), use s.find(rgb,box=box), s.moving(box=box) or a=s.region(*box,image=s.raw) and s.blobs(mask,box=box,image=s.raw) for a local mask. Combine screen regions directly, e.g. mask &= ~(s.box_mask(box1) | s.box_mask(box2)). s.img averages pixels, s.raw is original uint8 RGB, s.find preserves local peaks. For array indices use s.xy_to_rc(x,y) or s.rc_to_xy(row,col). For a crop pass the same box=box and source image (image=s.raw for original pixels).
-Only in probes, show(rgb_array,label) previews a drawing. For masks, show and s.blobs take the same box and image. Omit box for full masks. If s.prev is available and s.dt>0, compare show(old_mask,'before',image=s.prev) and show(mask,'now',image=s.img) against the actual input. Check the prediction against the observed outcome before reusing it.'''
+PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, random, cv2, Image, s):
+- Coordinates: actions, boxes=(x0,y0,x1,y1), Blob fields (x,y,w,h,x0,y0,x1,y1,n,fill,rgb,vx,vy,static) and s.rgb(x,y) all use 0..999 screen coordinates. Act directly on b.x, b.y; never rescale blob coordinates manually.
+- Planes & regions: s.img is the reduced RGB int16 array [row,col,3]; s.prev is the prior s.img (None across scene cuts); s.raw is the original full-res uint8 RGB crop. Use s.region(box, image=s.img|s.raw|s.prev) to crop by 0..999 box, s.blobs(mask, box=box) for connected components in 0..999, s.find(rgb, tol=30, box=box) for peak-preserving colour blobs, s.moving(tol=30, box=box) for frame motion, and s.box_mask(box) to include/exclude regions (e.g. mask &= ~s.box_mask(hud_box)). Passing a crop from s.region(box) as image= maps back to full 0..999 automatically; use s.xy_to_rc(x,y) / s.rc_to_xy(r,c) only when indexing arrays directly.
+- Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
+- Visual verification (probes only): show(mask, label, box=box) overlays any bool or cv2 uint8 mask on NOW (or image=s.prev); show(box, label) or inspect(x0,y0,x1,y1) zooms a 0..999 box at full resolution.
+Example probe:
+a = s.img; contrast = a.max(2) - a.min(2)
+mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 90))
+parts = s.blobs(mask)
+print([(b.x, b.y, b.w, b.h, b.vx, b.vy) for b in parts[:5]], s.dt)
+show(mask, 'targets')'''
 TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
-               'Reuse plain def helpers with source(name); pass changing data explicitly.')
-CTL_SCOPE = ('install(control) includes Retained functions you call. Pass s explicitly for fresh observations. '
-             'control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
-             'No tool variables or imports needed. np, math and random are built in.')
-TRIAL_GUIDE = PY_ANALYSIS + '\n' + '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). For ongoing play guide the fast player in PLAN with a visible cue, exact input and expected outcome. For a one-off test give ACT instead. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
-CTL_COACH = '''If live: reply MODE: live. PLAN guides the fast player. ACT runs once (CODE: none), then you see the result. With ACT, PLAN stays in your journal rather than becoming a repeated instruction. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
-Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. CODE: keep preserves or resumes the controller; none stops it.
-s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
-Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev_img (alias s.prev), s.dt (actual game seconds between frames; None image and 0 across scene cuts). Match objects across frames. Check both velocity components (new_xy-old_xy)/s.dt against observations before predicting. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
-Python probe example (choose features from observations):
-a=s.img
-contrast=a.max(2)-a.min(2)
-parts=s.blobs(contrast > contrast.mean()+contrast.std())
-print([(b.x,b.y,b.n) for b in parts[:5]], s.dt)
-if s.dt:
-    old=s.prev_img
-    print(np.abs(a-old).mean())
-Reuse the computation inside def control(s) and return your action string.
-Check the observed effect before revising. For a finite test, return "DONE reason" with the result. To request review while playing, call s.request_handoff(reason) and keep returning commands. A sample of s.mem is shown automatically; set s.mem['log'] to choose the evidence yourself. CODE: rollback vN reloads saved code with fresh memory.'''
+               'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
+CTL_SCOPE = ('install(control) bundles Retained functions you call. Pass s explicitly for fresh observations. '
+             'control(s) runs every 0.2s with fresh s.mem, s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
+TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. Then reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis before automating. Only switch to MODE: turns if the world truly waits for each input.'''
+CTL_COACH = '''LIVE mode (reply MODE: live):
+- Choose one: (1) ongoing PLAN to guide the fast player; (2) one-shot ACT (with CODE: none) to run a single deliberate command or short timed sequence once and observe the result (keeps your previous PLAN intact); or (3) install a real-time controller via python ending with def control(s) then install(control) on its own line (validated on recorded frames immediately).
+- Controller contract: return one command line per 0.2s tick (e.g. hold w+Mouse 610 340, or short semicolon sequence). Return "" to keep waiting/let timed holds finish (check s.busy/s.held before replacing an active timed hold); wait 100 releases keys. For a finite test, return "DONE reason" to hand back with your findings; to request Coach review while keeping control, call s.request_handoff(reason) and keep returning commands.
+- Detection & tracking: s.find((r,g,b), tol=30, box=box), s.moving(tol=30, box=box), s.blobs(mask, box=box), s.nearest(blobs, x, y) (may return None), s.dist(a, b), s.me() (only when player track confirmed), s.lead(blob, 0.2), and direct blob velocity (b.vx, b.vy) / s.tracks.
+- Program memory & lifecycle: set s.mem['log'] (or scalar keys in s.mem) to report measurements to Coach. CODE: keep continues/resumes the current controller; CODE: none stops it; CODE: rollback vN reloads a saved version with fresh memory.
+Example finite controller:
+def control(s):
+    if s.t > 12:
+        s.mem['log'] = {'hits': s.mem.get('hits', 0)}
+        return "DONE 12s trial complete"
+    if s.busy:
+        return ""
+    targets = s.find((0, 200, 220), tol=45, box=(40, 100, 960, 940))
+    if not targets:
+        return ""
+    t = s.nearest(targets, 500, 500)
+    tx, ty = s.lead(t, 0.2)
+    s.mem['hits'] = s.mem.get('hits', 0) + 1
+    return f"hold Mouse {tx} {ty} 250"
+install(control)'''
 _COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: x 0=left..999=right, y 0=top..999=bottom'
 _COMMAND_ROWS = '''; MS = milliseconds):
   click X Y               left click
@@ -925,8 +953,9 @@ When the cue in PLAN is visible, chain the timed steps with ; (up to 1.5 s). If 
 Reply with ONE line of commands and nothing else.'''
 SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation keeps your peak across deaths and restarts, even if the HUD resets. Never idle to protect it. Restart promptly on confirmed game over if time remains. Learn from the brief, controls, screenshots and actual inputs. Find NOW by caption. Separate HUD, menus and animation from playable pieces. Verify a reset before retrying. A draft or a later action cannot explain an earlier change. Revise failed assumptions and keep verified rules across levels. Probe new elements briefly.
 
-Coordinates use the current screenshot, 0..999 left to right and top to bottom.
-Choose MODE from controls, objective and observed consequences. Use turns when each discrete input advances a decision, including keyboard moves. Use live when the world advances independently or timing matters, even on a grid. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
+{_COMMAND_AXES}{_COMMAND_ROWS}
+
+Choose MODE from controls, objective and observed consequences. Use turns ONLY when the world waits for each discrete input. Use live whenever the world advances independently or timing matters, even on a grid — you can still send a single one-shot ACT (like tap w or click X Y) under MODE: live without switching to turns. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
 
 Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
 SCREEN: current situation
@@ -935,14 +964,14 @@ LEARNED: verified rules, what actually happened and what to correct
 PLAN: next tactic and predicted observable effect for a trial
 MODE: turns or live
 Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give PLAN or a one-shot ACT."""
-OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live. PLAN guides ongoing play. ACT runs once, e.g. click X Y; wait MS; click U V. Observe before choosing dependent steps. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
-TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
+OPENING_MODE_PROMPT = """Choose MODE from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live — use PLAN for ongoing play, or one-shot ACT (e.g. tap w, click X Y; wait MS; click U V) to test one hypothesis without entering turns. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2, tap KEY) or use board Python tools."""
+TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, cell c r, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
-grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. Pairs and drag tuples inside the grid are cells. Otherwise the whole tuple is screen xy. Use "click X Y" or "drag X Y X2 Y2" for unambiguous screen actions. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
+grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat(), integer tuples (c,r) or (c1,r1,c2,r2) are board cells; use explicit strings "click X Y" or "drag X1 Y1 X2 Y2" for screen coordinates. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
 play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
-When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
-Plain defs and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
+When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh s.rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
+Plain defs (or @lru_cache) and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
 if bad: print(bad[0], changes(bad[0][0]))
@@ -953,12 +982,13 @@ search returns (moves, predicted boards) up to 64 steps. Reuse working functions
 For uncertain rules, play([a]) can test a prediction. Learn from the actual result. For budgeted choices consider DP. For varying outcomes consider expected value over possible replies (expectimax). Test stronger ideas as evidence accumulates.'''
 
 
-def _mode_guide(track):
+def _mode_guide(track, include_analysis=True):
+    head = (PY_ANALYSIS,) if include_analysis else ()
     if track == 'live':
-        return '\n'.join(('Python already provides s. Use s.find and s.rgb directly without imports. Analysis memory is separate.', PY_ANALYSIS, CTL_COACH, CTL_SCOPE, _COMMAND_AXES + _COMMAND_ROWS))
+        return '\n'.join(head + (CTL_COACH, CTL_SCOPE))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. ACT directly, play(["click X Y","drag X Y X2 Y2"]) or repeat(choose). choose(s) sees each fresh frame, returns one command. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach.')
-    return '\n'.join((PY_ANALYSIS, TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
+    return '\n'.join(head + (TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))
 SEARCH_TOKENS = 12288
 SEARCH_LIFETIME = 180.0
 LIVE_LIFETIME = 300.0

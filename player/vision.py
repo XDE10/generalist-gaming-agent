@@ -12,14 +12,15 @@ def _clamp(v, lo, hi):
 
 
 class Blob:
-    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill')
+    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill', 'vx', 'vy')
 
-    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None):
+    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None, vx=0.0, vy=0.0):
         self.x, self.y, self.w, self.h, self.n = x, y, w, h, n
         self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
         self.r, self.g, self.b = r, g, b
         self.static = static
         self.fill = fill
+        self.vx, self.vy = vx, vy
 
     @property
     def rgb(self):
@@ -28,16 +29,20 @@ class Blob:
     def __repr__(self):
         return f'({self.x},{self.y} {self.w}x{self.h}{" static" if self.static else ""})'
 
-
     def __getitem__(self, k):
         if isinstance(k, str):
             if k not in Blob.__slots__ and k != 'rgb':
                 raise KeyError(k)
             return getattr(self, k)
-        return (self.x, self.y, self.w, self.h)[k]
+        if isinstance(k, int) and k in (2, 3):
+            return (self.w, self.h)[k - 2]
+        return (self.x, self.y)[k]
 
     def __iter__(self):
         return iter((self.x, self.y))
+
+    def __len__(self):
+        return 2
 
 
 def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, labeler=None):
@@ -211,14 +216,22 @@ def vision_modules(cv):
                  'resize split merge normalize distanceTransform Sobel Laplacian HoughLinesP HoughCircles '
                  'circle rectangle line fillPoly warpAffine getRotationMatrix2D transform convexHull minEnclosingCircle')
         api['cv2'] = tools(cv,names+' '+' '.join(k for k in dir(cv) if k.isupper() and isinstance(getattr(cv,k),int)))
-        api['cv2'].cvtColor = lambda src,*args,**kw: cv.cvtColor(_rgb8(src),*args,**kw)
+        for fn_name in ('cvtColor','Canny','threshold','adaptiveThreshold','GaussianBlur','medianBlur','blur','inRange','resize','goodFeaturesToTrack'):
+            if hasattr(cv, fn_name):
+                orig = getattr(cv, fn_name)
+                setattr(api['cv2'], fn_name, lambda src,*args,_f=orig,**kw: _f(_rgb8(src),*args,**kw))
+        for fn_name in ('matchTemplate','calcOpticalFlowFarneback'):
+            if hasattr(cv, fn_name):
+                orig = getattr(cv, fn_name)
+                setattr(api['cv2'], fn_name, lambda a,b,*args,_f=orig,**kw: _f(_rgb8(a),_rgb8(b),*args,**kw))
     return api
 
 
-def _rgb_plane(view, tracker):
+def _rgb_plane(view, sources):
     if view is None:
         return None
-    for v, im, box in getattr(tracker, 'sources', ()):
+    items = getattr(sources, 'sources', sources) or ()
+    for v, im, box in items:
         if v is view:
             from PIL import Image
             im = im.crop(box) if box else im
@@ -250,20 +263,31 @@ class CtlState:
     def request_handoff(self, reason):
         self._handoff = str(reason).strip() or 'review requested'
 
-    def __init__(self, cur, prev, mem, t, n, last, tracker=None, labeler=None):
+    def __init__(self, cur, prev, mem, t, n, last, tracker=None, labeler=None, held=None, busy=False):
         self._labeler = labeler
         self._cur, self._prev, self._cache = cur, prev, {}
-        self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
+        self._sources = tuple(getattr(tracker, 'sources', ()) or ())
+        self._pixels = next(((im, box) for v, im, box in self._sources if v is cur), None)
+        self._regions, self._region_refs = {}, []
         self.mem, self.t, self.n, self.last = mem, t, n, last
         self.elapsed = t
         self.W = self.H = 1000
         self.seen = {}
         self.samples, self.chosen = [], set()
+        h = held or {}
+        self.held = tuple(h.get('keys') or ()) + tuple(h.get('buttons') or ()) if isinstance(h, dict) else tuple(h)
+        self.busy = bool(busy)
         self._tracker = tracker if tracker is not None and tracker.view is cur else None
-        self.dt = getattr(self._tracker, 'dt', 0.)
+        p = getattr(self._tracker, 'prev', None)
+        self.dt = getattr(self._tracker, 'dt', 0.) if p is not None and cur is not None and p.shape == cur.shape else 0.
         self._static = self._tracker.static_mask() if self._tracker is not None else None
         sh = self._tracker.shift if self._tracker is not None else (0.0, 0.0, 0.0)
         self.shift = (int(round(sh[0])), int(round(sh[1]))) if sh[2] >= CTL_SHIFT_MIN else (0, 0)
+        self.tracks = tuple(
+            dict(x=tr['x'], y=tr['y'], vx=round(float(tr['velocity'][0]), 1), vy=round(float(tr['velocity'][1]), 1), rgb=tr['rgb'])
+            for tr in (getattr(self._tracker, 'tracks', ()) or ())
+            if tr.get('seen') == getattr(self._tracker, 't', None) and tr.get('velocity')
+        )
 
     @property
     def raw(self):
@@ -277,28 +301,37 @@ class CtlState:
     @property
     def img(self):
         if 'img' not in self._cache:
-            self._cache['img'] = _readonly(_rgb_plane(self._cur,self._tracker))
+            self._cache['img'] = _readonly(_rgb_plane(self._cur,self._sources))
         return self._cache['img']
 
     @property
     def prev(self):
         if 'prev' not in self._cache:
             p = self._prev if self._tracker is None else getattr(self._tracker,'prev',None)
-            self._cache['prev'] = _readonly(_rgb_plane(p,self._tracker)) if p is not None and p.shape==self._cur.shape else None
+            self._cache['prev'] = _readonly(_rgb_plane(p,self._sources)) if p is not None and p.shape==self._cur.shape else None
         return self._cache['prev']
 
     prev_img = prev
 
+    def _resolve_plane(self, image, box):
+        if image is not None and id(image) in self._regions:
+            src, reg_box = self._regions[id(image)]
+            return src, reg_box if box is None else box
+        return image, box
+
     def xy_to_rc(self, x, y, image=None, box=None):
+        image, box = self._resolve_plane(image, box)
         plane = self.img if image is None else image
         h,w = plane.shape[:2]
         r,c = round(_clamp(y,0,999)*(h-1)/999),round(_clamp(x,0,999)*(w-1)/999)
         if box is not None:
             rows,cols = self._area(box,plane)
-            return r-rows.start,c-cols.start
+            rh, rw = max(1, rows.stop - rows.start), max(1, cols.stop - cols.start)
+            return int(_clamp(r - rows.start, 0, rh - 1)), int(_clamp(c - cols.start, 0, rw - 1))
         return r,c
 
     def rc_to_xy(self, r, c, image=None, box=None):
+        image, box = self._resolve_plane(image, box)
         plane = self.img if image is None else image
         h,w = plane.shape[:2]
         if box is not None:
@@ -311,21 +344,39 @@ class CtlState:
         r1,c1 = self.xy_to_rc(*box[2:],image)
         return slice(min(r0,r1),max(r0,r1)+1), slice(min(c0,c1),max(c0,c1)+1)
 
-    def region(self, x0, y0, x1, y1, image=None):
-        image = self.img if image is None else image
-        return image[self._area((x0,y0,x1,y1),image)]
+    def region(self, *args, image=None):
+        if len(args) == 1 and isinstance(args[0], (tuple, list)) and len(args[0]) == 4:
+            box = tuple(args[0])
+        elif len(args) == 4:
+            box = tuple(args)
+        else:
+            raise TypeError('region expects (x0, y0, x1, y1) or a 4-tuple box')
+        src = self.img if image is None else image
+        if id(src) in self._regions:
+            src, _ = self._regions[id(src)]
+        crop = src[self._area(box, src)]
+        if len(self._region_refs) < 32:
+            self._regions[id(crop)] = (src, box)
+            self._region_refs.append(crop)
+        return crop
 
     def box_mask(self, box, image=None):
+        image, _ = self._resolve_plane(image, None)
         plane = self.img if image is None else image
         mask = _np.zeros(plane.shape[:2],dtype=bool)
         mask[self._area(box,plane)] = True
         return mask
 
     def _mask(self, mask, box, image=None):
-        mask = _np.asarray(mask, dtype=bool)
+        image, box = self._resolve_plane(image, box)
+        arr = _np.asarray(mask)
+        mask = (arr > 0) if arr.dtype != bool else arr
         for plane in ((image,) if image is not None else (self.img, None)):
             if plane is None:
-                plane = self.raw
+                try:
+                    plane = self.raw
+                except ValueError:
+                    continue
             shape = plane.shape[:2]
             if box is None:
                 if mask.shape == shape:
@@ -340,10 +391,24 @@ class CtlState:
                     return plane, full
         raise ValueError('Match the full image or pass the same box used for s.region')
 
+    def _attach_vel(self, blobs):
+        if not blobs or not self.tracks:
+            return blobs
+        for b in blobs:
+            matches = [tr for tr in self.tracks if _near_rgb(tr['rgb'], b.rgb)
+                       and abs(tr['x'] - b.x) + abs(tr['y'] - b.y) <= 14]
+            if len(matches) == 1:
+                b.vx, b.vy = matches[0]['vx'], matches[0]['vy']
+        return blobs
+
     def blobs(self, mask, min_n=1, box=None, image=None):
         plane, mask = self._mask(mask,box,image)
-        return ctl_blobs(mask, min_n=min_n, img=plane, static=self._static, cell=1,
-                         labeler=self._labeler)
+        out = self._attach_vel(ctl_blobs(mask, min_n=min_n, img=plane, static=self._static, cell=1,
+                                         labeler=self._labeler))
+        if len(self.seen) < 12:
+            key = ('blobs', tuple(box)) if box is not None else ('blobs',)
+            self.seen[key] = out
+        return out
 
     def find(self, rgb, tol=CTL_TOL, min_n=1, box=None):
         return self._detect(tuple(int(v) for v in list(rgb)[:3]),tol,min_n,box)
@@ -365,7 +430,8 @@ class CtlState:
                 mask = None
             if mask is not None and box is not None:
                 _, mask = self._mask(mask,box,self._cur)
-            self._cache[key] = [] if mask is None else ctl_blobs(mask,min_n=min_n,img=self._cur,static=self._static)
+            self._cache[key] = [] if mask is None else self._attach_vel(
+                ctl_blobs(mask,min_n=min_n,img=self._cur,static=self._static,labeler=self._labeler))
         if len(self.seen)<12:
             self.seen[query] = self._cache[key]
         return list(self._cache[key])

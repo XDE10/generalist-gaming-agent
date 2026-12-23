@@ -260,22 +260,25 @@ if 'sense' in payload:
         import base64
         if len(crops) >= 3:
             return emit('Additional preview omitted (3 images per observation).')
+        if isinstance(value, (tuple, list)) and len(value) == 4 and all(isinstance(v, (int, float)) for v in value):
+            return inspect(*value, label=label)
         if value is None:
             value,image = image,None
         a = _np.asarray(value)
-        if a.dtype == bool and a.ndim == 2:
-            if image is None and box is None and a.shape not in (state.img.shape[:2],state.raw.shape[:2]):
-                a = _np.repeat(a[:,:,None],3,axis=2)*255
+        if a.ndim == 2 and (a.dtype == bool or a.dtype == _np.uint8):
+            m = (a > 0) if a.dtype != bool else a
+            if image is None and box is None and m.shape not in (state.img.shape[:2],state.raw.shape[:2]):
+                a = _np.repeat(m[:,:,None],3,axis=2)*255
             else:
-                src, mask = state._mask(a,box,image)
+                src, mask = state._mask(m,box,image)
                 a = src.copy()
                 a[mask] = (255,0,255)
         if a.ndim != 3 or a.shape[2] != 3 or not a.size:
-            raise ValueError('show expects RGB or a boolean mask matching s.img or s.raw')
+            raise ValueError('show expects RGB, a 2D mask (bool/uint8) matching s.img or s.raw, or a 4-tuple box')
         data = _np.clip(a,0,255).astype(_np.uint8,order='C')
         crops.append((str(label),[a.shape[1],a.shape[0],base64.b64encode(data).decode()]))
         emit('show',label,a.shape)
-    ns.update(np=api['np'], Image=api['PIL'].Image, show=show)
+    ns.update(np=api['np'], math=api['math'], random=api['random'], Image=api['PIL'].Image, show=show)
     if cv is not None: ns['cv2'] = api['cv2']
     api['sdk'] = SimpleNamespace(s=ns['s'])
     ns['find'] = state.find
@@ -289,8 +292,17 @@ def validate(tree):
         if isinstance(node,(ast.Import,ast.ImportFrom)) and any(a.name.startswith('_') or a.name=='*' for a in node.names):
             raise ValueError('explicit public imports only')
 
+def _safe_decorator(dec):
+    target = dec.func if isinstance(dec, ast.Call) else dec
+    if isinstance(target, ast.Name) and target.id in ('cache', 'lru_cache'):
+        return True
+    if (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+            and target.value.id == 'functools' and target.attr in ('cache', 'lru_cache')):
+        return True
+    return False
+
 def standalone(fn,literals):
-    if fn.decorator_list or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
+    if any(not _safe_decorator(d) for d in fn.decorator_list) or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
         return False
     fn.returns = None
     for arg in ast.walk(fn.args):
@@ -377,8 +389,9 @@ try:
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
-        if failure and (ns[fn.name] is restored.get(fn.name) or getattr(ns[fn.name],'__code__',None) is None
-                        or ns[fn.name].__code__.co_firstlineno != fn.lineno):
+        raw_fn = getattr(ns[fn.name], '__wrapped__', ns[fn.name])
+        if failure and (ns[fn.name] is restored.get(fn.name) or getattr(raw_fn,'__code__',None) is None
+                        or raw_fn.__code__.co_firstlineno != fn.lineno):
             continue
         if fn.name in safe or fn.name in reserved or len(fn.name)>48:
             emit('Not retained: reserved or long name',fn.name)
@@ -391,7 +404,7 @@ try:
             if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
                 fn.args.kw_defaults.append(literals[key])
-        used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
+        used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults+fn.decorator_list if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
         deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
         source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
         saved[fn.name] = source
