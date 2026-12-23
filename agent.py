@@ -482,7 +482,7 @@ class QwenAgent:
             advice = ''
         if running and fut_epoch == self.game_epoch and self.coach_reply_can_act and isinstance(advice, str):
             fields = advice_fields(advice,self.convo.guide)
-            if fields.get('MODE','').lower() == 'live' and not _stop_code(fields.get('ACT') or 'none'):
+            if _live_mode(fields.get('MODE','')) and not _stop_code(fields.get('ACT') or 'none'):
                 return False
         if (getattr(self, 'macro_wait', False) and self.coach_reply_can_act and isinstance(advice, str)
                 and re.search(r'(?im)^[ \t]*(?:def\s+control\s*\(|[*# ]*CODE[* ]*:\s*rollback\b)', advice)):
@@ -1148,8 +1148,6 @@ class QwenAgent:
         act = fields.get('ACT', '').strip()
         if _stop_code(act):
             act = ''
-        elif re.fullmatch(r'\w+', act) and norm_key(act):
-            act = 'tap ' + norm_key(act)
         if re.search(r'\bcell\b', act, re.I):
             try:
                 act = _map_cells(act, self.plan_grid)
@@ -1157,7 +1155,7 @@ class QwenAgent:
                 self.unsent = f'Not sent ({exc}): {act}'
                 act = ''
         issues=[]
-        ops = parse_program('ACT: ' + act,issues) if act else []
+        ops = parse_program('ACT: ' + act,issues,tap_keys=True) if act else []
         if issues and not _stop_code(act): self._missed(issues[0])
         busy = self.ctl is not None and self.ctl.on
         self.turn_live_prev, self.turn_live = self.turn_live, 0.0
@@ -1629,12 +1627,11 @@ class QwenAgent:
                 why = 'it returned ' + text[:200]
             elif not text or (text == c.last and el - c.last_t < CTL_RESEND_S
                               and text.lower().startswith(('hold ', 'keys ', 'move '))
-                              and len(parse_program(text)) == 1
-                              and not parse_program(text)[0].get('ms')):
+                              and len(c.ops) == 1 and not c.ops[0].get('ms')):
                 self.last_action = '[ctl] (keep) ' + c.last
                 return Action('skip'), 0.0
             else:
-                ops = parse_program(text)
+                ops = c.ops
                 if ops:
                     if text == c.last and self.run_entry and (el + 0.20 < self.commit_until - 0.05
                             or (getattr(self, 'ctl_tail_pending', False) and c.last_t == self.run_entry['t']

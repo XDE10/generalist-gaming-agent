@@ -215,8 +215,6 @@ def ctl_trial(fn, src, samples, tracker):
         missing += shadow.returned_none
         if text and text.upper().startswith('DONE'):
             break
-        if text and not parse_program(text):
-            error = 'unreadable command '+text[:60]
         if error:
             errors.append((i, t, error))
         elif text:
@@ -304,7 +302,8 @@ class Controller:
         out = (out or '').strip()
         line = out
         issues=[]
-        if not line or line.upper().startswith('DONE') or parse_program(line,issues):
+        self.ops = parse_program(line,issues,tap_keys=True) if line and not line.upper().startswith('DONE') else []
+        if not issues or self.ops:
             if isinstance(getattr(s, 'mem', None), dict):
                 self.mem = s.mem
             self.errors = 0

@@ -117,7 +117,7 @@ def advice_fields(out, guide=None):
     parts = []
     for line in out.splitlines():
         if m := _FIELD.match(line):
-            parts.append((m[1].upper(), line[m.end():].strip().strip('*').strip()))
+            parts.append((m[1].upper(), line[m.end():].strip().removeprefix('**').strip()))
         elif line.strip():
             if parts and parts[-1][0] == 'PLAN' and not line.lstrip().startswith(('```', 'def control(')):
                 parts[-1] = ('PLAN', (parts[-1][1] + ' ' + line.strip()).strip())

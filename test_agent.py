@@ -1145,9 +1145,10 @@ show((200, 200, 500, 500), 'zoom')
 
     def test_cell_and_grid_ambiguity_rejected(self):
         grid = ((0., .2, .4, .6, .8, 1.), (0., .2, .4, .6, .8, 1.))
-        for bad in ('rclick cell 3 4', 'move cell 2 3', 'drag 1 2 to cell 3 4'):
-            with self.assertRaises(ValueError):
-                agent._map_cells(bad, grid)
+        for verb in ('rclick','move'):
+            self.assertEqual(agent._map_cells(verb+' cell 3 4',grid),verb+' 699 899')
+        with self.assertRaises(ValueError):
+            agent._GridPlan([('drag 1 2 to cell 3 4',None)],grid,None,'')
         with self.assertRaises(ValueError):
             agent._GridPlan([([5, 2], None)], grid, None, '')
         with self.assertRaises(ValueError):
@@ -1157,6 +1158,15 @@ show((200, 200, 500, 500), 'zoom')
         self.assertEqual(plan.steps[0][0]['xy'], (561, 74))
 
     def test_live_mode_punctuation_bare_keys_numpy_mem_and_rollback_fresh(self):
+        self.assertEqual(agent.advice_fields('ACT: tap *')['ACT'],'tap *')
+        self.assertEqual(agent.parse_program('w; Space',tap_keys=True),agent.parse_program('tap w; tap Space'))
+        self.assertFalse(agent.parse_program('move cell 2 3'))
+        waiting = agent.QwenAgent()
+        result = Future()
+        result.set_result('MODE: live.\nACT: w')
+        waiting.pending_plan = result,waiting.game_epoch
+        waiting.coach_reply_can_act = True
+        self.assertIs(waiting._consume_plan(1.,True),False)
         import numpy as np
         g = agent.QwenAgent()
         g.convo.guide = 'live'

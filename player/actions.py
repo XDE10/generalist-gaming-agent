@@ -178,7 +178,7 @@ def _action_text(obj, depth=0):
     return ' '.join([op]+args)
 
 
-def parse_program(text, issues=None):
+def parse_program(text, issues=None, *, tap_keys=False):
     def problem(reason):
         if issues is not None:
             issues.append(reason[:175])
@@ -200,7 +200,7 @@ def parse_program(text, issues=None):
     else:
         line=_pick_line(line)
     if line.startswith(('{','[')) and isinstance(text,str) and line!=text.strip():
-        return parse_program(line,issues)
+        return parse_program(line,issues,tap_keys=tap_keys)
     ops = []
     line = _LITERAL_TAP.sub(
         lambda m: m[1] + m[2] + f'ascii{ord(next(c for c in m.groups()[2:] if c is not None)):02x}',
@@ -225,7 +225,7 @@ def parse_program(text, issues=None):
                         lambda m:str(round(float(m[1])*(1 if m[2].lower().startswith('m') else 1000))),part)
             part=re.sub(r'(?i)\b(?:duration_ms|duration|ms|key|keys|button|x[12]?|y[12]?)\s*=\s*','',part)
         try:
-            parsed = _parse_op(part)
+            parsed = _parse_op(part,tap_keys)
         except (ValueError, OverflowError, IndexError):
             parsed = []
         if not parsed:
@@ -235,7 +235,7 @@ def parse_program(text, issues=None):
     return ops
 
 
-def _parse_op(part):
+def _parse_op(part,tap_keys=False):
     ops = []
     keyboard = re.match(r'^\s*(?:tap|press|key|hold|keys)\b', part, re.I)
     separators = r'[,()]|(?<=\w)=|=(?=\w)' if keyboard else r'[,()=]'
@@ -244,6 +244,10 @@ def _parse_op(part):
         return []
     verb = toks[0].lower().rstrip(':')
     args = toks[1:]
+    if tap_keys and not args and verb not in _VERBS and re.fullmatch(r'\w+',part) and (key:=norm_key(part)):
+        return [dict(op='tap',key=key,n=1)]
+    if verb!='type' and any(arg.lower()=='cell' for arg in args):
+        raise ValueError('cell needs a board')
     if verb=='click' and args and args[-1].lower() in ('right','left','rmb','lmb'):
         verb='rclick' if args.pop().lower() in ('right','rmb') else 'click'
     if verb=='click' and args and args[0].lower() in ('right','left','rmb','lmb'):
