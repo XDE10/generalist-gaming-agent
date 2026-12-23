@@ -474,13 +474,21 @@ class QwenAgent:
     def _consume_plan(self, el, running=False):
         if not self.pending_plan or not self.pending_plan[0].done():
             return
-        fut, fut_epoch = self.pending_plan
+        fut, fut_epoch, memory = self.pending_plan
         try:
             advice = fut.result()
         except Exception as e:
             print('coach error:', repr(e)[:200])
             advice = ''
-        if running and fut_epoch == self.game_epoch and self.coach_reply_can_act and isinstance(advice, str):
+        if fut_epoch != self.game_epoch:
+            self.pending_plan = None
+            return
+        if self.ctl_handoff:
+            self.pending_plan = None
+            self.convo.scratch, self.convo.helpers = memory
+            self.ignored = 'The previous review predated the controller stop. Its proposed actions, code and memory edits were not applied.'
+            return
+        if running and self.coach_reply_can_act and isinstance(advice, str):
             fields = advice_fields(advice,self.convo.guide)
             if _live_mode(fields.get('MODE','')) and not _stop_code(fields.get('ACT') or 'none'):
                 return False
@@ -488,11 +496,11 @@ class QwenAgent:
                 and re.search(r'(?im)^[ \t]*(?:def\s+control\s*\(|[*# ]*CODE[* ]*:\s*rollback\b)', advice)):
             return
         self.pending_plan = None
-        if fut_epoch == self.game_epoch and advice and (not self.coach_reply_can_act or
+        if advice and (not self.coach_reply_can_act or
                 self.plan_t is None or el - self.plan_t > self.convo.lifetime
                 or (self.convo.deadline is not None and time.monotonic() >= self.convo.deadline)):
             self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
-        elif fut_epoch == self.game_epoch and advice:
+        elif advice:
             if self.convo.deep and self.turn_hold:
                 self.turn_t = el
             self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
@@ -892,7 +900,9 @@ class QwenAgent:
             if self.turn_hold and not self.plan_grid and not self.convo.token_budget(left):
                 return
             self.coach_reply_can_act = True
-            self.pending_plan = (BACKGROUND_COACH.start(self._plan_request(info, el, refused, frame)), self.game_epoch)
+            request = self._plan_request(info, el, refused, frame)
+            memory = self.convo.scratch, self.convo.helpers
+            self.pending_plan = BACKGROUND_COACH.start(request), self.game_epoch, memory
             self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
@@ -960,12 +970,13 @@ class QwenAgent:
         brief = '' if turns else self._ctl_brief(el)
         if brief:
             text.append(brief)
+        stopped_view = None
         if self.ctl_handoff and not turns:
-            stopped_at, calls, reason, failed_src = self.ctl_handoff
-            if reason not in brief:
+            stopped_at, calls, reason, failed_src, stopped_view = self.ctl_handoff
+            if reason not in brief or stopped_view is not None:
                 text.append(f'Controller stopped at {stopped_at:.1f}s after {calls} calls: {reason}')
             if failed_src:
-                text.append('Failed controller at this stop (not the current status above):\n' + failed_src)
+                text.append('Failed controller at this stop:\n' + failed_src)
         bb, self.big_before = self.big_before, None
         since = self.plan_t if self.plan_t is not None else -1
         action = before[0] if before else None
@@ -974,10 +985,16 @@ class QwenAgent:
             text.append(review)
         event = self.play.take_event(max(since, action) if action is not None else since, action)
         trials = []
-        if not macro and not turns and not (self.ctl and self.ctl.on):
+        if not macro and not turns and stopped_view is None and not (self.ctl and self.ctl.on):
             frames = dict(self.frames)
             trials = self.play.trials(self.log, frames, max(since, bb[2] if bb else -1), self.fbox)
-        if macro and before:
+        if stopped_view is not None and stopped_at < el:
+            stopped_view.info['event_label'] = f'Controller stopped at {stopped_at:.2f}s'
+            imgs = [(stopped_at, stopped_view), imgs[-1]]
+            text.append(f'NOW at {el:.2f}s. Inputs after the stop are separate.')
+            if event:
+                text.append(event[3][:180])
+        elif macro and before:
             imgs = imgs[-2:]
             imgs[0][1].info['event_label'] = f'Before submission at {before[0]:.2f}s'
             text.append(f"One-shot test: requested from {since:.2f}s, submitted at {e['t']:.2f}s, "
@@ -1665,7 +1682,8 @@ class QwenAgent:
                     return Action('skip'), 0.0
                 why = 'error: ' + c.err
         self._ctl_stop(why, el, drop=why.startswith('error'))
-        self.ctl_handoff = (el, c.n, why, c.src if why.startswith('error:') else '')
+        stopped_view = self._view(frame, coach=True) if self.pending_plan else None
+        self.ctl_handoff = (el, c.n, why, c.src if why.startswith('error:') else '', stopped_view)
         return None
 
     def _ctl_stop(self, why, el, drop=False):
