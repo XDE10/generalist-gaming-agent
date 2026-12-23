@@ -589,7 +589,8 @@ class QwenAgent:
 
         issues=[]
         ops = parse_program(text,issues)
-        if issues: self._missed(issues[0])
+        if issues and ops:
+            self._missed('Actor: invalid tail omitted after '+fmt_program(ops))
         if not ops:
             self.actor_misses += 1
             self.last_action = '[act] no parsed command'

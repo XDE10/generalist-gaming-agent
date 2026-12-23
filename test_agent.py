@@ -253,6 +253,18 @@ repeat(choose)""")
                 self.assertEqual(cmd.tool,'skip')
             self.assertEqual(game.unstick_i,0)
 
+    def test_actor_parse_failure_does_not_overwrite_coach_feedback(self):
+        g = agent.QwenAgent()
+        g.unsent = 'Unsent ACT: earlier command'
+        image = Image.open(BytesIO(snapshot()))
+        with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(
+                agent.MANAGER,'generate',return_value='The player is at the top of the screen.'):
+            action,_ = g._actor_step(SimpleNamespace(frame=8),{},image,.4,'',128,80,None)
+        self.assertEqual(action.tool,'skip')
+        self.assertEqual(g.actor_misses,1)
+        self.assertEqual(g.unsent,'Unsent ACT: earlier command')
+        self.assertIn('Return commands only',g._act_prompt({},.6,'',None))
+
     def test_blob_area_uses_the_full_plane(self):
         import numpy as np
         mask = np.zeros((158,232),bool)
