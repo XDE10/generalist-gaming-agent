@@ -253,8 +253,12 @@ if 'sense' in payload:
     state.budget = lambda: max(0.,min(1-time.process_time()/payload['cpu'],(meta['deadline']-time.monotonic())/meta['wall']))
     ns['s'] = state
     state._cache['raw'] = _np.frombuffer(pixels,_np.uint8,w*h*3).reshape(h,w,3)
-    planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset+view.shape[0]*view.shape[1]*meta['mask']).reshape((-1,*shape))
+    offset += mask.nbytes if mask is not None else 0
+    planes = _np.frombuffer(pixels, _np.int16, view.size*(1+meta['prev']), offset).reshape((-1,*shape))
     state._cache.update(img=planes[0], prev=planes[1] if prev is not None else None)
+    offset += planes.nbytes
+    if len(pixels)>offset:
+        state._cache['prev_raw'] = _np.frombuffer(pixels,_np.uint8,offset=offset).reshape(h,w,3)
     api.update(vision_modules(cv))
     def show(value=None, label='preview', box=None, image=None):
         import base64

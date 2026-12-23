@@ -230,23 +230,19 @@ class CtlTracker:
     def update(self, view, t, cmd=None, scene_change=False):
         if view is None:
             return
-        if self.view is not None and view.shape != self.view.shape:
+        if scene_change or (self.view is not None and view.shape != self.view.shape):
             self.reset()
         static = self.static_mask()
-        self.dt = float(t)-self.t if self.view is not None and t>self.t and not scene_change else 0.
+        self.dt = float(t)-self.t if self.view is not None and t>self.t else 0.
         self.prev, self.view, self.t = self.view if self.dt else None, view, float(t)
         if self.changed_t is None:
             self.changed_t = _np.full(view.shape[:2], self.t, _np.float32)
         elif self.prev is not None:
             self.changed_t[ctl_motion_mask(view,self.prev,CTL_TOL)] = self.t
-        if scene_change:
-            self.tracks = []
-            self.ghist.clear()
-            self.follow = self.follow_known = False
         u = ctl_keys_dir(cmd) or (0.0, 0.0)
         self.moves += u != (0.0, 0.0)
         h, w = view.shape[:2]
-        if self.prev is not None and not scene_change:
+        if self.prev is not None:
             shift = _LIVE_DECODE.submit(ctl_scene_shift,self.prev,view,static)
             objects = self._objects(view)
             dx, dy, pk = shift.result()

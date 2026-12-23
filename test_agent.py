@@ -366,6 +366,37 @@ print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
         self.assertIn('(255, 0, 0) 1',out)
         self.assertEqual(len(c.crops),2)
 
+    def test_static_and_previous_rgb_follow_the_same_frame_in_worker_and_control(self):
+        game = agent.QwenAgent()
+        game.fbox = (40,30,440,330)
+        old = Image.new('RGB',(480,360),(20,0,0))
+        now = old.copy()
+        now.paste((190,0,0),(40,30,120,90))
+        for t,im in ((1.,old),(7.,now),(8.,now)):
+            game._observe_controller(im,t,None,t!=7)
+            tr = game.ctl_track
+            s = agent.CtlState(tr.view,tr.prev,{},t,1,'',tr)
+            buf = BytesIO()
+            im.save(buf,'PNG')
+            c = game.convo
+            c.snapshot = buf.getvalue(),None,game.fbox,None
+            c.sense = agent._TrialView(tr,t,game.ctl_samples)
+            self.assertEqual(s.static.shape,s.img.shape[:2])
+            self.assertFalse(s.static.flags.writeable)
+            self.assertFalse(s.static[0,0])
+            if t==7:
+                self.assertTrue(s.static[-1,-1])
+                self.assertEqual(s.prev_raw.shape,(300,400,3))
+                self.assertFalse(s.prev_raw.flags.writeable)
+                self.assertEqual(int(s.prev_raw[0,0,0]),20)
+                code = 'assert s.static[-1,-1] and not s.static[0,0] and s.prev_raw.shape==(300,400,3) and int(s.prev_raw[0,0,0])==20 and int(s.raw[0,0,0])==190'
+            else:
+                self.assertIsNone(s.prev_raw)
+                self.assertFalse(s.static.any())
+                code = 'assert s.prev_raw is None and not s.static.any()'
+            out = agent._compute(c,'TOOL: python\n'+code+'\nprint("passed")')
+            self.assertTrue(out.startswith('passed'),out)
+
     def test_mask_preview_uses_selected_frame(self):
         buf = BytesIO()
         Image.new('RGB',(128,80),'red').save(buf,'PNG')

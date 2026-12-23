@@ -16,7 +16,7 @@ from .history import change_report
 from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_trial
 from . import vision
 from .tracking import CtlTracker, ctl_view
-from .vision import Blob, _rgb_plane
+from .vision import Blob, _rgb_plane, _source_image
 from .turns import BoardReader, _GridPlan
 
 COACH_THINK = 2000
@@ -318,7 +318,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
     extra = b''
     if not planning and settled is None and getattr(convo,'guide',None)=='live':
         data['live'] = True
-    if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', code+'\n'+'\n'.join(convo.helpers.values())):
+    source = code+'\n'+'\n'.join(convo.helpers.values())
+    if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', source):
         snap = getattr(convo,'sense',None) if settled is None else None
         view = ctl_view(frame)
         if snap and not _sense_matches(snap, view, now, box, current):
@@ -345,6 +346,10 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         extra += (_rgb_plane(snap.view,snap) if snap else _np.asarray(frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
         if prior is not None:
             extra += (_rgb_plane(prior,snap) if snap else _np.asarray(prior_frame.resize((view.shape[1],view.shape[0]),Image.BOX),_np.int16)).tobytes()
+            if 'prev_raw' in source:
+                old = _source_image(prior,snap) if snap else prior_frame
+                if old is not None and old.size == frame.size:
+                    extra += old.tobytes()
     try:
         run = subprocess.run([sys.executable,'-I','-S','-B',str(Path(vision.__file__).with_name('worker.py'))],
               input=json.dumps(data).encode()+b'\n'+frame.tobytes()+extra,capture_output=True,
@@ -886,6 +891,7 @@ class FlashNextBackend:
 PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, random, cv2, Image, s):
 - Actions, boxes=(x0,y0,x1,y1), s.rgb(x,y) and blob geometry (x,y,w,h,x0,y0,x1,y1) use 0..999. Act directly on b.x,b.y. Compare sizes with b.area (fraction of the full view, even for a region). b.fill is density inside the bounding box. b.n counts matched image pixels, not w*h. Also available: rgb,vx,vy,static.
 - Planes & regions: s.img is reduced RGB int16 [row,col,3]; s.prev is the prior s.img (None across scene cuts); s.raw is original full-res uint8 RGB. For small targets use roi=s.region(box,image=s.raw), then s.blobs(mask,image=roi) on a mask made from roi. The result is already in screen coordinates. Use s.find(rgb,tol=30,box=box) for peak-preserving colour blobs, s.moving(tol=30,box=box) for frame motion, s.box_mask(box) for regions. Keep array indices inside image analysis.
+- s.prev_raw is the full-resolution RGB for s.prev when available, else None. s.static is a boolean mask aligned with s.img (unchanged for 5s). Use mask & ~s.static only for moving targets; stationary targets can matter.
 - Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
 - Visual verification (probes only): show(mask, label, box=box) overlays any bool or cv2 uint8 mask on NOW (or image=s.prev); show(box, label) or inspect(x0,y0,x1,y1) zooms a 0..999 box at full resolution.
 Example probe:

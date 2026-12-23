@@ -236,17 +236,18 @@ def vision_modules(cv):
     return api
 
 
-def _rgb_plane(view, sources):
-    if view is None:
-        return None
-    items = getattr(sources, 'sources', sources) or ()
-    for v, im, box in items:
+def _source_image(view, sources):
+    for v, im, box in getattr(sources, 'sources', sources) or ():
         if v is view:
-            from PIL import Image
-            im = im.crop(box) if box else im
-            im = im.resize((view.shape[1],view.shape[0]), Image.BOX)
-            return _np.asarray(im, _np.int16)
-    return view
+            return im.crop(box) if box else im
+
+
+def _rgb_plane(view, sources):
+    im = _source_image(view, sources)
+    if im is None:
+        return view
+    from PIL import Image
+    return _np.asarray(im.resize((view.shape[1],view.shape[0]), Image.BOX), _np.int16)
 
 
 def _readonly(a):
@@ -307,6 +308,24 @@ class CtlState:
             im, box = self._pixels
             self._cache['raw'] = _np.asarray(im.crop(box) if box else im, dtype=_np.uint8)
         return self._cache['raw']
+
+    @property
+    def static(self):
+        if 'static' not in self._cache:
+            mask = self._static
+            if mask is None:
+                mask = _np.zeros(self._cur.shape[:2],bool)
+            self._cache['static'] = _np.frombuffer(mask.tobytes(),bool).reshape(mask.shape)
+        return self._cache['static']
+
+    @property
+    def prev_raw(self):
+        if self._prev is None:
+            return None
+        if 'prev_raw' not in self._cache:
+            im = _source_image(self._prev, self._sources)
+            self._cache['prev_raw'] = _np.asarray(im, _np.uint8) if im is not None else None
+        return self._cache['prev_raw']
 
     @property
     def img(self):
