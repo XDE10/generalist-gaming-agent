@@ -715,6 +715,34 @@ assert cv2.cvtColor(s.raw,cv2.COLOR_RGB2GRAY).shape == (50,100)
 print('verified')''')
             self.assertTrue(result.startswith('verified'), result)
 
+    def test_program_observation_clock(self):
+        game = agent.QwenAgent()
+        old = snapshot()
+        buf = BytesIO()
+        Image.new('RGB',(128,80),'red').save(buf,'PNG')
+        now = buf.getvalue()
+        game.turn_reference = (old,None)
+        game.plan_grid = ([0,.5,1],[0,.5,1])
+        grid_board = game.convo.reader.read(Image.open(BytesIO(now)),game.plan_grid)
+        self.assertTrue(grid_board)
+        for board in (None,grid_board):
+            plan = SimpleNamespace(previous=old,sample_time=81.,start=board)
+            game.convo.guide = 'board' if board else 'manual'
+            game.convo.repeat_allowed = True
+            c = game._repeat_observation(plan,now,81.5)
+            out = agent._compute(c, """TOOL: python
+assert s.elapsed==81.5 and s.dt==.5
+assert s.prev[0,0,0]==0 and s.img[0,0,0]==255
+print('verified')""", board or [])
+            self.assertIn('verified',out)
+            follow = game._repeat_observation(plan,old,82.25)
+            self.assertEqual((follow.snapshot[1],follow.snapshot_dt),(now,.75))
+        v = agent.ctl_view(Image.open(BytesIO(old)))
+        ctl = agent.Controller(lambda s: s.mem.update(clock=(s.elapsed,s.t,s.dt)) or 'tap w','',80.)
+        ctl.call(v,None,81.)
+        ctl.call(v,v,81.5)
+        self.assertEqual(ctl.mem['clock'],(81.5,1.5,.5))
+
     def test_shared_controller_bindings_after_probe(self):
         c = agent.CoachConvo(agent.ctl_trial)
         c.guide = 'live'

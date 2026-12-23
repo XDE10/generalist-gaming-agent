@@ -262,7 +262,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             snap = getattr(convo,'sense',None)
             if snap and _np.array_equal(snap.view,view):
                 tr, view = snap, snap.view
-            error, note = convo.trial_controller(fn,src,getattr(tr,'samples',()) or [(0.,view)],tr)
+            error, note = convo.trial_controller(fn,src,getattr(tr,'samples',()) or [(getattr(convo,'snapshot_time',0.),view)],tr)
         if error:
             return 'Install rejected: '+error+'\n'+CTL_SCOPE
         candidate = _Install(src)
@@ -303,7 +303,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         prior = snap.prev if snap and snap.prev is not None and snap.prev.shape == view.shape else None
         prior_frame = None
         dt = snap.dt if prior is not None else 0.
-        if not snap and prev and (settled is None or not board) and getattr(convo,'snapshot_dt',0):
+        if not snap and prev and getattr(convo,'snapshot_dt',0)>0:
             im = raw(prev)
             if im.size == frame.size:
                 prior, prior_frame, dt = ctl_view(im), im, convo.snapshot_dt
@@ -855,7 +855,7 @@ class FlashNextBackend:
         for w, h in ((1024, 640), (1024, 576)):
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
-PY_ANALYSIS = '''Python: np, cv2, Image, inspect(x0,y0,x1,y1), rgb(x,y), diff_regions(). Actions and boxes use 0..999 x,y. Act directly on b.x,b.y. Use b.fill for density, b.rgb for mean colour and s.rgb(b.x,b.y) for the original centre pixel.
+PY_ANALYSIS = '''Python: np, cv2, Image, inspect(x0,y0,x1,y1), rgb(x,y), diff_regions(). In probes, repeat and control, s.elapsed is game seconds at this frame, s.dt is seconds since s.prev. For time since controller installation use s.t. Actions and boxes use 0..999 x,y. Act directly on b.x,b.y. Use b.fill for density, b.rgb for mean colour and s.rgb(b.x,b.y) for the original centre pixel.
 For example, choose features from the image: a=s.img; contrast=a.max(2)-a.min(2); mask=contrast>contrast.mean()+contrast.std(); print([(b.x,b.y,b.w,b.h) for b in s.blobs(mask)[:5]]); show(mask,'check selection')
 Python and control: s.blobs(mask) accepts full s.img or s.raw masks. For box=(x0,y0,x1,y1), use s.find(rgb,box=box), s.moving(box=box) or a=s.region(*box,image=s.raw) and s.blobs(mask,box=box,image=s.raw) for a local mask. Combine screen regions directly, e.g. mask &= ~(s.box_mask(box1) | s.box_mask(box2)). s.img averages pixels, s.raw is original uint8 RGB, s.find preserves local peaks. For array indices use s.xy_to_rc(x,y) or s.rc_to_xy(row,col). For a crop pass the same box=box and source image (image=s.raw for original pixels).
 Only in probes, show(rgb_array,label) previews a drawing. For masks, show and s.blobs take the same box and image. Omit box for full masks. If s.prev is available and s.dt>0, compare show(old_mask,'before',image=s.prev) and show(mask,'now',image=s.img) against the actual input. Check the prediction against the observed outcome before reusing it.'''

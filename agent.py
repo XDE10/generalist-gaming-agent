@@ -1277,6 +1277,14 @@ class QwenAgent:
             self.convo.scratch = result.scratch
         return result
 
+    def _repeat_observation(self, plan, image, el):
+        import copy
+        state = copy.copy(self.convo)
+        state.snapshot = (image,plan.previous,self.turn_reference[1],self.plan_grid if plan.start is not None else None)
+        state.snapshot_time, state.snapshot_dt = el, el-plan.sample_time
+        plan.sample_time, plan.previous = el, image
+        return state
+
     def _check_search(self, frame, el, obs, receipt, tick_deadline=0, early_grid=None):
         plan = self.search_plan
         reason = ''
@@ -1310,12 +1318,8 @@ class QwenAgent:
                 reason = 'viewport changed'
             elif e and plan.policy:
                 if plan.pending is None:
-                    import copy
-                    state = copy.copy(self.convo)
                     plan.recent.append(e["cmd"] if obs.image == plan.previous else None)
-                    state.snapshot = (obs.image,plan.previous,crop,None)
-                    state.snapshot_time, state.snapshot_dt = el, el-plan.sample_time
-                    plan.sample_time, plan.previous = el, obs.image
+                    state = self._repeat_observation(plan,obs.image,el)
                     plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,'TOOL: python\nrepeat('+plan.policy+')',[],plan.memory)
                     return True
                 try:
@@ -1367,12 +1371,9 @@ class QwenAgent:
                         else:
                             reason = 'unstable first board or policy stopped: '+str(proposal)[:160]
                     elif cur != plan.start and plan.policy:
-                        import copy
-                        state = copy.copy(self.convo)
-                        state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
-                        plan.previous = obs.image
+                        state = self._repeat_observation(plan,obs.image,el)
                         plan.pending = BACKGROUND_COACH.pool.submit(
-                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur)
+                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
                         return True
                     elif cur != plan.start:
                         if plan.index==0 and el-self.turn_t < 1.0:
@@ -1399,13 +1400,12 @@ class QwenAgent:
                             import copy
                             plan.retried = plan.pending is not None
                             plan.observed = cur
-                            state = copy.copy(self.convo)
+                            state = self._repeat_observation(plan,obs.image,el)
                             state.reader = copy.copy(self.convo.reader)
                             state.reader.history = state.reader.history.copy()
                             state.reader.moves = state.reader.moves.copy()
                             state.reader.boundaries = state.reader.boundaries.copy()
                             state.reader.record(e['cmd'],plan.start,cur,self.plan_grid,expected)
-                            state.snapshot = (obs.image,plan.previous,crop,self.plan_grid)
                             plan.pending = BACKGROUND_COACH.pool.submit(
                                 _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
                             if (expected is not None or plan.retried or e.get('tool')!='press_key'
@@ -1451,7 +1451,7 @@ class QwenAgent:
                             reason = 'repeated board and same action'
                         else:
                             plan.memory,plan.options = proposal.memory,proposal.options
-                            plan.steps,plan.pending,plan.previous = proposal.steps,None,obs.image
+                            plan.steps,plan.pending = proposal.steps,None
                             self.turn_ops = [plan.steps[0][0]]
                     else:
                         if not reason:

@@ -245,6 +245,7 @@ class Controller:
     def call(self, cur, prev, el, tracker=None):
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
                      labeler=getattr(_cv, 'connectedComponents', None))
+        s.elapsed = el
         if s._tracker is None and prev is not None:
             s.dt = max(0., el - getattr(self, '_sample_time', el))
         self._sample_time = el

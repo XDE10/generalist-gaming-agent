@@ -246,6 +246,7 @@ class CtlState:
         self._cur, self._prev, self._cache = cur, prev, {}
         self._pixels = next(((im, box) for v, im, box in getattr(tracker, 'sources', ()) if v is cur), None)
         self.mem, self.t, self.n, self.last = mem, t, n, last
+        self.elapsed = t
         self.W = self.H = 1000
         self.seen = {}
         self.samples, self.chosen = [], set()
