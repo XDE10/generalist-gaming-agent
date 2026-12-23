@@ -183,8 +183,6 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return im.crop(box) if box else im
     frame = raw(now) if current is None else current
     if settled is None and re.search(r'(?m)^install\s*\(',code):
-        if getattr(convo, 'actor_only', False):
-            return ACTOR_GUIDE
         if getattr(convo,'guide',None)!='live':
             return 'install is only available in live mode.'
         try:
@@ -403,7 +401,6 @@ class CoachConvo:
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
         self.guide = None
-        self.actor_only = False
         self.live_tokens = 12288
         self.trial = False
         self.programming = False
@@ -728,7 +725,7 @@ class FlashNextBackend:
                 repair_reserve = min(2200 if convo.deep else 1000, total//2)
                 follow_cap = total if live_cap or closing else total - repair_reserve
                 retry = not closing and planning and follow_cap >= 384
-                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'MODE, CODE and PLAN or ACT'
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
                                'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
                                'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
@@ -737,11 +734,9 @@ class FlashNextBackend:
                 if not closing and not planning and convo.guide=='live' and follow_cap>=128:
                     retry = True
                     instruction = ('Use the result to submit only def control(s) then install(control) '
-                                   'in one final python call, or give SCREEN, PLAN, MODE and CODE. No more probes.')
-                    if convo.actor_only:
-                        instruction = ACTOR_GUIDE
-                    elif convo.trial:
-                        instruction = 'If play waits for input, give MODE: turns and one ACT. If live, give a PLAN with one input and a visible prediction, MODE: live and CODE: none.'
+                                   'in one final python call, or give SCREEN, MODE, CODE and PLAN or ACT. No more probes.')
+                    if convo.trial:
+                        instruction = 'If play waits for input, give MODE: turns and one ACT. If live, give ongoing PLAN or one-shot ACT with a visible prediction, MODE: live and CODE: none.'
                     elif CTL_SCOPE not in answer:
                         instruction += ' '+CTL_SCOPE
                 elif retry and not convo.repeat_allowed:
@@ -810,7 +805,7 @@ class FlashNextBackend:
         fields = advice_fields(out)
         complete = ('SCREEN' in out.upper() or
                     (live_cap and not _turn_mode(fields.get('MODE','')) and (fields.get('PLAN') or fields.get('CODE'))) or
-                    (not _stop_code(fields.get('ACT') or 'none') and (_turn_mode(fields.get('MODE','')) or
+                    (not _stop_code(fields.get('ACT') or 'none') and (fields.get('MODE','').lower()=='live' or _turn_mode(fields.get('MODE','')) or
                      (not fields.get('MODE') and convo.guide in ('board','manual')))))
         if ch.get('finish_reason') == 'length' or not complete:
             final_cap = allowance(live_cap or int(max_new))
@@ -821,7 +816,7 @@ class FlashNextBackend:
             fb = json.loads(json.dumps(body))
             fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=final_cap,
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
-            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'PLAN, MODE and CODE'
+            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'MODE, CODE and PLAN or ACT'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
                             + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
@@ -870,7 +865,6 @@ MENU_SCREEN_RE = re.compile(r'^(?:title|splash|game menu|start screen|results sc
 def coach_reads_menu(notes):
     screen = next((l[7:].strip() for l in (notes or '').splitlines() if l.upper().startswith('SCREEN:')), '')
     return bool(MENU_SCREEN_RE.search(screen))
-ACTOR_GUIDE = 'MODE: live. The fast player operates throughout. Give PLAN with a visible cue, a short action and its expected effect. Check the result next time. CODE: none.'
 PY_ANALYSIS = '''Python: np, cv2, Image, inspect(x0,y0,x1,y1), rgb(x,y), diff_regions(). Actions and boxes use 0..999 x,y. Act directly on b.x,b.y. Use b.fill for density, b.rgb for mean colour and s.rgb(b.x,b.y) for the original centre pixel.
 For example, choose features from the image: a=s.img; contrast=a.max(2)-a.min(2); mask=contrast>contrast.mean()+contrast.std(); print([(b.x,b.y,b.w,b.h) for b in s.blobs(mask)[:5]]); show(mask,'check selection')
 Python and control: s.blobs(mask) accepts full s.img or s.raw masks. For box=(x0,y0,x1,y1), use s.find(rgb,box=box), s.moving(box=box) or a=s.region(*box,image=s.raw) and s.blobs(mask,box=box,image=s.raw) for a local mask. Combine screen regions directly, e.g. mask &= ~(s.box_mask(box1) | s.box_mask(box2)). s.img averages pixels, s.raw is original uint8 RGB, s.find preserves local peaks. For array indices use s.xy_to_rc(x,y) or s.rc_to_xy(row,col). For a crop pass the same box=box and source image (image=s.raw for original pixels).
@@ -880,8 +874,8 @@ TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as method
                'Reuse plain def helpers with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('control(s) runs separately: use s.pixel(x,y), s.mem (fresh per install), s.t (seconds). '
              'No tool variables or imports needed. np, math and random are built in.')
-TRIAL_GUIDE = PY_ANALYSIS + '\n' + '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). Give the fast player one test in PLAN with a visible cue, exact input and expected outcome. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
-CTL_COACH = '''If live: reply MODE: live and ACT: none. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
+TRIAL_GUIDE = PY_ANALYSIS + '\n' + '''If live, compare input pairs. What moved, what changed progress, what is still uncertain? Python already has np, s.img (RGB NumPy array, indexed [y,x]) and s.rgb(x,y). For ongoing play guide the fast player in PLAN with a visible cue, exact input and expected outcome. For a one-off test give ACT instead. Reply MODE: live and CODE: none. Recheck the next observations before automating.'''
+CTL_COACH = '''If live: reply MODE: live. PLAN guides the fast player. ACT runs once (CODE: none), then you see the result. With ACT, PLAN stays in your journal rather than becoming a repeated instruction. The fast player acts on PLAN until a controller takes over. Do not count your draft as an input.
 Use short timed sequences for repeatable timing. For steady rhythms, use s.t and s.mem; recheck after a short cycle. For changing targets use fresh observations. To take over, call python with def control(s) then install(control) on its own line for immediate validation. Fenced CODE: remains available. It runs every 0.2s. Return one command line with the entire desired input, e.g. hold w+Mouse 610 340. Semicolons separate steps. A later command can replace unfinished steps. wait 100 releases. Empty string sends no new input; holds expire. CODE: keep preserves or resumes the controller; none stops it.
 s.find((r,g,b),tol=30) gives largest blobs first. x,y center and w,h use 0..999, n pixels, fill 0..1, rgb mean, static unchanged for 5s. s.moving() finds changes. s.nearest(blobs,x,y) may return None. s.dist(a,b) accepts points or blobs. s.lead(blob,0.2) predicts xy. s.me() is reliable only with a confirmed player track.
 Both Python and control have np (NumPy array math), s.img (read-only reduced RGB int16 [height,width,3]), s.prev_img (alias s.prev), s.dt (actual game seconds between frames; None image and 0 across scene cuts). Match objects across frames. Check both velocity components (new_xy-old_xy)/s.dt against observations before predicting. s.blobs(mask) gives components in action coordinates 0..999, unlike array indices [row,col].
@@ -940,8 +934,8 @@ SCORE: visible score or ?
 LEARNED: verified rules, what actually happened and what to correct
 PLAN: next tactic and predicted observable effect for a trial
 MODE: turns or live
-Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give an actionable PLAN."""
-OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live and PLAN. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
+Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give PLAN or a one-shot ACT."""
+OPENING_MODE_PROMPT = """Choose from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live. PLAN guides ongoing play. ACT runs once, e.g. click X Y; wait MS; click U V. Observe before choosing dependent steps. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2 or tap KEY) or use the offered board tools. Use one safe probe if unclear."""
 TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
 TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
 grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. Pairs and drag tuples inside the grid are cells. Otherwise the whole tuple is screen xy. Use "click X Y" or "drag X Y X2 Y2" for unambiguous screen actions. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).

@@ -52,6 +52,54 @@ class RecorderTests(unittest.TestCase):
             self.assertIn(f'run_frame={frame} ',g._log_text(1,receipts=True))
             self.assertEqual(e['start'],204)
 
+    def test_live_sequence_runs_once_between_inputs(self):
+        for accepted in (False, True):
+            game = agent.QwenAgent()
+            game.convo.guide = 'live'
+            game.plan_t = game.last_elapsed = 1.
+            game.convo.lifetime = 90
+            game.convo.deadline = None
+            obs = SimpleNamespace(info={}, image=snapshot(), frame=20, elapsed_s=1., last_action={})
+            game._observe_frame(obs,{},1.,{},False)
+            result = Future()
+            result.set_result('PLAN: click exactly once\nMODE: live\nACT: click 123 345; wait 200; click 456 789\nCODE: none')
+            game.pending_plan = result,game.game_epoch
+            game.coach_reply_can_act = True
+            with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='tap a') as actor, patch.object(agent.BACKGROUND_COACH,'available',return_value=True), patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as coach:
+                for frame,remaining,expected in [(24,.1,'skip'),(28,0,'sequence'),(32,.2 if accepted else 0,'skip' if accepted else 'press_key'),(36,0,'press_key')]:
+                    obs.frame,obs.elapsed_s,obs.program_left_s = frame,frame/20,remaining
+                    obs.last_action = dict(ok=accepted if frame==32 else True,frame=frame,run_frame=frame,tool='sequence' if frame==32 else 'skip')
+                    self.assertEqual(game._step(obs,[])[0].tool, expected)
+                    self.assertFalse(game.turn_hold)
+                    if not accepted and frame == 32: break
+                actor.assert_called_once()
+                self.assertNotIn('click exactly once',game.notes)
+                self.assertFalse(game.play.plan)
+                self.assertIn('click exactly once',game.journal[-1][1]['PLAN'])
+                coach.assert_called_once()
+                self.assertIn('macro click 123 345',game._log_text(4,True))
+                self.assertIn('macro click 123 345',coach.call_args.args[0][2])
+                if accepted:
+                    self.assertAlmostEqual(game.convo.snapshot_dt,.4)
+
+    def test_live_macro_respects_scene_and_controller(self):
+        game = agent.QwenAgent()
+        game.convo.guide = 'live'
+        game.last_elapsed = 1.
+        game._install_controller("def control(s): return 'tap a'")
+        game._read_advice('MODE: live\nACT: tap x\nCODE: keep',1.)
+        self.assertTrue(game.ctl.on)
+        self.assertFalse(game.turn_ops)
+        result = Future()
+        result.set_result('MODE: live\nACT: tap x\nCODE: none')
+        game.pending_plan = result,game.game_epoch
+        game.plan_t = 1.
+        game.coach_reply_can_act = False
+        game._consume_plan(2.,True)
+        self.assertIsNone(game.pending_plan)
+        self.assertTrue(game.ctl.on)
+        self.assertFalse(game.turn_ops)
+
     def test_screen_plan_without_board(self):
         game = agent.QwenAgent()
         c = game.convo
@@ -218,25 +266,15 @@ print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
                 r,c = state.xy_to_rc(x,y)
                 self.assertTrue((state.region(x,y,x,y)[0,0] == state.img[r,c]).all())
 
-    def test_building_during_waves_leaves_input_with_actor(self):
+    def test_description_does_not_disable_actions(self):
         game = agent.QwenAgent()
-        info = dict(description='Build towers to repel waves of enemies.', controls='Click to start.')
-        obs = SimpleNamespace(info=info, image=snapshot(), elapsed_s=.2, frame=4, last_action={})
-        with patch.object(agent.MANAGER, 'ready', return_value=True), \
-             patch.object(agent.MANAGER, 'generate', return_value='click 400 500') as actor, \
-             patch.object(agent, '_board') as board:
+        obs = SimpleNamespace(info=dict(description='Build towers to repel waves of enemies.'), image=snapshot(), elapsed_s=.2, frame=4, last_action={})
+        with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='click 400 500'), patch.object(agent.BACKGROUND_COACH,'available',return_value=False):
             game._step(obs, [])
-            actor.assert_called_once()
-            text = game._plan_request(info, .2, False)[2]
-            board.assert_not_called()
-        self.assertEqual(game.convo.guide, 'live')
-        self.assertIn(agent.ACTOR_GUIDE, text)
-        self.assertNotIn('install(control)', text)
-        game._read_advice('MODE: turns\nACT: click 1 2\nPLAN: Test a button', 1.)
-        self.assertEqual(game.play.plan, 'Test a button')
-        self.assertFalse(game.turn_hold)
-        self.assertIsNone(game.turn_ops)
-        self.assertIn(agent.ACTOR_GUIDE, agent._compute(game.convo, "TOOL: python\ndef control(s): return ''\ninstall(control)"))
+        game.convo.guide = 'live'
+        game._read_advice('MODE: turns\nACT: click 1 2', 1.)
+        self.assertTrue(game.turn_hold)
+        self.assertTrue(game.turn_ops)
 
     def test_opening_navigation_settles_before_planning(self):
         game = agent.QwenAgent()

@@ -15,7 +15,7 @@ from collections import deque
 from gga.protocol import Action
 from pathlib import Path
 from player.actions import (
-    COMMIT_MAX_S, apply_receipt, Compiler, ToolTable, _command_line, _refusal, _target_vacated, _turn_batch,
+    COMMIT_MAX_S, apply_receipt, Compiler, ToolTable, _refusal, _target_vacated, _turn_batch,
     fmt_program, norm_key, parse_program,
 )
 from player.history import (
@@ -27,7 +27,7 @@ from player.live import (
     ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block,
 )
 from player.model import (
-    ACTOR_GUIDE, BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
+    BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
     FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, TRIAL_GUIDE, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _PolicyEnd, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
@@ -234,9 +234,6 @@ class QwenAgent:
             self.opening_drag = skip[1].lower() if skip else None
             self.discrete = bool(skip or re.search(
                 r'\b(?:turn[- ]based|move limit|(?:moves?|steps?) per (?:turn|press)|slide (?:\w+ )?tiles?)\b', rules, re.I))
-            self.convo.actor_only = not self.discrete and bool(
-                re.search(r'\b(?:tower defen[sc]e|waves?|hold off\b[^.]*\battacks?)\b', rules, re.I)
-                and re.search(r'\b(?:build|place|upgrade)\b[^.]*\b(?:towers?|turrets?|defenses?)\b', rules, re.I))
         self.last_elapsed = el
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
@@ -250,6 +247,12 @@ class QwenAgent:
             if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
                 return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
             return Action('skip'), 0.0
+        running = getattr(obs, 'program_left_s', 0) and not (boundary or refused or receipt.get('dropped'))
+        if self.plan_t is not None and self.run_entry and self.run_entry['source'] == 'macro' and self.run_entry['t'] >= self.plan_t:
+            if running or (started and started.get('ack') == 'accepted' and not boundary):
+                self.mode = 'commit'
+                return Action('skip'), 0.0
+            self._request_coach(info, el, refused, frame)
         if not MANAGER.ready():
             self.mode = 'no-model'
             ops = parse_program(UNSTICK[self.unstick_i % len(UNSTICK)])
@@ -265,7 +268,14 @@ class QwenAgent:
                      or (delta > BIG_CHANGE and since >= T('PLAN_MIN_GAP_S'))
                      or (self._looping() and since >= T('PLAN_MIN_GAP_S')))
 
-        self._consume_plan(el)
+        if self._consume_plan(el, running) is False:
+            self.mode = 'commit'
+            return Action('skip'), 0.0
+        if self.turn_ops and not self.turn_hold:
+            ops, self.turn_ops = self.turn_ops, None
+            self.mode = 'macro'
+            self.turn_before = self.frames[-1]
+            return self._send(ops, W, H, el, skey), 0.0
         if self.search_plan is not None:
             fast = self.search_plan.start is not None and self.search_plan.policy and self.search_plan.entry
             if fast and (self.search_plan.entry['change'] is None or
@@ -292,7 +302,7 @@ class QwenAgent:
             if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
                 need_plan = True
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
-            if not self.convo.actor_only and (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
+            if (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
                 self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
             if self.plan_grid and self.discrete:
                 self.turn_hold, self.turn_t = True, el
@@ -465,7 +475,7 @@ class QwenAgent:
 
         return ran, started
 
-    def _consume_plan(self, el):
+    def _consume_plan(self, el, running=False):
         if not self.pending_plan or not self.pending_plan[0].done():
             return
         fut, fut_epoch = self.pending_plan
@@ -474,6 +484,10 @@ class QwenAgent:
         except Exception as e:
             print('coach error:', repr(e)[:200])
             advice = ''
+        if running and fut_epoch == self.game_epoch and self.coach_reply_can_act and isinstance(advice, str):
+            fields = advice_fields(advice)
+            if fields.get('MODE','').lower() == 'live' and fields.get('ACT','none').lower() not in ('none','-',''):
+                return False
         if (getattr(self, 'macro_wait', False) and self.coach_reply_can_act and isinstance(advice, str)
                 and re.search(r'(?im)^[ \t]*(?:def\s+control\s*\(|[*# ]*CODE[* ]*:\s*rollback\b)', advice)):
             return
@@ -604,7 +618,7 @@ class QwenAgent:
                     self.last_prog_s = 0.
                     self.last_action = self.unsent
                     return Action('skip')
-        comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn else self.box)
+        comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn or self.mode == 'macro' else self.box)
         if turn:
             self.turn_window = None
             for op in ops:
@@ -832,7 +846,8 @@ class QwenAgent:
                 rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
                             f"run_frame={e.get('run_frame')} observed change={ch}")
                 continue
-            rows.append(f"  t={e['t']:.0f}s: {e['cmd'][:90]} -> screen change while it ran: {ch}")
+            source = f"Coach once ({e.get('ack','pending')}): " if e.get('source') == 'macro' else ''
+            rows.append(f"  t={e['t']:.0f}s: {source}{e['cmd'][:90]} -> screen change while it ran: {ch}")
             if not receipts and e.get('unsent'):
                 rows[-1] += '; not sent: ' + e['unsent'][:90]
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
@@ -888,7 +903,10 @@ class QwenAgent:
 
     def _plan_request(self, info, el, refused, frame=None):
         started = time.monotonic()
-        imgs = self._plan_images(el, frame)
+        e = self.run_entry
+        macro = e and e['source']=='macro' and self.plan_t is not None and e['t']>=self.plan_t
+        before = self.turn_before if self.turn_hold or macro else None
+        imgs = self._plan_images(el, frame, before)
         now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
@@ -899,7 +917,7 @@ class QwenAgent:
             text.append(self._journal_text(el))
         elif self.notes:
             text.append('Your previous notes:\n' + self.notes)
-        if not self.convo.turns and not self.convo.actor_only:
+        if not self.convo.turns:
             text.append(OPENING_MODE_PROMPT)
         text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
         if self.ignored:
@@ -950,13 +968,13 @@ class QwenAgent:
                 text.append('Failed controller at this stop (not the current status above):\n' + failed_src)
         bb, self.big_before = self.big_before, None
         since = self.plan_t if self.plan_t is not None else -1
-        action = self.turn_before[0] if self.turn_hold and self.turn_before else None
+        action = before[0] if before else None
         review = self.play.followup()
         if review:
             text.append(review)
         event = self.play.take_event(max(since, action) if action is not None else since, action)
         trials = []
-        if not turns and not (self.ctl and self.ctl.on):
+        if not macro and not turns and not (self.ctl and self.ctl.on):
             frames = dict(self.frames)
             trials = self.play.trials(self.log, frames, max(since, bb[2] if bb else -1), self.fbox)
         if trials:
@@ -1067,7 +1085,7 @@ class QwenAgent:
         track = 'board' if c.coding else 'manual' if turns else 'live'
         had_trial = c.trial
         c.trial = bool(trials and not c.turns)
-        guide = ACTOR_GUIDE if c.actor_only else TRIAL_GUIDE if c.trial else _mode_guide(track)
+        guide = TRIAL_GUIDE if c.trial else _mode_guide(track)
         if turns and c.helpers:
             text += '\nReusable: ' + _signatures(c.helpers)
         c.recovery_head = self._brief(info)+'\n'+guide+'\n'
@@ -1158,7 +1176,8 @@ class QwenAgent:
                 ops[0]['hypothesis'] = fields['PLAN'][:160]
             self.turn_t = self.last_elapsed
         else:
-            self.turn_hold, self.turn_ops, self.turn_until = False, None, None
+            live = mode.lower() == 'live' and not busy
+            self.turn_hold, self.turn_ops, self.turn_until = False, (ops or None) if live else None, None
             self.turn_before = self.turn_window = None
 
     def _convo_trim(self, info, el, imgs, text):
@@ -1462,9 +1481,7 @@ class QwenAgent:
         if not allow_actions:
             return
         if isinstance(out,_Install):
-            if self.convo.actor_only:
-                self._missed(ACTOR_GUIDE)
-            elif self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
+            if self.turn_hold or self.convo.guide!='live' or self.search_plan is not None:
                 self._missed('Controller not installed: no longer live.')
             else:
                 installed = self._install_controller(out)
@@ -1505,14 +1522,6 @@ class QwenAgent:
         if kept:
             self.journal.append((el, kept))
             del self.journal[:-JOURNAL_N]
-        if notes:
-            self.notes = '\n'.join(f'{k}: {notes[k]}' for k in notes)
-            self.note_view = self.turn_reference if 'SCREEN' in notes else None
-            self.play.publish(notes.get('PLAN', ''), self.last_elapsed)
-        if self.convo.actor_only:
-            if fields.get('ACT', 'none').lower() != 'none' or fields.get('CODE', 'none').lower() != 'none':
-                self._missed('No direct action sent. '+ACTOR_GUIDE)
-            return
         if 'CODE' in fields:
             out = 'CODE: ' + fields['CODE']
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)
@@ -1521,6 +1530,13 @@ class QwenAgent:
             self._ctl_advice(out)
         entering = not self.turn_hold and not self.turn_moves and self.actor_advanced
         self._turn_advice(fields)
+        once = self.turn_ops and not self.turn_hold
+        if once:
+            notes.pop('PLAN',None)
+        if notes or once:
+            self.notes = '\n'.join(f'{k}: {notes[k]}' for k in notes)
+            self.note_view = self.turn_reference if 'SCREEN' in notes else None
+            self.play.publish(notes.get('PLAN', ''), self.last_elapsed)
         if (entering and self.turn_hold and self.turn_ops and self.turn_reference and self.frames
                 and self.turn_ops[0]['op'] in ('click', 'clicks', 'drag')
                 and self._stale_target(self.turn_ops[0]['xy'])):
@@ -1532,8 +1548,7 @@ class QwenAgent:
         act = fields.get('ACT','')
         if act and act.lower()!='none' and not self.turn_ops:
             why = ('controller active' if self.ctl and self.ctl.on else
-                   'live player owns input' if fields.get('MODE','').lower()=='live' else
-                   'invalid or unsupported turn command')
+                   'invalid or unsupported command')
             self._missed(f'Unsent ACT ({why}): {act[:220]!r}')
 
     def _live_change(self, previous, small, delta, el, refused):
@@ -1771,11 +1786,10 @@ class QwenAgent:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
 
-    def _plan_images(self, el, frame=None):
+    def _plan_images(self, el, frame=None, before=None):
         frames = list(self.frames)
         now = frames[-1]
         chosen = []
-        before = self.turn_before if self.turn_hold else None
         for age in ((8.0,) if before else (8.0, 3.0)):
             older = [f for f in frames[:-1] if f[0] <= el - age + 0.6]
             if older and all(older[-1][0] != c[0] for c in chosen):
@@ -1787,7 +1801,7 @@ class QwenAgent:
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
         earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
-        if self.convo.actor_only or self.ctl and self.ctl.on:
+        if self.ctl and self.ctl.on:
             self.plan_grid = self.board_cache = None
         else:
             self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
