@@ -175,6 +175,9 @@ repeat(choose)""")
             self.assertLessEqual(max(abs(a-b) for a,b in zip(start,box)),4)
             self.assertEqual(s.xy_to_rc(*start,image=image,box=box),(0,0))
             mask = s.region(*box,image=image)[:,:,0]>100
+            selected = s.box_mask(box,image=image)
+            self.assertEqual(int(selected.sum()),mask.size)
+            self.assertEqual(int((selected & (image[:,:,0]>100)).sum()),int(mask.sum()))
             item, = s.blobs(mask,box=box)
             whole, = s.blobs(image[:,:,0]>100,box=box)
             self.assertEqual((item.x,item.y),(whole.x,whole.y))
@@ -190,6 +193,7 @@ box=(540,510,850,710)
 mask=s.region(*box,image=s.raw)[:,:,0]>100
 show(mask,box=box)
 show(mask)
+assert s.box_mask(box,image=s.raw).sum()==mask.size
 b,=s.blobs(mask,box=box)
 print(s.rgb(b.x,b.y),len(s.find((255,0,0),box=box)))""")
         self.assertIn('(255, 0, 0) 1',out)

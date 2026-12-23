@@ -305,6 +305,12 @@ class CtlState:
         image = self.img if image is None else image
         return image[self._area((x0,y0,x1,y1),image)]
 
+    def box_mask(self, box, image=None):
+        plane = self.img if image is None else image
+        mask = _np.zeros(plane.shape[:2],dtype=bool)
+        mask[self._area(box,plane)] = True
+        return mask
+
     def _mask(self, mask, box, image=None):
         mask = _np.asarray(mask, dtype=bool)
         for plane in ((image,) if image is not None else (self.img, None)):
@@ -315,10 +321,12 @@ class CtlState:
                 if mask.shape == shape:
                     return plane, mask
             else:
+                if mask.shape == shape:
+                    return plane,mask & self.box_mask(box,plane)
                 area = self._area(box,plane)
-                if mask.shape == shape or mask.shape == plane[area].shape[:2]:
+                if mask.shape == plane[area].shape[:2]:
                     full = _np.zeros(shape,dtype=bool)
-                    full[area] = mask[area] if mask.shape == shape else mask
+                    full[area] = mask
                     return plane, full
         raise ValueError('Match the full image or pass the same box used for s.region')
 
