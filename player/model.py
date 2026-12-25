@@ -460,7 +460,7 @@ class CoachConvo:
         self.messages, self.turns, self.trims, self.tokens = [], 0, 0, 0
         self.pair_tokens = []
         self.guide = None
-        self.live_tokens = 12288
+        self.live_tokens = 6144
         self.trial = False
         self.programming = False
         self.repeat_allowed = False
@@ -686,7 +686,7 @@ class FlashNextBackend:
                 'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'separate_reasoning': False,
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
-        live_cap = convo.live_tokens if convo.guide == 'live' else 0
+        live_cap = (min(convo.live_tokens, 4096) if convo.turns >= 2 else convo.live_tokens) if convo.guide == 'live' else 0
         deadline = convo.deadline or time.monotonic() + (LIVE_LIFETIME if live_cap else COACH_STALE_S)
         def allowance(cap):
             return min(cap, convo.token_budget(deadline - time.monotonic()))

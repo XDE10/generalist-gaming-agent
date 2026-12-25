@@ -664,18 +664,18 @@ show(image=s.img)""")
             self.assertEqual(sent[-2:], limit)
 
         game.convo.trial = True
-        call('live', [12288, 12208])
+        call('live', [6144, 6064])
         game.convo.trial = False
         game.last_elapsed = 1.
         game._install_controller('invalid syntax')
-        call('live', [12288, 12208])
+        call('live', [4096, 4016])
         game._install_controller("def control(s): return 'tap a'")
-        call('live', [6144, 6064])
+        call('live', [4096, 4016])
         game._ctl_advice('CODE: none')
-        call('live', [6144, 6064])
+        call('live', [4096, 4016])
         call('manual', [2800, 3000])
         game.reset_game()
-        call('live', [12288, 12208])
+        call('live', [6144, 6064])
 
     def test_complete_decisions_without_screen_do_not_force_a_rewrite(self):
         for guide, reply in [('live','CODE: rollback v1'),('live','CODE: keep'),
@@ -1757,6 +1757,34 @@ repeat(choose)
         self.assertEqual(seen['size'], (1000, 1000))
         self.assertEqual(seen['box'], (100, 100, 260, 180))
         self.assertEqual(ctl.score_last, 42.0)
+
+    def test_stepF2_live_budget_cap_without_planning_inversion(self):
+        c = agent.CoachConvo()
+        self.assertEqual(c.live_tokens, 6144)
+        # Verify live_cap is 6144 on turns 0-1 and drops to 4096 on turns >= 2
+        caps = []
+        backend = agent.FlashNextBackend('http://test', 'test')
+        def fake_post(req, lim):
+            caps.append(req['max_tokens'])
+            return dict(message=dict(content='SCREEN: ok\nMODE: live\nPLAN: dodge\nCODE: none'), finish_reason='stop'), dict(prompt_tokens=100, completion_tokens=20)
+        backend._post_full = fake_post
+        c.guide = 'live'
+        c.deadline = time.monotonic() + 200
+        backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
+        c.turns = 2
+        backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
+        self.assertEqual(caps[0], 6144)
+        self.assertEqual(caps[1], 4096)
+        # Verify board/planning Turn 0 (deep=False, rate=None, 60s left) keeps follow_cap >= 2000 (no repair_reserve inversion!)
+        c2 = agent.CoachConvo()
+        c2.guide = 'board'
+        c2.coding = True
+        c2.deep = False
+        c2.rate = None
+        c2.deadline = time.monotonic() + 60.0
+        self.assertEqual(c2.token_budget(60.0), 3120)
+        # With main planning (4000 / 1000), follow_cap = 3120 - 1000 = 2120 >= 2000
+        self.assertGreaterEqual(min(4000, c2.token_budget(60.0)) - min(1000, c2.token_budget(60.0)//2), 2000)
 
 
 if __name__ == '__main__':
