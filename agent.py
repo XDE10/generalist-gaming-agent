@@ -163,6 +163,8 @@ class QwenAgent:
         self.discrete = False
         self.unsent = self.turn_reference = None
         self.score_box = None
+        self.score_box_full = None
+        self._score_box_src = None
         self._score_future = None
         self.program_wait = False
         self.convo = CoachConvo(ctl_trial)
@@ -1338,7 +1340,8 @@ class QwenAgent:
         result = plan.pending.result()
         rstate = getattr(plan, '_repeat_state', None)
         if getattr(rstate, 'score_box', None):
-            self.convo.score_box = self.score_box = tuple(rstate.score_box)
+            self._set_score_box(rstate.score_box, getattr(rstate, 'score_box_fbox', self.fbox),
+                                getattr(rstate, 'score_box_size', None))
         if isinstance(result, _PolicyEnd):
             self.convo.scratch = result.scratch
             if result.scratch != '{}':
@@ -1587,7 +1590,9 @@ class QwenAgent:
                 x0, y0, x1, y1 = nums
                 box = (max(0,min(999,min(x0,x1))), max(0,min(999,min(y0,y1))),
                        max(0,min(999,max(x0,x1))), max(0,min(999,max(y0,y1))))
-                self.score_box = self.convo.score_box = box
+                ref_jpeg, ref_fbox = self.turn_reference if self.turn_reference else (None, self.fbox)
+                ref_size = Image.open(io.BytesIO(ref_jpeg)).size if ref_jpeg else None
+                self._set_score_box(box, ref_fbox, ref_size)
         notes = {k: fields[k] for k in ('SCREEN', 'LEARNED', 'PLAN') if fields.get(k)}
         kept = {k: fields[k][:JOURNAL_FIELD_MAX] for k in ('SCREEN', 'LEARNED', 'PLAN', 'MODE', 'ACT')
                 if fields.get(k)}
@@ -1725,9 +1730,37 @@ class QwenAgent:
         self.ctl_handoff = (el, c.n, why, c.src if why.startswith('error:') else '', stopped_view)
         return None
 
+    def _set_score_box(self, box, fbox=None, size=None):
+        box = tuple(box)
+        if size is None and self.frames:
+            size = Image.open(io.BytesIO(self.frames[-1][1])).size
+        self.score_box = self.convo.score_box = box
+        self.convo.score_box_fbox = fbox
+        self.convo.score_box_size = size
+        if fbox and size:
+            fw, fh = size
+            fx0, fy0, fx1, fy1 = fbox
+            vw, vh = max(1, fx1 - fx0), max(1, fy1 - fy0)
+            px0 = fx0 + box[0] * max(0, vw - 1) / 999
+            px1 = fx0 + box[2] * max(0, vw - 1) / 999
+            py0 = fy0 + box[1] * max(0, vh - 1) / 999
+            py1 = fy0 + box[3] * max(0, vh - 1) / 999
+            self.score_box_full = (
+                max(0, min(999, round(px0 * 999 / max(1, fw - 1)))),
+                max(0, min(999, round(py0 * 999 / max(1, fh - 1)))),
+                max(0, min(999, round(px1 * 999 / max(1, fw - 1)))),
+                max(0, min(999, round(py1 * 999 / max(1, fh - 1)))),
+            )
+        else:
+            self.score_box_full = None if fbox else box
+        self._score_box_src = (box, fbox, size)
+
     def _sample_score(self, frame=None, jpeg=None, ctl=None, force=False):
         if getattr(self.convo, 'score_box', None):
-            self.score_box = tuple(self.convo.score_box)
+            src = (tuple(self.convo.score_box), getattr(self.convo, 'score_box_fbox', None),
+                   getattr(self.convo, 'score_box_size', None))
+            if src != self._score_box_src:
+                self._set_score_box(*src)
         target = ctl or self.ctl
         if not self.score_box or target is None or not MANAGER.ready():
             return
@@ -1737,7 +1770,10 @@ class QwenAgent:
             if not self.frames:
                 return
             jpeg = self.frames[-1][1]
-        box, fbox = self.score_box, self.fbox
+        if self.score_box_full is not None:
+            box, fbox = self.score_box_full, None
+        else:
+            box, fbox = self.score_box, self.fbox
         cache, lock = self.convo.look_cache, self.convo.look_lock
         def _run():
             try:

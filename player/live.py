@@ -274,7 +274,7 @@ class Controller:
         if not text or text in ('?', 'blank'):
             return
         cleaned = _re.sub(r'\b\d{1,2}:\d{2}(?::\d{2})?\b', ' ', str(text))
-        m = _re.search(r'-?\d+(?:,\d{3})*(?:\.\d+)?', cleaned)
+        m = _re.search(r'(?:(?<![A-Za-z0-9/._-])-)?\d+(?:,\d{3})*(?:\.\d+)?', cleaned)
         if not m:
             return
         try:

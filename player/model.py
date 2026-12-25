@@ -389,6 +389,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                             cache.pop(next(iter(cache)))
             if meta.get('score_box'):
                 convo.score_box = tuple(meta['score_box'])
+                convo.score_box_fbox = box
+                convo.score_box_size = Image.open(io.BytesIO(now)).size if now else None
         if settled is None:
             for label, bounds in crops:
                 if len(convo.crops) >= 3:
@@ -479,6 +481,8 @@ class CoachConvo:
         self.look_url = None
         self.look_model = None
         self.score_box = None
+        self.score_box_fbox = None
+        self.score_box_size = None
 
     @property
     def board_actions(self):
@@ -898,7 +902,7 @@ class FlashNextBackend:
                 generated += int(u.get('completion_tokens') or 0)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
-                follow = {k:v for k,v in request['messages'][-1].items() if k!='_crops'}
+                follow = dict(request['messages'][-1])
                 convo.add(user, out, thought, size)
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)

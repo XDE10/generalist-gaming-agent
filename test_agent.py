@@ -1119,7 +1119,8 @@ print('verified')""")
         self.assertEqual(msgs[-3]['tool_calls'][0]['id'], msgs[-2]['tool_call_id'])
         self.assertEqual(msgs[-1]['content'][-1]['type'], 'image_url')
         self.assertEqual(len(msgs[-1]['content']),4)
-        self.assertNotIn('image_url', str(agent._tool_messages(c.messages)))
+        # Step H0: _crops are preserved in convo.messages to maintain byte-for-byte SGLang RadixAttention KV prefix caching
+        self.assertIn('image_url', str(agent._tool_messages(c.messages)))
 
     def test_final_tool_result_prefills_only_the_wire(self):
         backend = agent.FlashNextBackend('http://test', 'test')
@@ -1687,6 +1688,75 @@ repeat(choose)
         plan = backend2._converse(c_live, 'sys', [], 'obs', 'SCREEN:', 512)
         self.assertIsInstance(plan, agent._GridPlan)
         self.assertEqual(plan.steps[0][0], {'op': 'drag', 'xy': (500, 600), 'xy2': (300, 400)})
+
+    def test_stepH0_crops_kv_prefix_record_score_and_score_box_anchor(self):
+        # 1. _crops preserved in convo.messages so SGLang KV prefix is byte-for-byte identical on Turn N+1!
+        im = Image.new('RGB', (160, 100), (20, 120, 220))
+        buf = BytesIO()
+        im.save(buf, format='JPEG')
+        jpg = buf.getvalue()
+        c = agent.CoachConvo()
+        c.guide = 'live'
+        c.snapshot = (jpg, None, None, None)
+        sent_prefixes = []
+        backend = agent.FlashNextBackend('http://test', 'test')
+        calls = [0]
+        def fake_post(req, lim):
+            calls[0] += 1
+            sent_prefixes.append(json.dumps(agent._tool_messages(req['messages']), sort_keys=True))
+            if calls[0] == 1:
+                return dict(message=dict(content='', tool_calls=[dict(id='c1', type='function',
+                    function=dict(name='python', arguments=json.dumps(dict(code="show((0,0,500,500), 'hud')"))))]),
+                    finish_reason='tool_calls'), dict(prompt_tokens=200, completion_tokens=30)
+            return dict(message=dict(content='SCREEN: ok\nMODE: live\nPLAN: dodge\nCODE: none'),
+                        finish_reason='stop'), dict(prompt_tokens=450, completion_tokens=25)
+        backend._post_full = fake_post
+        backend._converse(c, 'sys', [], 'obs1', 'SCREEN:', 512)
+        self.assertEqual(calls[0], 2)
+        # Re-serialize full saved history + new Turn 2 user message: prefix MUST equal Turn 1's follow request prefix!
+        turn1_follow_msgs = agent._tool_messages(json.loads(sent_prefixes[1]))
+        turn2_msgs = agent._tool_messages([{'role': 'system', 'content': 'sys'}] + c.messages + [{'role': 'user', 'content': 'obs2'}])
+        self.assertEqual(json.dumps(turn2_msgs[:len(turn1_follow_msgs)], sort_keys=True),
+                         json.dumps(turn1_follow_msgs, sort_keys=True))
+
+        # 2. Controller.record_score does not parse label hyphens as negative signs, preserves true negatives
+        for raw, expected in [('Wave-3', 3.0), ('Lv-2', 2.0), ('Score-150', 150.0), ('--500', 500.0),
+                              ('Lv.-3', 3.0), ('wave_-3', 3.0), ('Score: -15', -15.0), ('-5', -5.0),
+                              ('Score150', 150.0), ('01:23 450', 450.0)]:
+            ctl = agent.Controller(lambda s: '', 'def control(s): return ""', 0.0)
+            ctl.record_score(raw)
+            self.assertEqual(ctl.score_last, expected, f'failed for {raw!r}')
+
+        # 3. score_box anchored to full frame survives fbox expansion / full=True reset without drifting
+        full_im = Image.new('RGB', (1000, 1000), (0, 0, 0))
+        # Paint distinct bright HUD inside letterbox (100,100,900,900) at local (0..200, 0..100) => full (100..260, 100..180)
+        for y in range(100, 181):
+            for x in range(100, 261):
+                full_im.putpixel((x, y), (250, 200, 50))
+        fbuf = BytesIO()
+        full_im.save(fbuf, format='PNG')
+        fbytes = fbuf.getvalue()
+        g = agent.QwenAgent()
+        g.fbox = (100, 100, 900, 900)
+        g.turn_reference = (fbytes, g.fbox)
+        g.frames.append((1.0, fbytes))
+        g._read_advice("SCREEN: game\nSCORE_BOX: 0 0 200 100\nMODE: live\nPLAN: play", 1.0)
+        self.assertEqual(g.score_box_full, (100, 100, 260, 180))
+        # Now fbox resets to None (full=True); _sample_score MUST still pass full-frame box (100,100,260,180) on full image!
+        g.full, g.fbox = True, None
+        seen = {}
+        ctl = agent.Controller(lambda s: '', 'def control(s): return ""', 0.0)
+        g.ctl = ctl
+        def fake_look(im_arg, box_arg, q, **kw):
+            seen['size'] = im_arg.size
+            seen['box'] = box_arg
+            return 'Wave-42'
+        with patch.object(agent.MANAGER, 'ready', return_value=True), patch.object(agent.MANAGER, 'look', side_effect=fake_look):
+            g._sample_score(frame=full_im, ctl=ctl, force=True)
+            g._score_future.result(timeout=5)
+        self.assertEqual(seen['size'], (1000, 1000))
+        self.assertEqual(seen['box'], (100, 100, 260, 180))
+        self.assertEqual(ctl.score_last, 42.0)
 
 
 if __name__ == '__main__':
