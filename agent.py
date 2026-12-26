@@ -308,12 +308,17 @@ class QwenAgent:
         elif (self.pending_plan is None and not self.turn_hold and not (self.ctl and self.ctl.on) and self.play.plan
               and self.plan_t is not None and self.play.issued > self.plan_t and not boundary):
             need_plan = el - self.play.issued >= T('PLAN_MIN_GAP_S')
+        actor_pad = 0.
+        if (self.run_entry and self.run_entry['source'] == 'Actor' and self.run_entry.get('ack') == 'accepted'
+                and not boundary and not refused and not receipt.get('notice') and not receipt.get('dropped')):
+            grid = info.get('grid_frames', 4)
+            last = max((p['start_frame'] - obs.frame for p in getattr(obs, 'program', None) or ()
+                        if p['keys'] or p['buttons']), default=0)
+            if last >= grid:
+                actor_pad = (last // grid * grid + 1) / info.get('fps', 20)
         res = None
         if self.ctl is not None and self.ctl.on:
-            if (self.run_entry and self.run_entry['source'] == 'Actor' and self.run_entry.get('ack') == 'accepted'
-                    and not boundary and not refused and not receipt.get('notice') and not receipt.get('dropped')
-                    and any((p['keys'] or p['buttons']) and p['start_frame'] >= obs.frame + info.get('grid_frames', 4)
-                            for p in getattr(obs, 'program', None) or ())):
+            if actor_pad:
                 self.mode = 'commit'
                 return Action('skip'), 0.0
             calls = self.ctl.n
@@ -343,12 +348,13 @@ class QwenAgent:
             self.mode = 'coach-wait'
             return Action('skip'), 0.0
 
-        if (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
+        if actor_pad > max(self.lat_est, T('ACT_SECONDS')) or (self.run_entry is not None and el + self.lat_est < self.commit_until - 0.05
                 and delta <= BIG_CHANGE and not refused):
             self.mode = 'commit'
             return Action('skip'), 0.0
 
-        return self._actor_step(obs, info, frame, el, refused, W, H, skey)
+        action, pad = self._actor_step(obs, info, frame, el, refused, W, H, skey)
+        return action, max(pad, actor_pad) if action.tool != 'skip' else pad
 
     def _observe_frame(self, obs, info, el, receipt, refused):
         live = self.ctl and self.ctl.on

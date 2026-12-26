@@ -82,6 +82,32 @@ class RecorderTests(unittest.TestCase):
         self.assertTrue(data['log'])
         self.assertEqual(data['log'],ctl.mem['log'][-len(data['log']):])
 
+    def test_actor_respects_future_inputs_but_can_redirect_a_single_hold(self):
+        game = agent.QwenAgent()
+        game.plan_t = 88.4
+        game.run_entry = dict(source='Actor',ack='accepted')
+        game.lat_est, game.commit_until = .8, 90.
+        frame = Image.new('RGB',(128,80))
+        game.prev_small = agent._small(frame)
+        obs = SimpleNamespace(frame=1784,elapsed_s=89.2,info={'grid_frames':4},last_action={},program_left_s=1.05)
+        release = dict(keys=[],buttons=[],start_frame=1804)
+        with (patch.object(game,'_observe_frame',return_value=(frame,0.,0.,False,game.run_entry,None)),
+              patch.object(game,'_actor_step',return_value=(agent.Action('click'),.25)) as actor):
+            for keys, buttons in (([],['left']),(['a'],[])):
+                obs.program = [dict(keys=keys,buttons=buttons,start_frame=1803), release]
+                self.assertEqual(game._step(obs,[])[0].tool,'skip')
+                actor.assert_not_called()
+                for offset, delay in ((0,.25),(4,.25),(7,.25),(8,.45),(11,.45),(12,.65)):
+                    obs.program[0]['start_frame'] = obs.frame + offset
+                    action, pad = game._step(obs,[])
+                    self.assertEqual((action.tool,pad),('click',delay))
+                actor.reset_mock()
+            obs.program = [release]
+            self.assertEqual(game._step(obs,[])[0].tool,'click')
+            obs.program = [dict(keys=[],buttons=['left'],start_frame=1803),release]
+            obs.last_action = dict(dropped=[dict(code='lost')])
+            self.assertEqual(game._step(obs,[])[0].tool,'click')
+
     def test_controller_macro_respects_the_last_scheduled_press(self):
         game = agent.QwenAgent()
         game.ctl = SimpleNamespace(on=True,owner=1)
@@ -356,7 +382,7 @@ repeat(choose)""")
 
     def test_coach_observation_owns_input_until_reply(self):
         g = agent.QwenAgent()
-        with patch.object(g, '_actor_step') as actor, patch.object(agent,'_board',return_value=(None,None)), \
+        with patch.object(g, '_actor_step',return_value=(agent.Action('skip'),0.)) as actor, patch.object(agent,'_board',return_value=(None,None)), \
              patch.object(agent.BACKGROUND_COACH,'available',return_value=True), \
              patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as start:
             for t in (.2, .4, .6, .8, 2.4, 10., 22.):
@@ -972,7 +998,7 @@ show(image=s.img)""")
         obs = SimpleNamespace(info={},image=first,frame=4,elapsed_s=.2,last_action={})
         with patch.object(agent.BACKGROUND_COACH,'available',return_value=True), \
              patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as coach, \
-             patch.object(game,'_actor_step') as actor:
+             patch.object(game,'_actor_step',return_value=(agent.Action('skip'),0.)) as actor:
             for f in (4,8,12,16,20):
                 obs.frame, obs.elapsed_s = f, f/20
                 if f==20:
@@ -2616,7 +2642,7 @@ show((200, 200, 500, 500), 'zoom')
         g.last_elapsed = g.plan_t = 10.
         g.turn_still = 3
         obs = SimpleNamespace(image=image,frame=220,elapsed_s=11.,info={},last_action={})
-        with patch.object(g,'_actor_step') as actor:
+        with patch.object(g,'_actor_step',return_value=(agent.Action('skip'),0.)) as actor:
             self.assertEqual(g._step(obs,[])[0].tool,'skip')
             actor.assert_not_called()
             g.play.publish('try the next input', 11.)
@@ -2657,7 +2683,7 @@ show((200, 200, 500, 500), 'zoom')
         g.coach_reply_can_act = True
         g.last_elapsed = g.plan_t = 24.4
         g.turn_still = 491
-        with patch.object(g,'_actor_step') as actor:
+        with patch.object(g,'_actor_step',return_value=(agent.Action('skip'),0.)) as actor:
             for t in (99.2,99.4,109.6):
                 obs = SimpleNamespace(image=image,frame=round(t*20),elapsed_s=t,info={},last_action={})
                 self.assertEqual(g._step(obs,[])[0].tool,'skip')
