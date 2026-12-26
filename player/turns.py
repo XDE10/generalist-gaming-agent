@@ -378,6 +378,13 @@ class TurnExperience:
         self.pending.append(entry)
         self.probes.append((entry,frame,grid,crop))
 
+    def between(self, since, crop):
+        moves = [(e['t'], frame) for e, frame, grid, box in self.probes
+                 if not grid and box == crop and e['t'] >= since and e['source'] == 'Python'
+                 and e.get('ack') == 'accepted' and not e.get('replaced') and e.get('accepted') is not False
+                 and any(not cmd.startswith('wait ') for cmd in e['cmd'].split('; '))]
+        return moves[-1] if len(moves) > 1 else None
+
     def feedback(self,frame,grid,crop):
         self.panel,lines = None,[]
         prev = frame.crop(crop) if grid and self.probes else None

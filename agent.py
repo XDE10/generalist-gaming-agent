@@ -669,9 +669,9 @@ class QwenAgent:
                 and (len(ops) == 1 or (len(ops) == 2 and ops[1]['op'] == 'wait' and action.tool == 'sequence'))
                 and action.tool in ('sequence', 'click', 'drag') and self.prev_small is not None):
             entry.update(board=self.prev_small, box=self.plan_box, tool=action.tool, target=ops[0]["xy"])
-        if not turn:
+        if not turn or (self.search_plan and self.search_plan.policy and not self.plan_grid):
             self.turn_experience.probes.clear()
-        if turn and self.frames:
+        elif self.frames:
             if self.search_plan is None and self.plan_grid and not self.turn_experience.pending:
                 self.ordinary_before = self.frames[-1][1], self.plan_grid, self.fbox
             if self.search_plan is None and len(ops)==1 and ops[0].get('hypothesis'):
@@ -891,7 +891,13 @@ class QwenAgent:
         e = self.run_entry
         macro = e and e['source']=='macro' and self.plan_t is not None and e['t']>=self.plan_t
         before = self.turn_before if self.turn_hold or macro else None
-        imgs = self._plan_images(el, frame, before)
+        since = self.plan_t if self.plan_t is not None else -1
+        action = before[0] if before else None
+        event = self.play.take_event(max(since, action) if action is not None else since, action)
+        middle = None
+        if self.program_wait and not (before or event or self.big_before or self.ctl_handoff):
+            middle = self.turn_experience.between(since, self.fbox)
+        imgs = self._plan_images(el, frame, before, middle)
         self.turn_before = None
         now = imgs[-1][1]
         self.plan_box = self.view_box
@@ -955,12 +961,9 @@ class QwenAgent:
             if failed_src:
                 text.append('Failed controller at this stop:\n' + failed_src)
         bb, self.big_before = self.big_before, None
-        since = self.plan_t if self.plan_t is not None else -1
-        action = before[0] if before else None
         review = self.play.followup()
         if review:
             text.append(review)
-        event = self.play.take_event(max(since, action) if action is not None else since, action)
         trials = []
         if not macro and not turns and stopped_view is None and not (self.ctl and self.ctl.on):
             frames = dict(self.frames)
@@ -1939,7 +1942,7 @@ class QwenAgent:
             parts.append(self.ctl_note)
         return '\n'.join(parts)
 
-    def _plan_images(self, el, frame=None, before=None):
+    def _plan_images(self, el, frame=None, before=None, middle=None):
         frames = list(self.frames)
         now = frames[-1]
         chosen = []
@@ -1953,11 +1956,13 @@ class QwenAgent:
             chosen = chosen[-1:]
         if frame is None:
             frame = Image.open(io.BytesIO(now[1])).convert('RGB')
-        earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
         if self.ctl and self.ctl.on:
             self.plan_grid = self.board_cache = None
         else:
             self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
+        if middle and not self.plan_grid and chosen and chosen[-1][0] > middle[0]:
+            chosen = [f for f in chosen[:-1] if f[0] < middle[0]] + [middle]
+        earlier = [(t, self._view(Image.open(io.BytesIO(j)).convert('RGB'), coach=True)) for t, j in chosen]
         before, self.ordinary_before = self.ordinary_before, None
         entries = self.turn_experience.pending
         if (before and self.turn_hold and self.plan_grid and before[2]==self.fbox and entries

@@ -176,6 +176,47 @@ class RecorderTests(unittest.TestCase):
         self.assertIn('20 20 0.2 22',result)
         self.assertIsNone(game.turn_before)
 
+    def test_play_shows_the_frame_between_inputs_without_changing_motion(self):
+        game = agent.QwenAgent()
+        game.table = agent.ToolTable([])
+        game.convo.guide = 'live'
+        game.plan_t = 135.4
+        game.program_wait = game.full = True
+        for t,red,cmd in [(139.6,0,'click 367 737'),(140.8,15,'wait 1000'),(143.,18,'click 497 736'),
+                          (144.,0,''),(144.2,0,'wait 1000'),(146.2,1,''),(146.4,2,'')]:
+            buf = BytesIO()
+            frame = Image.new('RGB',(128,80),(red,0,0))
+            frame.save(buf,'PNG')
+            game.frames.append((t,buf.getvalue()))
+            game._observe_controller(frame,t,None,False)
+            if cmd:
+                entry = dict(source='Python',t=t,cmd=cmd,ack='accepted',start=round(t*20)+4)
+                game.turn_experience.sent(entry,buf.getvalue(),None,None)
+        game.prev_small = agent._small(frame)
+        request = game._plan_request({},146.4,'',frame)
+        self.assertIn('3.4 s ago',request[2])
+        self.assertEqual(request[1][0].getpixel((0,0)),(18,0,0))
+        self.assertEqual(game.convo.snapshot[1],game.frames[2][1])
+        self.assertAlmostEqual(game.convo.snapshot_dt,3.4)
+        self.assertAlmostEqual(game.convo.sense.dt,.2)
+        self.assertFalse(game.turn_experience.probes)
+
+    def test_between_needs_separate_confirmed_inputs_in_the_same_view(self):
+        xp = agent.TurnExperience()
+        entry = dict(source='Python',t=2.,cmd='click 1 2; click 3 4',ack='accepted')
+        xp.sent(entry,b'a',None,None)
+        self.assertIsNone(xp.between(1.,None))
+        for change in [dict(ack='refused'),dict(replaced=True),dict(accepted=False),dict(t=0.),
+                       dict(cmd='wait 500'),dict(source='Actor')]:
+            xp.sent(entry | change,b'b',None,None)
+            self.assertIsNone(xp.between(1.,None))
+            xp.probes.pop()
+        xp.sent(entry,b'c',None,(0,0,128,80))
+        xp.sent(entry,b'd',True,None)
+        self.assertIsNone(xp.between(1.,None))
+        xp.sent(entry | dict(t=3.,cmd='wait 500; click 1 2'),b'e',None,None)
+        self.assertEqual(xp.between(1.,None),(3.,b'e'))
+
     def test_menu_frame_never_becomes_motion_input(self):
         game = agent.QwenAgent()
         game.turn_hold = True
