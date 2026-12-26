@@ -23,11 +23,13 @@ def rgb(x,y):
         raise ValueError('coordinates must be 0..999')
     i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
     return tuple(pixels[i:i+3])
+class ScreenPoint(tuple):
+    pass
 def cell(c,r):
     xs,ys = payload['grid']
     if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
         raise ValueError('out of grid')
-    return tuple(round(999*(axis[i]+axis[i+1])/2) for axis,i in ((xs,c),(ys,r)))
+    return ScreenPoint(round(999*(axis[i]+axis[i+1])/2) for axis,i in ((xs,c),(ys,r)))
 crops = []
 def inspect(x0,y0,x1,y1,label=''):
     def span(a,b,n):
@@ -215,7 +217,7 @@ def play(actions, predictions=None, *, start=None, render=None):
         after = predictions[i] if i<len(predictions) else None
         if not unverified and after is None and i+1<len(actions):
             raise ValueError('missing intermediate prediction')
-        plan.append([a,after])
+        plan.append([('click', *a) if isinstance(a, ScreenPoint) else a,after])
 objects = {int(k):v for k,v in payload['objects'].items()}
 for obj in objects.values():
     obj['cells'] = [tuple(pos) for pos in obj['cells']]

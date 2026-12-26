@@ -295,7 +295,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
         return candidate
     board = settled
     if not convo.board_actions:
-        board = grid = None
+        board = None
     elif board is None:
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
@@ -430,7 +430,7 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                     raise ValueError('rank 1..8 key names')
                 options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
                 plan = [(keys[0],None)]
-            proposal = _GridPlan(plan,grid,board,answer[:300],sequence=not policy)
+            proposal = _GridPlan(plan,grid,board,answer[:300],sequence=not policy,cell_indices=convo.board_actions)
             proposal.options = options[1:] if ranked else None
             proposal.policy = policy
             proposal.memory = state[0] if state else None
@@ -982,10 +982,11 @@ class FlashNextBackend:
                 moves = _ast.literal_eval(call.args[0])
                 if not isinstance(moves,(tuple,list)) or not moves:
                     raise ValueError('Expected a nonempty move list.')
-                grid = convo.snapshot[3] if convo.board_actions else None
+                grid = convo.snapshot[3]
                 steps = [(list(m) if isinstance(m,tuple) else m, None) for m in moves[:8]]
                 note = 'Unsent tail: '+repr(moves[8:])[:200] if len(moves)>8 else ''
-                return _GridPlan(steps, grid, convo.probe_board if grid else None, note, sequence=True)
+                return _GridPlan(steps, grid, convo.probe_board if convo.board_actions else None, note,
+                                 sequence=True, cell_indices=convo.board_actions)
             except (ValueError,SyntaxError,RecursionError) as exc:
                 result = str(exc) or 'Use the python tool with a defined function for code.'
             convo.tool_error = 'ACT not sent. '+result[:300]

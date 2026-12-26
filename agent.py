@@ -1109,8 +1109,9 @@ class QwenAgent:
         c.coding = bool(turns and self.plan_grid)
         c.probe_board = None
         c.repeat_allowed = c.coding
-        if c.coding:
-            c.snapshot = (*c.snapshot[:3], self.plan_grid)
+        if self.plan_grid and not c.coding:
+            x,y = self.plan_grid
+            text += f'\nOptional grid {len(x)-1}x{len(y)-1}: cell col row from 0. Bare pairs here are screen points.'
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
@@ -1349,7 +1350,7 @@ class QwenAgent:
     def _repeat_observation(self, plan, image, el):
         import copy
         state = copy.copy(self.convo)
-        state.snapshot = (image,plan.previous,self.turn_reference[1],self.plan_grid if plan.start is not None else None)
+        state.snapshot = (image,plan.previous,self.turn_reference[1],self.plan_grid)
         state.snapshot_time, state.snapshot_dt = el, el-plan.sample_time
         plan.sample_time, plan.previous = el, image
         plan._repeat_state = state
@@ -1983,7 +1984,7 @@ class QwenAgent:
         tr = self.ctl_track
         snap_key = (now[1], self.fbox) if tr.t == now[0] else None
         self.convo.sense = _TrialView(tr, tr.t, self.ctl_samples, key=snap_key) if not self.turn_hold and getattr(tr,'view',None) is not None else None
-        self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, None)
+        self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, self.plan_grid)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         return earlier + [(now[0], self._view(frame, coach=True))]
 MODEL_AGENT = QwenAgent

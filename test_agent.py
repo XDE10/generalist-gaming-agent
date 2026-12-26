@@ -1398,6 +1398,28 @@ class BoardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent._GridPlan([('cell 561 74',None)],self.grid,None,'')
 
+    def test_late_grid_keeps_screen_units_and_explicit_cells(self):
+        g = agent.QwenAgent()
+        g.table = agent.ToolTable([])
+        g.convo.guide, g.plan_t, g.last_elapsed = 'live', .2, 5.
+        image = snapshot()
+        g._observe_frame(SimpleNamespace(image=image,frame=100),{},5.,{},False)
+        with patch.object(agent,'_board',return_value=(self.grid,None)):
+            g._plan_request({},5.,'',Image.open(BytesIO(image)))
+        c = g.convo
+        self.assertFalse(c.board_actions or g.turn_hold)
+        g._read_advice('ACT: cell 1 1',.2)
+        for submit in (lambda code: agent._compute(c,'TOOL: python\n'+code),
+                       lambda code: agent.FlashNextBackend._text_action(c,'ACT: '+code)):
+            result = submit("play(['cell 1 1',(1,1)])")
+            self.assertIsInstance(result,agent._GridPlan,result)
+            self.assertEqual(result.steps[0][0],g.turn_ops[0])
+            self.assertEqual(result.steps[1][0]['xy'],(1,1))
+        c.guide, c.repeat_allowed = 'board', True
+        result = agent._compute(c,'TOOL: python\nplay([cell(1,1), (1,1)])')
+        self.assertIsInstance(result,agent._GridPlan,result)
+        self.assertEqual([op['xy'] for op,_ in result.steps],[(749,749)]*2)
+
     def test_board_identity_and_resize(self):
         reader = agent.BoardReader()
         frame = Image.new('RGB', (120, 120), 'white')

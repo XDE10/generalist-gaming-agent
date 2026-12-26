@@ -33,11 +33,11 @@ def _map_cells(act, board):
 
 class _GridPlan(str):
     policy = pending = memory = None
-    def __new__(cls, plan, grid, board, note, *, sequence=False):
+    def __new__(cls, plan, grid, board, note, *, sequence=False, cell_indices=True):
         steps = []
         for move, prediction in plan:
             if isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
-                if grid:
+                if grid and cell_indices:
                     cmd = _cell_command(grid,move)
                 elif all(0<=v<=999 for v in move):
                     if len(move)==4 and move[:2]==move[2:]:
