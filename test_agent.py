@@ -1382,6 +1382,30 @@ install(control)""")
         self.assertEqual(c.mem,{'count':3})
         self.assertEqual(c.call(None,None,3.2),('tap a',''))
 
+    def test_rollback_restores_version_bindings_without_erasing_unrelated_helpers(self):
+        g = agent.QwenAgent()
+        g.last_elapsed = 1.
+        g._observe_frame(SimpleNamespace(image=snapshot(),frame=20),{},1.,{},False)
+        g._install_controller("X=20\ndef aim(x): return x\ndef control(s): return f'click {aim(X)} 300'")
+        g.ctl.first_input = dict(ack='accepted',tool='click',cmd='click 20 300')
+        g._plan_request({},1.,'')
+        update = agent._compute(g.convo,"TOOL: python\ndef aim(x): return x+2\ndef spare(): return aim(5)\ninstall(control)")
+        g._read_advice(update,1.)
+        self.assertEqual(g.ctl.fn(None),'click 22 300')
+        g._read_advice("CODE: rollback v99",2.)
+        self.assertIn('aim',g.convo.helpers)
+        g._read_advice("CODE: rollback v1",3.)
+        self.assertEqual(g.ctl.fn(None),'click 20 300')
+        g._plan_request({},3.,'')
+        self.assertTrue(agent._compute(g.convo,'TOOL: python\nprint(spare())').startswith('7'))
+        revised = agent._compute(g.convo,"TOOL: python\ndef control(s): return f'click {aim(X)} 240'\ninstall(control)")
+        self.assertEqual(agent.ctl_compile(revised)[0](None),'click 20 240')
+        agent._compute(g.convo,'TOOL: python\ndef aim(x): return x+5')
+        rebuilt = agent._compute(g.convo,"TOOL: python\ninstall(control)")
+        self.assertEqual(agent.ctl_compile(rebuilt)[0](None),'click 25 300')
+        edited = agent._compute(g.convo,"TOOL: python\ndef control(s): return f'click {aim(X)} 240'\ninstall(control)")
+        self.assertEqual(agent.ctl_compile(edited)[0](None),'click 25 240')
+
     def test_reinstall_changes_only_the_named_helper_of_the_observed_version(self):
         g = agent.QwenAgent()
         g.last_elapsed = 1.

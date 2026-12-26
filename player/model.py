@@ -221,9 +221,9 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 code, body = body[0].value.value, inner
         prior = _ast.parse(convo.controller).body if getattr(convo,'controller',None) else []
         controls = [n for n in body if isinstance(n,_ast.FunctionDef) and n.name=='control']
-        if controls:
-            prior = [n for n in prior if getattr(n,'name',None) not in convo.helpers]
-        elif prior:
+        edits = {k for k,v in convo.helpers.items() if k != 'control' and v != convo.installed_helpers.get(k)}
+        prior = [n for n in prior if getattr(n,'name',None) not in edits]
+        if not controls and prior:
             controls = [n for n in prior if isinstance(n,_ast.FunctionDef) and n.name=='control']
             code = convo.controller
         if len(controls)!=1 or controls[0].decorator_list:
@@ -484,6 +484,7 @@ class CoachConvo:
         self.repeat_allowed = False
         self.crops = []
         self.helpers, self.snapshot = {}, None
+        self.installed_helpers = {}
         self.scratch, self.stalled_tools = '{}', 0
         self.reader = BoardReader()
         self.tool_error = ''

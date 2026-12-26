@@ -1936,6 +1936,7 @@ class QwenAgent:
             self.previous_controller = None
         prior = self.programs.get(code)
         self.ctl = Controller(fn, code, el)
+        self.convo.installed_helpers = self.convo.helpers
         self.ctl.trims = self.convo.trims
         self._sample_score(ctl=self.ctl, force=True)
         if prior:
