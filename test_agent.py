@@ -1274,6 +1274,30 @@ install(control)""")
             self.assertEqual(g.ctl.mem['tick'][0],2)
             self.assertEqual(len(g.log),1)
 
+    def test_resume_failed_rebind_keeps_input_with_current_owner(self):
+        g = agent.QwenAgent()
+        g.last_elapsed = 1.
+        g._install_controller("def control(s): return 'tap a'")
+        c = g.ctl
+        old = c.fn
+        pending = Future()
+        pending.set_running_or_notify_cancel()
+        c.pending = None, pending
+        c.mem['count'] = 3
+        with patch.object(agent,'ctl_compile',return_value=(None,'budget')):
+            g._ctl_stop('scene change',2.)
+            g.play.publish('watch',2.)
+            g.last_elapsed = 3.
+            g._ctl_advice('CODE: keep')
+        self.assertFalse(c.on)
+        self.assertIn('budget',g.unsent)
+        self.assertEqual(g.play.plan,'watch')
+        g._ctl_advice('CODE: keep')
+        self.assertTrue(c.on)
+        self.assertIsNot(c.fn,old)
+        self.assertEqual(c.mem,{'count':3})
+        self.assertEqual(c.call(None,None,3.2),('tap a',''))
+
     def test_install_with_visual_probe_and_self_test(self):
         c = agent.CoachConvo()
         c.guide,c.snapshot = 'live',(snapshot(),None,None,((0.,.5,1.),)*2)

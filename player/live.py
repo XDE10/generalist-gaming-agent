@@ -253,7 +253,7 @@ class Controller:
     def pause(self, el):
         if self.pending:
             if not self.pending[1].cancel():
-                self.fn, _ = ctl_compile(self.src)
+                self.fn = None
             self.pending = None
         if self.on:
             self.ran_s += max(0.0, el - self.run_t0)

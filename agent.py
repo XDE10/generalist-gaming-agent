@@ -1835,12 +1835,17 @@ class QwenAgent:
             self.ctl = None
             self.macro_note = ''
 
-    def _ctl_resume(self, same_code=False):
+    def _ctl_resume(self, compiled=None):
         c = self.ctl
         el = self.last_elapsed
         if not c.on:
+            if c.fn is None:
+                c.fn, error = (compiled, '') if compiled else ctl_compile(c.src)
+                if c.fn is None:
+                    self._missed(f'Controller not resumed: {error}')
+                    return
             c.resume(el)
-            suffix = ' (same code)' if same_code else ''
+            suffix = ' (same code)' if compiled else ''
             self.ctl_events.append(f'resume {el:.1f}s{suffix}')
             c.still = 0
             c.last, c.last_t = '', el
@@ -1913,7 +1918,7 @@ class QwenAgent:
             self.ctl_events.append(f'reject {el:.1f}s: {err}\n{code[:1500]}')
             return
         if not fresh and self.ctl is not None and self.ctl.src == code:
-            self._ctl_resume(same_code=True)
+            self._ctl_resume(fn)
             return self.ctl.on
         pending = self.ctl.report if self.ctl else ''
         if self.ctl and self.ctl.on:
