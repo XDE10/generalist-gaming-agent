@@ -99,7 +99,6 @@ class _Batch(str):
 _OUT_OF_TIME = 'SCREEN: Time budget exhausted; nothing sent.'
 _INCOMPLETE = 'SCREEN: Incomplete post-tool reply; no action sent.'
 _NO_PLAN = 'SCREEN: Python did not submit a plan.'
-_FINAL_REQUIRED = 'SCREEN: Final answer required. Python was not run; nothing sent.'
 
 
 def _turn_mode(mode):
@@ -157,7 +156,7 @@ def _run_calls(convo,out):
             return 'Batch or time limit reached. Remaining calls not run.'
         result = _compute(convo,'TOOL: python\n'+src)
         out.batch[j] = (src,str(result))
-        if isinstance(result,(_GridPlan,_Install)):
+        if isinstance(result,(_GridPlan,_Install,_PolicyEnd)):
             return result
     return result
 
@@ -696,6 +695,7 @@ class FlashNextBackend:
                 'skip_special_tokens': True,
                 'chat_template_kwargs': {'enable_thinking': True, 'preserve_thinking': True}}
         cap = convo.program_tokens
+        generated = 0
         deadline = convo.deadline or time.monotonic() + convo.lifetime
         def allowance(cap):
             return min(cap, convo.token_budget(deadline - time.monotonic()))
@@ -707,9 +707,12 @@ class FlashNextBackend:
             if left <= 1:
                 raise TimeoutError('No time for another Coach call')
             def send(q, limit):
+                nonlocal generated
                 if convo.snapshot:
                     q = dict(q,tools=[_PY_TOOL],messages=_tool_messages(q['messages']),skip_special_tokens=False)
-                return self._post_full(q, limit)
+                choice,usage = self._post_full(q, limit)
+                generated += int(usage.get('completion_tokens') or 0)
+                return choice,usage
             try:
                 return send(request, left)
             except urllib.error.HTTPError as exc:
@@ -766,7 +769,6 @@ class FlashNextBackend:
         except Exception:
             COACH_STATS['errors'] += 1
             raise
-        generated = int(usage.get('completion_tokens') or 0)
         elapsed = time.time()-t0
         if generated>=512 and elapsed>=1:
             rate = generated/elapsed
@@ -787,7 +789,7 @@ class FlashNextBackend:
             else:
                 thought, out = (msg.get('reasoning_content') or '').strip(), raw.strip()
             size = int(usage.get('prompt_tokens') or 0) + int(usage.get('completion_tokens') or 0)
-            resume_cap = allowance(min(cap, CONVO_WINDOW - size - 64))
+            resume_cap = allowance(min(max(2048,cap-generated), CONVO_WINDOW - size - 64))
             if ch.get('finish_reason') == 'length' and msg.get('tool_calls'):
                 if resume_cap>=128:
                     draft = _native_reply(msg,'')
@@ -845,7 +847,7 @@ class FlashNextBackend:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
                       if ch.get('finish_reason') == 'length' else _run_calls(convo, out))
-            if isinstance(answer,(_GridPlan,_Install)):
+            if isinstance(answer,(_GridPlan,_Install,_PolicyEnd)):
                 convo.add(user,out,thought,size)
                 COACH_STATS['seconds'] += time.time()-t0
                 COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
@@ -898,7 +900,6 @@ class FlashNextBackend:
                     COACH_STATS['errors'] += 1
                     ch2, u = {}, {}
                 reasoning, final, ch2, u, final_size = decode(request, ch2, u)
-                generated += int(u.get('completion_tokens') or 0)
                 COACH_STATS['think_chars'] += len(reasoning)
                 final = _native_reply(ch2.get('message') or {},final)
                 follow = dict(request['messages'][-1])
@@ -922,7 +923,7 @@ class FlashNextBackend:
                         if isinstance(literal,list) and 0<len(literal)<=64:
                             final = 'TOOL: python\npath='+repr(literal)+'\n'+final[_compute_request(final).end():].strip()
                 delivered = _run_calls(convo,final)
-                if isinstance(delivered,(_GridPlan,_Install)):
+                if isinstance(delivered,(_GridPlan,_Install,_PolicyEnd)):
                     convo.add(follow, final, reasoning, final_size)
                     break
                 if not retry:
@@ -949,7 +950,7 @@ class FlashNextBackend:
                     (not _turn_mode(fields.get('MODE','')) and (fields.get('PLAN') or fields.get('CODE'))) or
                     (not _stop_code(fields.get('ACT') or 'none') and (_live_mode(fields.get('MODE','')) or _turn_mode(fields.get('MODE','')))))
         if ch.get('finish_reason') == 'length' or not complete:
-            final_cap = allowance(cap)
+            final_cap = allowance(max(2048,cap-generated))
             if final_cap < 128:
                 convo.add(user,_OUT_OF_TIME,thought,size)
                 return _OUT_OF_TIME
@@ -964,9 +965,13 @@ class FlashNextBackend:
             ch2, usage2 = post(fb)
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
             out = _native_reply(ch2.get('message') or {},out)
-            if _compute_request(out):
-                out = _FINAL_REQUIRED
             size = max(size, int(usage2.get('prompt_tokens') or 0) + int(usage2.get('completion_tokens') or 0))
+            if ch2.get('finish_reason') == 'length':
+                out = _INCOMPLETE
+            elif convo.snapshot and _compute_request(out):
+                result = _run_calls(convo,out)
+                convo.add(user,out,thought,size,str(result))
+                return result if isinstance(result,(_GridPlan,_Install,_PolicyEnd)) else _NO_PLAN
         COACH_STATS['seconds'] += time.time() - t0
         if prefill and not _FIELD.match(out) and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out

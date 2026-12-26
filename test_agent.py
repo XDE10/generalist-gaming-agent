@@ -1435,6 +1435,42 @@ print('verified')""")
                 self.assertEqual(wire[-2]['role'],'tool')
                 self.assertIn('12345',wire[-2]['content'])
 
+    def test_truncation_reuses_remaining_budget_and_dispatches_fallback_once(self):
+        for cap in (12288,6144):
+            c = agent.CoachConvo()
+            c.guide,c.snapshot,c.program_tokens = 'live',(snapshot(),None,None,None),cap
+            c.deadline = time.monotonic()+220.
+            backend = agent.FlashNextBackend('','test')
+            limits = []
+            def post(req,timeout):
+                limits.append(req['max_tokens'])
+                if len(limits)==1:
+                    return dict(message=dict(content='<think>draft'),finish_reason='length'),dict(completion_tokens=cap)
+                if len(limits)==2:
+                    raise TimeoutError('response lost')
+                fn = dict(name='python',arguments=json.dumps(dict(code='play(["tap a"])')))
+                return dict(message=dict(tool_calls=[dict(function=fn)]),finish_reason='tool_calls'),{}
+            backend._post_full = post
+            reply = backend._converse(c,'system',[],'test','SCREEN:',512)
+            self.assertEqual(limits,[cap,2048,2048])
+            self.assertIsInstance(reply,agent._GridPlan)
+            self.assertEqual(len(reply.steps),1)
+
+    def test_empty_first_policy_returns_its_own_result(self):
+        game = agent.QwenAgent()
+        c = game.convo
+        c.guide,c.repeat_allowed,c.snapshot = 'board',True,(snapshot(),None,None,((0,.5,1),)*2)
+        backend = agent.FlashNextBackend('','test')
+        code = "def choose(b):\n    mem['observed']=42\n    return 'DONE measured'\nrepeat(choose)"
+        fn = dict(name='python',arguments=json.dumps(dict(code=code)))
+        backend._post_full = lambda *a: (dict(message=dict(tool_calls=[dict(function=fn)]),finish_reason='tool_calls'),{})
+        reply = backend._converse(c,'system',[],'test','SCREEN:',512)
+        self.assertIsInstance(reply,agent._PolicyEnd)
+        game._read_advice(reply,2.)
+        self.assertIn('DONE measured',str(game.search_report))
+        self.assertIn('42',c.scratch)
+        self.assertFalse(game.turn_ops)
+
     def test_last_measurement_keeps_the_tail_and_original_call(self):
         convo = agent.CoachConvo()
         result = 'begin' + 'x' * 4200 + 'end'
