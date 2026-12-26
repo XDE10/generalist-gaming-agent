@@ -300,6 +300,7 @@ class Controller:
         return self.activity(el) + self.score_summary(self.scores)
 
     def _run(self, fn, s, read):
+        env = fn.__globals__
         if read:
             import copy
             s.mem = copy.deepcopy(s.mem)
@@ -307,12 +308,18 @@ class Controller:
                 if fn is not self.fn:
                     raise _Budget('observation expired')
                 return read(*args, **kwargs)
-            s.look = fn.__globals__['look'] = look
+            s.look = env['look'] = look
         seconds = 8. if read else CTL_SLOW_S
-        if 'set_printoptions' in self.src:
-            with _np.printoptions():
-                return _limited(fn, (s,), seconds=seconds)
-        return _limited(fn, (s,), seconds=seconds)
+        env['s'] = s
+        try:
+            if 'set_printoptions' in self.src:
+                with _np.printoptions():
+                    return _limited(fn, (s,), seconds=seconds)
+            return _limited(fn, (s,), seconds=seconds)
+        finally:
+            env.pop('s',None)
+            if read:
+                env.pop('look',None)
 
     def call(self, cur, prev, el, tracker=None, held=None, busy=False, read=None, pool=None):
         if self.pending:

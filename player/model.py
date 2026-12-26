@@ -267,7 +267,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),control])
                 src = '\n'.join(parts)
                 table = symtable.symtable(src,'controller','exec')
-            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look'}
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look','s'}
             if prefix:
                 values = dict.fromkeys(refs & constants)
                 probe = _compute(convo,'TOOL: python\n'+prefix,bindings=values)

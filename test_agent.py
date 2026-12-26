@@ -1298,6 +1298,20 @@ install(control)""")
             self.assertTrue(game.ctl.on)
         self.assertIsNone(agent.ctl_unlabelled_block("SCREEN: maybe later\ndef control(s): return 'tap a'"))
 
+    def test_retained_helper_sees_current_controller_frame(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        agent._compute(c,"TOOL: python\ndef sample(): return s.rgb(500,500)[0]")
+        p = agent._compute(c,"TOOL: python\ndef control(s): return 'tap a' if sample()>100 else 'tap b'\ninstall(control)")
+        self.assertIsInstance(p,agent._Install,p)
+        fn,err = agent.ctl_compile(p)
+        self.assertFalse(err)
+        ctl = agent.Controller(fn,p,0.)
+        for color,key in [('white','a'),('black','b')]:
+            view = agent.ctl_view(Image.new('RGB',(128,80),color))
+            self.assertEqual(ctl.call(view,None,1.),('tap '+key,''))
+            self.assertNotIn('s',fn.__globals__)
+
     def test_shared_controller_bindings_after_probe(self):
         c = agent.CoachConvo(agent.ctl_trial)
         c.guide = 'live'
