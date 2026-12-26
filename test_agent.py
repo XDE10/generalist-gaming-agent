@@ -218,6 +218,29 @@ def choose(s): return ('click',*size())""")
         self.assertEqual(submit(c,'ACT: repeat(missing)'),agent._NO_PLAN)
         self.assertIn('retained function',c.tool_error)
 
+    def test_repeat_waits_for_accepted_drag_before_sampling(self):
+        g = agent.QwenAgent()
+        image = snapshot()
+        g.convo.guide,g.last_elapsed,g.plan_t = 'live',126.,91.
+        g._observe_frame(SimpleNamespace(image=image,frame=2520),{},126.,{},False)
+        g.turn_reference = image,g.fbox
+        cmd = 'drag 255 155 626 155'
+        plan = agent._GridPlan([(cmd,None)],None,None,'')
+        plan.policy = 'choose'
+        g._read_advice(plan,91.)
+        g.turn_ops,g.turn_until,g.turn_still = None,126.,0
+        plan.entry = dict(cmd=cmd,ack='accepted',change=.01)
+        with patch.object(agent.BACKGROUND_COACH.pool,'submit',return_value=Future()) as submit, patch.object(
+                g,'_actor_step') as actor,patch.object(g,'_request_coach') as review:
+            for i,left in enumerate((.45,.25,.05,0.,0.,0.),1):
+                obs = SimpleNamespace(image=image,frame=2520+4*i,elapsed_s=126.+.2*i,info={},
+                    last_action={'ok':True},held={'buttons':['left'] if i in (2,3) else []},program_left_s=left)
+                self.assertEqual(g._step(obs,[])[0].tool,'skip')
+                self.assertIs(g.search_plan,plan)
+                self.assertEqual(submit.call_count,int(i==6))
+            actor.assert_not_called()
+            review.assert_not_called()
+
     def test_screen_plan_without_board(self):
         game = agent.QwenAgent()
         c = game.convo

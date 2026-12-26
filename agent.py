@@ -1376,7 +1376,10 @@ class QwenAgent:
         elif e and (e.get('ack')!='accepted' or e.get('replaced') or e['change'] is None
                     or receipt.get('dropped') or e.get('accepted') is False):
             reason = 'unverified SDK execution: '+str(e.get('ack'))
-        elif held.get('keys') or held.get('buttons') or getattr(obs,'program_left_s',0):
+        elif getattr(obs,'program_left_s',0):
+            self.turn_still = 0
+            return True
+        elif held.get('keys') or held.get('buttons'):
             if not e and el < self.turn_t + TURN_SETTLE_MAX_S:
                 return True
             reason = 'previous input still active'
