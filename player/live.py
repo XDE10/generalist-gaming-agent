@@ -252,7 +252,8 @@ class Controller:
 
     def pause(self, el):
         if self.pending:
-            self.pending[1].cancel()
+            if not self.pending[1].cancel():
+                self.fn, _ = ctl_compile(self.src)
             self.pending = None
         if self.on:
             self.ran_s += max(0.0, el - self.run_t0)
@@ -298,19 +299,25 @@ class Controller:
     def summary_metrics(self, el):
         return self.activity(el) + self.score_summary(self.scores)
 
-    def _run(self, s, read):
+    def _run(self, fn, s, read):
         if read:
-            s.look = self.fn.__globals__['look'] = read
+            import copy
+            s.mem = copy.deepcopy(s.mem)
+            def look(*args, **kwargs):
+                if fn is not self.fn:
+                    raise _Budget('observation expired')
+                return read(*args, **kwargs)
+            s.look = fn.__globals__['look'] = look
         seconds = 8. if read else CTL_SLOW_S
         if 'set_printoptions' in self.src:
             with _np.printoptions():
-                return _limited(self.fn, (s,), seconds=seconds)
-        return _limited(self.fn, (s,), seconds=seconds)
+                return _limited(fn, (s,), seconds=seconds)
+        return _limited(fn, (s,), seconds=seconds)
 
     def call(self, cur, prev, el, tracker=None, held=None, busy=False, read=None, pool=None):
         if self.pending:
             s, pending = self.pending
-            if not pending.done():
+            if not pending.done() or (busy and not s.busy):
                 return '', ''
             self.pending = None
         else:
@@ -321,13 +328,13 @@ class Controller:
                 s.dt = max(0., el - getattr(self, '_sample_time', el))
             self._sample_time = el
             if read:
-                self.pending = s, pool.submit(self._run, s, read)
+                self.pending = s, pool.submit(self._run, self.fn, s, read)
                 return '', ''
             pending = None
         t0 = _time.perf_counter()
         why = ''
         try:
-            out = pending.result() if pending else self._run(s,None)
+            out = pending.result() if pending else self._run(self.fn,s,None)
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):

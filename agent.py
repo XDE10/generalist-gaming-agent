@@ -114,6 +114,7 @@ class BackendManager:
 
 MANAGER = BackendManager()
 _SCORE_POOL = ThreadPoolExecutor(max_workers=1)
+_READ_POOL = ThreadPoolExecutor(max_workers=1)
 PROBE_OPEN_S = 3.2
 
 
@@ -341,7 +342,7 @@ class QwenAgent:
                 return Action('skip'), 0.0
             calls = self.ctl.n
             res = self._ctl_step(frame, el, delta, refused, W, H, skey, getattr(obs, 'held', None), bool(running))
-            if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors:
+            if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors and not self.ctl.fn.reads:
                 c = self.ctl
                 c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
             if res is not None:
@@ -1683,6 +1684,8 @@ class QwenAgent:
         c = self.ctl
         why = ('scene change' if delta > BIG_CHANGE else
                'input refused: ' + refused[:60] if refused else '')
+        if c.pending and (pixels := c.pending[0]._pixels) and (pixels[0].size != frame.size or pixels[1] != self.fbox):
+            why = 'viewport changed'
         if not why:
             self.ctl_prev, self.ctl_cur = self.ctl_cur, (self.ctl_vnow if self.ctl_vnow is not None
                                                         else ctl_view(frame, self.fbox))
@@ -1704,7 +1707,7 @@ class QwenAgent:
                         *args,question = args
                     box = args[0] if len(args)==1 else args
                     return MANAGER.look(view,box,question,cache,lock)
-            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, tracker, held, busy, read, _SCORE_POOL)
+            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, tracker, held, busy, read, _READ_POOL)
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:
