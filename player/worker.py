@@ -438,7 +438,7 @@ def standalone(fn,actual):
                 if node is not None:
                     defaults[i] = node
                     continue
-            if isinstance(arg,ast.Name) and (arg.id in old or arg.id in saved) and callable(ns.get(arg.id)):
+            if isinstance(arg,ast.Name) and (arg.id in old or arg.id in saved or arg.id in imports) and callable(ns.get(arg.id)):
                 continue
             if (isinstance(arg,ast.Attribute) and isinstance(arg.value,ast.Name)
                     and arg.value.id in api and ns.get(arg.value.id) is api[arg.value.id]
@@ -456,13 +456,21 @@ def globals_used(code):
             names.update(globals_used(op.argval))
     return names
 try:
-    old = {}
+    old, captured, imports = {}, set(), {}
+    def remember_imports(nodes):
+        for node in nodes:
+            if isinstance(node,(ast.Import,ast.ImportFrom)):
+                for a in node.names:
+                    imports[a.asname or a.name] = node
     for key,source in payload['helpers'].items():
         try:
             tree = ast.parse(source)
             validate(tree)
             exec(compile(tree,'retained','exec'), ns)
             old[key] = source
+            remember_imports(tree.body)
+            if isinstance(tree.body[0],ast.Assign):
+                captured.add(key)
         except Exception as exc:
             emit('Skipped helper',key,type(exc).__name__,str(exc)[:100])
     restored = {key:ns[key] for key in old}
@@ -486,7 +494,8 @@ try:
         emit('Only one deque pop overall. If no solution, check successors and action format.')
     if 'result' in ns:
         emit(ns['result'])
-    imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
+    if not failure:
+        remember_imports(tree.body)
     saved = {}
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
@@ -508,12 +517,22 @@ try:
         for key in sorted((used & (ns.keys() | prior.keys())) - reserved - safe.keys()):
             value = literal(ns[key] if key in ns else prior[key])
             if value is not None and not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
+                if key in ns and 'bindings' not in payload:
+                    captured.add(key)
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
                 fn.args.kw_defaults.append(value)
         used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults+fn.decorator_list if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
-        deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
-        source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
-        saved[fn.name] = source
+        deps = list(dict.fromkeys(node for key,node in imports.items() if key in used))
+        saved[fn.name] = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
+    if not failure:
+        for key in old.keys()-ns.keys():
+            del old[key]
+        for key in captured & ns.keys():
+            value = literal(ns[key])
+            if value is None:
+                old.pop(key,None)
+            else:
+                saved[key] = key+' = '+ast.unparse(value)
     library = {**old,**saved}
     while True:
         invalid, links, bindings = {}, {}, {}
@@ -538,21 +557,21 @@ try:
     if any(bindings.values()):
         from graphlib import TopologicalSorter
         library = {k:library[k] for k in TopologicalSorter(bindings).static_order()}
-    if len(library)>16 or sum(map(len,library.values()))>49152:
+    if sum(map(len,library.values()))>49152:
         keep = set()
         roots = [k for k in library if policy and ns.get(k) is policy[0]]
         for root in roots + list(reversed(saved)) + list(reversed(library)):
             if root in keep or root not in library:
                 continue
             group, stack = set(), [root]
-            while stack and len(keep)+len(group)<=16:
+            while stack:
                 key = stack.pop()
                 if key not in keep and key not in group:
                     group.add(key)
                     stack.extend(links[key])
-            if len(keep)+len(group)<=16 and sum(len(library[k]) for k in keep|group)<=49152:
+            if sum(len(library[k]) for k in keep|group)<=49152:
                 keep.update(group)
-        emit('Helper budget (16 defs/49152 chars), not retained:', ', '.join(k for k in library if k not in keep)[:180])
+        emit('Helper budget (49152 chars), not retained:', ', '.join(k for k in library if k not in keep)[:180])
         library = {k:v for k,v in library.items() if k in keep}
     name = None
     if failure is not None: raise failure
@@ -602,7 +621,7 @@ try:
             emit(action)
             action = None
         if action is not None or plan:
-            states = {k:v for k in library if any(v:=snapshot(env[k]))}
+            states = {k:v for k in library if hasattr(env[k],'__code__') and any(v:=snapshot(env[k]))}
             memory = [scratch_text(), memory_text(states)]
             try:
                 if ast.literal_eval(memory[1])!=states: raise ValueError()

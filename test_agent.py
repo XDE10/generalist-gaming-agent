@@ -472,6 +472,45 @@ repeat(choose)""")
         run('print(1/0)\ndef f(): return 3')
         self.assertEqual(run('print(f())').splitlines()[0], '2')
 
+    def test_new_program_can_reuse_captured_names_and_imports(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'manual',(snapshot(),None,None,None)
+        agent._compute(c,"""TOOL: python
+from time import perf_counter as clock
+W=(2,3)
+KEYS=['a','b']
+def old(depth=4):
+    return W[0],KEYS[0],clock()>0
+""")
+        p = agent._compute(c,"""TOOL: python
+def other(s):
+    return 'tap '+KEYS[W[1]-2] if clock()>0 else ''
+repeat(other)""")
+        self.assertIsInstance(p,agent._GridPlan,p)
+        q = agent._compute(c,'TOOL: python\nrepeat(other)',[],p.memory)
+        self.assertIn('tap b',q)
+        self.assertIn('NameError',agent._compute(c,'TOOL: python\nprint(depth)'))
+        out = agent._compute(c,"TOOL: python\ndef control(s): return other(s)\ninstall(control)")
+        self.assertIsInstance(out,agent._Install,out)
+        self.assertEqual(agent.ctl_compile(out)[0](None),'tap b')
+        reply = agent._compute(c,'TOOL: python\nW=(7,8)\ndef now(): return W[0]\nprint(old(), now())')
+        self.assertTrue(reply.startswith("(2, 'a', True) 7"),reply)
+        self.assertTrue(agent._compute(c,'TOOL: python\nprint(W)').startswith('(7, 8)'))
+        agent._compute(c,'TOOL: python\nW=12')
+        self.assertTrue(agent._compute(c,'TOOL: python\nprint(W, now())').startswith('12 7'))
+        agent._compute(c,'TOOL: python\ndel W')
+        self.assertIn('NameError',agent._compute(c,'TOOL: python\nprint(W)'))
+
+    def test_unexecuted_import_does_not_replace_working_helper(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        agent._compute(c,'TOOL: python\nfrom math import floor as op\ndef f(fn=op): return fn(1.9)')
+        agent._compute(c,'TOOL: python\n1/0\nfrom time import perf_counter as f')
+        source = "from math import ceil as op\ndef control(s): return 'tap a' if f()==1 and op(1.9)==2 else 'tap b'"
+        out = agent._compute(c,'TOOL: python\n'+source+'\ninstall(control)')
+        self.assertIsInstance(out,agent._Install,out)
+        self.assertEqual(agent.ctl_compile(out)[0](None),'tap a')
+
     def test_retained_defaults_keep_binding_time_and_function_scope(self):
         c = agent.CoachConvo()
         c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
