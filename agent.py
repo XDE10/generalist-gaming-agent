@@ -552,7 +552,8 @@ class QwenAgent:
                             self.mode = 'turn-wait'
                             return Action('skip'), 0.0
                         reason = 'next target appears to have disappeared'
-            if self.search_plan is not None:
+            plan = self.search_plan
+            if plan is not None and (not plan.policy or plan.start is not None):
                 ops, rest = self.turn_ops[:1], self.turn_ops[1:] or None
             else:
                 ops, rest = _turn_batch(self.turn_ops, self.table, self.use_sequence)
@@ -1379,7 +1380,7 @@ class QwenAgent:
         elif e and (e.get('ack')!='accepted' or e.get('replaced') or e['change'] is None
                     or receipt.get('dropped') or e.get('accepted') is False):
             reason = 'unverified SDK execution: '+str(e.get('ack'))
-        elif getattr(obs,'program_left_s',0):
+        elif getattr(obs,'program_left_s',0) or (e and e.get('start') == getattr(obs,'frame',-1)):
             self.turn_still = 0
             return True
         elif held.get('keys') or held.get('buttons'):
@@ -1392,11 +1393,15 @@ class QwenAgent:
         elif plan.start is None:
             if self.fbox != crop:
                 reason = 'viewport changed'
-            elif plan.policy and (e or not plan.steps):
+            elif plan.policy:
+                if self.turn_ops:
+                    return False
                 if plan.pending is None:
                     if e:
-                        plan.recent.append(e["cmd"] if obs.image == plan.previous else None)
+                        batch = fmt_program([op for op,_ in plan.steps])
+                        plan.recent.append(batch if obs.image == plan.previous else None)
                     state = self._repeat_observation(plan,obs.image,el)
+                    plan.entry = None
                     plan.pending = BACKGROUND_COACH.pool.submit(_compute,state,'TOOL: python\nrepeat('+plan.policy+')',[],plan.memory)
                     return True
                 try:
@@ -1405,12 +1410,13 @@ class QwenAgent:
                     prop = str(exc)
                 if not isinstance(prop,_GridPlan) or prop.policy != plan.policy:
                     reason = str(prop)[:250]
-                elif len(plan.recent)>1 and plan.recent[-2]==plan.recent[-1]==fmt_program([prop.steps[0][0]]):
-                    reason = 'two identical frames after the same action'
                 else:
-                    plan.pending, plan.entry = None, None
-                    plan.steps, plan.memory = prop.steps, prop.memory
-                    self.turn_ops = plan.batch()
+                    plan.pending, plan.steps, plan.memory = None, prop.steps, prop.memory
+                    self.turn_ops = [op for op,_ in prop.steps]
+                    if not self.turn_ops:
+                        return True
+                    if len(plan.recent)>1 and plan.recent[-2]==plan.recent[-1]==fmt_program(self.turn_ops):
+                        reason = 'two identical frames after the same action'
             elif e:
                 plan.index += 1
                 plan.entry = None

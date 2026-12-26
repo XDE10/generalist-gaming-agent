@@ -586,7 +586,7 @@ try:
             if (library[key]!=saved[key] if key in saved else ns.get(key) is not restored.get(key)):
                 raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
             pending.extend(links[key])
-        if payload.get('live'):
+        if payload.get('defer'):
             print(json.dumps([output, library, [], name, memory_text((ns['mem'], {})), *extra, crops, _look_meta()]))
             sys.exit()
         env = {k:ns[k] for k in reserved}

@@ -307,7 +307,6 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
     elif board is None:
         convo.reader.ingest(raw,box,grid)
         board = convo.reader.read(frame,grid) if grid else None
-    planning = settled is None and (getattr(convo,'repeat_allowed',False) or getattr(convo,'guide',None)=='manual')
     deadline = getattr(convo,'deadline',None) if settled is None else None
     wall = 17.5 if settled is None else 1.5 if board else 8.
     if deadline is not None:
@@ -335,8 +334,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
-    if not planning and settled is None and convo.guide=='live':
-        data['live'] = True
+    if settled is None and not board:
+        data['defer'] = True
     source = code+'\n'+'\n'.join(convo.helpers.values())
     if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', source):
         snap = getattr(convo,'sense',None) if settled is None else None
@@ -430,7 +429,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         convo.scratch = state.pop()
     if library is not None:
         convo.helpers = library
-    if policy and not plan and not data.get('live'):
+    if policy and not plan and not data.get('defer'):
         end = _PolicyEnd('Policy stopped, no action. '+answer[:500])
         end.scratch = state[0] if state else convo.scratch
         return end
@@ -443,7 +442,9 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                     raise ValueError('rank 1..8 key names')
                 options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
                 plan = [(keys[0],None)]
-            proposal = _GridPlan(plan,grid,board or None,answer[:300],sequence=not policy,
+            if policy and not board and plan == [['',None]]:
+                plan = []
+            proposal = _GridPlan(plan,grid,board or None,answer[:300],sequence=not policy or not board,
                                  cell_indices=convo.board_actions and settled!=[])
             proposal.options = options[1:] if ranked else None
             proposal.policy = policy
@@ -1143,7 +1144,7 @@ For uncertain rules, play([a]) can test a prediction. Learn from the actual resu
 
 
 SCREEN_PROGRAM = ('ACT directly or submit a Python program to take control. play(["click X Y","drag X Y X2 Y2"]) runs fixed inputs. '
-                  'For changing targets use repeat(choose). choose(s) sees each fresh frame, returns one command. '
+                  'For changing targets use repeat(choose). On a screen choose(s) returns one command or short sequence, or "" to observe again. '
                   'Keep observations in s.mem. Return None or "DONE reason" to share final mem with Coach.')
 
 def _mode_guide(track, include_analysis=True):

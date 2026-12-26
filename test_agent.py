@@ -270,6 +270,8 @@ def choose(s):
     if s.mem['n'] == 1: return 'tap a'
     if s.pixel(0,0)[0] > 200: return 'tap b'
 repeat(choose)''')
+        self.assertFalse(out.steps)
+        out = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
         self.assertEqual(agent.fmt_program([out.steps[0][0]]),'tap a')
         buf = BytesIO()
         Image.new('RGB',(128,80),'white').save(buf,'JPEG')
@@ -279,6 +281,47 @@ repeat(choose)''')
         c.snapshot = (snapshot(),buf.getvalue(),None,None)
         stop = agent._compute(c,'TOOL: python\nrepeat(choose)',[],second.memory)
         self.assertIn('Policy stopped',stop)
+
+    def test_screen_repeat_can_observe_then_return_a_timed_macro(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'manual',(snapshot(),None,None,None)
+        out = agent._compute(c, """TOOL: python
+def choose(s):
+    s.mem['n'] = s.mem.get('n',0)+1
+    if s.mem['n']==1: return ''
+    if s.mem['n']==2: return 'drag 180 300 400 500; wait 350'
+repeat(choose)""")
+        out = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
+        self.assertEqual(out.steps,[])
+        out = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
+        self.assertEqual(agent.fmt_program([op for op,_ in out.steps]),'drag 180 300 400 500; wait 350')
+        end = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
+        self.assertIsInstance(end,agent._PolicyEnd)
+
+    def test_screen_repeat_finishes_split_commands_before_next_observation(self):
+        g = agent.QwenAgent()
+        g.table,g.use_sequence = agent.ToolTable([]),False
+        img = snapshot()
+        frame = Image.open(BytesIO(img))
+        g.turn_reference = (img,None)
+        g.frames.append((1.,img))
+        g.convo.guide,g.convo.snapshot = 'manual',(img,None,None,None)
+        g.plan_t = g.last_elapsed = 1.
+        g._read_advice(agent._compute(g.convo,"TOOL: python\ndef choose(s): return 'click 133 157; click 333 430'\nrepeat(choose)"),1.)
+        commands = []
+        for k in range(8):
+            obs = SimpleNamespace(image=img,info={},frame=200+20*k,last_action={},held={},program_left_s=0)
+            t = g.last_elapsed = 10.+k
+            plan = g.search_plan
+            if plan.pending:
+                plan.pending.result(8)
+            if plan.entry:
+                plan.entry.update(ack='accepted',change=.2,start=obs.frame-3)
+            if not g._check_search(frame,t,obs,{}) and g.turn_ops:
+                g._turn_step(obs,frame,t,{},.2,False,*frame.size,0)
+                commands.append(g.last_action)
+        self.assertEqual(commands, ['[turn] click 133 157','[turn] click 333 430']*2)
+        self.assertIsNone(g.search_plan)
 
     def test_repeat_returns_last_observation_only_when_consumed(self):
         game = agent.QwenAgent()
@@ -290,6 +333,8 @@ def choose(s):
     if mem['count']==1: return 'tap a'
     return 'DONE inspected'
 repeat(choose)""")
+        self.assertFalse(first.steps)
+        first = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
         final = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
         self.assertEqual(c.scratch,'{}')
         first.pending = Future()
@@ -310,6 +355,8 @@ def choose(s, cache=[], fn=move, *, pick=random.sample):
     cache.append(1)
     return pick([fn(len(cache))],1)[0]
 repeat(choose)""")
+        self.assertFalse(first.steps)
+        first = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
         self.assertEqual(agent.fmt_program([first.steps[0][0]]),'tap a')
         second = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
         self.assertEqual(agent.fmt_program([second.steps[0][0]]),'tap b')
