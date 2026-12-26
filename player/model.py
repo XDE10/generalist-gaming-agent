@@ -101,14 +101,6 @@ _INCOMPLETE = 'SCREEN: Incomplete post-tool reply; no action sent.'
 _NO_PLAN = 'SCREEN: Python did not submit a plan.'
 
 
-def _turn_mode(mode):
-    return bool(re.match(r'^\s*\**\s*turns?\b', mode, re.I))
-
-
-def _live_mode(mode):
-    return bool(re.match(r'^\s*\**\s*live\b', mode, re.I))
-
-
 def _stop_code(text):
     return text.strip().lower().strip('*`.。!！').strip() in ('none','no','stop','n/a','-')
 
@@ -116,15 +108,17 @@ def _stop_code(text):
 _ROLLBACK = re.compile(r'rollback(?:\s+(?:to\s+)?v?(\d+))?')
 
 
-def advice_fields(out, guide=None):
+def advice_fields(out):
     parts = []
     for line in out.splitlines():
         if m := _FIELD.match(line):
             parts.append((m[1].upper(), line[m.end():].strip().removeprefix('**').strip()))
+        elif re.match(r'\s*\**mode\s*\**\s*:', line, re.I):
+            continue
         elif line.strip():
-            if parts and parts[-1][0] == 'PLAN' and not line.lstrip().startswith(('```', 'def control(')):
+            if parts and parts[-1][0] == 'PLAN' and not _stop_code(parts[-1][1]) and not re.match(r'^\s*(?:```|def control\()', line):
                 parts[-1] = ('PLAN', (parts[-1][1] + ' ' + line.strip()).strip())
-            else:
+            elif not re.match(r'\s*\**[A-Za-z_]+\s*\**\s*:', line):
                 parts.append((None, line))
     fields = {}
     for i, (key, value) in enumerate(parts):
@@ -134,11 +128,10 @@ def advice_fields(out, guide=None):
             head = value.strip().strip('`*_').lower().rstrip('.!')
             if not (_stop_code(value) or head=='keep' or _ROLLBACK.fullmatch(head)):
                 break
-            if any(k in (None, 'CODE') for k, _ in parts[i+1:]):
+            if any(k == 'CODE' or (k is None and 'def control' in v) for k, v in parts[i+1:]):
                 break
+            value = head
         fields[key] = value
-    if guide and not fields.get('MODE') and not _stop_code(fields.get('ACT') or 'none'):
-        fields['MODE'] = 'live' if guide == 'live' else 'turns'
     return fields
 
 
@@ -868,7 +861,7 @@ class FlashNextBackend:
             convo.crops = []
             before = (convo.scratch, convo.helpers.copy())
             stalls, convo.stalled_tools = convo.stalled_tools, 0
-            planning = convo.repeat_allowed or convo.guide=='manual'
+            planning = convo.repeat_allowed or convo.guide == 'manual'
             if planning:
                 convo.programming = True
             answer = ('Python truncated. No computation ran; shorten it next turn.'
@@ -883,28 +876,12 @@ class FlashNextBackend:
             for attempt in range(4 if planning else 3):
                 room = CONVO_WINDOW - size - len(answer.encode()) - 512
                 follow_cap = allowance(min(max(2048,cap-generated),room))
-                retry = not closing and planning and follow_cap >= 384
-                final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'MODE, CODE and PLAN or ACT'
+                retry = not closing and follow_cap >= (384 if planning else 128)
                 instruction = ('Think briefly about the first discrepancy. Correct the rule, recheck and submit '
-                               'a python tool call ending with play(...) or repeat(fn) when offered, or give a final SCREEN: answer. '
-                               'Submit as soon as verified. Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
-                               f'Give a final SCREEN: answer through {final_fields}. No further tools. '
-                               'Check predictions against the next observed result; use only verified steps.')
-                if not closing and not planning and convo.guide=='live' and follow_cap>=128:
-                    retry = True
-                    instruction = ('Use the result to submit play([...]), repeat(choose), or def control(s) then install(control) '
-                                   'in one final python call, or give SCREEN, MODE, CODE and PLAN or ACT. No more probes.')
-                    if convo.trial:
-                        instruction = ('You can submit play([...]) or repeat(choose). If play waits for input, give MODE: turns and one ACT. '
-                                       'If live and controls/targets are already clear, submit def control(s) then install(control) in one python call, '
-                                       'or give ongoing PLAN or one-shot ACT with a visible prediction, MODE: live and CODE: none.')
-                        if CTL_SCOPE not in answer:
-                            instruction += ' ' + CTL_SCOPE
-                    elif CTL_SCOPE not in answer:
-                        instruction += ' '+CTL_SCOPE
-                elif retry and not convo.repeat_allowed:
-                    instruction = ('Use play or repeat for screen actions, or give SCREEN, MODE and ACT '
-                                   'using screen coordinates or keys. Nothing sent.')
+                               'play(...), repeat(choose) or install(control) in Python, or finish with ACT, PLAN or CODE. '
+                               'Use play([a]) for an uncertain probe. Reuse valid functions. Nothing sent.' if retry else
+                               'Give a final SCREEN: answer with ACT, PLAN or CODE. No further tools. '
+                               'Check predictions against the next observed result.')
                 stalled = retry and convo.repeat_allowed and stalls>=2 and before==(convo.scratch,convo.helpers)
                 observation = 'Python observation (no actions sent): ' + answer
                 follow = {'role': 'user', 'content': observation + '\n'+instruction}
@@ -971,10 +948,9 @@ class FlashNextBackend:
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
             return delivered or self._text_action(convo, final)
-        fields = advice_fields(out,convo.guide)
-        complete = ('SCREEN' in out.upper() or
-                    (not _turn_mode(fields.get('MODE','')) and (fields.get('PLAN') or fields.get('CODE'))) or
-                    (not _stop_code(fields.get('ACT') or 'none') and (_live_mode(fields.get('MODE','')) or _turn_mode(fields.get('MODE','')))))
+        fields = advice_fields(out)
+        complete = ('SCREEN' in out.upper() or fields.get('PLAN') or fields.get('CODE') or
+                    not _stop_code(fields.get('ACT') or 'none'))
         if ch.get('finish_reason') == 'length' or not complete:
             final_cap = allowance(max(2048,cap-generated))
             if final_cap < 128:
@@ -984,10 +960,9 @@ class FlashNextBackend:
             fb = json.loads(json.dumps(body))
             fb.update(tool_choice='none', temperature=0.0, top_p=1.0, top_k=1, max_tokens=final_cap,
                       chat_template_kwargs={'enable_thinking': False, 'preserve_thinking': True})
-            final_fields = 'MODE and ACT' if convo.guide in ('manual','board') else 'MODE, CODE and PLAN or ACT'
             last = fb['messages'][-1]['content'][-1]
             last['text'] = (last['text'] + '\n\nYOUR ANALYSIS SO FAR (unfinished):\n' + thought[-3000:]
-                            + '\n\nFinal answer only. Start with SCREEN: and finish through '+final_fields+'. No tools.')
+                            + '\n\nFinal answer only. Start with SCREEN: and finish with ACT, PLAN or CODE. No tools.')
             ch2, usage2 = post(fb)
             out = ((ch2.get('message') or {}).get('content') or '').rpartition('</think>')[2].strip()
             out = _native_reply(ch2.get('message') or {},out)
@@ -999,7 +974,7 @@ class FlashNextBackend:
                 convo.add(user,out,thought,size,str(result))
                 return result if isinstance(result,(_GridPlan,_Install,_PolicyEnd)) else _NO_PLAN
         COACH_STATS['seconds'] += time.time() - t0
-        if prefill and not _FIELD.match(out) and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
+        if prefill and not re.match(r'^\s*\**\s*[A-Za-z_]+\s*\**\s*:', out):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
         return self._text_action(convo, out)
@@ -1073,9 +1048,9 @@ TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as method
                'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
 CTL_SCOPE = ('install(control) bundles Retained functions. To revise the current controller, redefine changed helpers and call install(control). Pass s for fresh observations. '
              'control(s) runs every 0.2s. s.mem persists between calls until reinstalled. Use s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
-TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. Use play for fixed inputs or repeat for fresh observations. If live and targets/controls are clear, you may submit def control(s) then install(control) directly via Python; otherwise reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis first. Only switch to MODE: turns if the world truly waits for each input.'''
-CTL_COACH = '''LIVE mode (reply MODE: live):
-- Choose one: (1) ongoing PLAN to guide the fast player; (2) one-shot ACT (with CODE: none) to run a single deliberate command or short timed sequence once and observe the result (keeps your previous PLAN intact); (3) run play or repeat; or (4) install a real-time controller via python ending with def control(s) then install(control) on its own line (validated on recorded frames immediately).
+TRIAL_GUIDE = '''Compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Measure with Python as needed. Test an uncertain hypothesis with one ACT and predict the visible effect. If timing and targets are clear you can submit install(control) directly.'''
+CTL_COACH = '''Real-time programs:
+- Define control(s) in Python and end with install(control) on its own line. It is tested on recorded frames immediately.
 - Controller contract: return one command line per 0.2s tick (e.g. hold w+Mouse 610 340, or short semicolon sequence). Return "" to keep waiting/let timed holds finish (check s.busy/s.held before replacing an active timed hold); wait 100 releases keys. For a finite test, return "DONE reason" to hand back with your findings; to request Coach review while keeping control, call s.request_handoff(reason) and keep returning commands.
 - Detection & tracking: s.find((r,g,b), tol=30, box=box), s.moving(tol=30, box=box), s.blobs(mask, box=box), s.nearest(blobs, x, y) (may return None), s.dist(a, b), s.me() (only when player track confirmed), s.lead(blob, 0.2), and direct blob velocity (b.vx, b.vy) / s.tracks.
 - Program memory & lifecycle: set s.mem['log'] (or scalar keys in s.mem) to report measurements to Coach. Set SCORE_BOX: x0 y0 x1 y1 (or set_score_box(x0,y0,x1,y1) in Python) once to log real numeric score changes per controller version. CODE: keep continues/resumes the current controller; CODE: none stops it; CODE: rollback vN reloads a saved version with fresh memory.
@@ -1132,22 +1107,22 @@ SYSTEM_PLAN = f"""Maximize the best score within the remaining time. Evaluation 
 
 {_COMMAND_AXES}{_COMMAND_ROWS}
 
-Choose MODE from controls, objective and observed consequences. Use turns ONLY when the world waits for each discrete input. Use live whenever the world advances independently or timing matters, even on a grid — you can still send a single one-shot ACT (like tap w or click X Y) under MODE: live without switching to turns. Menu animation is not evidence. Keep your mode unless actual gameplay contradicts it.
+Choose the next action by what changes between inputs. A grid or menu animation alone tells you little about timing.
+Use the native python tool with code only to measure or test. Print compact evidence. To execute, end the call with one of:
+play(actions) for a known sequence.
+repeat(choose) when each new move depends on the settled result of the last. Return None to finish.
+install(control) for timed reactions to fresh observations every 0.2s. Return "DONE reason" to hand back.
 
-Use the native python tool with code only OR give a final answer starting with SCREEN:. Compute instead of guessing. Print compact evidence. Keep computations short.
-SCREEN: current situation
-SCORE: visible score or ?
-LEARNED: verified rules, what actually happened and what to correct
-PLAN: next tactic and predicted observable effect for a trial
-MODE: turns or live
-Follow the latest mode guide for action fields. If switching to turns include one ACT. If switching to live give PLAN or a one-shot ACT."""
-OPENING_MODE_PROMPT = """Choose MODE from the brief, controls and first playable scene. A grid or menu animation alone does not decide. If live, give MODE: live — use PLAN for ongoing play, or one-shot ACT (e.g. tap w, click X Y; wait MS; click U V) to test one hypothesis without entering turns. If turns, give MODE: turns and one ACT (click X Y, drag X Y X2 Y2, tap KEY) or use board Python tools."""
-TURN_GUIDE = """If turns: reply MODE: turns. Give ACT: one deliberate command (tap KEY, click X Y, drag X Y X2 Y2, cell c r, wait MS) or use python. Verify one outcome before chaining moves. If there is no readable grid, use screen coordinates or keys."""
-TURN_TOOLS = '''Settled board. Choose how to act from what changes between moves. Use python to compute, test or execute. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
+Or answer in text. Describe the situation in SCREEN:, add verified findings in LEARNED: and a visible SCORE: if useful. Choose one:
+ACT: one command or short sequence to run once, then observe (e.g. tap w or click X Y; wait MS; click U V).
+PLAN: delegate ongoing play to the fast player. Specify a visible cue, exact input and expected effect.
+CODE: keep, none or rollback vN to continue, stop or restore a controller."""
+TURN_GUIDE = """Verify one outcome before chaining uncertain moves. Use screen coordinates or keys if there is no readable grid."""
+TURN_TOOLS = '''Optional visual grid. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
 grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat() bare pairs and quadruples on a board always mean cells. For screen points use ("click",b.x,b.y), ("drag",x1,y1,x2,y2) or command strings. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
 play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
-When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh s.rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Repeat keeps playing during reviews.
+When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh s.rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Coach reviews the result after repeat returns.
 Plain defs (or @lru_cache) and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:
 bad = check_history(step)
@@ -1163,12 +1138,12 @@ SCREEN_PROGRAM = ('ACT directly or submit a Python program to take control. play
                   'For changing targets use repeat(choose). On a screen choose(s) returns one command or short sequence, or "" to observe again. '
                   'Keep observations in s.mem. Return None or "DONE reason" to share final mem with Coach.')
 
-def _mode_guide(track, include_analysis=True):
-    head = (PY_ANALYSIS,) if include_analysis else ()
-    if track == 'trial':
-        return '\n'.join(head + (TRIAL_GUIDE, SCREEN_PROGRAM))
+def _tool_guide(track, include_analysis=True, trial=False):
+    head = (PY_ANALYSIS, CTL_COACH, CTL_SCOPE) if include_analysis else ()
+    if trial:
+        head += (TRIAL_GUIDE,)
     if track == 'live':
-        return '\n'.join(head + (CTL_COACH, CTL_SCOPE, SCREEN_PROGRAM))
+        return '\n'.join(head + (SCREEN_PROGRAM,))
     planning = (TURN_TOOLS.format(guide=TURN_SEARCH) if track == 'board' else
                 'Python planning: up to 16 CPU seconds per call, less near deadline. ' + SCREEN_PROGRAM)
     return '\n'.join(head + (TURN_MEMORY, 'Imports: collections (deque, Counter, defaultdict), heapq, itertools, math, copy, bisect, functools, statistics, random, fractions, decimal, cmath, numbers, re, string, time (monotonic/perf_counter only).', TURN_GUIDE, planning))

@@ -37,7 +37,7 @@ _BAD_NAMES = {'eval','exec','compile','open','input','globals','locals','vars','
 _MATH_NAMES = {k: getattr(_math, k) for k in dir(_math) if not k.startswith('_')}
 
 
-_FIELD = _re.compile(r'^\s*\**\s*(SCREEN|SCORE_BOX|SCORE|LEARNED|PLAN|MODE|ACT|CODE)\s*\**\s*:', _re.I)
+_FIELD = _re.compile(r'^\s*\**\s*(SCREEN|SCORE_BOX|SCORE|LEARNED|PLAN|ACT|CODE)\s*\**\s*:', _re.I)
 _CTL_FILE = '<controller>'
 
 

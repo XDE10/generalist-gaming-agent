@@ -635,9 +635,18 @@ try:
                 vars(fn).update(attrs)
         if 's' in env: env['s'].mem = env['mem']
         class Observation(list):
+            __slots__ = ()
+            @property
+            def mem(self):
+                return env['s'].mem
+            @mem.setter
+            def mem(self, value):
+                env['s'].mem = value
             def __getattr__(self, key):
                 return _get_public(env['s'], key)
-        action = env[name](Observation(payload['board']) if payload['board'] else env['s'])
+        action = env[name](Observation(row[:] for row in payload['board']) if payload['board'] else env['s'])
+        if 's' in env:
+            ns['mem'] = env['s'].mem
         if isinstance(action,str) and action.split()[:1] == ['DONE']:
             emit(action)
             action = None

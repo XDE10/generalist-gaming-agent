@@ -445,9 +445,10 @@ def _turn_batch(ops, table, seq):
     nsteps = 1
     batch = []
     contact = False
+    timed = any(op['op']=='wait' for op in ops)
     for i, op in enumerate(ops):
         if op['op'] in ('click', 'clicks', 'drag'):
-            if contact:
+            if contact and not timed:
                 break
             contact = True
         if op['op'] == 'scroll':

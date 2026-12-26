@@ -19,6 +19,25 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_repeat_reassignment_and_board_copy(self):
+        for grid in (None, ((0.,.5,1.),)*2):
+            c = agent.CoachConvo()
+            c.snapshot = snapshot(),None,None,grid
+            c.guide,c.repeat_allowed = ('board',True) if grid else ('live',False)
+            out = agent._compute(c,"""TOOL: python
+def choose(s):
+    s.mem = {'visit': 1}
+    if board:
+        s[0][0] = -12
+        assert board[0][0] != -12
+    return 'tap a'
+repeat(choose)""")
+            self.assertIsInstance(out,agent._GridPlan,out)
+            if grid is None:
+                out = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
+            self.assertIsInstance(out,agent._GridPlan,out)
+            self.assertIn("'visit': 1",out.memory[0])
+
     def test_grid_repeat_keeps_screen_observations(self):
         c = agent.CoachConvo()
         c.snapshot = snapshot(),None,None,((0.,.5,1.),)*2
@@ -148,7 +167,7 @@ class RecorderTests(unittest.TestCase):
         self.assertEqual([s['duration_ms'] for s in steps[:3]], [10000,10000,8000])
         self.assertEqual(sum(bool(s['buttons']) for s in steps), 2)
         self.assertEqual(co.sent,5)
-        self.assertEqual(agent._turn_batch(ops, table, True)[0],ops[:3])
+        self.assertEqual(agent._turn_batch(ops, table, True),(ops,None))
 
     def test_same_numpy_grid_and_segments_in_probe_and_control(self):
         c = agent.CoachConvo()
@@ -214,27 +233,134 @@ class RecorderTests(unittest.TestCase):
                     obs.frame,obs.elapsed_s,obs.program_left_s = frame,frame/20,remaining
                     obs.last_action = dict(ok=accepted if frame==32 else True,frame=frame,run_frame=frame,tool='sequence' if frame==32 else 'skip')
                     self.assertEqual(game._step(obs,[])[0].tool, expected)
-                    self.assertFalse(game.turn_hold)
-                    if not accepted and frame == 32: break
+                    if frame == 32 and accepted:
+                        coach.assert_not_called()
+                for tick in range(40,121,4):
+                    if coach.called:
+                        break
+                    obs.frame,obs.elapsed_s = tick,tick/20
+                    obs.last_action = dict(ok=True,frame=tick,run_frame=tick,tool='skip')
+                    self.assertEqual(game._step(obs,[])[0].tool,'skip')
                 actor.assert_not_called()
                 self.assertNotIn('click exactly once',game.notes)
                 self.assertFalse(game.play.plan)
                 self.assertIn('click exactly once',game.journal[-1][1]['PLAN'])
                 coach.assert_called_once()
-                self.assertIn('macro click 123 345',game._log_text(4))
-                self.assertIn('macro click 123 345',coach.call_args.args[0][2])
+                self.assertIn('Coach click 123 345',game._log_text(4))
+                self.assertIn('Coach click 123 345',coach.call_args.args[0][2])
                 if accepted:
-                    self.assertAlmostEqual(game.convo.snapshot_dt,.4)
+                    self.assertAlmostEqual(game.convo.snapshot_dt,obs.elapsed_s-1.4)
 
-    def test_one_action_preserves_the_current_mode(self):
+    def test_legacy_labels_cannot_choose_the_executor(self):
         for guide in ('live','manual','board'):
             for mode in ('','live','turns'):
                 game = agent.QwenAgent()
                 game.convo.guide = guide
                 game.turn_hold = guide != 'live'
-                game._read_advice(('MODE: '+mode+'\n' if mode else '')+'ACT: tap w',1.)
-                self.assertEqual(game.turn_hold, (mode or guide) != 'live')
+                label = 'MODE: '+mode+'\n' if mode else ''
+                game._read_advice(label+'PLAN: check for motion\nACT: tap w',1.)
+                self.assertTrue(game.turn_hold)
                 self.assertEqual(game.turn_ops[0]['op'],'tap')
+                self.assertFalse(game.play.plan)
+                game._read_advice('PLAN: follow the moving dot\n'+label,2.)
+                self.assertFalse(game.turn_hold or game.turn_ops)
+                self.assertEqual(game.play.plan, 'follow the moving dot')
+                self.assertNotIn('MODE',game._journal_text(3.))
+                self.assertNotIn('MODE',game._act_prompt({},3.,'',None))
+                for action in ('ACT: tap w','PLAN: follow the moving dot'):
+                    game._install_controller("def control(s): return 'tap a'")
+                    game._read_advice(label+action,3.)
+                    self.assertFalse(game.ctl.on)
+                    self.assertEqual(bool(game.turn_ops),action.startswith('ACT:'))
+
+    def test_unrelated_headers_do_not_consume_an_action_after_code(self):
+        self.assertEqual(agent.advice_fields('PLAN: none\nI will inspect first.')['PLAN'],'none')
+        self.assertEqual(agent.advice_fields('CODE: none\nStopping now.\nACT: tap d')['ACT'],'tap d')
+        self.assertEqual(agent.advice_fields('CODE: keep.')['CODE'],'keep')
+        for label in ('', 'MODE: live', 'mode: turns', '**MODE:** live', 'EXTRA: unknown', 'MODE: live (fast)'):
+            for action in ('ACT: tap w', 'PLAN: steer'):
+                reply = f'CODE: none\n{label}\n{action}'
+                self.assertEqual(agent.advice_fields(reply), agent.advice_fields('CODE: none\n'+action))
+                g = agent.QwenAgent()
+                g._install_controller("def control(s): return 'tap a'")
+                g._read_advice(reply, 2.)
+                self.assertFalse(g.ctl and g.ctl.on)
+                self.assertEqual(bool(g.turn_ops), action.startswith('ACT'))
+                self.assertEqual(g.play.plan, 'steer' if action.startswith('PLAN') else '')
+
+    def test_feedback_alone_does_not_resume_an_old_delegation(self):
+        for reply in ('SCREEN: ready', 'CODE: none', 'ACT: not_an_action'):
+            g = agent.QwenAgent()
+            g.play.publish('steer left', 1.)
+            g._finish_program(2.)
+            g._read_advice(reply, 3.)
+            self.assertTrue(g.program_wait, reply)
+            g._read_advice('PLAN: steer right', 4.)
+            self.assertFalse(g.program_wait)
+            self.assertEqual(g.play.plan, 'steer right')
+
+    def test_cancel_delegation_waits_for_a_new_decision(self):
+        g = agent.QwenAgent()
+        g._read_advice('PLAN: steer left', 1.)
+        g._read_advice('PLAN: none\nCODE: none', 2.)
+        self.assertFalse(g.play.plan)
+        self.assertNotIn('steer left',g.notes)
+        self.assertTrue(g.program_wait)
+
+    def test_stop_does_not_restore_delegation_or_stall_keep(self):
+        g = agent.QwenAgent()
+        g._read_advice('PLAN: steer left', 1.)
+        g._install_controller("def control(s): return 'tap a'")
+        f = Future()
+        f.set_result('CODE: keep')
+        g.pending_plan = f,g.game_epoch,None,False
+        g.plan_t, g.coach_reply_can_act = 2., True
+        g._consume_plan(3.,True)
+        self.assertIsNone(g.pending_plan)
+        g._read_advice('CODE: none',4.)
+        self.assertFalse(g.play.plan)
+        self.assertNotIn('steer left',g.notes)
+        self.assertTrue(g.program_wait)
+
+    def test_single_inputs_get_the_same_settled_feedback(self):
+        for action in ('tap w','click 200 200','click 200 200; wait 100','rclick 200 200'):
+            g = agent.QwenAgent()
+            g._read_advice('ACT: '+action, 1.)
+            self.assertTrue(g.turn_ops and g.turn_hold, action)
+
+    def test_completed_program_and_stationary_input_never_choose_the_next_executor(self):
+        for grid in (None, ((0.,.5,1.),)*2):
+            g = agent.QwenAgent()
+            g.plan_grid = grid
+            g.turn_hold = True
+            g.convo.guide = 'board'
+            g._finish_program(5.)
+            self.assertTrue(g.program_wait)
+            self.assertFalse(g.turn_hold)
+            for still in (3,0):
+                g.turn_still = still
+                g._read_advice('ACT: tap w',6.)
+                self.assertTrue(g.turn_hold)
+                self.assertEqual(g.turn_ops[0]['key'],'w')
+            g._read_advice('PLAN: steer',7.)
+            self.assertFalse(g.turn_ops or g.turn_hold or g.program_wait)
+            self.assertEqual(g.play.plan,'steer')
+
+    def test_review_after_action_has_controller_tools_and_memory(self):
+        g = agent.QwenAgent()
+        g.last_elapsed = 1.
+        g._install_controller("def control(s): return 'tap a'")
+        g.ctl.mem['log'] = 'observation'
+        g._ctl_stop('done',2.)
+        g.turn_hold = True
+        img = snapshot()
+        g._observe_frame(SimpleNamespace(image=img,frame=44),{},2.2,{},False)
+        with patch.object(agent,'_board',return_value=(None,None)):
+            req = g._plan_request({},2.2,'',Image.open(BytesIO(img)))
+        self.assertIn('CONTROLLER: v1',req[2])
+        self.assertIn('observation',str(g.convo.program_memory))
+        self.assertIn('CODE: rollback',req[2])
+        self.assertNotRegex(req[0]+req[2],r'\bMODE\b')
 
     def test_macro_visual_comparison_does_not_replace_motion_frames(self):
         game = agent.QwenAgent()
@@ -250,7 +376,7 @@ class RecorderTests(unittest.TestCase):
             game._observe_controller(frame,t,None,False)
         game.turn_before = game.frames[0]
         game.prev_small = agent._small(frame)
-        game.run_entry = dict(source='macro',t=18.2,cmd='tap w',ack='accepted',start=368)
+        game.run_entry = dict(source='Coach',t=18.2,cmd='tap w',ack='accepted',start=368)
         request = game._plan_request({},22.4,'',frame)
         self.assertIn('effect_frame=368',request[2])
         self.assertEqual(request[1][0].getpixel((0,0)),(0,0,0))
@@ -957,9 +1083,8 @@ show(image=s.img)""")
         with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='click 400 500'), patch.object(agent.BACKGROUND_COACH,'available',return_value=False):
             game._step(obs, [])
         game.convo.guide = 'live'
-        game._read_advice('MODE: turns\nACT: click 1 2', 1.)
-        self.assertTrue(game.turn_hold)
-        self.assertTrue(game.turn_ops)
+        game._read_advice('ACT: click 1 2', 1.)
+        self.assertEqual(game.turn_ops[0]['xy'], (1,2))
 
     def test_opening_navigation_settles_before_planning(self):
         game = agent.QwenAgent()
@@ -976,7 +1101,7 @@ show(image=s.img)""")
                 obs.frame,obs.elapsed_s = f,f/20
                 self.assertEqual(game._step(obs,[])[0].tool,'skip')
             coach.assert_called_once()
-            reply.set_result('MODE: turns\nACT: drag 700 500 200 500')
+            reply.set_result('ACT: drag 700 500 200 500')
             obs.frame,obs.elapsed_s = 20,1.
             action, _ = game._step(obs, [])
             self.assertEqual(action.tool, 'sequence')
@@ -1015,10 +1140,11 @@ show(image=s.img)""")
             coach.assert_called_once()
             self.assertEqual(game.turn_still,0)
             actor.assert_not_called()
-            game.play.publish('try the next input',1.)
+            game.pending_plan[0].set_result('PLAN: try the next input')
             obs.frame,obs.elapsed_s = 24,1.2
             game._step(obs,[])
             actor.assert_called_once()
+            self.assertEqual(game.play.plan,'try the next input')
 
     def test_idle_turns_do_not_delegate_to_actor(self):
         game = agent.QwenAgent()
@@ -1027,7 +1153,7 @@ show(image=s.img)""")
             action,_ = game._turn_step(SimpleNamespace(), None, t, {}, 0., False, 100, 100, None)
             self.assertEqual(action.tool, 'skip')
             self.assertTrue(game.turn_hold)
-        game._turn_advice({'MODE':'live','PLAN':'try an input'})
+        game._turn_advice({'PLAN':'try an input'})
         self.assertFalse(game.turn_hold)
 
     def test_manual_budget_skips_only_empty_futures(self):
@@ -1079,6 +1205,8 @@ show(image=s.img)""")
         self.assertEqual(game.play.plan, plan)
         self.assertIn('LEARNED: ' + learned + '\nPLAN: ' + plan, game._act_prompt({},22.,None,None))
         self.assertEqual(agent.advice_fields("PLAN: steer\n```python\ndef control(s): pass\n```")['PLAN'], 'steer')
+        self.assertEqual(agent.advice_fields("PLAN: steer\nKEY: Space\nCareful: check motion")['PLAN'],
+                         'steer KEY: Space Careful: check motion')
 
     def test_replacement_waits_for_committed_inputs_only(self):
         for cmd, wait in [('clicks 300 400 5', True), ('tap a; tap b', True),
@@ -1461,7 +1589,7 @@ show(image=s.img)""")
         game.ctl.mem['log'] = 'test observation'
         self.assertEqual(game.ctl._signal(),'test observation')
         game.frames.append((3.,snapshot()))
-        guide = agent._mode_guide('live')
+        guide = agent._tool_guide('live')
         for hint in ('request_handoff','DONE reason','rollback vN'):
             self.assertIn(hint,guide)
         brief = game._ctl_brief(3.)
@@ -1544,8 +1672,8 @@ install(control)""")
     def test_shared_image_observation(self):
         for mode in ('manual', 'board', 'live'):
             if mode != 'live':
-                self.assertIn('s.raw', agent._mode_guide(mode))
-            self.assertNotIn('no s)', agent._mode_guide(mode))
+                self.assertIn('s.raw', agent._tool_guide(mode))
+            self.assertNotIn('no s)', agent._tool_guide(mode))
             c = agent.CoachConvo()
             c.guide, c.repeat_allowed = mode, mode != 'live'
             c.snapshot = (snapshot(), snapshot(), (8, 6, 108, 56), None)
@@ -2341,6 +2469,18 @@ repeat(choose)""")
             self.assertEqual(state.turn_ops is None,stop)
             self.assertEqual(plan.index,int(not stop))
 
+    def test_screen_play_does_not_predict_an_incidental_board(self):
+        c = agent.CoachConvo()
+        c.guide,c.repeat_allowed = 'board',True
+        c.snapshot = snapshot(),None,None,self.grid
+        c.probe_board = [[0,0],[0,0]]
+        for submit in (lambda t: agent._compute(c,'TOOL: python\n'+t),
+                       lambda t: agent.FlashNextBackend._text_action(c,'ACT: '+t)):
+            p = submit("play([('click',295,443)])")
+            self.assertEqual(p.steps[0][0]['xy'],(295,443))
+            self.assertIsNone(p.start)
+            self.assertIsNotNone(submit("play([(1,1)])").start)
+
     def test_offset_grid_and_no_board(self):
         frame = Image.new('RGB', (600, 600), '#292936')
         self.assertIsNone(agent._board(frame, None, None)[0])
@@ -2390,24 +2530,27 @@ repeat(choose)""")
         with self.assertRaises(ValueError):
             agent._GridPlan([('cell 561 74',None)],self.grid,None,'')
 
-    def test_late_grid_keeps_screen_units_and_explicit_cells(self):
+    def test_late_grid_offers_the_same_observation_without_taking_input(self):
         g = agent.QwenAgent()
         g.table = agent.ToolTable([])
         g.convo.guide, g.plan_t, g.last_elapsed = 'live', .2, 5.
         image = snapshot()
         g._observe_frame(SimpleNamespace(image=image,frame=100),{},5.,{},False)
         with patch.object(agent,'_board',return_value=(self.grid,None)):
-            g._plan_request({},5.,'',Image.open(BytesIO(image)))
+            req = g._plan_request({},5.,'',Image.open(BytesIO(image)))
         c = g.convo
-        self.assertFalse(c.board_actions or g.turn_hold)
+        self.assertFalse(g.turn_hold)
+        self.assertTrue(c.board_actions)
+        self.assertIn('GRID 2x2',req[2])
+        self.assertIn('NOW visual IDs',req[2])
         g._read_advice('ACT: cell 1 1',.2)
         for submit in (lambda code: agent._compute(c,'TOOL: python\n'+code),
                        lambda code: agent.FlashNextBackend._text_action(c,'ACT: '+code)):
-            result = submit("play(['cell 1 1',(1,1)])")
+            result = submit("play(['cell 1 1',('click',1,1),(1,1)])")
             self.assertIsInstance(result,agent._GridPlan,result)
             self.assertEqual(result.steps[0][0],g.turn_ops[0])
             self.assertEqual(result.steps[1][0]['xy'],(1,1))
-        c.guide, c.repeat_allowed = 'board', True
+            self.assertEqual(result.steps[2][0]['xy'],(749,749))
         result = agent._compute(c,'TOOL: python\nplay([cell(1,1), (1,1)])')
         self.assertIsInstance(result,agent._GridPlan,result)
         self.assertEqual([op['xy'] for op,_ in result.steps],[(749,749)]*2)
@@ -2554,7 +2697,7 @@ show((200, 200, 500, 500), 'zoom')
         g.play.plan = 'dodge enemies'
         g.play.issued = 1.0
         g._read_advice('MODE: **live**.\nACT: Space\nCODE: none', 2.0)
-        self.assertFalse(g.turn_hold)
+        self.assertTrue(g.turn_hold)
         self.assertEqual(g.turn_ops[0]['op'], 'tap')
         self.assertEqual(g.turn_ops[0]['key'], 'Space')
         # LIVE one-shot ACT preserves existing Actor PLAN
@@ -2582,8 +2725,8 @@ show((200, 200, 500, 500), 'zoom')
     def test_rationalized_prompts_no_duplication_and_full_commands(self):
         self.assertIn('rclick X Y', agent.SYSTEM_PLAN)
         self.assertIn('scroll X Y DY', agent.SYSTEM_PLAN)
-        self.assertIn('tap w', agent.OPENING_MODE_PROMPT)
-        live_g = agent._mode_guide('live')
+        self.assertIn('tap w', agent.SYSTEM_PLAN)
+        live_g = agent._tool_guide('live')
         self.assertEqual(live_g.count('Example probe:'),1)
         self.assertIn('Example finite controller:',live_g)
         example = live_g.split('Example finite controller:\n')[1].split('\ninstall(control)')[0]
@@ -2596,9 +2739,11 @@ show((200, 200, 500, 500), 'zoom')
             self.assertFalse(err)
             self.assertEqual(ctl.mem['log'],(i*.2,1-i))
         self.assertIn('nonempty before your filters in 1/2',ctl.status(.2))
-        for track in ('trial','live','manual','board'):
-            full = agent._mode_guide(track)
-            delta = agent._mode_guide(track,include_analysis=False)
+        for track in ('live','manual','board'):
+            full = agent._tool_guide(track,trial=True)
+            delta = agent._tool_guide(track,include_analysis=False,trial=True)
+            self.assertIn('before/after pairs',full)
+            self.assertNotRegex(agent.SYSTEM_PLAN + full, r'(?i)\bmode\b')
             self.assertNotIn('Example probe:',delta)
             self.assertTrue(full.endswith(delta))
             self.assertEqual(full.count('Example probe:'),1)

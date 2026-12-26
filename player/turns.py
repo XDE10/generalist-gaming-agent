@@ -35,9 +35,12 @@ class _GridPlan(str):
     policy = pending = memory = None
     def __new__(cls, plan, grid, board, note, *, sequence=False, cell_indices=True):
         steps = []
+        uses_board = not sequence
         for move, prediction in plan:
+            uses_board |= prediction is not None
             if isinstance(move,list) and len(move) in (2,4) and all(type(v) is int for v in move):
                 if grid and cell_indices:
+                    uses_board = True
                     cmd = _cell_command(grid,move)
                 elif all(0<=v<=999 for v in move):
                     if len(move)==4 and move[:2]==move[2:]:
@@ -48,6 +51,7 @@ class _GridPlan(str):
             else:
                 cmd = _action_text(move)
                 if re.search(r"\bcell\b",cmd,re.I):
+                    uses_board = True
                     cmd = _map_cells(cmd,grid)
             if prediction is not None and (not isinstance(prediction,list) or len(prediction)!=len(board) or
                     any(not isinstance(r,list) or len(r)!=len(board[0]) or any(type(i)!=int for i in r) for r in prediction)):
@@ -60,7 +64,7 @@ class _GridPlan(str):
         prefix = f'{len(steps)} steps. {note[:180]} ' if len(steps)>64 else ''
         suffix = '. '+note if note and note!='No output; use print or result.' else ''
         obj = super().__new__(cls,'Python proposed '+prefix+fmt_program([o for o,_ in steps[:64]])+suffix)
-        obj.steps,obj.start = steps,board
+        obj.steps,obj.start = steps,board if uses_board else None
         return obj
 
     def batch(self):
