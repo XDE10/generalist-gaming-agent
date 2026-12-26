@@ -205,13 +205,11 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             body = _ast.parse(code).body
         except SyntaxError as exc:
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
-        if len(body)>2 and _ast.unparse(body[-2])=='install(control)':
-            tail = body[-1]
-            if isinstance(tail,_ast.Expr) and isinstance(tail.value,_ast.Call):
-                call = tail.value
-                if isinstance(call.func,_ast.Name) and call.func.id=='print' and not call.keywords and all(isinstance(a,_ast.Constant) for a in call.args):
-                    body.pop()
-        if (len(body)==3 and isinstance(body[0],_ast.Assign) and len(body[0].targets)==1
+        calls = [n for n in body if isinstance(n,_ast.Expr) and _ast.unparse(n)=='install(control)']
+        if len(calls)!=1:
+            return 'Install rejected: call install(control) once.'
+        body.remove(calls[0])
+        if (len(body)==2 and isinstance(body[0],_ast.Assign) and len(body[0].targets)==1
                 and isinstance(body[0].targets[0],_ast.Name) and isinstance(body[0].value,_ast.Constant)
                 and isinstance(body[0].value.value,str) and isinstance(body[1],_ast.Expr)
                 and _ast.unparse(body[1])=='exec('+body[0].targets[0].id+')'):
@@ -220,7 +218,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             except SyntaxError as exc:
                 return 'Install rejected: '+exc.msg
             if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
-                code, body = body[0].value.value, [inner[0],body[2]]
+                code, body = body[0].value.value, inner
         prior = _ast.parse(convo.controller).body if getattr(convo,'controller',None) else []
         controls = [n for n in body if isinstance(n,_ast.FunctionDef) and n.name=='control']
         if controls:
@@ -228,10 +226,9 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         elif prior:
             controls = [n for n in prior if isinstance(n,_ast.FunctionDef) and n.name=='control']
             code = convo.controller
-        if len(controls)!=1 or controls[0].decorator_list or _ast.unparse(body[-1])!='install(control)':
-            return 'Install rejected: define control(s) and finish with install(control).'
+        if len(controls)!=1 or controls[0].decorator_list:
+            return 'Install rejected: define control(s) or revise an existing control.'
         control, = controls
-        body = body[:-1]
         src = _ast.get_source_segment(code,control)
         probe = ''
         if prior or len(body)>1 or convo.helpers or 'look' in src:
