@@ -870,18 +870,14 @@ class QwenAgent:
         parts.append(f"Controls: {info.get('controls', '')}")
         return '\n'.join(parts)
 
-    def _log_text(self, n, receipts=False):
+    def _log_text(self, n):
         rows = []
         for e in list(self.log)[-n:]:
             ch = 'not seen yet' if e['change'] is None else f"{100 * e['change']:.1f}%"
-            if receipts:
-                state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
-                rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
-                            f"effect_frame={e.get('start')} observed change={ch}")
-                continue
-            source = f"Coach once ({e.get('ack','pending')}): " if e.get('source') == 'macro' else ''
-            rows.append(f"  t={e['t']:.0f}s: {source}{e['cmd'][:90]} -> screen change while it ran: {ch}")
-            if not receipts and e.get('unsent'):
+            state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
+            rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
+                        f"effect_frame={e.get('start')} observed change={ch}")
+            if e.get('unsent'):
                 rows[-1] += '; not sent: ' + e['unsent'][:90]
         return '\n'.join(rows) if rows else '  (no player log yet; startup probes are separate)'
 
@@ -954,7 +950,7 @@ class QwenAgent:
             text.append('Your previous notes:\n' + self.notes)
         if not self.convo.turns:
             text.append(OPENING_MODE_PROMPT)
-        text.append('Recent inputs (oldest first):\n' + self._log_text(8, receipts=True))
+        text.append('Recent inputs (oldest first):\n' + self._log_text(8))
         if self.ignored:
             text.append(self.ignored)
         if self.plan_t is not None and not any(e['t'] >= self.plan_t for e in self.log):

@@ -67,8 +67,13 @@ class RecorderTests(unittest.TestCase):
         g.log.append(e)
         for frame in (202, None):
             agent.apply_receipt(None, e, dict(tool='click', ok=True, frame=204, run_frame=frame))
-            self.assertIn('effect_frame=204 ',g._log_text(1,receipts=True))
+            self.assertIn('effect_frame=204 ',g._log_text(1))
             self.assertEqual(e['start'],204)
+        agent.apply_receipt(e,dict(tool='click'),dict(tool='click',ok=True,frame=208,replaced={'tool':'click'}))
+        e['unsent'] = 'tap w'
+        prompt = g._act_prompt({},10.4,'',None)
+        self.assertIn('accepted then replaced effect_frame=204',prompt)
+        self.assertIn('not sent: tap w',prompt)
 
     def test_live_sequence_runs_once_between_inputs(self):
         for accepted in (False, True):
@@ -95,7 +100,7 @@ class RecorderTests(unittest.TestCase):
                 self.assertFalse(game.play.plan)
                 self.assertIn('click exactly once',game.journal[-1][1]['PLAN'])
                 coach.assert_called_once()
-                self.assertIn('macro click 123 345',game._log_text(4,True))
+                self.assertIn('macro click 123 345',game._log_text(4))
                 self.assertIn('macro click 123 345',coach.call_args.args[0][2])
                 if accepted:
                     self.assertAlmostEqual(game.convo.snapshot_dt,.4)
