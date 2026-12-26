@@ -161,6 +161,10 @@ repeat(choose)""")
         b = BytesIO()
         im.save(b,'JPEG')
         obs = SimpleNamespace(image=b.getvalue())
+        self.assertEqual(g.turn_t, 22.)
+        self.assertTrue(g._check_search(im,22.,SimpleNamespace(held={'buttons':['left']}),{}))
+        self.assertIs(g.search_plan, out)
+        self.assertIsNone(out.pending)
         for t in (22.,23.):
             self.assertTrue(g._check_search(im,t,obs,{}))
             out.pending.result(10)
@@ -1565,30 +1569,27 @@ show((200, 200, 500, 500), 'zoom')
         ctl.record_score('Score: 80')
         summary = ctl.summary_metrics(20.0)
         self.assertIn('score 120->80 (peak 450)', summary)
-        # 4. Targeted coach-wait: does NOT freeze Actor when an ongoing PLAN is active in LIVE
+    def test_static_frame_respects_delegation_and_program_handoff(self):
         g = agent.QwenAgent()
+        image = snapshot()
+        g._observe_frame(SimpleNamespace(image=image, frame=196),{},9.8,{},False)
         g.convo.guide = 'live'
-        g.play.publish('dodge bullets and shoot cyan enemies', 5.0)
         g.pending_plan = (Future(), g.game_epoch, None)
         g.coach_reply_can_act = True
-        g.plan_t = 10.0
-        g.turn_still = 0
-        self.assertFalse(getattr(g, 'macro_wait', False))
-        # Verify the targeted wait condition is False when PLAN is active and screen is moving
-        should_wait = (bool(g.pending_plan) and g.coach_reply_can_act
-                       and (getattr(g, 'macro_wait', False)
-                            or (not g.play.plan and g.turn_still >= 3)
-                            or (g.convo.repeat_allowed and (g.turn_still or 11.0 == g.plan_t)))
-                       and g.plan_t is not None and 11.0 - g.plan_t < agent.COACH_STALE_S)
-        self.assertFalse(should_wait)
-        # And True on static opening before any PLAN is delegated
-        g.play.plan = ''
+        g.last_elapsed = g.plan_t = 10.
         g.turn_still = 3
-        should_wait_static = (bool(g.pending_plan) and g.coach_reply_can_act
-                              and (getattr(g, 'macro_wait', False)
-                                   or (not g.play.plan and g.turn_still >= 3))
-                              and g.plan_t is not None and 11.0 - g.plan_t < agent.COACH_STALE_S)
-        self.assertTrue(should_wait_static)
+        obs = SimpleNamespace(image=image,frame=220,elapsed_s=11.,info={},last_action={})
+        with patch.object(g,'_actor_step') as actor:
+            self.assertEqual(g._step(obs,[])[0].tool,'skip')
+            actor.assert_not_called()
+            g.play.publish('try the next input', 11.)
+            obs.frame,obs.elapsed_s = 224,11.2
+            g._step(obs,[])
+            actor.assert_called_once()
+            g._finish_program(11.3)
+            obs.frame,obs.elapsed_s = 228,11.4
+            self.assertEqual(g._step(obs,[])[0].tool,'skip')
+            actor.assert_called_once()
 
     def test_inc5_worker_const_retention_cross_turn_and_score_box_field(self):
         # 1. Exact V5CA06 Klondike pattern: computed float constants (856/999.0) + default-arg COLX=COLX + cross-turn update

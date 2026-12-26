@@ -356,8 +356,8 @@ class QwenAgent:
 
         if (self.pending_plan and self.coach_reply_can_act
                 and (getattr(self, 'macro_wait', False)
-                     or getattr(self, 'program_wait', False)
-                     or self.turn_still >= 3
+                     or self.program_wait
+                     or (not self.play.plan and self.turn_still >= 3)
                      or (self.convo.repeat_allowed and (self.turn_still or el == self.plan_t)))
                 and self.plan_t is not None and el - self.plan_t < COACH_STALE_S):
             self.mode = 'coach-wait'
@@ -1573,7 +1573,7 @@ class QwenAgent:
                 out.previous = self.turn_reference[0]
             self.search_plan = out
             self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
-            self.turn_hold,self.turn_until,self.turn_t = True,None,el
+            self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
             self.turn_ops = out.batch()
             return
         if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _FINAL_REQUIRED):
