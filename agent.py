@@ -303,12 +303,6 @@ class QwenAgent:
         if self.turn_hold and not (self.ctl is not None and self.ctl.on):
             need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
                          and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
-        if self.ctl is not None and self.ctl.on:
-            observed_from, calls_at_reply = self.ctl.feedback_from
-            if el - observed_from < self.ctl.review_gap() or self.ctl.n <= calls_at_reply:
-                need_plan = False
-            if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
-                need_plan = True
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
             if (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
                 self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
@@ -330,9 +324,7 @@ class QwenAgent:
         elif (self.pending_plan is None and not self.turn_hold and not (self.ctl and self.ctl.on) and self.play.plan
               and self.plan_t is not None and self.play.issued > self.plan_t and not boundary):
             need_plan = el - self.play.issued >= T('PLAN_MIN_GAP_S')
-        if need_plan or self.ctl_handoff or self.program_wait or (self.search_report and not self.turn_hold):
-            self._request_coach(info, el, refused, frame)
-
+        res = None
         if self.ctl is not None and self.ctl.on:
             if (self.run_entry and self.run_entry['source'] == 'Actor' and self.run_entry.get('ack') == 'accepted'
                     and not boundary and not refused and not receipt.get('notice') and not receipt.get('dropped')
@@ -345,9 +337,16 @@ class QwenAgent:
             if res and self.ctl and self.ctl.on and self.ctl.n > calls and not self.ctl.errors and not self.ctl.fn.reads:
                 c = self.ctl
                 c.measure(frame, self.fbox, el, getattr(obs, 'held', None), c.trace[-1][0], ran, started, getattr(obs, 'frame', None))
-            if res is not None:
-                return res
+            if self.ctl and self.ctl.on:
+                observed_from, calls_at_reply = self.ctl.feedback_from
+                if el - observed_from < self.ctl.review_gap() or self.ctl.n <= calls_at_reply:
+                    need_plan = False
+                if self.ctl.report or (self.ctl.blind() and not self.ctl.blind(31)):
+                    need_plan = True
+        if need_plan or self.ctl_handoff or self.program_wait or (self.search_report and not self.turn_hold):
             self._request_coach(info, el, refused, frame)
+        if res is not None:
+            return res
 
         if self.turn_hold and not (self.ctl and self.ctl.on):
             result = self._turn_step(obs, frame, el, receipt, active, refused, W, H, skey)

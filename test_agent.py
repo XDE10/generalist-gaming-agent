@@ -986,6 +986,27 @@ show(image=s.img)""")
         game._ctl_advice('CODE: none')
         self.assertIsNone(game.previous_controller)
 
+    def test_review_on_the_stopping_tick_sees_the_stop(self):
+        for command,still,expected in [('tap a',29,'paused (frozen screen)'),
+                                       ('DONE tested',0,'paused (it returned DONE tested)'),
+                                       ('tap a',0,'running for')]:
+            game = agent.QwenAgent()
+            game.full = True
+            game.convo.guide = 'live'
+            game.plan_t = game.last_elapsed = 1.
+            image = snapshot()
+            game._observe_frame(SimpleNamespace(image=image,frame=156),{},7.8,{},False)
+            game._install_controller(f"def control(s): return {command!r}")
+            game.ctl.n,game.ctl.still = 30,still
+            game.ctl_cur = agent.ctl_view(Image.open(BytesIO(image)),game.fbox)
+            obs = SimpleNamespace(frame=160,elapsed_s=8.,image=image,info={},held={},last_action={})
+            with patch.object(agent.BACKGROUND_COACH,'available',return_value=True), patch.object(
+                    agent.BACKGROUND_COACH,'start',return_value=Future()) as start:
+                game._step(obs,[])
+                start.assert_called_once()
+                self.assertIn(expected,start.call_args.args[0][2])
+                self.assertIsNone(game.ctl_handoff)
+
     def test_controller_result_precedes_inflight_review(self):
         for reply in (agent._Install("def control(s): return 'tap b'"),
                       'MODE: live\nPLAN: stale\nACT: tap w\nCODE: none'):
