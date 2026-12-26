@@ -1356,6 +1356,27 @@ print('verified')""")
             self.assertEqual(wire[i-1]['tool_calls'][0]['id'], wire[i]['tool_call_id'])
         self.assertEqual(agent._tool_messages(c.messages)[:-1], wire[1:])
 
+    def test_final_tool_call_submits_once_or_retains_its_observation(self):
+        for code in ('play(["drag 154 533 54 533"])','print(12345)'):
+            c = agent.CoachConvo()
+            c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+            backend = agent.FlashNextBackend('','test')
+            scripts = iter(['print(1)','print(2)',code])
+            def post(request, timeout):
+                fn = dict(name='python',arguments=json.dumps(dict(code=next(scripts))))
+                text = 'SCREEN: ready\nACT: drag 154 533 54 533' if request.get('tool_choice')=='none' and code.startswith('play') else ''
+                return dict(message=dict(content=text,tool_calls=[dict(type='function',function=fn)]),finish_reason='tool_calls'),{}
+            backend._post_full = post
+            r = backend._converse(c,'sys',[],'test','SCREEN:',12288)
+            if code.startswith('play'):
+                self.assertIsInstance(r,agent._GridPlan)
+                self.assertEqual(agent.fmt_program([op for op,_ in r.steps]),'drag 154 533 54 533')
+            else:
+                self.assertEqual(r,agent._NO_PLAN)
+                wire = agent._tool_messages(c.messages+[dict(role='user',content='next')])
+                self.assertEqual(wire[-2]['role'],'tool')
+                self.assertIn('12345',wire[-2]['content'])
+
     def test_last_measurement_keeps_the_tail_and_original_call(self):
         convo = agent.CoachConvo()
         result = 'begin' + 'x' * 4200 + 'end'

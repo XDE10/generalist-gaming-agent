@@ -907,7 +907,7 @@ class FlashNextBackend:
                 convo.add(user, out, thought, size)
                 COACH_STATS['prompt_tokens'] += u.get('prompt_tokens',0)
                 COACH_STATS['cached_tokens'] += (u.get('prompt_tokens_details') or {}).get('cached_tokens',0)
-                if ch2.get('finish_reason')=='length' or not final or (_compute_request(final) and not retry):
+                if ch2.get('finish_reason')=='length' or not final:
                     convo.tool_error = 'Incomplete tool follow-up. No action ran. Last Python result: '+answer[:900]
                     final = _INCOMPLETE
                     break
@@ -926,6 +926,10 @@ class FlashNextBackend:
                 delivered = _run_calls(convo,final)
                 if isinstance(delivered,(_GridPlan,_Install)):
                     convo.add(follow, final, reasoning, final_size)
+                    break
+                if not retry:
+                    convo.add(follow, final, reasoning, final_size, delivered)
+                    delivered = _NO_PLAN
                     break
                 if not allowance(768) or final_size + len(delivered.encode()) + 640 >= CONVO_WINDOW:
                     convo.add(follow, final, reasoning, final_size, delivered)
