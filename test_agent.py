@@ -437,6 +437,22 @@ repeat(choose)""")
         self.assertIn('Ran this turn only',result)
         self.assertNotIn('transient',c.helpers)
 
+    def test_repeat_cache_does_not_consume_the_analysis_memory(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'manual',(snapshot(),None,None,None)
+        p = agent._compute(c,"""TOOL: python
+def choose(s,cache={}):
+    if cache:
+        return 'tap a' if cache[1499]==1499**4 else 'tap c'
+    cache.update({i:i**4 for i in range(3000)})
+    return 'tap b'
+repeat(choose)""")
+        p = agent._compute(c,'TOOL: python\nrepeat(choose)',[],p.memory)
+        self.assertEqual(p.memory[0],'{}')
+        self.assertGreater(len(p.memory[1]),32768)
+        q = agent._compute(c,'TOOL: python\nrepeat(choose)',[],p.memory)
+        self.assertIn('tap a',q)
+
     def test_numpy_measurements_survive_next_call(self):
         c = agent.CoachConvo()
         c.guide, c.repeat_allowed = 'manual', True

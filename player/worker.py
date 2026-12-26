@@ -602,14 +602,12 @@ try:
             emit(action)
             action = None
         if action is not None or plan:
-            states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
-            memory = [memory_text(env['mem']), memory_text(states)]
-            if sum(map(len,memory))>32768:
-                raise ValueError('repeat memory exceeds 32K characters')
+            states = {k:v for k in library if any(v:=snapshot(env[k]))}
+            memory = [scratch_text(), memory_text(states)]
             try:
-                if list(map(ast.literal_eval,memory))!=[env['mem'],states]: raise ValueError()
+                if ast.literal_eval(memory[1])!=states: raise ValueError()
             except (SyntaxError,ValueError,TypeError,RecursionError):
-                raise ValueError('repeat memory needs small acyclic literal data')
+                raise ValueError('repeat function state needs acyclic literal data')
         if action is not None:
             play([action])
         if len(plan)>1:
