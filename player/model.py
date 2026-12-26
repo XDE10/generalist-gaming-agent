@@ -228,12 +228,12 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         if len(controls)!=1 or controls[0].decorator_list or _ast.unparse(body[-1])!='install(control)':
             return 'Install rejected: define control(s) and finish with install(control).'
         control, = controls
-        body = [n for n in body[:-1] if n is not control]
+        body = body[:-1]
         src = _ast.get_source_segment(code,control)
         probe = ''
-        if body or convo.helpers:
+        if len(body)>1 or convo.helpers:
             import symtable
-            prefix = _ast.unparse(_ast.Module(body=body,type_ignores=[]))
+            prefix = _ast.unparse(_ast.Module(body=body,type_ignores=[])) if len(body)>1 else ''
             if re.search(r'(?m)^install\s*\(',prefix):
                 return 'Install rejected: use one final install(control).'
             try:
@@ -279,7 +279,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                         src = f'{key} = {value}\n'+src
                         missing.remove(key)
             if missing and (prefix or saved):
-                return 'Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
+                return ('Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
+                        + ('\n'+probe[:320] if probe else ''))
         fn, error = ctl_compile(src)
         if fn is not None:
             tr = CtlTracker()
@@ -324,7 +325,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.',
                 look_url=getattr(convo,'look_url',None), look_model=getattr(convo,'look_model',None),
                 look_cache=look_snap)
-    if bindings:
+    if bindings is not None:
         data['bindings'] = list(bindings)
     if settled is None:
         data['scratch'] = convo.scratch

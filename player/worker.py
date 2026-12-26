@@ -402,11 +402,19 @@ def _safe_decorator(dec):
         return True
     return False
 
+def memory_text(value):
+    if 'sense' in payload and int(_np.__version__.split('.')[0]) >= 2:
+        with _np.printoptions(legacy='1.25'):
+            return repr(value)
+    return repr(value)
+
 def literal(value,limit=2048):
-    if type(value) not in (int,float,bool,str,list,tuple,dict,set,type(None)):
+    if 'sense' in payload and isinstance(value,_np.generic):
+        value = value.item()
+    if type(value) not in (int,float,bool,str,list,tuple,ScreenPoint,dict,set,type(None)):
         return None
     try:
-        text = repr(value)
+        text = memory_text(value)
         if len(text)<=limit and ast.literal_eval(text)==value:
             return ast.parse(text,mode='eval').body
     except (SyntaxError,ValueError,TypeError,RecursionError):
@@ -493,6 +501,8 @@ try:
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
+        if fn.name=='control' and 'bindings' in payload:
+            continue
         raw_fn = getattr(ns[fn.name], '__wrapped__', ns[fn.name])
         if failure and (ns[fn.name] is restored.get(fn.name) or getattr(raw_fn,'__code__',None) is None
                         or raw_fn.__code__.co_firstlineno != fn.lineno):
@@ -557,11 +567,6 @@ try:
         library = {k:v for k,v in library.items() if k in keep}
     name = None
     if failure is not None: raise failure
-    def memory_text(value):
-        if 'sense' in payload and int(_np.__version__.split('.')[0]) >= 2:
-            with _np.printoptions(legacy='1.25'):
-                return repr(value)
-        return repr(value)
     def scratch_text():
         scratch = memory_text(ns['mem'])
         try:

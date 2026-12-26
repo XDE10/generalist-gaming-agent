@@ -1122,6 +1122,30 @@ install(control)""")
         out = agent._compute(c,"TOOL: python\nprint(3)\ndef control(s): return board\ninstall(control)")
         self.assertIn('missing live binding: board',out)
 
+    def test_install_with_visual_probe_and_self_test(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,((0.,.5,1.),)*2)
+        out = agent._compute(c,"""TOOL: python
+BG = tuple(s.img[0,0])
+M = s.img.mean()
+P = cell(1,1)
+def control(s): return 'tap a' if BG==(0,0,0) and M==0 and P==(749,749) else ''
+print(control(s))
+install(control)""")
+        self.assertIsInstance(out,agent._Install,out)
+        self.assertIn('tap a',out.probe)
+        self.assertNotIn('control',c.helpers)
+        self.assertEqual(agent.ctl_compile(str(out))[0](None),'tap a')
+        err = agent._compute(c,"TOOL: python\nK=1/0\ndef control(s): return K\ninstall(control)")
+        self.assertIn('ZeroDivisionError',err)
+
+    def test_explicit_install_does_not_require_mode_or_extra_fields(self):
+        for block in ('{}','```python\n{}\n```'):
+            game = agent.QwenAgent()
+            game._read_advice("SCREEN: test\n"+block.format("def control(s): return 'tap a'\ninstall(control)"),1.)
+            self.assertTrue(game.ctl.on)
+        self.assertIsNone(agent.ctl_unlabelled_block("SCREEN: maybe later\ndef control(s): return 'tap a'"))
+
     def test_shared_controller_bindings_after_probe(self):
         c = agent.CoachConvo(agent.ctl_trial)
         c.guide = 'live'

@@ -86,16 +86,8 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
 
 
 def ctl_unlabelled_block(reply):
-    if reply.rstrip().endswith('install(control)') and not re.search(r'(?im)^\s*(?:CODE\s*:|MODE\s*:\s*turns\b)', reply):
-        live = re.search(r'(?ims)^MODE:\s*live\s*\n(def control\(s\):.+?)^install\(control\)\s*\Z', reply)
-        if live:
-            src = live[1].strip()
-            try:
-                body = _ast.parse(src).body
-            except SyntaxError:
-                return src
-            if len(body) == 1 and isinstance(body[0], _ast.FunctionDef):
-                return src
+    if re.search(r'(?m)^install\s*\(\s*control\s*\)\s*(?:```)?\s*\Z', reply):
+        return ctl_source(reply) or None
     if reply.count('```') != 2:
         return None
     match = re.search(r'(?ims)^[ \t]*```(?:python|py)[ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\s*\Z', reply)
