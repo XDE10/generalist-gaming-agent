@@ -1207,14 +1207,61 @@ install(control)""")
             src = "def read(s): return look((0,0,999,999),'label')\ndef control(s): return 'tap a' if read(s) else 'tap b'"
             for p in (agent._compute(g.convo,'TOOL: python\n'+src+'\ninstall(control)'),
                       agent.FlashNextBackend._text_action(g.convo,'SCREEN: now\nCODE:\n```python\n'+src+'\n```')):
-                self.assertIsInstance(p,agent._GridPlan,p)
-                self.assertEqual((p.policy,p.start,p.steps),('control',None,[]))
+                self.assertIsInstance(p,agent._Install,p)
                 g._read_advice(p,2.)
-                self.assertFalse(g.ctl.on)
-                self.assertTrue(g.turn_hold)
-                reply = agent._compute(g._repeat_observation(p,snapshot(),21.),'TOOL: python\nrepeat(control)',[],p.memory)
-                self.assertIsInstance(reply,agent._GridPlan,reply)
-                self.assertEqual(agent.fmt_program([reply.steps[0][0]]),'tap a')
+                self.assertTrue(g.ctl.on)
+                self.assertFalse(g.turn_hold)
+                self.assertTrue(g.ctl.fn.reads)
+
+    def test_controller_read_preserves_timing_state_and_single_execution(self):
+        from threading import Event
+        g = agent.QwenAgent()
+        g.table = agent.ToolTable([])
+        g.convo.guide = 'live'
+        g.turn_reference = snapshot(),None
+        g.convo.snapshot = (*g.turn_reference,None,None)
+        g.last_elapsed = 22.
+        p = agent._compute(g.convo,"""TOOL: python
+count = 0
+def control(s):
+    global count
+    count += 1
+    s.mem['tick'] = (count, s.t, s.busy, s.held)
+    if s.busy: return ''
+    if s.look((0,0,999,999),'label') == 'ready':
+        s.request_handoff('read label')
+        return 'tap a; wait 100; tap b'
+install(control)""")
+        self.assertIsInstance(p,agent._Install,p)
+        g._read_advice(p,2.4)
+        frame = Image.new('RGB',(128,80),'white')
+        def tick(t, busy=False, delta=0):
+            g._observe_controller(frame,t,None,False)
+            return g._ctl_step(frame,t,delta,'',128,80,None,{'keys':['a']},busy)
+        entered,release = Event(),Event()
+        def read(im,*args):
+            entered.set()
+            release.wait(3)
+            return 'ready'
+        with patch.object(agent.MANAGER,'look',side_effect=read) as look:
+            self.assertEqual(tick(22.,True)[0].tool,'skip')
+            g.ctl.pending[1].result(3)
+            self.assertEqual(tick(22.2)[0].tool,'skip')
+            self.assertEqual(g.ctl.mem['tick'],(1,0.,True,('a',)))
+            self.assertEqual(tick(22.4)[0].tool,'skip')
+            self.assertTrue(entered.wait(1))
+            self.assertEqual(tick(22.6)[0].tool,'skip')
+            release.set()
+            g.ctl.pending[1].result(3)
+            self.assertEqual(tick(22.8)[0].tool,'sequence')
+            self.assertIn('read label',g.ctl.report)
+            self.assertEqual(g.ctl.mem['tick'][0],2)
+            self.assertAlmostEqual(g.ctl.mem['tick'][1],.4)
+            look.assert_called_once()
+            self.assertEqual(tick(23.)[0].tool,'skip')
+            self.assertIsNone(tick(23.2,delta=1.))
+            self.assertIsNone(g.ctl.pending)
+            self.assertEqual(len(g.log),1)
 
     def test_install_with_visual_probe_and_self_test(self):
         c = agent.CoachConvo()

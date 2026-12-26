@@ -57,9 +57,9 @@ class _Budget(BaseException):
     pass
 
 
-def _limited(fn, args, max_lines=CTL_MAX_LINES):
+def _limited(fn, args, max_lines=CTL_MAX_LINES, seconds=CTL_SLOW_S):
     left = max_lines
-    window = CTL_SLOW_S - 0.005
+    window = seconds - 0.005
     deadline = _time.perf_counter() + window
     if len(args)==1:
         args[0].budget = lambda: max(0.,min(left/max_lines,(deadline-_time.perf_counter())/window))
@@ -75,7 +75,7 @@ def _limited(fn, args, max_lines=CTL_MAX_LINES):
             if left < 0:
                 raise _Budget('too many steps (a loop that does not end?)')
         if _time.perf_counter() >= deadline:
-            raise _Budget(f'controller reached its {CTL_SLOW_S*1000:.0f} ms budget')
+            raise _Budget(f'controller reached its {seconds*1000:.0f} ms budget')
         return tracer
     old = _sys.gettrace()
     _sys.settrace(tracer)
@@ -193,10 +193,14 @@ def ctl_compile(src):
     fn = g.get('control')
     if not callable(fn):
         return None, 'no def control(s)'
+    fn.reads = any(isinstance(n,_ast.Name) and n.id=='look' or
+                   isinstance(n,_ast.Attribute) and n.attr=='look' for n in _ast.walk(tree))
     return fn, ''
 
 
 def ctl_trial(fn, src, samples, tracker):
+    if getattr(fn,'reads',False):
+        return '', 'Compiled. Text reads run asynchronously on new observations.'
     if not samples:
         return '', ''
     shadow = Controller(fn, src, samples[0][0])
@@ -244,8 +248,12 @@ class Controller:
         self.observation = self.inspection = self.effect = None
         self.owner = (id(self), el)
         self.first_input = None
+        self.pending = None
 
     def pause(self, el):
+        if self.pending:
+            self.pending[1].cancel()
+            self.pending = None
         if self.on:
             self.ran_s += max(0.0, el - self.run_t0)
             self.max_streak = max(self.max_streak, el - self.run_t0)
@@ -290,21 +298,36 @@ class Controller:
     def summary_metrics(self, el):
         return self.activity(el) + self.score_summary(self.scores)
 
-    def call(self, cur, prev, el, tracker=None, held=None, busy=False):
-        s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
-                     labeler=getattr(_cv, 'connectedComponents', None), held=held, busy=busy)
-        s.elapsed = el
-        if s._tracker is None and prev is not None and cur is not None and prev.shape == cur.shape:
-            s.dt = max(0., el - getattr(self, '_sample_time', el))
-        self._sample_time = el
+    def _run(self, s, read):
+        if read:
+            s.look = self.fn.__globals__['look'] = read
+        seconds = 8. if read else CTL_SLOW_S
+        if 'set_printoptions' in self.src:
+            with _np.printoptions():
+                return _limited(self.fn, (s,), seconds=seconds)
+        return _limited(self.fn, (s,), seconds=seconds)
+
+    def call(self, cur, prev, el, tracker=None, held=None, busy=False, read=None, pool=None):
+        if self.pending:
+            s, pending = self.pending
+            if not pending.done():
+                return '', ''
+            self.pending = None
+        else:
+            s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,
+                         labeler=getattr(_cv, 'connectedComponents', None), held=held, busy=busy)
+            s.elapsed = el
+            if s._tracker is None and prev is not None and cur is not None and prev.shape == cur.shape:
+                s.dt = max(0., el - getattr(self, '_sample_time', el))
+            self._sample_time = el
+            if read:
+                self.pending = s, pool.submit(self._run, s, read)
+                return '', ''
+            pending = None
         t0 = _time.perf_counter()
         why = ''
         try:
-            if 'set_printoptions' in self.src:
-                with _np.printoptions():
-                    out = _limited(self.fn, (s,))
-            else:
-                out = _limited(self.fn, (s,))
+            out = pending.result() if pending else self._run(s,None)
         except BaseException as e:
             out, why = None, f'{type(e).__name__}: {str(e)[:100]}'
             if isinstance(e, AttributeError) and e.obj is s and e.name in ('press','release','click','key','hold','tap','keydown','keyup'):

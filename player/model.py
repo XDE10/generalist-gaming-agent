@@ -184,7 +184,7 @@ def _sense_matches(snap, view, now, box, current):
     return _np.array_equal(snap.view, view)
 
 
-def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=None, screen=False):
+def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if not code:
@@ -268,16 +268,14 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),control])
                 src = '\n'.join(parts)
                 table = symtable.symtable(src,'controller','exec')
-            if 'look' in refs or any(isinstance(n,_ast.Attribute) and n.attr=='look' for n in _ast.walk(_ast.parse(src))):
-                return _compute(convo,'TOOL: python\n'+(prefix or src)+'\nrepeat(control)',screen=True)
-            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2'}
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look'}
             if prefix:
-                values = dict.fromkeys(missing & constants)
+                values = dict.fromkeys(refs & constants)
                 probe = _compute(convo,'TOOL: python\n'+prefix,bindings=values)
                 for key,value in sorted(values.items()):
                     if value is not None:
                         src = f'{key} = {value}\n'+src
-                        missing.remove(key)
+                        missing.discard(key)
             if missing and (prefix or saved):
                 return ('Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
                         + ('\n'+probe[:320] if probe else ''))
@@ -297,7 +295,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         candidate.probe = '\n'.join(filter(None, (note, 'Analysis before install: '+probe[:320] if probe else '')))
         return candidate
     board = settled
-    if screen or not convo.board_actions:
+    if not convo.board_actions:
         board = None
     elif board is None:
         convo.reader.ingest(raw,box,grid)
@@ -330,7 +328,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
-    if screen or (not planning and settled is None and convo.guide=='live'):
+    if not planning and settled is None and convo.guide=='live':
         data['live'] = True
     source = code+'\n'+'\n'.join(convo.helpers.values())
     if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', source):
@@ -441,7 +439,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
                 plan = [(keys[0],None)]
             proposal = _GridPlan(plan,grid,board or None,answer[:300],sequence=not policy,
-                                 cell_indices=convo.board_actions and settled!=[] and not screen)
+                                 cell_indices=convo.board_actions and settled!=[])
             proposal.options = options[1:] if ranked else None
             proposal.policy = policy
             proposal.memory = state[0] if state else None
@@ -1031,7 +1029,7 @@ PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, ran
 - s.prev_raw is the full-resolution RGB for s.prev when available, else None. s.static is a boolean mask aligned with s.img (unchanged for 5s). Use mask & ~s.static only for moving targets; stationary targets can matter.
 - Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
 - Visual verification (probes only): show(mask, label, box=box) overlays any bool or cv2 uint8 mask on NOW (or image=s.prev); show(box, label) or inspect(x0,y0,x1,y1) zooms a 0..999 box at full resolution.
-- look((x0,y0,x1,y1), question) reads one text label or card from a full-res crop (~0.25s, cached if unchanged, "blank" for flat regions). Crop one complete target tightly. For decisions using look, use repeat(choose). A control function using look runs as repeat(control) on fresh frames, not at 5 Hz. Use set_score_box(x0,y0,x1,y1) in Python to log a numeric score or wave.
+- look((x0,y0,x1,y1), question) reads one text label or card from a full-res crop (~0.25s, cached if unchanged, "blank" for flat regions). Crop one complete target tightly. For decisions using look, use repeat(choose). In control(s), look reads the current observation asynchronously. The next call waits for it to finish. Use set_score_box(x0,y0,x1,y1) in Python to log a numeric score or wave.
 Example probe:
 a = s.img; contrast = a.max(2) - a.min(2)
 mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 90))

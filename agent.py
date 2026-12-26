@@ -1688,13 +1688,23 @@ class QwenAgent:
                                                         else ctl_view(frame, self.fbox))
             c.still = c.still + 1 if ctl_still(self.ctl_cur, self.ctl_prev) else 0
             self.win_active = 0.0
-            if c.still >= CTL_STILL:
+            if c.still >= CTL_STILL and not c.pending:
                 why = 'frozen screen'
         if not why:
             if getattr(self, 'macro_wait', False) and self.run_entry['t'] == c.last_t:
                 self.last_action = '[ctl] (commit) ' + c.last
                 return Action('skip'), 0.0
-            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, self.ctl_track, held=held, busy=busy)
+            tracker,read = self.ctl_track,None
+            if getattr(c.fn,'reads',False) and not c.pending:
+                tracker = _TrialView(tracker,el)
+                view = frame.crop(self.fbox) if self.fbox else frame
+                cache,lock = self.convo.look_cache,self.convo.look_lock
+                def read(*args, question='Read the exact visible text, numbers, or card rank/suit. Be concise and literal. If unreadable, say ?.'):
+                    if args and isinstance(args[-1],str):
+                        *args,question = args
+                    box = args[0] if len(args)==1 else args
+                    return MANAGER.look(view,box,question,cache,lock)
+            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, tracker, held, busy, read, _SCORE_POOL)
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:
