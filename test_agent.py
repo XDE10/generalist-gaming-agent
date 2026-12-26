@@ -1695,7 +1695,7 @@ class HistoryTests(unittest.TestCase):
         commands = ["click 10 30", "tap d", "tap d", "move 50 40",
                     "move 487 440; hold Mouse 487 440 1200; tap s 2"]
         log = [dict(t=i+2, cmd=cmd, plan_id=1, ack='accepted', crop=None,
-                    before=(i+3,None), after=i+4) for i,cmd in enumerate(commands)]
+                    before=(i+3,None), after=(i+4,None)) for i,cmd in enumerate(commands)]
         last = log[-1]
         self.assertIn(last, history.trials(log, range(9), 2, None))
         self.assertNotIn(last, history.trials(log, range(8), 2, None))
@@ -1764,6 +1764,42 @@ class HistoryTests(unittest.TestCase):
             self.assertIn('SDK applied f16',str(text))
             self.assertIn('0.40s after start',str(text))
 
+    def test_consecutive_inputs_share_the_picture_before_the_second_input(self):
+        g = agent.QwenAgent()
+        h = g.play
+        buf = BytesIO()
+        Image.new('RGB',(128,80),'green').save(buf,'PNG')
+        mid, now = buf.getvalue(),snapshot()
+        for tick in (24,28,32):
+            first = dict(t=.2,source='Actor',tool='sequence',ack='accepted',actor_frame=4,
+                         start=16,commit=.8,before=(.75,now),crop=None,plan_id=0,cmd='tap a')
+            second = dict(t=.8,source='Actor',tool='sequence',actor_frame=16,
+                          commit=.8,plan_id=0,cmd='tap b')
+            receipt = dict(tool='sequence',ok=True,frame=24,replaced={'tool':'sequence'})
+            agent.apply_receipt(first,second,receipt)
+            obs = SimpleNamespace(frame=tick,elapsed_s=tick/20,image=now,
+                                  program_left_s=.8,last_action=receipt,
+                                  frames=[(f/20,mid if f==23 else now) for f in range(tick-3,tick+1)],
+                                  history=[(1.15,mid)] if tick==28 else [])
+            h.actor_window(first,second,obs,False,None)
+            if tick==32:
+                self.assertNotIn('after',first)
+                continue
+            self.assertEqual(first['after'],(1.15,mid))
+            self.assertEqual(first['after'],second['before'])
+            self.assertEqual((first['observed_frame'],first['observed_dt']),(23,.35))
+            self.assertNotIn('after',second)
+            obs.frame,obs.elapsed_s,obs.program_left_s = 36,1.8,0
+            obs.last_action = {}
+            h.actor_window(second,None,obs,False,None)
+            frames,text = {1.8:now},[]
+            pair = h.trials([first,second],frames,0,None)
+            images = g._trial_images(pair,frames,1.8,Image.open(BytesIO(now)),text)
+            self.assertEqual([t for t,_ in images],[.75,1.15,1.8])
+            self.assertEqual(images[1][1].getpixel((0,0)),(0,128,0))
+            self.assertIn('After input f16, Before input f24',images[1][1].info['event_label'])
+            self.assertIn('f16 replaced',str(text))
+
     def test_wait_for_effect_or_replacement(self):
         history = agent.PlayHistory()
         def tick(frame, **receipt):
@@ -1776,12 +1812,15 @@ class HistoryTests(unittest.TestCase):
             history.actor_window(action, None, tick(16), False, None)
             self.assertNotIn('after', action)
             frame = 28 if loss == 'complete' else 20
-            history.actor_window(action, {'tool': 'wait'}, tick(frame, **{loss: True}), False, None)
+            receipt = {loss:True}
+            next_input = {'tool':'wait'}
+            agent.apply_receipt(action,next_input,receipt)
+            history.actor_window(action,next_input,tick(frame,**receipt),False,None)
             if loss in ('notice', 'dropped'):
                 self.assertNotIn('after', action)
             else:
                 self.assertEqual(action['observed_frame'], frame)
-                self.assertEqual(action['interrupted'], loss == 'replaced')
+                self.assertEqual(bool(action.get('replaced')), loss == 'replaced')
 
     def test_trim_keeps_tool_exchange_together(self):
         convo = agent.CoachConvo()

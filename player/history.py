@@ -89,16 +89,17 @@ class PlayHistory:
         tick = getattr(obs, 'frame', None)
         receipt = getattr(obs, 'last_action', None) or {}
         fps = (getattr(obs,'info',None) or {}).get('fps',20)
-        if (started and started.get('source') == 'Actor' and started['tool'] != 'skip'
-                and started.get('ack') == 'accepted' and tick is not None
-                and boundary is False and not receipt.get('dropped') and obs.image):
-            start = started.get('start')
+        edge = (getattr(obs,'elapsed_s',None),None)
+        if (started and started.get('ack') == 'accepted' and started.get('tool') != 'skip'
+                and tick is not None and started.get('start') is not None and started['start'] <= tick
+                and (started.get('source') == 'Actor' or ran and 'before' in ran and 'after' not in ran)):
+            edge = next((s for window in ('frames','history') for s in reversed(getattr(obs,window,None) or ())
+                         if isinstance(s,(tuple,list)) and len(s)==2 and round(s[0]*fps) < started['start'] and s[1]),None)
             request = started.get('actor_frame')
-            if (start is not None and request is not None and request < start <= tick
+            if (started.get('source') == 'Actor' and request is not None and request < started['start']
                     and started.get('t') is not None and started.get('actor_crop') == box):
-                samples = (s for window in ('frames','history') for s in reversed(getattr(obs,window,None) or ())
-                           if isinstance(s,(tuple,list)) and len(s)==2 and request < round(s[0]*fps) < start and s[1])
-                started.update(before=next(samples,(started['t'],None)),crop=box)
+                before = edge if edge and round(edge[0]*fps)>request else (started['t'],None)
+                started.update(before=before,crop=box)
         for entry in (ran,started):
             if not entry or 'before' not in entry or 'after' in entry:
                 continue
@@ -109,12 +110,16 @@ class PlayHistory:
             age = tick - entry['start']
             if age > 0 and ((entry is ran and started) or not getattr(obs,'program_left_s',0)
                             or age >= round(fps*entry['commit'])):
-                entry.update(after=obs.elapsed_s, observed_frame=tick, observed_dt=age/fps,
-                             interrupted=entry is ran and bool(receipt.get('replaced')))
+                after = edge if entry is ran else (obs.elapsed_s,None)
+                if not after:
+                    continue
+                observed = tick if after[1] is None else round(after[0]*fps)
+                if observed > entry['start']:
+                    entry.update(after=after, observed_frame=observed, observed_dt=(observed-entry['start'])/fps)
 
     def trials(self, log, frames, since, box):
         trials = [e for e in log if e.get('plan_id') == self.plan_id and 'after' in e
-                  and e['crop'] == box and (e['before'][1] or e['before'][0] in frames) and e['after'] in frames
+                  and e['crop'] == box and all(jpeg or t in frames for t,jpeg in (e['before'],e['after']))
                   and e['t'] >= since and e['ack'] == 'accepted']
         if not trials:
             return []

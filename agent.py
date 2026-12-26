@@ -1161,13 +1161,12 @@ class QwenAgent:
             text.append(f'Actor P{self.play.plan_id} issued at {self.play.issued:.2f}s: {self.play.plan}')
         text.append('SDK observations. Compare the predicted and observed effects. Combined inputs do not isolate individual keys.')
         for e in trials:
-            (a, jpeg), b = e['before'], e['after']
-            if jpeg:
-                frames[a] = jpeg
+            (a, _), (b, _) = e['before'], e['after']
+            frames.update((t,jpeg) for t,jpeg in (e['before'],e['after']) if jpeg)
             label = f"f{e['actor_frame']}→{e['observed_frame']}"
             labels.setdefault(a, []).append(f"Before input f{e['start']}")
             labels.setdefault(b, []).append(f"After input f{e['start']}")
-            cut = ' replaced' if e['interrupted'] else ''
+            cut = ' replaced' if e.get('replaced') else ''
             text.append(f"Actor P{e['plan_id']} request→result {label}: {e['cmd']} accepted, SDK applied f{e['start']}{cut}, "
                         f"observed {e['observed_dt']:.2f}s after start.")
         imgs = []
