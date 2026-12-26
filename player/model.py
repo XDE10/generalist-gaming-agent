@@ -1090,7 +1090,7 @@ _COMMAND_AXES = 'Commands (coordinates are on a 0-999 grid over the screenshot: 
 _COMMAND_ROWS = '''; MS = milliseconds):
   click X Y               left click
   rclick X Y              right click
-  clicks X Y N            N fast left clicks on one spot (N up to 40, about 16 per second)
+  clicks X Y N            N fast left clicks on one spot
   move X Y [MS]           move the pointer there (hover / aim), then wait MS
   drag X1 Y1 X2 Y2        press at X1 Y1, drag to X2 Y2, release
   scroll X Y DY           turn mouse wheel at X Y (DY>0 down, DY<0 up, e.g. 300 or -300)

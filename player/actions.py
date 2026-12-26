@@ -291,7 +291,7 @@ def _parse_op(part,tap_keys=False):
             ops.append({'op': 'clicks', 'xy': xy(), 'n': 2})
         elif verb == 'clicks' and len(nums) >= 2:
             n = int(nums[2]) if len(nums) >= 3 else 10
-            ops.append({'op': 'clicks', 'xy': xy(), 'n': _clamp(n, 1, 40)})
+            ops.append({'op': 'clicks', 'xy': xy(), 'n': max(1, n)})
         elif verb in ('move', 'hover', 'aim') and len(nums) >= 2:
             ms = int(nums[2]) if len(nums) >= 3 else 0
             ops.append({'op': 'move', 'xy': xy(), 'ms': _clamp(ms, 0, 3000)})
@@ -313,7 +313,7 @@ def _parse_op(part,tap_keys=False):
                     return []
                 counts = nums
             if len(keys) == 1:
-                n = _clamp(int(counts[0]), 1, 20) if counts else 1
+                n = max(1, int(counts[0])) if counts else 1
                 ops.append({'op': 'tap', 'key': keys[0], 'n': n})
             elif keys:
                 ops.append({'op': 'hold', 'keys': keys, 'buttons': [], 'xy': None, 'ms': 120})
@@ -455,7 +455,7 @@ def _turn_batch(ops, table, seq):
         if op['op'] == 'hold' and op['ms'] is None and i+1 < len(ops):
             op = dict(op, ms=300)
         probe = Compiler(1000, 1000, table, None)
-        steps = probe.sequence([op]).params['steps'][:-1]
+        steps = probe.sequence([op]).params.get('steps', [])[:-1]
         if not steps or nsteps+len(steps)>table.max_steps:
             break
         batch.append(op)
@@ -481,10 +481,10 @@ class Compiler:
 
     def single(self, o):
         t = self.t
-        if o['op'] == 'click' and t.has('click'):
+        if o['op'] in ('click','clicks') and o.get('n',1) == 1 and t.has('click'):
             x, y = self.pix(o['xy'])
             p = {'x': x, 'y': y}
-            if o['b'] != 'left':
+            if o.get('b','left') != 'left':
                 if 'button' not in t.props('click'):
                     return None
                 p['button'] = o['b']
@@ -612,12 +612,6 @@ class Compiler:
         if a is not None:
             return a
         t = self.t
-        if o['op'] in ('click', 'clicks') and t.has('click'):
-            x, y = self.pix(o['xy'])
-            self.px, self.py = x, y
-            return Action('click', {'x': x, 'y': y})
-        if o['op'] == 'tap' and t.has('press_key'):
-            return Action('press_key', {'key': o['key']})
         if o['op'] == 'hold' and o['keys']:
             props = t.props('hold_keys')
             if 'hold_keys' in t.schemas and 'keys' in props:

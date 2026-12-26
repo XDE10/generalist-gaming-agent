@@ -19,6 +19,30 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_controller_macro_respects_the_last_scheduled_press(self):
+        game = agent.QwenAgent()
+        game.ctl = SimpleNamespace(on=True,owner=1)
+        game.run_entry = dict(owner=1,ack='accepted',start=0,starts=[0,32,94],commit=1.5)
+        for tick in (32, 64, 94, 96):
+            game._timeline(None,None,SimpleNamespace(frame=tick,image=True),{},[])
+            self.assertEqual(game.macro_wait, tick <= 94)
+
+    def test_repeated_inputs_use_sdk_capacity_and_never_collapse_to_one(self):
+        table = agent.ToolTable([])
+        compiler = agent.Compiler(1600, 1000, table, None)
+        for cmd, field in [('tap ArrowRight', 'keys'), ('clicks 300 400', 'buttons')]:
+            for n in (14, 25, 40, 65, 99):
+                ops = agent.parse_program(f'{cmd} {n}')
+                action = compiler.compile(ops, True)
+                self.assertEqual(sum(bool(p[field]) for p in action.params['steps']), n)
+                self.assertEqual(compiler.compile(ops, False).tool, 'skip')
+                self.assertEqual(compiler.sent, 0)
+            self.assertNotEqual(compiler.compile(agent.parse_program(cmd+' 1'), False).tool, 'skip')
+            ops = agent.parse_program(cmd+' 100')
+            self.assertEqual(agent._turn_batch(ops, table, True), ([], ops))
+            self.assertEqual(compiler.compile(ops, True).tool, 'skip')
+            self.assertEqual(compiler.sent, 0)
+
     def test_long_wait_keeps_following_clicks_at_requested_time(self):
         table = agent.ToolTable([])
         ops = agent.parse_program('wait 28000; click 466 199; wait 500; click 497 761; wait 1000')

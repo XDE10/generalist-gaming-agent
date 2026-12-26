@@ -738,8 +738,7 @@ class QwenAgent:
             self.macro_wait = any(p['buttons'] and p['end_frame'] > tick for p in prog)
         if item and item.get('owner') == self.ctl.owner and item.get('starts') and item.get('ack') == 'accepted':
             elapsed = (tick - item['start']) / 20
-            self.macro_wait = (elapsed < item['commit'] or
-                               (elapsed < COMMIT_MAX_S and tick < item['starts'][-1]))
+            self.macro_wait = elapsed < item['commit'] or tick <= item['starts'][-1]
 
     def _finish(self, e):
         if (e and e.get('ops') and e['key'] and e.get('ack') == 'accepted' and not e.get('replaced')
