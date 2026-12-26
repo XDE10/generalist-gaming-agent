@@ -1015,9 +1015,8 @@ class FlashNextBackend:
                 if not isinstance(moves,(tuple,list)) or not moves:
                     raise ValueError('Expected a nonempty move list.')
                 grid = convo.snapshot[3]
-                steps = [(list(m) if isinstance(m,tuple) else m, None) for m in moves[:8]]
-                note = 'Unsent tail: '+repr(moves[8:])[:200] if len(moves)>8 else ''
-                return _GridPlan(steps, grid, convo.probe_board if convo.board_actions else None, note,
+                steps = [(list(m) if isinstance(m,tuple) else m, None) for m in moves]
+                return _GridPlan(steps, grid, convo.probe_board if convo.board_actions else None, '',
                                  sequence=True, cell_indices=convo.board_actions)
             except (ValueError,SyntaxError,RecursionError) as exc:
                 result = str(exc) or 'Use the python tool with a defined function for code.'
@@ -1121,7 +1120,7 @@ TURN_GUIDE = """Verify one outcome before chaining uncertain moves. Use screen c
 TURN_TOOLS = '''Optional visual grid. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
 grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat() bare pairs and quadruples on a board always mean cells. For screen points use ("click",b.x,b.y), ("drag",x1,y1,x2,y2) or command strings. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
-play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone sends up to 8 moves while the board changes. It cannot tell whether your intended effect occurred.
+play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone runs a fixed path without predicting the outcome. Use repeat when the next move depends on fresh evidence.
 When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh s.rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Coach reviews the result after repeat returns.
 Plain defs (or @lru_cache) and small literal constants can be reused. Planning has up to 16 CPU seconds per call, less near deadline. Later repeat moves have 1 CPU second each.'''
 TURN_SEARCH = '''For a deterministic puzzle, infer ONE short step(b,a) from the observed changes and visible pieces. It gets a fresh board. Return the resulting board or None if unknown. Define actions(b) for legal choices and goal(b) from the objective. Prefer built-in BFS on board directly. Submit a verified solution in the SAME call, not just print it:

@@ -198,11 +198,7 @@ def play(actions, predictions=None, *, start=None, render=None):
         raise ValueError('play expects a list of actions and a list of predictions')
     if len(predictions)>len(actions):
         raise ValueError('more predictions than actions')
-    if unverified:
-        if len(actions)>8:
-            emit('Unpredicted sequence capped at 8. Unsent tail:',actions[8:])
-            actions = actions[:8]
-    elif len(predictions)<len(actions)-1:
+    if not unverified and len(predictions)<len(actions)-1:
         emit('No further verified moves. Unsent tail:',actions[len(predictions)+1:])
         actions = actions[:len(predictions)+1]
     for i,a in enumerate(actions):

@@ -19,6 +19,21 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_accumulation_and_complete_screen_paths(self):
+        c = agent.CoachConvo()
+        c.snapshot = snapshot(),None,None,None
+        code = """a=np.zeros((2,2),dtype=np.int32)
+np.add.at(a,([0,0,1],[0,0,1]),1)
+assert a.tolist()==[[2,0],[0,1]]"""
+        self.assertIn('verified',agent._compute(c,'TOOL: python\n'+code+"\nprint('verified')"))
+        ctl = "def control(s):\n    "+code.replace('\n','\n    ')+"\n    return 'tap a'\ninstall(control)"
+        self.assertIsInstance(agent._compute(c,'TOOL: python\n'+ctl),agent._Install)
+        path = [('click',i,200) for i in range(12)]
+        command = f'play({path!r})'
+        for plan in (agent._compute(c,'TOOL: python\n'+command),
+                     agent.FlashNextBackend._text_action(c,'ACT: '+command)):
+            self.assertEqual([op['xy'] for op,_ in plan.steps],[(i,200) for i in range(12)])
+
     def test_repeat_reassignment_and_board_copy(self):
         for grid in (None, ((0.,.5,1.),)*2):
             c = agent.CoachConvo()

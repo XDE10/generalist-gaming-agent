@@ -168,7 +168,7 @@ def _vision_np():
              'zeros_like ones_like int8 int16 int32 int64 float32 float64 uint8 uint16 bool_ pi '
              'log log2 log10 log1p exp expm1 floor ceil trunc round radians degrees tan arctan '
              'arcsin arccos gradient nanmean nanmax nanmin argpartition isinf isnan '
-             'allclose array_equal logical_xor cumsum')
+             'allclose array_equal logical_xor cumsum add')
     def filled(shape, value, dtype):
         dims = (shape,) if _np.isscalar(shape) else tuple(shape)
         dt = _np.dtype(dtype)
