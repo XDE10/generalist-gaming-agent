@@ -1104,6 +1104,7 @@ class QwenAgent:
                 text += (' Compare the last prediction with observed changes. Correct LEARNED from actual inputs, '
                          'keep useful prefixes and recheck what moves together before chaining.')
         c = self.convo
+        c.controller = self.ctl.src if self.ctl else self.ctl_handoff[3] if self.ctl_handoff else ''
         c.coding = bool(turns and self.plan_grid)
         c.probe_board = None
         c.repeat_allowed = c.coding

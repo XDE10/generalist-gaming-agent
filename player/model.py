@@ -221,22 +221,27 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 return 'Install rejected: '+exc.msg
             if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
                 code, body = body[0].value.value, [inner[0],body[2]]
+        prior = _ast.parse(convo.controller).body if getattr(convo,'controller',None) else []
         controls = [n for n in body if isinstance(n,_ast.FunctionDef) and n.name=='control']
+        if controls:
+            prior = [n for n in prior if getattr(n,'name',None) not in convo.helpers]
+        elif prior:
+            controls = [n for n in prior if isinstance(n,_ast.FunctionDef) and n.name=='control']
+            code = convo.controller
         if len(controls)!=1 or controls[0].decorator_list or _ast.unparse(body[-1])!='install(control)':
             return 'Install rejected: define control(s) and finish with install(control).'
         control, = controls
         body = body[:-1]
         src = _ast.get_source_segment(code,control)
         probe = ''
-        if len(body)>1 or convo.helpers or 'look' in src:
+        if prior or len(body)>1 or convo.helpers or 'look' in src:
             import symtable
-            prefix = _ast.unparse(_ast.Module(body=body,type_ignores=[])) if len(body)>1 else ''
+            prefix = ''
+            if body and body != [control]:
+                setup = [n for n in prior if isinstance(n,(_ast.Import,_ast.ImportFrom,_ast.Assign,_ast.AnnAssign))]
+                prefix = _ast.unparse(_ast.Module(setup+body, []))
             if re.search(r'(?m)^install\s*\(',prefix):
                 return 'Install rejected: use one final install(control).'
-            try:
-                table = symtable.symtable(src,'controller','exec')
-            except SyntaxError as exc:
-                return 'Install rejected: '+exc.msg
             def external(t):
                 return {x.get_name() for x in t.get_symbols() if x.is_referenced() and x.is_global()}.union(
                     *(external(child) for child in t.get_children()))
@@ -244,37 +249,43 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 return {x.get_name() for x in t.get_symbols() if x.is_declared_global() and x.is_assigned()}.union(
                     *(assigned(child) for child in t.get_children()))
             defs = {}
-            constants = {n.id for stmt in body if isinstance(stmt,(_ast.Assign,_ast.AnnAssign,_ast.AugAssign))
-                         for n in _ast.walk(stmt) if isinstance(n,_ast.Name) and isinstance(n.ctx,_ast.Store)}
-            available = convo.helpers.keys() - constants
-            for node in body:
-                if isinstance(node, (_ast.FunctionDef, _ast.ClassDef)) and not node.decorator_list:
+            for node in prior+body:
+                if isinstance(node, (_ast.FunctionDef, _ast.ClassDef)):
                     defs[node.name] = node
                 elif isinstance(node, (_ast.Import, _ast.ImportFrom)):
                     defs.update({a.asname or a.name:node for a in node.names})
+                elif isinstance(node,(_ast.Assign,_ast.AnnAssign,_ast.AugAssign)):
+                    defs.update({n.id:None if prefix else node for n in _ast.walk(node)
+                                 if isinstance(n,_ast.Name) and isinstance(n.ctx,_ast.Store)})
+            constants = {k for k,v in defs.items() if v is None}
+            available = convo.helpers.keys() - constants
             need = set()
             saved = set()
             while True:
+                try:
+                    table = symtable.symtable(src,'controller','exec')
+                except SyntaxError as exc:
+                    return 'Install rejected: '+exc.msg
                 bound = {x.get_name() for x in table.get_symbols() if x.is_assigned() or x.is_imported()}
                 refs = external(table) - bound
-                used = refs & defs.keys()
+                used = refs & defs.keys() - constants
                 reused = (refs - used - saved) & available
                 if not used and not reused:
                     break
                 saved.update(reused)
                 need.update(defs.pop(k) for k in used)
                 parts = [v for k,v in convo.helpers.items() if k in saved]
-                parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),control])
+                parts.extend(_ast.unparse(n) for n in prior+body if n in need)
+                parts.append(_ast.get_source_segment(code,control))
                 src = '\n'.join(parts)
-                table = symtable.symtable(src,'controller','exec')
             missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look','s'}
             if prefix:
-                values = dict.fromkeys(refs & constants)
-                probe = _compute(convo,'TOOL: python\n'+prefix,bindings=values)
-                for key,value in sorted(values.items()):
-                    if value is not None:
-                        src = f'{key} = {value}\n'+src
-                        missing.discard(key)
+                result = _compute(convo,'TOOL: python\n'+prefix,bindings=refs & constants)
+                if not isinstance(result,tuple):
+                    return 'Install rejected: '+str(result)
+                probe, values = result
+                src = ''.join(f'{k} = {v}\n' for k,v in sorted(values.items())) + src
+                missing.difference_update(values)
             if missing and (prefix or saved):
                 return ('Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
                         + ('\n'+probe[:320] if probe else ''))
@@ -378,10 +389,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             return 'Coach deadline reached after computation. Nothing sent.'
         answer, library, plan, policy, *state, crops, meta = json.loads(run.stdout)
         if isinstance(meta, dict):
-            if bindings:
-                for key,value in meta.get('bindings',{}).items():
-                    if key in bindings:
-                        bindings[key] = repr(_ast.literal_eval(value))
+            if bindings is not None and library is None:
+                return answer
             if meta.get('look_updates'):
                 cache = getattr(convo, 'look_cache', None)
                 if isinstance(cache, dict):
@@ -445,7 +454,10 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             return proposal
         except ValueError as exc:
             return f'Not submitted: {exc}'
-    return answer + '\nRetained: ' + _signatures(convo.helpers)
+    answer += '\nRetained: ' + _signatures(convo.helpers)
+    if bindings is not None:
+        return answer, {k:repr(_ast.literal_eval(v)) for k,v in meta.get('bindings',{}).items() if k in bindings}
+    return answer
 
 
 def _signatures(helpers):
@@ -1045,7 +1057,7 @@ If b is your chosen blob, s.rgb(*b) samples its center. Return ("click", *b) or 
 TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
-CTL_SCOPE = ('install(control) bundles Retained functions you call. Pass s explicitly for fresh observations. '
+CTL_SCOPE = ('install(control) bundles Retained functions. To revise the current controller, redefine changed helpers and call install(control). Pass s for fresh observations. '
              'control(s) runs every 0.2s. s.mem persists between calls until reinstalled. Use s.t (seconds since install), s.elapsed (game seconds), s.held, s.busy, s.rgb(x,y), np, math, random, cv2 and Image.')
 TRIAL_GUIDE = '''Live trial review: compare the before/after pairs above. What moved, what changed progress, and what is still uncertain? Use Python if you need exact measurements. Use play for fixed inputs or repeat for fresh observations. If live and targets/controls are clear, you may submit def control(s) then install(control) directly via Python; otherwise reply MODE: live and CODE: none with either an ongoing PLAN (visible cue, exact input, expected effect) or a one-shot ACT (e.g. tap w or click X Y; wait MS; click U V) to test one hypothesis first. Only switch to MODE: turns if the world truly waits for each input.'''
 CTL_COACH = '''LIVE mode (reply MODE: live):

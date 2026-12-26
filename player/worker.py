@@ -644,4 +644,5 @@ except Exception as exc:
     if type(exc) is NameError and exc.name and payload['board'] and not exc.name.startswith('_'):
         detail += f"\nLocal data needs mem across calls. Store mem[{exc.name!r}] = {exc.name}, then read mem[{exc.name!r}]."
     if output: detail += '\nBefore exception:\n'+output[-1800:]
-    print(json.dumps([detail,library if globals().get('failure') is exc and 'library' in globals() else None,[],None,crops,_look_meta()]))
+    saved = globals().get('library') if 'bindings' not in payload and globals().get('failure') is exc else None
+    print(json.dumps([detail,saved,[],None,crops,_look_meta()]))

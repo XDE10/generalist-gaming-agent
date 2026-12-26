@@ -1298,6 +1298,56 @@ install(control)""")
         self.assertEqual(c.mem,{'count':3})
         self.assertEqual(c.call(None,None,3.2),('tap a',''))
 
+    def test_reinstall_changes_only_the_named_helper_of_the_observed_version(self):
+        g = agent.QwenAgent()
+        g.last_elapsed = 1.
+        image = snapshot()
+        g._observe_frame(SimpleNamespace(image=image,frame=20),{},1.,{},False)
+        g._plan_request({},1.,'')
+        update = "TOOL: python\ndef aim(x): return x+2\ninstall(control)"
+        self.assertIn('Install rejected',agent._compute(g.convo,update))
+        src = "X=20\ndef aim(x): return x\ndef target(): return aim(X)\ndef control(s): return f'click {target()} 300'"
+        g._install_controller(src)
+        g._plan_request({},1.,'')
+        result = agent._compute(g.convo,update)
+        self.assertIsInstance(result,agent._Install,result)
+        self.assertEqual(result.count('def aim('),1)
+        self.assertEqual(g.ctl.fn(None),'click 20 300')
+        self.assertEqual(agent.ctl_compile(result)[0](None),'click 22 300')
+        cached = update.replace('def aim','from functools import lru_cache\n@lru_cache(None)\ndef aim')
+        result = agent._compute(g.convo,cached)
+        self.assertIn('@lru_cache',result)
+        self.assertEqual(agent.ctl_compile(result)[0](None),'click 22 300')
+        bad = agent._compute(g.convo,'TOOL: python\naim=2\ninstall(control)')
+        self.assertIn('not callable',bad)
+        self.assertEqual(g.ctl.fn(None),'click 20 300')
+        before = g.convo.helpers.copy()
+        failed = agent._compute(g.convo,update.replace('install(control)',"assert aim(2) == 3, 'check aim'\ninstall(control)"))
+        self.assertIn('AssertionError',failed)
+        self.assertEqual(g.convo.helpers,before)
+        latest = agent._compute(g.convo,"TOOL: python\ndef control(s): return f'click {aim(X)} 240'\ninstall(control)")
+        self.assertEqual(agent.ctl_compile(latest)[0](None),'click 22 240')
+        edited = agent._compute(g.convo,"TOOL: python\ndef control(s): return f'click {X} 240'\ninstall(control)")
+        self.assertEqual(agent.ctl_compile(edited)[0](None),'click 20 240')
+        replacement = agent._compute(g.convo,"TOOL: python\ndef control(s): return 'tap w'\ninstall(control)")
+        self.assertNotIn('def aim',replacement)
+        g._ctl_advice('CODE: none')
+        g._plan_request({},1.,'')
+        self.assertIn('Install rejected',agent._compute(g.convo,update))
+
+    def test_revision_uses_prior_constants_and_rebinds_only_changed_values(self):
+        c = agent.CoachConvo()
+        c.snapshot = snapshot(),None,None,None
+        c.controller = "X,Y=20,30\ndef aim(): return X\ndef control(s): return f'click {aim()} {Y}'"
+        out = agent._compute(c,"TOOL: python\nX=40\ndef aim(): return X+2\nassert aim()==42 and Y==30\ninstall(control)")
+        self.assertIsInstance(out,agent._Install,out)
+        self.assertEqual(agent.ctl_compile(out)[0](None),'click 42 30')
+        c.controller = out
+        out = agent._compute(c,"TOOL: python\ndef control(s): return f'move {aim()} {Y}'\ninstall(control)")
+        self.assertEqual(agent.ctl_compile(out)[0](None),'move 42 30')
+        bad = agent._compute(c,"TOOL: python\ndef aim():\n print(x)\n global x\ninstall(control)")
+        self.assertIn('Install rejected',bad)
+
     def test_install_with_visual_probe_and_self_test(self):
         c = agent.CoachConvo()
         c.guide,c.snapshot = 'live',(snapshot(),None,None,((0.,.5,1.),)*2)
