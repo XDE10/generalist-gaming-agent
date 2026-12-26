@@ -1351,6 +1351,7 @@ class QwenAgent:
         state = copy.copy(self.convo)
         state.snapshot = (image,plan.previous,self.turn_reference[1],self.plan_grid)
         state.snapshot_time, state.snapshot_dt = el, el-plan.sample_time
+        state.policy_clock = (el-plan.started, plan.sent, plan.entry['cmd'] if plan.entry else '')
         plan.sample_time, plan.previous = el, image
         plan._repeat_state = state
         return state
@@ -1549,42 +1550,8 @@ class QwenAgent:
     def _read_advice(self, out, el, *, allow_actions=True):
         if not allow_actions:
             return
-        if isinstance(out,_Install):
-            if self.search_plan is not None:
-                self._missed('Controller not installed: Python plan still running.')
-            else:
-                self.turn_hold = False
-                self.program_wait = False
-                installed = self._install_controller(out)
-                if installed and self.note_view and self.note_view != self.turn_reference:
-                    self.notes = self.notes.partition('\n')[2]
-                    self.note_view = None
-                if getattr(out,'probe',''):
-                    self.ctl_note += '\n'+out.probe
-            return
-        if isinstance(out,_GridPlan):
-            if self.ctl and self.ctl.on:
-                self._ctl_stop('coach submitted a Python program', self.last_elapsed)
-            self.program_wait = False
-            out.entry, out.index, out.sent = None, 0, 0
-            out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
-            if out.policy:
-                out.sample_time = getattr(self.convo,"snapshot_time",el)
-                out.recent = deque(maxlen=8)
-                out.previous = self.turn_reference[0]
-            self.search_plan = out
-            self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
-            self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
-            self.turn_ops = out.batch()
-            return
-        if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _FINAL_REQUIRED):
-            self.convo.tool_error = self.convo.tool_error or out.removeprefix('SCREEN: ')
-            if self.turn_hold or self.convo.repeat_allowed:
-                self.turn_hold = True
-                self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
-            return
-        self.program_wait = False
-        fields = advice_fields(out,self.convo.guide)
+        program = isinstance(out,(_Install,_GridPlan))
+        fields = getattr(out,'fields',{}) if program else advice_fields(out,self.convo.guide)
         if fields.get('SCORE_BOX'):
             nums = [int(x) for x in re.findall(r'\d+', fields['SCORE_BOX'])[:4]]
             if len(nums) == 4:
@@ -1600,6 +1567,43 @@ class QwenAgent:
         if kept:
             self.journal.append((el, kept))
             del self.journal[:-JOURNAL_N]
+        if isinstance(out,_Install):
+            if self.search_plan is not None:
+                self._missed('Controller not installed: Python plan still running.')
+            else:
+                installed = self._install_controller(out)
+                if installed:
+                    self.turn_hold = self.program_wait = False
+                    self.turn_ops = self.turn_until = None
+                if installed and self.note_view and self.note_view != self.turn_reference:
+                    self.notes = self.notes.partition('\n')[2]
+                    self.note_view = None
+                if getattr(out,'probe',''):
+                    self.ctl_note += '\n'+out.probe
+            return
+        if isinstance(out,_GridPlan):
+            if self.ctl and self.ctl.on:
+                self._ctl_stop('coach submitted a Python program', self.last_elapsed)
+            self.program_wait = False
+            out.entry, out.index, out.sent = None, 0, 0
+            out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
+            if out.policy:
+                out.started = self.last_elapsed
+                out.sample_time = getattr(self.convo,"snapshot_time",el)
+                out.recent = deque(maxlen=8)
+                out.previous = self.turn_reference[0]
+            self.search_plan = out
+            self.search_report.append((f'repeat({out.policy}) ' if out.policy else '')+str(out))
+            self.turn_hold,self.turn_until,self.turn_t = True,None,self.last_elapsed
+            self.turn_ops = out.batch()
+            return
+        if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN, _FINAL_REQUIRED):
+            self.convo.tool_error = self.convo.tool_error or out.removeprefix('SCREEN: ')
+            if self.turn_hold or self.convo.repeat_allowed:
+                self.turn_hold = True
+                self.turn_ops, self.turn_until, self.turn_t = None, self.last_elapsed, self.last_elapsed
+            return
+        self.program_wait = False
         if 'CODE' in fields:
             out = 'CODE: ' + fields['CODE']
         code = re.search(r'(?im)^[ 	*#]*CODE[ 	*]*:', out)

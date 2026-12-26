@@ -1125,12 +1125,13 @@ print('verified')''')
         grid_board = game.convo.reader.read(Image.open(BytesIO(now)),game.plan_grid)
         self.assertTrue(grid_board)
         for board in (None,grid_board):
-            plan = SimpleNamespace(previous=old,sample_time=81.,start=board)
+            plan = SimpleNamespace(previous=old,sample_time=81.,start=board,started=80.,sent=2,entry={'cmd':'tap w'})
             game.convo.guide = 'board' if board else 'manual'
             game.convo.repeat_allowed = True
             c = game._repeat_observation(plan,now,81.5)
             out = agent._compute(c, """TOOL: python
 assert s.elapsed==81.5 and s.dt==.5
+assert s.t==1.5 and s.n==2 and s.last=='tap w'
 assert 0<=s.budget()<=1
 assert s.prev[0,0,0]==0 and s.img[0,0,0]==255
 print('verified')""", board or [])
@@ -1187,6 +1188,31 @@ install(control)""")
         self.assertEqual(agent.ctl_compile(str(result))[0](None),'tap a')
         out = agent._compute(c,"TOOL: python\nprint(3)\ndef control(s): return board\ninstall(control)")
         self.assertIn('missing live binding: board',out)
+
+    def test_program_capabilities_follow_the_function_not_the_guide(self):
+        for guide in ('manual','live','board'):
+            g = agent.QwenAgent()
+            g.convo.guide,g.convo.repeat_allowed = guide,guide=='board'
+            g.turn_hold = guide!='live'
+            g.turn_reference = snapshot(),None
+            g.convo.snapshot = (*g.turn_reference,None,None)
+            result = agent._compute(g.convo,"TOOL: python\ndef control(s): return 'tap x'\ninstall(control)")
+            self.assertIsInstance(result,agent._Install,result)
+            g.last_elapsed = 20.
+            g._read_advice(result,2.)
+            self.assertTrue(g.ctl.on)
+            self.assertFalse(g.turn_hold)
+            src = "def read(s): return look((0,0,999,999),'label')\ndef control(s): return 'tap a' if read(s) else 'tap b'"
+            for p in (agent._compute(g.convo,'TOOL: python\n'+src+'\ninstall(control)'),
+                      agent.FlashNextBackend._text_action(g.convo,'SCREEN: now\nCODE:\n```python\n'+src+'\n```')):
+                self.assertIsInstance(p,agent._GridPlan,p)
+                self.assertEqual((p.policy,p.start,p.steps),('control',None,[]))
+                g._read_advice(p,2.)
+                self.assertFalse(g.ctl.on)
+                self.assertTrue(g.turn_hold)
+                reply = agent._compute(g._repeat_observation(p,snapshot(),21.),'TOOL: python\nrepeat(control)',[],p.memory)
+                self.assertIsInstance(reply,agent._GridPlan,reply)
+                self.assertEqual(agent.fmt_program([reply.steps[0][0]]),'tap a')
 
     def test_install_with_visual_probe_and_self_test(self):
         c = agent.CoachConvo()

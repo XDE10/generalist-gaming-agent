@@ -14,7 +14,7 @@ from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from .history import change_report
-from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_trial
+from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block
 from . import vision
 from .tracking import CtlTracker, ctl_view
 from .vision import Blob, _rgb_plane, _source_image
@@ -184,7 +184,7 @@ def _sense_matches(snap, view, now, box, current):
     return _np.array_equal(snap.view, view)
 
 
-def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=None):
+def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=None, screen=False):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if not code:
@@ -202,8 +202,6 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         return im.crop(box) if box else im
     frame = raw(now) if current is None else current
     if settled is None and re.search(r'(?m)^install\s*\(',code):
-        if getattr(convo,'guide',None)!='live':
-            return 'install is only available in live mode.'
         try:
             body = _ast.parse(code).body
         except SyntaxError as exc:
@@ -231,7 +229,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         body = body[:-1]
         src = _ast.get_source_segment(code,control)
         probe = ''
-        if len(body)>1 or convo.helpers:
+        if len(body)>1 or convo.helpers or 'look' in src:
             import symtable
             prefix = _ast.unparse(_ast.Module(body=body,type_ignores=[])) if len(body)>1 else ''
             if re.search(r'(?m)^install\s*\(',prefix):
@@ -270,6 +268,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),control])
                 src = '\n'.join(parts)
                 table = symtable.symtable(src,'controller','exec')
+            if 'look' in refs or any(isinstance(n,_ast.Attribute) and n.attr=='look' for n in _ast.walk(_ast.parse(src))):
+                return _compute(convo,'TOOL: python\n'+(prefix or src)+'\nrepeat(control)',screen=True)
             missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2'}
             if prefix:
                 values = dict.fromkeys(missing & constants)
@@ -297,7 +297,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         candidate.probe = '\n'.join(filter(None, (note, 'Analysis before install: '+probe[:320] if probe else '')))
         return candidate
     board = settled
-    if not convo.board_actions:
+    if screen or not convo.board_actions:
         board = None
     elif board is None:
         convo.reader.ingest(raw,box,grid)
@@ -330,7 +330,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
-    if not planning and settled is None and getattr(convo,'guide',None)=='live':
+    if screen or (not planning and settled is None and convo.guide=='live'):
         data['live'] = True
     source = code+'\n'+'\n'.join(convo.helpers.values())
     if (not board and 'repeat' in code) or re.search(r'\b(?:s|find|np|numpy|cv2|PIL|Image|show)\b', source):
@@ -352,7 +352,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         data['sense'] = dict(packages=os.path.dirname(os.path.dirname(_np.__file__)),wall=wall,deadline=time.monotonic()+wall,
                              shape=view.shape, mask=mask is not None, prev=prior is not None,
                              dt=dt,
-                             time=getattr(convo,'snapshot_time',0.), shift=snap.shift if snap else (0,0,0),
+                             time=getattr(convo,'snapshot_time',0.), clock=getattr(convo,'policy_clock',None),
+                             shift=snap.shift if snap else (0,0,0),
                              player=[getattr(player,k) for k in Blob.__slots__] if player else None,
                              tracks=getattr(snap,'tracks',()))
         extra = view.tobytes() + (prior.tobytes() if prior is not None else b'') + (
@@ -439,7 +440,8 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                     raise ValueError('rank 1..8 key names')
                 options = [_GridPlan([(key,None)],grid,board,'').steps[0] for key in keys]
                 plan = [(keys[0],None)]
-            proposal = _GridPlan(plan,grid,board,answer[:300],sequence=not policy,cell_indices=convo.board_actions)
+            proposal = _GridPlan(plan,grid,board or None,answer[:300],sequence=not policy,
+                                 cell_indices=convo.board_actions and settled!=[] and not screen)
             proposal.options = options[1:] if ranked else None
             proposal.policy = policy
             proposal.memory = state[0] if state else None
@@ -984,6 +986,16 @@ class FlashNextBackend:
         prefix,_,tail = out.rstrip().rpartition('\n')
         bare = re.match(r'(play|repeat)\s*\(', tail)
         fields = advice_fields(prefix if bare else out)
+        if convo.snapshot and 'def control' in out and 'CODE' not in fields:
+            code = re.search(r'(?im)^[ \t*#]*CODE[ \t*]*:',out)
+            src = ctl_source(out[code.end():] if code else ctl_unlabelled_block(out) or '')
+            if src:
+                result = _compute(convo,'TOOL: python\n'+src+'\ninstall(control)')
+                if isinstance(result,(_Install,_GridPlan)):
+                    result.fields = fields
+                    return result
+                convo.tool_error = str(result)
+                return _NO_PLAN
         act = fields.get('ACT','')
         if bare and not act and not fields.get('PLAN') and _stop_code(fields.get('CODE') or 'none'):
             act = tail
@@ -1025,7 +1037,7 @@ PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, ran
 - s.prev_raw is the full-resolution RGB for s.prev when available, else None. s.static is a boolean mask aligned with s.img (unchanged for 5s). Use mask & ~s.static only for moving targets; stationary targets can matter.
 - Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
 - Visual verification (probes only): show(mask, label, box=box) overlays any bool or cv2 uint8 mask on NOW (or image=s.prev); show(box, label) or inspect(x0,y0,x1,y1) zooms a 0..999 box at full resolution.
-- Fast text/card reader (probes & repeat only): look((x0,y0,x1,y1), question) reads crisp HUD numbers, button text, or ONE single card/slot from the full-res frame (~0.25s, cached when unchanged, returns "blank" on flat regions). Crop ONE complete target tightly (one score box or one single card column; never cut text in half or cram multiple columns). Call set_score_box(x0,y0,x1,y1) once you locate the score/wave HUD so the controller ledger tracks real score changes.
+- look((x0,y0,x1,y1), question) reads one text label or card from a full-res crop (~0.25s, cached if unchanged, "blank" for flat regions). Crop one complete target tightly. For decisions using look, use repeat(choose). A control function using look runs as repeat(control) on fresh frames, not at 5 Hz. Use set_score_box(x0,y0,x1,y1) in Python to log a numeric score or wave.
 Example probe:
 a = s.img; contrast = a.max(2) - a.min(2)
 mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 90))

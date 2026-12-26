@@ -345,6 +345,8 @@ if 'sense' in payload:
                             me=lambda:player, static_mask=lambda:mask)
     track.prev, track.dt = prev, meta['dt']
     state = CtlState(view,prev,ns['mem'],meta['time'],0,'',track,getattr(cv,'connectedComponents',None))
+    if meta.get('clock'):
+        state.t,state.n,state.last = meta['clock']
     state.budget = lambda: max(0.,min(1-time.process_time()/payload['cpu'],(meta['deadline']-time.monotonic())/meta['wall']))
     ns['s'] = state
     state._cache['raw'] = _np.frombuffer(pixels,_np.uint8,w*h*3).reshape(h,w,3)
