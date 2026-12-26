@@ -684,18 +684,18 @@ show(image=s.img)""")
             self.assertEqual(sent[-2:], limit)
 
         game.convo.trial = True
-        call('live', [6144, 6064])
+        call('live', [12288, 12208])
         game.convo.trial = False
         game.last_elapsed = 1.
         game._install_controller('invalid syntax')
-        call('live', [4096, 4016])
+        call('live', [12288, 12208])
         game._install_controller("def control(s): return 'tap a'")
-        call('live', [4096, 4016])
+        call('live', [6144, 6064])
         game._ctl_advice('CODE: none')
-        call('live', [4096, 4016])
+        call('live', [6144, 6064])
         call('manual', [2800, 3000])
         game.reset_game()
-        call('live', [6144, 6064])
+        call('live', [12288, 12208])
 
     def test_complete_decisions_without_screen_do_not_force_a_rewrite(self):
         for guide, reply in [('live','CODE: rollback v1'),('live','CODE: keep'),
@@ -1828,10 +1828,8 @@ repeat(choose)
         self.assertEqual(seen['box'], (100, 100, 260, 180))
         self.assertEqual(ctl.scores[-1], 42.0)
 
-    def test_stepF2_live_budget_cap_without_planning_inversion(self):
+    def test_late_first_controller_and_short_deadline(self):
         c = agent.CoachConvo()
-        self.assertEqual(c.live_tokens, 6144)
-        # Verify live_cap is 6144 on turns 0-1 and drops to 4096 on turns >= 2
         caps = []
         backend = agent.FlashNextBackend('http://test', 'test')
         def fake_post(req, lim):
@@ -1843,8 +1841,10 @@ repeat(choose)
         backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
         c.turns = 2
         backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
-        self.assertEqual(caps[0], 6144)
-        self.assertEqual(caps[1], 4096)
+        self.assertEqual(caps, [12288, 12288])
+        c.deadline = time.monotonic() + 20
+        backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
+        self.assertLessEqual(caps[-1], 1920)
         # Verify board/planning Turn 0 (deep=False, rate=None, 60s left) keeps follow_cap >= 2000 (no repair_reserve inversion!)
         c2 = agent.CoachConvo()
         c2.guide = 'board'
