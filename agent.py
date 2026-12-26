@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from gga.protocol import Action
 from pathlib import Path
 from player.actions import (
-    COMMIT_MAX_S, apply_receipt, Compiler, ToolTable, _refusal, _target_vacated, _turn_batch,
+    COMMIT_MAX_S, apply_receipt, Compiler, ToolTable, _refusal, _turn_batch,
     fmt_program, norm_key, parse_program,
 )
 from player.history import (
@@ -409,7 +409,8 @@ class QwenAgent:
                           history_preview if predicted_box == self.fbox else None)
         boundary = self._live_change(previous, small, delta, el, refused)
         self.play.actor_window(ran, started, obs, boundary, self.fbox)
-        if boundary and self.search_plan is not None and self.search_plan.start is None:
+        plan = self.search_plan
+        if boundary and (self.turn_ops or plan and plan.policy) and (plan is None or plan.start is None):
             self.unsent = 'Scene changed. Not sent: '+fmt_program(self.turn_ops or [])
             self._finish_program(el)
         if (boundary is None or boundary) and self.ctl:
@@ -518,17 +519,8 @@ class QwenAgent:
                       or el < self.turn_until - TURN_SETTLE_S or (self.run_entry and self.run_entry.get('start') == getattr(obs, 'frame', -1))):
                     self.mode = 'turn-wait'
                     return Action('skip'), 0.0
-                elif self.box != self.plan_box:
+                elif self.turn_reference and self.turn_reference[0] and Image.open(io.BytesIO(self.turn_reference[0])).size != frame.size:
                     reason = 'viewport changed'
-                elif self.turn_reference and self.turn_ops[0]['op'] in ('click', 'clicks', 'drag'):
-                    data, crop = self.turn_reference
-                    before = Image.open(io.BytesIO(data)).convert('RGB')
-                    if _target_vacated(before.crop(crop) if crop else before,
-                                       frame.crop(self.fbox) if self.fbox else frame, self.turn_ops[0]['xy']):
-                        if self.turn_still < 3 and el < self.turn_until + TURN_SETTLE_MAX_S:
-                            self.mode = 'turn-wait'
-                            return Action('skip'), 0.0
-                        reason = 'next target appears to have disappeared'
             plan = self.search_plan
             if plan is not None and (not plan.policy or plan.start is not None):
                 ops, rest = self.turn_ops[:1], self.turn_ops[1:] or None
@@ -552,11 +544,8 @@ class QwenAgent:
                     self.search_report.append('Stopped before submission: '+str(self.unsent or 'no action')+'. Not sent: '+fmt_program(ops+(rest or [])))
                     self._finish_program(el)
                     return act, 0.0
-                else:
-                    self.search_plan.sent += 1
-                    self.search_plan.entry = self.next_entry
-                    if not self.search_plan.policy and rest and self.search_plan.steps[0][1] is None:
-                        self.search_plan.previous = obs.image
+                self.search_plan.sent += 1
+                self.search_plan.entry = self.next_entry
                 self.turn_t = el
             self.turn_until = (el if self.search_plan and self.search_plan.policy else
                                el + self.lat_est + self.last_prog_s + TURN_SETTLE_S)
@@ -1305,8 +1294,7 @@ class QwenAgent:
             reason = 'SDK refused or dropped input'
         elif plan.policy and plan.pending is not None and not plan.pending.done():
             return True
-        elif frame.size != plan.size or (not plan.policy and len(plan.steps)>1
-                and plan.steps[0][1] is None and self.fbox != crop):
+        elif frame.size != plan.size and (plan.policy or plan.sent < len(plan.steps) or plan.start is not None):
             reason = 'viewport changed'
         elif e and (e.get('ack')!='accepted' or e.get('replaced') or e['change'] is None
                     or receipt.get('dropped') or e.get('accepted') is False):
@@ -1322,9 +1310,7 @@ class QwenAgent:
             e['sampled'] = True
             return True
         elif plan.start is None:
-            if self.fbox != crop:
-                reason = 'viewport changed'
-            elif plan.policy:
+            if plan.policy:
                 if self.turn_ops:
                     return False
                 if plan.pending is None:
@@ -1441,10 +1427,6 @@ class QwenAgent:
                         loop = seen is not None and seen >= len(reader.history)-1-plan.index
                         if loop or reader.boundaries[-1] or reader._boundary(plan.start,cur,plan.start):
                             reason = 'possible reset or new board'
-                        elif self.turn_ops[0]['op'] in ('click','drag'):
-                            prior = Image.open(io.BytesIO(plan.previous)).convert('RGB')
-                            if _target_vacated(prior.crop(crop) if crop else prior,current,self.turn_ops[0]['xy']):
-                                reason = 'next target appears to have disappeared'
                     if plan.policy and not reason:
                         plan.recent.append((plan.start,plan.steps[0][0]))
                         self.search_report = self.search_report[:1]+self.search_report[1:][-12:]

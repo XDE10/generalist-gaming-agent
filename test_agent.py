@@ -2508,6 +2508,22 @@ repeat(choose)""")
                 g._check_search(frame,3,obs,{},early_grid=self.grid)
             self.assertEqual(g.convo.scratch,done.scratch if tile==2 else "{'x': 1}")
 
+    def test_screen_plan_keeps_projection_when_content_expands(self):
+        for rest in ([],['wait 600'],['wait 500'],['wait 400','scroll 620 600 300']):
+            for size in ((128,80),(256,160)):
+                with self.subTest(rest=rest,size=size):
+                    g = agent.QwenAgent()
+                    plan = agent._GridPlan([(cmd,None) for cmd in ['click 384 256']+rest],None,None,'',sequence=True)
+                    plan.entry = dict(cmd='click 384 256',ack='accepted',change=1,start=1)
+                    plan.size,plan.index,plan.sent = (128,80),0,1
+                    g.search_plan,g.turn_reference = plan,(None,(10,10,118,70))
+                    g.turn_ops = [op for op,_ in plan.steps[1:]] or None
+                    g._check_search(Image.new('RGB',size),5,None,{})
+                    self.assertEqual(bool(g.turn_ops),bool(rest and size==plan.size))
+                    self.assertEqual('viewport changed' in str(g.search_report),size!=plan.size and bool(rest))
+                    if g.turn_ops:
+                        self.assertEqual(agent.fmt_program(g.turn_ops),'; '.join(rest))
+
     def test_unpredicted_sequence_checks_new_board_before_next_input(self):
         frame = Image.new("RGB",(128,80))
         for after,stop in [([[0,1],[0,0]],False),([[0,1],[1,0]],True)]:

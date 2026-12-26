@@ -1,7 +1,6 @@
 import ast as _ast
 import dataclasses
 import json
-import numpy as np
 import re
 from gga.protocol import Action, normalize_key
 from .sandbox import screen_action
@@ -431,14 +430,6 @@ class ToolTable:
 
     def props(self, name):
         return set(((self.schemas.get(name) or {}).get('properties') or {}).keys())
-
-
-def _target_vacated(before, now, xy):
-    def patch(im, x, y):
-        a, b = _pixel_index(x,im.width), _pixel_index(y,im.height)
-        return np.asarray(im.crop((a-16,b-16,a+16,b+16)).convert("L"), np.int16)
-    a, b = (patch(im, *xy) for im in (before, now))
-    return a.std() > 12 and b.std() <= 12 and np.abs(a-b).mean() > 16
 
 
 def _turn_batch(ops, table, seq):
