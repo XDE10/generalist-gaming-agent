@@ -443,6 +443,7 @@ class QwenAgent:
         if boundary is not None:
             if boundary:
                 delta = max(delta, BIG_CHANGE + 1e-6)
+                self.turn_before = None
                 self.coach_reply_can_act = False
                 if self.frames and self.steps > 2:
                     self.big_before = (self.frames[-1][0], self.frames[-1][1], el)
@@ -940,6 +941,7 @@ class QwenAgent:
         macro = e and e['source']=='macro' and self.plan_t is not None and e['t']>=self.plan_t
         before = self.turn_before if self.turn_hold or macro else None
         imgs = self._plan_images(el, frame, before)
+        self.turn_before = None
         now = imgs[-1][1]
         self.plan_box = self.view_box
         self.turn_reference = self.frames[-1][1], self.fbox
@@ -1029,13 +1031,6 @@ class QwenAgent:
             if (bb and bb[2] > before[0]) or self.box != e.get('box'):
                 text.append('Scene or viewport changed during the test. Do not infer motion across the cut.')
                 self.convo.snapshot_dt = 0.
-            snap = self.convo.sense
-            if snap is not None:
-                snap.prev, snap.dt, snap.shift = None, self.convo.snapshot_dt, (0.,0.,0.)
-                if snap.dt:
-                    prior = Image.open(io.BytesIO(before[1])).convert('RGB')
-                    snap.prev = ctl_view(prior,self.fbox)
-                    snap.sources += ((snap.prev,prior,self.fbox),)
         elif trials:
             if event:
                 text.append(f'Also observed at {event[1][0]:.2f}s: {event[3][:140]}')
@@ -2017,11 +2012,10 @@ class QwenAgent:
                                               now[1],before[1],self.plan_grid,self.fbox))
         self.convo.snapshot_time = now[0]
         self.convo.snapshot_dt = now[0] - chosen[-1][0] if chosen else 0.
-        if not self.turn_hold:
-            self._flush_controller()
+        self._flush_controller()
         tr = self.ctl_track
         snap_key = (now[1], self.fbox) if tr.t == now[0] else None
-        self.convo.sense = _TrialView(tr, tr.t, self.ctl_samples, key=snap_key) if not self.turn_hold and getattr(tr,'view',None) is not None else None
+        self.convo.sense = _TrialView(tr, tr.t, self.ctl_samples, key=snap_key) if tr.view is not None else None
         self.convo.snapshot = (now[1], chosen[-1][1] if chosen else None, self.fbox, self.plan_grid)
         self.probe_feedback = self.turn_experience.feedback(frame,self.plan_grid if self.turn_hold else None,self.fbox)
         return earlier + [(now[0], self._view(frame, coach=True))]

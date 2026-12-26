@@ -92,13 +92,13 @@ class RecorderTests(unittest.TestCase):
                 self.assertEqual(game.turn_hold, (mode or guide) != 'live')
                 self.assertEqual(game.turn_ops[0]['op'],'tap')
 
-    def test_macro_python_uses_the_same_before_frame_as_coach(self):
+    def test_macro_visual_comparison_does_not_replace_motion_frames(self):
         game = agent.QwenAgent()
         game.table = agent.ToolTable([])
         game.convo.guide = 'live'
         game.plan_t = 2.4
         game.full = True
-        for t,red in [(22.,0),(22.2,20),(22.4,22)]:
+        for t,red in [(18.2,0),(22.2,20),(22.4,22)]:
             buf = BytesIO()
             frame = Image.new('RGB',(128,80),(red,0,0))
             frame.save(buf,'PNG')
@@ -106,12 +106,32 @@ class RecorderTests(unittest.TestCase):
             game._observe_controller(frame,t,None,False)
         game.turn_before = game.frames[0]
         game.prev_small = agent._small(frame)
-        game.run_entry = dict(source='macro',t=22.,cmd='tap w',ack='accepted',start=444)
+        game.run_entry = dict(source='macro',t=18.2,cmd='tap w',ack='accepted',start=368)
         request = game._plan_request({},22.4,'',frame)
-        self.assertIn('effect_frame=444',request[2])
+        self.assertIn('effect_frame=368',request[2])
         self.assertEqual(request[1][0].getpixel((0,0)),(0,0,0))
-        result = agent._compute(game.convo,"TOOL: python\nprint(int(s.prev[0,0,0]),round(s.dt,2),int(s.img[0,0,0]))")
-        self.assertIn('0 0.4 22',result)
+        result = agent._compute(game.convo,"TOOL: python\nprint(int(s.prev[0,0,0]),int(s.prev_raw[0,0,0]),round(s.dt,2),int(s.img[0,0,0]))")
+        self.assertIn('20 20 0.2 22',result)
+        self.assertIsNone(game.turn_before)
+
+    def test_menu_frame_never_becomes_motion_input(self):
+        game = agent.QwenAgent()
+        game.turn_hold = True
+        game.plan_t = .2
+        for i,color in enumerate(('black','white','white'),1):
+            frame = Image.new('RGB',(128,80),color)
+            buf = BytesIO()
+            frame.save(buf,'PNG')
+            obs = SimpleNamespace(image=buf.getvalue(),frame=4*i)
+            game._observe_frame(obs,{},i*.2,{},False)
+            if i==1:
+                game.turn_before = game.frames[-1]
+                continue
+            game._plan_request({},i*.2,'',frame)
+            self.assertIsNone(game.turn_before)
+            self.assertEqual(len(game.convo.sense.samples),i-1)
+            probe = agent._compute(game.convo,'TOOL: python\nprint(s.prev is None, round(s.dt,1))')
+            self.assertIn('True 0.0' if i==2 else 'False 0.2',probe)
 
     def test_live_macro_respects_scene_and_controller(self):
         game = agent.QwenAgent()

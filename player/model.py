@@ -341,7 +341,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         snap = getattr(convo,'sense',None) if settled is None else None
         view = ctl_view(frame)
         if snap and not _sense_matches(snap, view, now, box, current):
-            snap = None
+            snap = prev = None
         if snap:
             view = snap.view
         mask = snap.mask if snap else None
