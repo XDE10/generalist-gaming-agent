@@ -19,6 +19,14 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_grid_repeat_keeps_screen_observations(self):
+        c = agent.CoachConvo()
+        c.snapshot = snapshot(),None,None,((0.,.5,1.),)*2
+        c.guide,c.repeat_allowed = 'board',True
+        out = agent._compute(c,"TOOL: python\ndef choose(s): return ('click',s.img.shape[1],len(s[0]))\nrepeat(choose)")
+        self.assertIsInstance(out,agent._GridPlan,out)
+        self.assertEqual(out.steps[0][0]['xy'][1],2)
+
     def test_controller_log_keeps_fields_precision_and_latest_sample(self):
         import numpy as np
         c = agent.Controller(lambda s:'', '', 0)

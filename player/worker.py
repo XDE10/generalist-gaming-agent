@@ -634,7 +634,10 @@ try:
                 if kwargs: fn.__kwdefaults__.update(kwargs)
                 vars(fn).update(attrs)
         if 's' in env: env['s'].mem = env['mem']
-        action = env[name]([row[:] for row in payload['board']] if payload['board'] else env['s'])
+        class Observation(list):
+            def __getattr__(self, key):
+                return _get_public(env['s'], key)
+        action = env[name](Observation(payload['board']) if payload['board'] else env['s'])
         if isinstance(action,str) and action.split()[:1] == ['DONE']:
             emit(action)
             action = None
