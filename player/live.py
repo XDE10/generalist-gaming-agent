@@ -237,10 +237,10 @@ class Controller:
 
     def __init__(self, fn, src, el):
         self.fn, self.src = fn, src
-        self.t0 = self.run_t0 = self.streak_t = el
+        self.t0 = self.run_t0 = el
         self.ran_s = self.max_streak = 0.0
-        self.resets = self.keeps = self.query_calls = self.hit_calls = 0
-        self.score_start = self.score_last = self.score_peak = None
+        self.keeps = self.query_calls = self.hit_calls = 0
+        self.scores = []
         self.has_done = bool(_re.search(r'''['"]DONE\b''', src))
         self.cut = ''
         self.feedback_from = (el, 0)
@@ -256,15 +256,10 @@ class Controller:
     def pause(self, el):
         if self.on:
             self.ran_s += max(0.0, el - self.run_t0)
-            self.max_streak = max(self.max_streak, max(0.0, el - self.streak_t))
+            self.max_streak = max(self.max_streak, el - self.run_t0)
 
     def resume(self, el):
-        self.run_t0 = self.streak_t = el
-
-    def mark_reset(self, el):
-        self.max_streak = max(self.max_streak, max(0.0, el - self.streak_t))
-        self.streak_t = el
-        self.resets += 1
+        self.run_t0 = el
 
     def review_gap(self):
         base = 16.0 if self.has_done else CTL_PLAN_EVERY_S
@@ -281,21 +276,27 @@ class Controller:
             val = float(m.group(0).replace(',', ''))
         except ValueError:
             return
-        if self.score_start is None:
-            self.score_start = val
-        self.score_last = val
-        self.score_peak = val if self.score_peak is None else max(self.score_peak, val)
+        if _math.isfinite(val):
+            self.scores.append(val)
+            return True
+
+    @staticmethod
+    def score_summary(scores):
+        if not scores:
+            return ''
+        fmt = lambda v: str(int(v)) if v == int(v) else f'{v:.2f}'.rstrip('0').rstrip('.')
+        return f', OCR score {fmt(scores[0])}->{fmt(scores[-1])} (peak {fmt(max(scores))})'
+
+    def activity(self, el):
+        ran = self.ran_s + (max(0.0, el - self.run_t0) if self.on else 0.0)
+        streak = max(self.max_streak, el - self.run_t0 if self.on else 0.0)
+        parts = [f'ran {ran:.0f}s', f'longest uninterrupted run {streak:.0f}s']
+        if self.query_calls:
+            parts.append(f'detections on {self.hit_calls}/{self.query_calls} queried frames')
+        return ', '.join(parts)
 
     def summary_metrics(self, el):
-        ran = self.ran_s + (max(0.0, el - self.run_t0) if self.on else 0.0)
-        streak = max(self.max_streak, max(0.0, el - self.streak_t) if self.on else 0.0)
-        parts = [f'ran {ran:.0f}s', f'best streak {streak:.0f}s', f'{self.resets} resets']
-        if self.query_calls:
-            parts.append(f'hits {100 * self.hit_calls // self.query_calls}%')
-        if self.score_start is not None:
-            fmt = lambda v: str(int(v)) if v == int(v) else f'{v:.2f}'.rstrip('0').rstrip('.')
-            parts.append(f'score {fmt(self.score_start)}->{fmt(self.score_last)} (peak {fmt(self.score_peak)})')
-        return ', '.join(parts)
+        return self.activity(el) + self.score_summary(self.scores)
 
     def call(self, cur, prev, el, tracker=None, held=None, busy=False):
         s = CtlState(cur, prev, self.mem, el - self.t0, self.n, self.last, tracker,

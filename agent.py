@@ -1049,8 +1049,6 @@ class QwenAgent:
             if 'resembles earlier' in evidence:
                 trace = ' | '.join(dict.fromkeys(r[3][1][:160] for r in (before,transient)))
                 self.play.returns.append(f'{transient[0]:.1f}s {evidence[:110]} Inputs: {trace}')
-                if self.ctl and self.ctl.on:
-                    self.ctl.mark_reset(transient[0])
             self.play.last_event = (after[0], after[1])
         elif bb and bb[2] > since:
             imgs = [(bb[0], self._view(Image.open(io.BytesIO(bb[1])).convert('RGB'), coach=True)), imgs[-1]]
@@ -1762,9 +1760,9 @@ class QwenAgent:
             if src != self._score_box_src:
                 self._set_score_box(*src)
         target = ctl or self.ctl
-        if not self.score_box or target is None or not MANAGER.ready():
+        if not self.score_box or target is None or not target.on or not MANAGER.ready():
             return
-        if self._score_future is not None and not self._score_future.done():
+        if not force and self._score_future is not None and not self._score_future.done():
             return
         if frame is None and jpeg is None:
             if not self.frames:
@@ -1788,11 +1786,11 @@ class QwenAgent:
                 prev_patch = getattr(target, '_score_patch', None)
                 if not force and prev_patch is not None and prev_patch.shape == patch.shape and int(np.abs(patch - prev_patch).max()) < 12:
                     return
-                target._score_patch = patch
                 ans = MANAGER.look(crop_view, box,
                                    'Read ONLY the single numeric score or wave number. If none visible, say ?.',
                                    cache=cache, lock=lock)
-                target.record_score(ans)
+                if target.record_score(ans):
+                    target._score_patch = patch
             except Exception:
                 pass
         self._score_future = _SCORE_POOL.submit(_run)
@@ -1806,8 +1804,6 @@ class QwenAgent:
         self._sample_score(jpeg=sample_jpeg, ctl=c, force=True)
         if c.on:
             c.pause(el)
-            if why in ('scene change', 'frozen screen'):
-                c.mark_reset(el)
             self.ctl_events.append(f'stop {el:.1f}s after {c.n} calls: {why}')
             c.stop_t = el
         c.effect = None
@@ -1872,12 +1868,12 @@ class QwenAgent:
             self.previous_controller = c.src
             end_t = c.stop_t if not c.on else self.last_elapsed
             e = c.first_input
-            note = f'({c.summary_metrics(end_t)}), first accepted: '+e.get('cmd',e['tool'])[:80]
+            note = f'({c.activity(end_t)}), first accepted: '+(e.get('cmd') or e['tool'])[:80]
             if e.get('change') is not None:
                 note += f" (screen change {e['change']:.1%})"
             if log := c._signal():
                 note += ' program log: '+log
-            self.programs[c.src] = c.version, c.t0, end_t, c.n, note, c.stopped or 'replaced'
+            self.programs[c.src] = c.version, c.t0, end_t, c.n, note, c.stopped or 'replaced', c.scores
 
     def _install_controller(self, code, fresh=False):
         el = self.last_elapsed
@@ -1899,6 +1895,8 @@ class QwenAgent:
             self._ctl_resume(same_code=True)
             return self.ctl.on
         pending = self.ctl.report if self.ctl else ''
+        if self.ctl and self.ctl.on:
+            self._sample_score(force=True)
         self._remember_controller()
         if self.previous_controller == code:
             self.previous_controller = None
@@ -1944,8 +1942,8 @@ class QwenAgent:
             parts.append(head + ('\n' + self.ctl.src if show_src else ' (code unchanged in history above)'))
         else:
             parts.append('CONTROLLER: none')
-        saved = [f'v{v} {a:.1f}-{b:.1f}s {n} calls, {note}, {why}'
-                 for src,(v,a,b,n,note,why) in self.programs.items() if not self.ctl or src != self.ctl.src]
+        saved = [f'v{v} {a:.1f}-{b:.1f}s {n} calls, {note}, {why}{Controller.score_summary(scores)}'
+                 for src,(v,a,b,n,note,why,scores) in self.programs.items() if not self.ctl or src != self.ctl.src]
         if saved:
             parts.append('Saved runs (CODE: rollback vN, fresh state):\n'+'\n'.join(saved))
         if self.ctl_note:

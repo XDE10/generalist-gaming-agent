@@ -717,7 +717,7 @@ show(image=s.img)""")
                 self.assertTrue(g.turn_ops)
                 self.assertFalse(g.convo.tool_error)
 
-    def test_controller_ledger_tracks_streak_resets_hits_and_backoff(self):
+    def test_controller_ledger_tracks_activity_and_backoff(self):
         game = agent.QwenAgent()
         game.last_elapsed = 10.0
         done_src = "def control(s):\n    s.find((255,0,0))\n    if s.t > 20: return 'DONE ok'\n    return 'tap a'"
@@ -729,7 +729,8 @@ show(image=s.img)""")
         game.ctl.call(img, None, 12.0)
         game.ctl.call(np.zeros((40, 40, 3), np.int16), None, 22.0)
         game.ctl.first_input = dict(ack='accepted', cmd='tap a', tool='press_key', change=0.05)
-        game.ctl.mark_reset(22.0)
+        game._ctl_stop('frozen screen',22.)
+        game.last_elapsed = 24.
         game._ctl_advice('CODE: keep')
         self.assertEqual(game.ctl.keeps, 1)
         self.assertEqual(game.ctl.review_gap(), 28.0)
@@ -739,10 +740,10 @@ show(image=s.img)""")
         self.assertEqual(game.ctl.review_gap(), 28.0)
         game.last_elapsed = 40.0
         status = game.ctl.status(40.0)
-        self.assertIn('ran 30s', status)
-        self.assertIn('best streak 18s', status)
-        self.assertIn('1 resets', status)
-        self.assertIn('hits 50%', status)
+        self.assertIn('ran 28s', status)
+        self.assertIn('longest uninterrupted run 16s', status)
+        self.assertNotIn('resets', status)
+        self.assertIn('detections on 1/2 queried frames', status)
         game._install_controller("def control(s): return 'tap b'")
         self.assertEqual(game.ctl.review_gap(), agent.CTL_PLAN_EVERY_S)
         game._ctl_advice('CODE: keep')
@@ -753,7 +754,39 @@ show(image=s.img)""")
         self.assertEqual(game.ctl.review_gap(), 28.0)
         brief = game._ctl_brief(41.0)
         self.assertIn('Saved runs', brief)
-        self.assertIn('ran 30s, best streak 18s, 1 resets, hits 50%', brief)
+        self.assertIn('ran 28s, longest uninterrupted run 16s, detections on 1/2 queried frames', brief)
+
+    def test_delayed_score_belongs_to_stopped_run(self):
+        from threading import Event
+        g = agent.QwenAgent()
+        g.frames.append((1.,snapshot()))
+        g.last_elapsed = 1.
+        g._install_controller("def control(s): return 'tap a'")
+        old = g.ctl
+        old.first_input = dict(ack='accepted',cmd='tap a')
+        g.score_box = (0,0,999,999)
+        release = Event()
+        answers = iter(['?', '10', '20', '3'])
+        def read(*args, **kw):
+            answer = next(answers)
+            if answer=='10':
+                release.wait(5)
+            return answer
+        with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'look',side_effect=read):
+            g._sample_score()
+            g._score_future.result(5)
+            g._sample_score()
+            try:
+                g._ctl_stop('scene change',2.)
+                g._remember_controller()
+                g.last_elapsed = 3.
+                g._install_controller("def control(s): return 'tap b'")
+            finally:
+                release.set()
+            g._score_future.result(5)
+        self.assertEqual(old.scores,[10.,20.])
+        self.assertEqual(g.ctl.scores,[3.])
+        self.assertIn('OCR score 10->20 (peak 20)',g._ctl_brief(4.))
 
     def test_explicit_rollback_only_recovers_accepted_code(self):
         game = agent.QwenAgent()
@@ -1686,9 +1719,9 @@ repeat(choose)
         self.assertFalse(err)
         ctl = agent.Controller(fn, "def control(s): return ''", 0.0)
         ctl.record_score('01:45')
-        self.assertIsNone(ctl.score_start)
+        self.assertEqual(ctl.scores, [])
         ctl.record_score('Time 01:45 Score: 1234.5')
-        self.assertEqual(ctl.score_start, 1234.5)
+        self.assertEqual(ctl.scores[0], 1234.5)
         self.assertIn('score 1234.5->1234.5 (peak 1234.5)', ctl.summary_metrics(10.0))
         # 5. _ctl_stop('scene change') samples pre-cut frame frames[-2] asynchronously
         g = agent.QwenAgent()
@@ -1712,7 +1745,7 @@ repeat(choose)
             self.assertIsNotNone(g._score_future)
             g._score_future.result(timeout=5)
         self.assertTrue(seen_pixels and seen_pixels[0][0] < 50)
-        self.assertEqual(ctl.score_last, 420.0)
+        self.assertEqual(ctl.scores[-1], 420.0)
         # 6. MODE: live text fallback ACT: play([...]) parses into _GridPlan instead of silent drop
         c_live = agent.CoachConvo()
         c_live.guide = 'live'
@@ -1762,7 +1795,7 @@ repeat(choose)
                               ('Score150', 150.0), ('01:23 450', 450.0)]:
             ctl = agent.Controller(lambda s: '', 'def control(s): return ""', 0.0)
             ctl.record_score(raw)
-            self.assertEqual(ctl.score_last, expected, f'failed for {raw!r}')
+            self.assertEqual(ctl.scores[-1], expected, f'failed for {raw!r}')
 
         # 3. score_box anchored to full frame survives fbox expansion / full=True reset without drifting
         full_im = Image.new('RGB', (1000, 1000), (0, 0, 0))
@@ -1793,7 +1826,7 @@ repeat(choose)
             g._score_future.result(timeout=5)
         self.assertEqual(seen['size'], (1000, 1000))
         self.assertEqual(seen['box'], (100, 100, 260, 180))
-        self.assertEqual(ctl.score_last, 42.0)
+        self.assertEqual(ctl.scores[-1], 42.0)
 
     def test_stepF2_live_budget_cap_without_planning_inversion(self):
         c = agent.CoachConvo()
