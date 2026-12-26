@@ -684,6 +684,5 @@ def apply_receipt(ran, entry, receipt):
         entry['start'] = receipt.get('frame')
     else:
         entry['ack'] = 'refused' if receipt.get('ok') is False else 'unconfirmed'
-    entry['run_frame'] = receipt.get('run_frame')
     if 'board' in entry:
         entry['accepted'] = entry['ack'] == 'accepted' and not receipt.get('dropped')

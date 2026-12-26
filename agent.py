@@ -538,7 +538,7 @@ class QwenAgent:
                 if refused or receipt.get('dropped') or receipt.get('ok') is False:
                     reason = 'previous input refused or dropped'
                 elif (held.get('keys') or held.get('buttons') or getattr(obs, 'program_left_s', 0)
-                      or el < self.turn_until - TURN_SETTLE_S or receipt.get('run_frame') == getattr(obs, 'frame', -1)):
+                      or el < self.turn_until - TURN_SETTLE_S or (self.run_entry and self.run_entry.get('start') == getattr(obs, 'frame', -1))):
                     self.mode = 'turn-wait'
                     return Action('skip'), 0.0
                 elif self.box != self.plan_box:
@@ -875,7 +875,7 @@ class QwenAgent:
             if receipts:
                 state = e.get('ack', 'pending') + (' then replaced' if e.get('replaced') else '')
                 rows.append(f"  {e['t']:.2f}s {e.get('source','')} {e['cmd'][:90]}{e.get('target_cells','')} / {e['tool']} {state} "
-                            f"run_frame={e.get('run_frame')} observed change={ch}")
+                            f"effect_frame={e.get('start')} observed change={ch}")
                 continue
             source = f"Coach once ({e.get('ack','pending')}): " if e.get('source') == 'macro' else ''
             rows.append(f"  t={e['t']:.0f}s: {source}{e['cmd'][:90]} -> screen change while it ran: {ch}")
@@ -1021,7 +1021,7 @@ class QwenAgent:
             imgs = imgs[-2:]
             imgs[0][1].info['event_label'] = f'Before submission at {before[0]:.2f}s'
             text.append(f"One-shot test: requested from {since:.2f}s, submitted at {e['t']:.2f}s, "
-                        f"SDK {e.get('ack','pending')} run_frame={e.get('run_frame')}, NOW {el:.2f}s. "
+                        f"SDK {e.get('ack','pending')} effect_frame={e.get('start')}, NOW {el:.2f}s. "
                         "Compare the submission frame with NOW, not the earlier request.")
             if event:
                 text.append(event[3][:180])
@@ -1165,13 +1165,15 @@ class QwenAgent:
             text.append(f'Actor P{self.play.plan_id} issued at {self.play.issued:.2f}s: {self.play.plan}')
         text.append('SDK observations. Compare the predicted and observed effects. Combined inputs do not isolate individual keys.')
         for e in trials:
-            a, b = e['before'], e['after']
+            (a, jpeg), b = e['before'], e['after']
+            if jpeg:
+                frames[a] = jpeg
             label = f"f{e['actor_frame']}→{e['observed_frame']}"
-            labels.setdefault(a, []).append('Before '+label)
-            labels.setdefault(b, []).append('After '+label)
+            labels.setdefault(a, []).append(f"Before input f{e['start']}")
+            labels.setdefault(b, []).append(f"After input f{e['start']}")
             cut = ' replaced' if e['interrupted'] else ''
-            text.append(f"Actor P{e['plan_id']} {label}: {e['cmd']} accepted, SDK run f{e['run_frame']}{cut}; "
-                        f"observed {(e['observed_frame']-e['run_frame'])/20:.2f}s after start.")
+            text.append(f"Actor P{e['plan_id']} request→result {label}: {e['cmd']} accepted, SDK applied f{e['start']}{cut}, "
+                        f"observed {e['observed_dt']:.2f}s after start.")
         imgs = []
         for t, names in labels.items():
             if t == el:

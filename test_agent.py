@@ -49,7 +49,7 @@ class RecorderTests(unittest.TestCase):
         g.log.append(e)
         for frame in (202, None):
             agent.apply_receipt(None, e, dict(tool='click', ok=True, frame=204, run_frame=frame))
-            self.assertIn(f'run_frame={frame} ',g._log_text(1,receipts=True))
+            self.assertIn('effect_frame=204 ',g._log_text(1,receipts=True))
             self.assertEqual(e['start'],204)
 
     def test_live_sequence_runs_once_between_inputs(self):
@@ -106,9 +106,9 @@ class RecorderTests(unittest.TestCase):
             game._observe_controller(frame,t,None,False)
         game.turn_before = game.frames[0]
         game.prev_small = agent._small(frame)
-        game.run_entry = dict(source='macro',t=22.,cmd='tap w',ack='accepted',run_frame=441)
+        game.run_entry = dict(source='macro',t=22.,cmd='tap w',ack='accepted',start=444)
         request = game._plan_request({},22.4,'',frame)
-        self.assertIn('run_frame=441',request[2])
+        self.assertIn('effect_frame=444',request[2])
         self.assertEqual(request[1][0].getpixel((0,0)),(0,0,0))
         result = agent._compute(game.convo,"TOOL: python\nprint(int(s.prev[0,0,0]),round(s.dt,2),int(s.img[0,0,0]))")
         self.assertIn('0 0.4 22',result)
@@ -1604,7 +1604,7 @@ class HistoryTests(unittest.TestCase):
         commands = ["click 10 30", "tap d", "tap d", "move 50 40",
                     "move 487 440; hold Mouse 487 440 1200; tap s 2"]
         log = [dict(t=i+2, cmd=cmd, plan_id=1, ack='accepted', crop=None,
-                    before=i+3, after=i+4) for i,cmd in enumerate(commands)]
+                    before=(i+3,None), after=i+4) for i,cmd in enumerate(commands)]
         last = log[-1]
         self.assertIn(last, history.trials(log, range(9), 2, None))
         self.assertNotIn(last, history.trials(log, range(8), 2, None))
@@ -1627,20 +1627,51 @@ class HistoryTests(unittest.TestCase):
                      run_frame=24, start=28, commit=.2, cmd='drag 153 531 100 531', plan_id=0)
         obs = SimpleNamespace(frame=28, elapsed_s=1.4, image=snapshot(), last_action={})
         game.play.actor_window(None,entry,obs,False,None)
-        self.assertEqual(entry['before'],.8)
+        self.assertEqual(entry['before'],(.8,None))
         obs.frame,obs.elapsed_s = 32,1.6
         game.play.actor_window(entry,None,obs,False,None)
         frames = {.8:snapshot(),1.6:snapshot()}
         text = []
         images = game._trial_images([entry],frames,1.6,Image.open(BytesIO(snapshot())),text)
         self.assertEqual([t for t,_ in images],[.8,1.6])
-        self.assertIn('SDK run f24',str(text))
-        self.assertIn('0.40s after start',str(text))
-        for overrides in (dict(run_frame=None),dict(run_frame=15),dict(actor_crop=(0,0,10,10))):
+        self.assertIn('SDK applied f28',str(text))
+        self.assertIn('0.20s after start',str(text))
+        for overrides in (dict(start=None),dict(start=15),dict(actor_crop=(0,0,10,10))):
             fresh = dict(entry,**overrides)
             fresh.pop('before')
             game.play.actor_window(None,fresh,SimpleNamespace(frame=28,image=snapshot()),False,None)
             self.assertNotIn('before',fresh)
+
+    def test_trial_uses_last_sdk_picture_before_effect_even_after_a_missed_tick(self):
+        for tick in (16,20,24):
+            game = agent.QwenAgent()
+            entry = dict(source='Actor',tool='sequence',t=.2,actor_frame=4,commit=.4,cmd='drag 700 500 200 500',plan_id=0)
+            receipt = dict(ok=True,tool='sequence',run_frame=12,received_frame=12,frame=16)
+            agent.apply_receipt(None,entry,receipt)
+            buf = BytesIO()
+            Image.new('RGB',(128,80),'green').save(buf,'PNG')
+            pre = buf.getvalue()
+            def picture(n):
+                return (n/20,pre if n==15 else snapshot())
+            obs = SimpleNamespace(frame=tick,elapsed_s=tick/20,program_left_s=(24-tick)/20,
+                                  image=snapshot(),last_action=receipt,info={'fps':20},
+                                  frames=[picture(n) for n in range(tick-3,tick+1)],
+                                  history=[picture(n) for n in range(tick-11,tick-3)])
+            game.play.actor_window(None,entry,obs,False,None)
+            self.assertEqual(entry['before'],(.75,pre))
+            if tick<24:
+                self.assertNotIn('after',entry)
+                obs.frame,obs.elapsed_s,obs.program_left_s = 24,1.2,0
+                game.play.actor_window(entry,None,obs,False,None)
+            text = []
+            frames = {1.2:snapshot()}
+            trials = game.play.trials([entry],frames,0,None)
+            self.assertEqual(trials,[entry])
+            images = game._trial_images(trials,frames,1.2,Image.open(BytesIO(snapshot())),text)
+            self.assertEqual(images[0][0],.75)
+            self.assertEqual(images[0][1].getpixel((0,0)),(0,128,0))
+            self.assertIn('SDK applied f16',str(text))
+            self.assertIn('0.40s after start',str(text))
 
     def test_wait_for_effect_or_replacement(self):
         history = agent.PlayHistory()

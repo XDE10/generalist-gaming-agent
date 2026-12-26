@@ -88,27 +88,33 @@ class PlayHistory:
     def actor_window(self, ran, started, obs, boundary, box):
         tick = getattr(obs, 'frame', None)
         receipt = getattr(obs, 'last_action', None) or {}
-        if ran and 'before' in ran and 'after' not in ran:
-            if (boundary is not False or tick is None or ran['crop'] != box or ran.get('ack') != 'accepted'
-                    or receipt.get('notice') or receipt.get('dropped') or not obs.image):
-                ran.pop('before')
-            elif tick > ran['run_frame'] and (started or not getattr(obs, 'program_left_s', 0)
-                    or tick - ran['run_frame'] >= max(1, round(20*ran['commit']))):
-                ran['after'] = obs.elapsed_s
-                ran['observed_frame'] = tick
-                ran['interrupted'] = bool(receipt.get('replaced'))
+        fps = (getattr(obs,'info',None) or {}).get('fps',20)
         if (started and started.get('source') == 'Actor' and started['tool'] != 'skip'
-                and started.get('ack') == 'accepted' and tick is not None and started.get('start') == tick
+                and started.get('ack') == 'accepted' and tick is not None
                 and boundary is False and not receipt.get('dropped') and obs.image):
-            run = started.get('run_frame')
+            start = started.get('start')
             request = started.get('actor_frame')
-            if (run is not None and request is not None and request < run <= tick
+            if (start is not None and request is not None and request < start <= tick
                     and started.get('t') is not None and started.get('actor_crop') == box):
-                started.update(before=started['t'], crop=box)
+                samples = (s for window in ('frames','history') for s in reversed(getattr(obs,window,None) or ())
+                           if isinstance(s,(tuple,list)) and len(s)==2 and request < round(s[0]*fps) < start and s[1])
+                started.update(before=next(samples,(started['t'],None)),crop=box)
+        for entry in (ran,started):
+            if not entry or 'before' not in entry or 'after' in entry:
+                continue
+            if (boundary is not False or tick is None or entry['crop'] != box or entry.get('ack') != 'accepted'
+                    or receipt.get('notice') or receipt.get('dropped') or not obs.image):
+                entry.pop('before')
+                continue
+            age = tick - entry['start']
+            if age > 0 and ((entry is ran and started) or not getattr(obs,'program_left_s',0)
+                            or age >= round(fps*entry['commit'])):
+                entry.update(after=obs.elapsed_s, observed_frame=tick, observed_dt=age/fps,
+                             interrupted=entry is ran and bool(receipt.get('replaced')))
 
     def trials(self, log, frames, since, box):
         trials = [e for e in log if e.get('plan_id') == self.plan_id and 'after' in e
-                  and e['crop'] == box and e['before'] in frames and e['after'] in frames
+                  and e['crop'] == box and (e['before'][1] or e['before'][0] in frames) and e['after'] in frames
                   and e['t'] >= since and e['ack'] == 'accepted']
         if not trials:
             return []
@@ -131,7 +137,7 @@ class PlayHistory:
         def rank(e):
             actions = e['cmd'].split('; ')
             return (not any(map(mentioned, actions)), e['cmd'].startswith('wait'), len(actions),
-                    -frequency[channel(e)] if not self.plan else 0, e['before'])
+                    -frequency[channel(e)] if not self.plan else 0, e['t'])
 
         first = min(trials, key=rank)
         rest = [e for e in trials if channel(e) != channel(first)]
@@ -139,7 +145,7 @@ class PlayHistory:
             rest = [e for e in trials if e['cmd'] != first['cmd']]
         if not rest:
             return [first]
-        return sorted((first, min(rest, key=rank)), key=lambda e: e['before'])
+        return sorted((first, min(rest, key=rank)), key=lambda e: e['t'])
 
     def observe(self, t, frame, jpeg, box, held, receipt, command=None, preview=None):
         if self.recent and self.recent[-1][4] != box:
@@ -156,7 +162,7 @@ class PlayHistory:
         down = tuple(held.get('keys') or ()) + tuple(held.get('buttons') or ())
         status = ('dropped' if receipt.get('dropped') else 'refused' if receipt.get('ok') is False
                   else 'ok' if receipt.get('ok') is True and not receipt.get('notice') else 'unconfirmed')
-        ack = f"{receipt.get('tool','?')} {status} run_frame={receipt.get('run_frame','?')}"
+        ack = f"{receipt.get('tool','?')} {status} grid_frame={receipt.get('frame','?')}"
         if command:
             self.last_command = (t,command[:90],ack)
         if self.last_command and t-self.last_command[0] <= 2:
