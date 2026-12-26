@@ -1398,7 +1398,7 @@ class QwenAgent:
                         plan.observed = cur
                         state = self._repeat_observation(plan,obs.image,el)
                         plan.pending = BACKGROUND_COACH.pool.submit(
-                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)
+                            _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,[self.convo.scratch,'{}'],current)
                         return True
                     elif cur != plan.start:
                         if plan.index==0 and el-self.turn_t < 1.0:
@@ -1493,7 +1493,7 @@ class QwenAgent:
 
     def _finish_program(self, el):
         plan = self.search_plan
-        if plan is not None and plan.policy and plan.memory:
+        if plan is not None and plan.policy and plan.memory and (plan.start is None or plan.sent):
             scratch = plan.memory[0]
             if len(scratch.encode()) <= 32768:
                 self.convo.scratch = scratch

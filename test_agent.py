@@ -2006,6 +2006,30 @@ class BoardTests(unittest.TestCase):
             backend._post_full = lambda *args: (dict(message=next(chain), finish_reason='stop'), {})
             self.assertEqual(backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512).steps, tool.steps)
 
+    def test_recompute_uses_the_memory_before_the_unsubmitted_move(self):
+        g = agent.QwenAgent()
+        img = snapshot()
+        frame = Image.open(BytesIO(img))
+        g.convo.guide,g.convo.repeat_allowed,g.convo.snapshot = 'board',True,(img,None,None,self.grid)
+        g.plan_grid,g.turn_reference = self.grid,(img,None)
+        plan = agent._compute(g.convo,"""TOOL: python
+mem['init']=1
+def choose(b,seen=[]):
+    seen.append(b[0][0])
+    mem['n']=mem.get('n',0)+len(seen)
+    return 'left'
+repeat(choose)""")
+        g._read_advice(plan,1.)
+        obs = SimpleNamespace(image=img,info={},held={})
+        with patch.object(g.convo.reader,'read',return_value=[[1,0],[0,0]]), \
+             patch.object(g.convo.reader,'describe',return_value={}):
+            g._check_search(frame,2,obs,{},early_grid=self.grid)
+            plan.pending.result(8)
+            g._check_search(frame,2.2,obs,{},early_grid=self.grid)
+        self.assertEqual(plan.memory[0],"{'init': 1, 'n': 1}")
+        g._finish_program(3.)
+        self.assertEqual(g.convo.scratch,"{'init': 1}")
+
     def test_first_recalculation_only_finishes_on_the_board_it_observed(self):
         img = snapshot()
         frame = Image.open(BytesIO(img))
@@ -2014,7 +2038,8 @@ class BoardTests(unittest.TestCase):
             g = agent.QwenAgent()
             g.plan_grid,g.turn_reference,g.convo.guide = self.grid,(img,None),'board'
             plan = agent._GridPlan([('a',None)],self.grid,[[1,0],[0,0]],'')
-            plan.policy,plan.memory = 'choose',("{'x': 1}",{})
+            g.convo.scratch = "{'x': 1}"
+            plan.policy,plan.memory = 'choose',("{'x': 2}",'{}')
             g._read_advice(plan,1.)
             future = Future()
             done = agent._PolicyEnd('DONE')
@@ -2024,7 +2049,7 @@ class BoardTests(unittest.TestCase):
                 g._check_search(frame,2,obs,{},early_grid=self.grid)
                 future.set_result(done)
                 g._check_search(frame,3,obs,{},early_grid=self.grid)
-            self.assertEqual(g.convo.scratch,done.scratch if tile==2 else plan.memory[0])
+            self.assertEqual(g.convo.scratch,done.scratch if tile==2 else "{'x': 1}")
 
     def test_unpredicted_sequence_checks_new_board_before_next_input(self):
         frame = Image.new("RGB",(128,80))
