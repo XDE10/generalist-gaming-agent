@@ -940,7 +940,7 @@ class FlashNextBackend:
             COACH_STATS['computes'] = COACH_STATS.get('computes',0)+1
             if planning and convo.tool_error and not isinstance(delivered,_GridPlan) and before==(convo.scratch,convo.helpers):
                 convo.stalled_tools = stalls+1
-            return delivered or final
+            return delivered or self._text_action(convo, final)
         fields = advice_fields(out,convo.guide)
         complete = ('SCREEN' in out.upper() or
                     (live_cap and not _turn_mode(fields.get('MODE','')) and (fields.get('PLAN') or fields.get('CODE'))) or
@@ -968,24 +968,24 @@ class FlashNextBackend:
         if prefill and not _FIELD.match(out) and not out.lstrip().upper().startswith(prefill.rstrip(':').upper()):
             out = prefill + ' ' + out
         convo.add(user, out, thought, size)
-        act = re.findall(r'(?im)^ACT:[ \t]*(.*)$', out)
-        if convo.snapshot and len(act) == 1 and re.match(r'(play|repeat)\s*\(', act[0]):
-            is_board = bool(convo.board_actions and any(_turn_mode(v) for v in re.findall(r'(?im)^MODE:(.*)$', out)))
+        return self._text_action(convo, out)
+
+    @staticmethod
+    def _text_action(convo, out):
+        act = advice_fields(out).get('ACT','')
+        if convo.snapshot and re.match(r'(play|repeat)\s*\(', act):
             try:
-                call = _ast.parse(act[0].strip(), mode='eval').body
+                call = _ast.parse(act, mode='eval').body
                 if not (isinstance(call,_ast.Call) and isinstance(call.func,_ast.Name)
                         and call.func.id=='play' and len(call.args)==1 and not call.keywords):
                     raise ValueError
                 moves = _ast.literal_eval(call.args[0])
-                if not isinstance(moves,(tuple,list)) or not 1<=len(moves)<=64 or (is_board and not convo.probe_board):
-                    raise ValueError('Expected 1..64 moves' + (' and a visible board.' if is_board else '.'))
-                if is_board:
-                    first = list(moves[0]) if isinstance(moves[0],tuple) else moves[0]
-                    note = 'No predictions. Unsent tail: '+repr(moves[1:])[:200] if len(moves)>1 else ''
-                    return _GridPlan([(first,None)],convo.snapshot[3],convo.probe_board,note)
+                if not isinstance(moves,(tuple,list)) or not moves:
+                    raise ValueError('Expected a nonempty move list.')
+                grid = convo.snapshot[3] if convo.board_actions else None
                 steps = [(list(m) if isinstance(m,tuple) else m, None) for m in moves[:8]]
                 note = 'Unsent tail: '+repr(moves[8:])[:200] if len(moves)>8 else ''
-                return _GridPlan(steps, None, None, note)
+                return _GridPlan(steps, grid, convo.probe_board if grid else None, note, sequence=True)
             except (ValueError,SyntaxError,RecursionError) as exc:
                 result = str(exc) or 'Use the python tool with a defined function for code.'
             convo.tool_error = 'ACT not sent. '+result[:300]

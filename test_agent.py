@@ -1260,6 +1260,26 @@ class HistoryTests(unittest.TestCase):
 class BoardTests(unittest.TestCase):
     grid = ((0., .5, 1.), (0., .5, 1.))
 
+    def test_play_uses_the_observation_for_both_reply_paths(self):
+        backend = agent.FlashNextBackend('', 'test')
+        for grid in (self.grid, None):
+            c = agent.CoachConvo()
+            c.guide, c.repeat_allowed = ('board', True) if grid else ('live', False)
+            c.snapshot = snapshot(), None, None, grid
+            code = "play([(1,1), ('click',1,1), ('drag',8,9,50,70)])"
+            tool = agent._compute(c, 'TOOL: python\n' + code)
+            self.assertEqual(tool.steps[0][0]['xy'], (749,749) if grid else (1,1))
+            self.assertEqual(tool.steps[1][0]['xy'], (1,1))
+            for mode in ('MODE: live', 'MODE: turns', ''):
+                answer = 'SCREEN: ready\n'+mode+'\nACT: '+code
+                backend._post_full = lambda *args: (dict(message=dict(content=answer), finish_reason='stop'), {})
+                reply = backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
+                self.assertEqual(reply.steps, tool.steps)
+            chain = iter([dict(content='', tool_calls=[dict(type='function',function=dict(
+                name='python', arguments='{"code":"print(42)"}'))]),dict(content=answer)])
+            backend._post_full = lambda *args: (dict(message=next(chain), finish_reason='stop'), {})
+            self.assertEqual(backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512).steps, tool.steps)
+
     def test_unpredicted_sequence_checks_new_board_before_next_input(self):
         frame = Image.new("RGB",(128,80))
         for after,stop in [([[0,1],[0,0]],False),([[0,1],[1,0]],True)]:
