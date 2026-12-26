@@ -624,7 +624,7 @@ show(image=s.img)""")
         game.convo.guide = 'manual'
         with patch.object(agent.BACKGROUND_COACH, 'available', return_value=True), \
              patch.object(agent.BACKGROUND_COACH, 'start') as start, patch.object(game, '_plan_request') as request:
-            game._request_coach({'remaining_s': 10.6}, 169.4, False)
+            game._request_coach({'remaining_s': 7.0}, 173., False)
             request.assert_not_called()
             game._request_coach({'remaining_s': 12.2}, 167.8, False)
             start.assert_called_once()
@@ -701,7 +701,7 @@ show(image=s.img)""")
         game.log.append(game.next_entry)
         game._receive_input(SimpleNamespace(frame=24), dict(tool='click', frame=24, ok=ok, **extra), 1.2, 0, 0)
 
-    def test_live_budget_changes_only_after_install(self):
+    def test_program_budget_is_independent_of_guide(self):
         game = agent.QwenAgent()
         backend = agent.FlashNextBackend('', 'test')
         sent = []
@@ -736,9 +736,11 @@ show(image=s.img)""")
         call('live', [6144, 6064])
         game._ctl_advice('CODE: none')
         call('live', [6144, 6064])
-        call('manual', [2800, 3000])
+        call('manual', [6144, 6064])
+        call('board', [6144, 6064])
         game.reset_game()
-        call('live', [12288, 12208])
+        for guide in ('manual','board','live'):
+            call(guide, [12288, 12208])
 
     def test_complete_decisions_without_screen_do_not_force_a_rewrite(self):
         for guide, reply in [('live','CODE: rollback v1'),('live','CODE: keep'),
@@ -2039,16 +2041,11 @@ repeat(choose)
         c.deadline = time.monotonic() + 20
         backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
         self.assertLessEqual(caps[-1], 1920)
-        # Verify board/planning Turn 0 (deep=False, rate=None, 60s left) keeps follow_cap >= 2000 (no repair_reserve inversion!)
-        c2 = agent.CoachConvo()
-        c2.guide = 'board'
-        c2.coding = True
-        c2.deep = False
-        c2.rate = None
-        c2.deadline = time.monotonic() + 60.0
-        self.assertEqual(c2.token_budget(60.0), 3120)
-        # With main planning (4000 / 1000), follow_cap = 3120 - 1000 = 2120 >= 2000
-        self.assertGreaterEqual(min(4000, c2.token_budget(60.0)) - min(1000, c2.token_budget(60.0)//2), 2000)
+        for guide in ('manual','board','live'):
+            c.guide = guide
+            c.deadline = time.monotonic() + 60
+            backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512)
+            self.assertTrue(5600 <= caps[-1] <= 5760)
 
 
 if __name__ == '__main__':

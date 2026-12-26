@@ -28,8 +28,8 @@ from player.live import (
     ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block,
 )
 from player.model import (
-    BackgroundCoach, COACH_STALE_S, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
-    FlashNextBackend, LIVE_LIFETIME, OPENING_MODE_PROMPT, SEARCH_LIFETIME, SEARCH_TOKENS, SYSTEM_ACT, SYSTEM_PLAN,
+    BackgroundCoach, COACH_LIFETIME, COACH_STATS, CONVO_KEEP_TOKENS, CONVO_WINDOW, CoachConvo,
+    FlashNextBackend, OPENING_MODE_PROMPT, SYSTEM_ACT, SYSTEM_PLAN,
     _Batch, _PolicyEnd, _FINAL_REQUIRED, _INCOMPLETE, _Install, _NO_PLAN, _OUT_OF_TIME,
     _compute, _compute_request, _live_mode, _mode_guide, _native_reply, _signatures, _stop_code, _tool_messages,
     _turn_mode, advice_fields, _ROLLBACK,
@@ -914,9 +914,7 @@ class QwenAgent:
         if self.pending_plan is None and BACKGROUND_COACH.available():
             remaining = info.get('remaining_s')
             left = (600-el if remaining is None else float(remaining)) - 2
-            if (left-1)*(self.convo.rate or 105)*.8 < 512:
-                return
-            if self.turn_hold and not self.plan_grid and not self.convo.token_budget(left):
+            if not self.convo.token_budget(left):
                 return
             self.coach_reply_can_act = True
             request = self._plan_request(info, el, refused, frame)
@@ -1114,7 +1112,7 @@ class QwenAgent:
         c.deep = bool(c.coding and (c.programming or c.reader.pending or any(a is not None for a in c.reader.moves)))
         rem = info.get('remaining_s')
         c.remaining = max(0., min(600.-el, float(rem)) if rem is not None else 600.-el)
-        c.lifetime = min(c.remaining-2, LIVE_LIFETIME if not turns else SEARCH_LIFETIME if c.deep else COACH_STALE_S)
+        c.lifetime = min(c.remaining-2, COACH_LIFETIME)
         c.deadline = started+c.lifetime
         if c.coding:
             xs,ys = self.plan_grid
@@ -1237,11 +1235,7 @@ class QwenAgent:
         c = self.convo
         visual = sum(((im.width + 27) // 28) * ((im.height + 27) // 28) for _, im in imgs)
         reserve = visual + len(text.encode()) // 2 + 4096
-        reserve += c.live_tokens if c.guide == 'live' else int(T('PLAN_MAX_TOKENS'))
-        if c.deep:
-            reserve += SEARCH_TOKENS - 2800 + 4400
-        if c.coding:
-            reserve += 2200 + (4800 if c.repeat_allowed and not c.deep else 2800) - 2*int(T("PLAN_MAX_TOKENS"))
+        reserve += c.program_tokens
         if c.snapshot:
             reserve += 2048 + int(T('PLAN_MAX_TOKENS'))
         if not c.messages or c.tokens + reserve < CONVO_WINDOW:
@@ -1588,6 +1582,7 @@ class QwenAgent:
             out.entry, out.index, out.sent = None, 0, 0
             out.size = Image.open(io.BytesIO(self.turn_reference[0])).size
             if out.policy:
+                self.convo.program_tokens = 6144
                 out.started = self.last_elapsed
                 out.sample_time = getattr(self.convo,"snapshot_time",el)
                 out.recent = deque(maxlen=8)
@@ -1917,7 +1912,7 @@ class QwenAgent:
         else:
             self.ctl_next_ver += 1
             self.ctl.version = self.ctl_next_ver
-        self.convo.live_tokens = 6144
+        self.convo.program_tokens = 6144
         self.macro_note = ''
         self.ctl_note = '\n'.join(filter(None, (note,'Previous controller requested review: '+pending if pending else '')))
         self.ctl_cur = self.ctl_prev = None
