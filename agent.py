@@ -1338,6 +1338,7 @@ class QwenAgent:
             self._set_score_box(rstate.score_box, getattr(rstate, 'score_box_fbox', self.fbox),
                                 getattr(rstate, 'score_box_size', None))
         if isinstance(result, _PolicyEnd):
+            plan.memory = None
             self.convo.scratch = result.scratch
             if result.scratch != '{}':
                 self.search_report.append('Final mem (Python): ' + result.scratch[:500] + ('…' if len(result.scratch)>500 else ''))
@@ -1544,6 +1545,13 @@ class QwenAgent:
             self._finish_program(el)
 
     def _finish_program(self, el):
+        plan = self.search_plan
+        if plan is not None and plan.policy and plan.memory:
+            scratch = plan.memory[0]
+            if len(scratch.encode()) <= 32768:
+                self.convo.scratch = scratch
+            else:
+                self.search_report.append('Final mem exceeds 32 KiB. Previous game memory kept.')
         self.search_plan = self.turn_ops = None
         self.turn_hold = self.convo.guide != 'live'
         self.program_wait = not self.turn_hold
@@ -1601,9 +1609,9 @@ class QwenAgent:
             self.turn_ops = out.batch()
             return
         if isinstance(out,_PolicyEnd):
-            self.convo.scratch = out.scratch
             self.search_report.append(str(out))
             self._finish_program(self.last_elapsed)
+            self.convo.scratch = out.scratch
             return
         if out in (_OUT_OF_TIME, _INCOMPLETE, _NO_PLAN):
             self.convo.tool_error = self.convo.tool_error or out.removeprefix('SCREEN: ')

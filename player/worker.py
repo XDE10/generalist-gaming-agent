@@ -587,7 +587,7 @@ try:
                 raise ValueError(f'repeat: replacement {key} not retained. Prior version not run. '+output[-220:])
             pending.extend(links[key])
         if payload.get('defer'):
-            print(json.dumps([output, library, [], name, memory_text((ns['mem'], {})), *extra, crops, _look_meta()]))
+            print(json.dumps([output, library, [], name, [extra[0], '{}'], *extra, crops, _look_meta()]))
             sys.exit()
         env = {k:ns[k] for k in reserved}
         for src in library.values():
@@ -597,7 +597,7 @@ try:
             kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if not callable(v)}
             return args,kwargs,vars(fn)
         if payload.get('memory'):
-            data,states = ast.literal_eval(payload['memory'])
+            data,states = map(ast.literal_eval,payload['memory'])
             env['mem'].update(data)
             for key,(args,kwargs,attrs) in states.items():
                 fn = env[key]
@@ -611,11 +611,11 @@ try:
             action = None
         if action is not None or plan:
             states = {k:snapshot(env[k]) for k in library if any(snapshot(env[k]))}
-            memory = memory_text((env['mem'],states))
-            if len(memory)>32768:
+            memory = [memory_text(env['mem']), memory_text(states)]
+            if sum(map(len,memory))>32768:
                 raise ValueError('repeat memory exceeds 32K characters')
             try:
-                if ast.literal_eval(memory)!=(env['mem'],states): raise ValueError()
+                if list(map(ast.literal_eval,memory))!=[env['mem'],states]: raise ValueError()
             except (SyntaxError,ValueError,TypeError,RecursionError):
                 raise ValueError('repeat memory needs small acyclic literal data')
         if action is not None:

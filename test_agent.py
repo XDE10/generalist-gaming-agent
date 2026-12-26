@@ -365,6 +365,31 @@ repeat(choose)""")
         game.reset_game()
         self.assertEqual(game.convo.scratch,'{}')
 
+    def test_repeat_interruption_keeps_only_consumed_memory(self):
+        g = agent.QwenAgent()
+        c = g.convo
+        c.guide,c.snapshot = 'manual',(snapshot(),None,None,None)
+        first = agent._compute(c,"""TOOL: python
+def choose(s, cache=[]):
+    cache.append(1)
+    s.mem['count'] = len(cache)
+    return 'tap a'
+repeat(choose)""")
+        plan = agent._compute(c,'TOOL: python\nrepeat(choose)',[],first.memory)
+        g.search_plan = plan
+        plan.pending = Future()
+        plan.pending.set_result(agent._compute(c,'TOOL: python\nrepeat(choose)',[],plan.memory))
+        g._finish_program(3.)
+        self.assertEqual(c.scratch,"{'count': 1}")
+        self.assertTrue(agent._compute(c,'TOOL: python\nprint(mem["count"])').startswith('1'))
+        g.search_plan = plan
+        done = agent._PolicyEnd('DONE')
+        done.scratch = "{'count': 3}"
+        g._read_advice(done,4.)
+        self.assertEqual(c.scratch,done.scratch)
+        g._new_game()
+        self.assertEqual(g.convo.scratch,'{}')
+
     def test_repeat_restores_callable_defaults_and_mutable_state(self):
         c = agent.CoachConvo()
         c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
