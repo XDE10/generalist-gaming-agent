@@ -238,6 +238,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         control, = controls
         src = _ast.get_source_segment(code,control)
         probe = ''
+        staged = None
         if prior or len(body)>1 or convo.helpers or 'look' in src:
             import symtable
             prefix = ''
@@ -284,7 +285,9 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 src = '\n'.join(parts)
             missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look','set_score_box','s'}
             if prefix:
-                result = _compute(convo,'TOOL: python\n'+prefix,bindings=refs & constants)
+                from copy import copy
+                staged = copy(convo)
+                result = _compute(staged,'TOOL: python\n'+prefix,bindings=refs & constants)
                 if not isinstance(result,tuple):
                     return 'Install rejected: '+str(result)
                 probe, values = result
@@ -305,6 +308,10 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             error, note = convo.trial_controller(fn,src,getattr(tr,'samples',()) or [(getattr(convo,'snapshot_time',0.),view)],tr)
         if error:
             return 'Install rejected: '+error+'\n'+CTL_SCOPE
+        if staged:
+            convo.helpers, convo.scratch = staged.helpers, staged.scratch
+            convo.score_box = staged.score_box
+            convo.score_box_fbox, convo.score_box_size = staged.score_box_fbox, staged.score_box_size
         candidate = _Install(src)
         candidate.probe = '\n'.join(filter(None, (note, 'Analysis before install: '+probe[:320] if probe else '')))
         return candidate

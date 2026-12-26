@@ -517,22 +517,31 @@ try:
         for key in sorted((used & (ns.keys() | prior.keys())) - reserved - safe.keys()):
             value = literal(ns[key] if key in ns else prior[key])
             if value is not None and not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
-                if key in ns and 'bindings' not in payload:
+                if key in ns:
                     captured.add(key)
+                    if type(ns[key]) in (list,dict,set):
+                        continue
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
                 fn.args.kw_defaults.append(value)
         used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults+fn.decorator_list if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
         deps = list(dict.fromkeys(node for key,node in imports.items() if key in used))
         saved[fn.name] = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
     if not failure:
-        for key in old.keys()-ns.keys():
-            del old[key]
-        for key in captured & ns.keys():
-            value = literal(ns[key])
-            if value is None:
-                old.pop(key,None)
-            else:
-                saved[key] = key+' = '+ast.unparse(value)
+        for key in old.keys()-saved.keys():
+            if key not in ns:
+                del old[key]
+            elif ns[key] is not restored[key] and not callable(ns[key]):
+                captured.add(key)
+    for key in captured & ns.keys():
+        if failure and key in old:
+            continue
+        value = literal(ns[key])
+        if value is not None:
+            saved[key] = key+' = '+ast.unparse(value)
+        elif ns[key] is restored.get(key):
+            emit('Keeping prior value of',key)
+        else:
+            old.pop(key,None)
     library = {**old,**saved}
     while True:
         invalid, links, bindings = {}, {}, {}
@@ -610,7 +619,11 @@ try:
         if payload.get('memory'):
             data,states = map(ast.literal_eval,payload['memory'])
             env['mem'].update(data)
-            for key,(args,kwargs,attrs) in states.items():
+            for key,stored in states.items():
+                if key in captured:
+                    env[key] = stored
+                    continue
+                args,kwargs,attrs = stored
                 fn = env[key]
                 if args: fn.__defaults__ = tuple(args.get(i,v) for i,v in enumerate(fn.__defaults__))
                 if kwargs: fn.__kwdefaults__.update(kwargs)
@@ -622,6 +635,7 @@ try:
             action = None
         if action is not None or plan:
             states = {k:v for k in library if hasattr(env[k],'__code__') and any(v:=snapshot(env[k]))}
+            states.update((k,env[k]) for k in captured & library.keys() if type(env[k]) in (list,dict,set))
             memory = [scratch_text(), memory_text(states)]
             try:
                 if ast.literal_eval(memory[1])!=states: raise ValueError()

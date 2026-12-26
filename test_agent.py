@@ -525,6 +525,51 @@ repeat(other)""")
         agent._compute(c,'TOOL: python\ndel W')
         self.assertIn('NameError',agent._compute(c,'TOOL: python\nprint(W)'))
 
+    def test_helpers_share_the_same_counter_in_analysis_repeat_and_control(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'manual',(snapshot(),None,None,None)
+        def run(code, memory=None):
+            return agent._compute(c,'TOOL: python\n'+code,None if memory is None else [],memory)
+        run("counts = {'n':[0]}\ndef visit(): counts['n'][0] += 1")
+        self.assertTrue(run("visit()\nprint(counts['n'][0])").startswith('1'))
+        p = run("""counts['n'][0] = 0
+def choose(s):
+    visit()
+    return 'tap a' if counts['n'][0] == 1 else 'tap b'
+repeat(choose)""")
+        for cmd in ('tap a', 'tap b'):
+            p = run('repeat(choose)',p.memory)
+            self.assertIn(cmd,p)
+        out = run("def control(s): return choose(s)\ninstall(control)")
+        self.assertIsInstance(out,agent._Install,out)
+        fn,err = agent.ctl_compile(out)
+        self.assertFalse(err)
+        self.assertEqual((fn(None),fn(None)),('tap a','tap b'))
+        run('choose = 5')
+        self.assertTrue(run('print(choose)').startswith('5'))
+        run("cache={}\ndef store(i): cache[i] = i; return len(cache)")
+        self.assertIn('Keeping prior value of cache',run("cache.update({i:i for i in range(500)})"))
+        self.assertTrue(run("print(store(1))").startswith('1'))
+        run("N=[0]\ndef inc(): N[0]+=1\ndef get(): return N[0]\n1/0")
+        self.assertTrue(run("inc(); print(get())").startswith('1'))
+
+    def test_failed_install_does_not_publish_probe_changes(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        def run(code):
+            return agent._compute(c,'TOOL: python\n'+code)
+        run('def aim(x): return x+1')
+        self.assertIn('Ran this turn only',run('def aim(x=s.img): return x'))
+        self.assertTrue(run('print(aim(1))').startswith('2'))
+        result = run("""def aim(x): return x+9
+mem['draft'] = True
+set_score_box(1,2,30,40)
+def control(s): return missing(aim(1))
+install(control)""")
+        self.assertIn('missing live binding',result)
+        self.assertIsNone(c.score_box)
+        self.assertTrue(run("print(aim(1), mem.get('draft'))").startswith('2 None'))
+
     def test_unexecuted_import_does_not_replace_working_helper(self):
         c = agent.CoachConvo()
         c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
