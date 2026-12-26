@@ -63,7 +63,7 @@ class RecorderTests(unittest.TestCase):
             game._observe_frame(obs,{},1.,{},False)
             result = Future()
             result.set_result('PLAN: click exactly once\nACT: click 123 345; wait 200; click 456 789\nCODE: none')
-            game.pending_plan = result,game.game_epoch, None
+            game.pending_plan = result,game.game_epoch, None, False
             game.coach_reply_can_act = True
             with patch.object(agent.MANAGER,'ready',return_value=True), patch.object(agent.MANAGER,'generate',return_value='tap a') as actor, patch.object(agent.BACKGROUND_COACH,'available',return_value=True), patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as coach:
                 for frame,remaining,expected in [(24,.1,'skip'),(28,0,'sequence'),(32,.2 if accepted else 0,'skip'),(36,0,'skip')]:
@@ -123,7 +123,7 @@ class RecorderTests(unittest.TestCase):
         self.assertFalse(game.turn_ops)
         result = Future()
         result.set_result('MODE: live\nACT: tap x\nCODE: none')
-        game.pending_plan = result,game.game_epoch, None
+        game.pending_plan = result,game.game_epoch, None, False
         game.plan_t = 1.
         game.coach_reply_can_act = False
         game._consume_plan(2.,True)
@@ -150,7 +150,7 @@ repeat(choose)""")
         self.assertFalse(out.steps)
         f = Future()
         f.set_result(out)
-        g.pending_plan = f, g.game_epoch, None
+        g.pending_plan = f, g.game_epoch, None, False
         g.coach_reply_can_act = True
         self.assertIs(g._consume_plan(21., True), False)
         self.assertTrue(g.ctl.on)
@@ -642,7 +642,7 @@ show(image=s.img)""")
                 obs = SimpleNamespace(frame=24, image=b'frame', program=program)
                 game._receive_input(obs, dict(ok=True, tool='sequence', frame=24), 1.2, 0, 0)
                 game.coach_reply_can_act = True
-                game.pending_plan = Future(), game.game_epoch, None
+                game.pending_plan = Future(), game.game_epoch, None, False
                 game.pending_plan[0].set_result(agent._Install("def control(s): return 'tap b'"))
                 game._consume_plan(1.2)
                 self.assertEqual(game.pending_plan is not None, wait)
@@ -862,11 +862,34 @@ show(image=s.img)""")
                 game._consume_plan(86.)
                 self.assertIn('tap c',game.ctl.src)
 
+    def test_requested_review_supersedes_timer_without_starving_replies(self):
+        game = agent.QwenAgent()
+        game.last_elapsed = 1.
+        game._install_controller("def control(s): return 'tap a'")
+        image = snapshot()
+        frame = Image.open(BytesIO(image))
+        game._observe_frame(SimpleNamespace(image=image,frame=20),{},1.,{},False)
+        first, second = Future(), Future()
+        with patch.object(agent.BACKGROUND_COACH,'available',return_value=True), patch.object(
+                agent.BACKGROUND_COACH,'start',side_effect=[first,second]) as start:
+            game._request_coach({},1.,'',frame)
+            game.ctl.report = 'first finding'
+            first.set_result(agent._Install("def control(s): return 'tap b'"))
+            game._consume_plan(2.)
+            self.assertIn('tap a',game.ctl.src)
+            game._request_coach({},2.,'',frame)
+            self.assertIn('first finding',start.call_args.args[0][2])
+            game.ctl.report = 'second finding'
+            second.set_result(agent._Install("def control(s): return 'tap c'"))
+            game._consume_plan(3.)
+            self.assertIn('tap c',game.ctl.src)
+            self.assertIn('second finding',game._ctl_brief(3.))
+
     def test_review_in_flight_does_not_expire_active_controller(self):
         game = agent.QwenAgent()
         game.last_elapsed = 1.
         game._install_controller("def control(s): return 'tap a'")
-        game.pending_plan = (Future(), game.game_epoch, None)
+        game.pending_plan = Future(), game.game_epoch, None, False
         frame = Image.new('RGB', (128,80))
         with patch.object(game, '_send', return_value='sent') as send:
             self.assertEqual(game._ctl_step(frame,76.2,0.,'',128,80,None), ('sent',0.))
@@ -1586,7 +1609,7 @@ show((200, 200, 500, 500), 'zoom')
         waiting = agent.QwenAgent()
         result = Future()
         result.set_result('MODE: live.\nACT: w')
-        waiting.pending_plan = result,waiting.game_epoch, None
+        waiting.pending_plan = result,waiting.game_epoch, None, False
         waiting.coach_reply_can_act = True
         self.assertIs(waiting._consume_plan(1.,True),False)
         import numpy as np
@@ -1686,7 +1709,7 @@ show((200, 200, 500, 500), 'zoom')
         image = snapshot()
         g._observe_frame(SimpleNamespace(image=image, frame=196),{},9.8,{},False)
         g.convo.guide = 'live'
-        g.pending_plan = (Future(), g.game_epoch, None)
+        g.pending_plan = Future(), g.game_epoch, None, False
         g.coach_reply_can_act = True
         g.last_elapsed = g.plan_t = 10.
         g.turn_still = 3
@@ -1703,12 +1726,32 @@ show((200, 200, 500, 500), 'zoom')
             self.assertEqual(g._step(obs,[])[0].tool,'skip')
             actor.assert_called_once()
 
+    def test_transition_neither_replaces_drag_nor_delegates_after_program(self):
+        g = agent.QwenAgent()
+        image = snapshot()
+        g._observe_frame(SimpleNamespace(image=image,frame=20),{},1.,{},False)
+        g.convo.guide,g.plan_t,g.last_elapsed = 'live',.8,1.
+        g.convo.snapshot,g.turn_reference = (image,None,None,None),(image,None)
+        obs = SimpleNamespace(image=image,frame=24,elapsed_s=1.2,info={},last_action={},held={'buttons':['left']},program_left_s=.6)
+        with patch.object(g,'_live_change',return_value=None):
+            self.assertEqual(g._step(obs,[])[0].tool,'skip')
+        g._read_advice(agent._compute(g.convo,"TOOL: python\nplay(['click 30 50'])"),.8)
+        obs.program_left_s,obs.held = 0,{}
+        with patch.object(g,'_live_change',return_value=True),patch.object(g,'_actor_step') as actor, patch.object(
+                agent.BACKGROUND_COACH,'available',return_value=True), patch.object(
+                agent.BACKGROUND_COACH,'start',return_value=Future()) as start:
+            for obs.frame in (28,32):
+                obs.elapsed_s = obs.frame/20
+                self.assertEqual(g._step(obs,[])[0].tool,'skip')
+            start.assert_called_once()
+            actor.assert_not_called()
+
     def test_live_review_uses_its_own_lifetime_for_input_and_reply(self):
         g = agent.QwenAgent()
         image = snapshot()
         g._observe_frame(SimpleNamespace(image=image,frame=488),{},24.4,{},False)
         g.convo.guide,g.convo.lifetime = 'live',153.6
-        g.pending_plan = Future(),g.game_epoch,('{}',{})
+        g.pending_plan = Future(),g.game_epoch,('{}',{}), False
         g.coach_reply_can_act = True
         g.last_elapsed = g.plan_t = 24.4
         g.turn_still = 491

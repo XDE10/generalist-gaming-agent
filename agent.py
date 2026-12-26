@@ -256,8 +256,6 @@ class QwenAgent:
         skey = _screen_key(self.prev_small)
         if boundary is None:
             self.mode = 'scene-check'
-            if any((getattr(obs,'held',None) or {}).get(k) for k in ('keys','buttons')):
-                return self._send(parse_program('wait 100'), W, H, el, skey), 0.0
             return Action('skip'), 0.0
         running = getattr(obs, 'program_left_s', 0) and not (boundary or refused or receipt.get('dropped'))
         if self.plan_t is not None and self.run_entry and self.run_entry['source'] == 'macro' and self.run_entry['t'] >= self.plan_t:
@@ -280,6 +278,7 @@ class QwenAgent:
         if self.turn_ops and not self.turn_hold:
             ops, self.turn_ops = self.turn_ops, None
             self.mode = 'macro'
+            self.program_wait = True
             self.turn_before = self.frames[-1]
             return self._send(ops, W, H, el, skey), 0.0
         if self.search_plan is not None:
@@ -330,7 +329,7 @@ class QwenAgent:
         elif (self.pending_plan is None and not self.turn_hold and not (self.ctl and self.ctl.on) and self.play.plan
               and self.plan_t is not None and self.play.issued > self.plan_t and not boundary):
             need_plan = el - self.play.issued >= T('PLAN_MIN_GAP_S')
-        if need_plan or self.ctl_handoff or (self.search_report and not self.turn_hold):
+        if need_plan or self.ctl_handoff or self.program_wait or (self.search_report and not self.turn_hold):
             self._request_coach(info, el, refused, frame)
 
         if self.ctl is not None and self.ctl.on:
@@ -354,9 +353,8 @@ class QwenAgent:
             if result is not None:
                 return result
 
-        if (self.pending_plan and self.coach_reply_can_act
+        if self.program_wait or self.ctl_handoff or (self.pending_plan and self.coach_reply_can_act
                 and (getattr(self, 'macro_wait', False)
-                     or self.program_wait
                      or (not self.play.plan and self.turn_still >= 3)
                      or (self.convo.repeat_allowed and (self.turn_still or el == self.plan_t)))
                 and self.plan_t is not None and el - self.plan_t <= self.convo.lifetime):
@@ -494,7 +492,7 @@ class QwenAgent:
     def _consume_plan(self, el, running=False):
         if not self.pending_plan or not self.pending_plan[0].done():
             return
-        fut, fut_epoch, memory = self.pending_plan
+        fut, fut_epoch, memory, requested = self.pending_plan
         try:
             advice = fut.result()
         except Exception as e:
@@ -503,10 +501,10 @@ class QwenAgent:
         if fut_epoch != self.game_epoch:
             self.pending_plan = None
             return
-        if self.ctl_handoff:
+        if self.ctl_handoff or (self.ctl and self.ctl.report and not requested):
             self.pending_plan = None
             self.convo.scratch, self.convo.helpers = memory
-            self.ignored = 'The previous review predated the controller stop. Its proposed actions, code and memory edits were not applied.'
+            self.ignored = 'The review predated the latest controller event. Its actions, code and memory edits were not applied.'
             return
         if advice and self.coach_reply_can_act and (running or getattr(self, 'macro_wait', False)):
             if isinstance(advice, (_GridPlan, _Install)):
@@ -923,7 +921,8 @@ class QwenAgent:
             self.coach_reply_can_act = True
             request = self._plan_request(info, el, refused, frame)
             memory = self.convo.scratch, self.convo.helpers
-            self.pending_plan = BACKGROUND_COACH.start(request), self.game_epoch, memory
+            requested = bool(self.ctl and self.ctl.report)
+            self.pending_plan = BACKGROUND_COACH.start(request), self.game_epoch, memory, requested
             self.actor_advanced = False
             self.plan_t = el
             self.ignored = ''
@@ -1702,6 +1701,7 @@ class QwenAgent:
                 why = 'error: ' + fail
             elif text.upper().startswith('DONE'):
                 why = 'it returned ' + text[:200]
+                self.program_wait = True
             elif not text or (text == c.last and el - c.last_t < CTL_RESEND_S
                               and text.lower().startswith(('hold ', 'keys ', 'move '))
                               and len(c.ops) == 1 and not c.ops[0].get('ms')):
