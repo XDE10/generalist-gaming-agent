@@ -293,7 +293,7 @@ class Controller:
         streak = max(self.max_streak, el - self.run_t0 if self.on else 0.0)
         parts = [f'ran {ran:.0f}s', f'longest uninterrupted run {streak:.0f}s']
         if self.query_calls:
-            parts.append(f'detections on {self.hit_calls}/{self.query_calls} queried frames')
+            parts.append(f'raw candidates before filtering on {self.hit_calls}/{self.query_calls} queried frames')
         return ', '.join(parts)
 
     def summary_metrics(self, el):
@@ -518,7 +518,7 @@ class Controller:
             head = f'running for {el - self.t0:.0f} s ({self.n} calls; {metrics})'
         else:
             head = f'paused ({self.stopped}) after {self.n} calls ({metrics})'
-        head += ' | CODE: keep '+('continues' if self.on else 'resumes')+' this program. CODE: none stops it for Actor.'
+        head += ' | CODE: keep '+('continues' if self.on else 'resumes')+' this program. CODE: none stops it.'
         out = [head]
         if self.report: out.append('Review requested: ' + self.report)
         if self.cut: out.append(self.cut)
@@ -540,7 +540,7 @@ class Controller:
                     name = name[:-1]+(', ' if not name.endswith('()') else '')+f'box={q[-1]})'
                 last = self.last_seen.get(q)
                 shown = (' '.join(f'{b!r} rgb({b.r},{b.g},{b.b})' for b in last[:4]) + (f' +{len(last) - 4}' if len(last) > 4 else '')
-                         if last else 'nothing')
+                         if last else 'nothing' if last is not None else 'not queried on last call')
                 out.append(f'  {name}: nonempty before your filters in {hits[q]}/{total[q]} calls; latest raw candidates: {shown}')
             cmds = _collections.Counter(c for c, _ in self.trace)
             out.append(f'  Controller returns (last {len(self.trace)} calls, see Recent inputs for sends): '

@@ -788,7 +788,7 @@ show(image=s.img)""")
         self.assertIn('ran 28s', status)
         self.assertIn('longest uninterrupted run 16s', status)
         self.assertNotIn('resets', status)
-        self.assertIn('detections on 1/2 queried frames', status)
+        self.assertIn('raw candidates before filtering on 1/2 queried frames', status)
         game._install_controller("def control(s): return 'tap b'")
         self.assertEqual(game.ctl.review_gap(), agent.CTL_PLAN_EVERY_S)
         game._ctl_advice('CODE: keep')
@@ -799,7 +799,7 @@ show(image=s.img)""")
         self.assertEqual(game.ctl.review_gap(), 28.0)
         brief = game._ctl_brief(41.0)
         self.assertIn('Saved runs', brief)
-        self.assertIn('ran 28s, longest uninterrupted run 16s, detections on 1/2 queried frames', brief)
+        self.assertIn('ran 28s, longest uninterrupted run 16s, raw candidates before filtering on 1/2 queried frames', brief)
 
     def test_delayed_score_belongs_to_stopped_run(self):
         from threading import Event
@@ -975,6 +975,23 @@ show(image=s.img)""")
         self.assertIn('Probe report',reply)
         self.assertIn('compare again',reply)
         self.assertNotIn('compare again',agent._compute(c,'TOOL: python\nprint(s.dt)'))
+
+    def test_expired_advice_never_blocks_active_input_or_loses_a_report(self):
+        for reply in ('ACT: click 132 155',agent._Install("def control(s): return 'tap z'"),agent._INCOMPLETE,''):
+            g = agent.QwenAgent()
+            g.last_elapsed = 1.
+            g._install_controller("def control(s): return 'tap a'")
+            g.plan_t = 20.
+            g.coach_reply_can_act = True
+            g.convo.lifetime = 10.
+            f = Future()
+            f.set_result(reply)
+            g.pending_plan = f,g.game_epoch,('{}',{}),'measured'
+            self.assertIsNone(g._consume_plan(22. if reply==agent._INCOMPLETE else 32.,True))
+            self.assertIsNone(g.pending_plan)
+            self.assertEqual(g.ctl.report,'measured')
+            self.assertIn('tap a',g.ctl.src)
+            self.assertIsNone(g.turn_ops)
 
     def test_requested_review_keeps_acting_and_rearms(self):
         game = agent.QwenAgent()
@@ -1894,6 +1911,7 @@ show((200, 200, 500, 500), 'zoom')
         self.assertEqual(agent.parse_program('w; Space',tap_keys=True),agent.parse_program('tap w; tap Space'))
         self.assertFalse(agent.parse_program('move cell 2 3'))
         waiting = agent.QwenAgent()
+        waiting.plan_t = .8
         result = Future()
         result.set_result('MODE: live.\nACT: w')
         waiting.pending_plan = result,waiting.game_epoch, None, False

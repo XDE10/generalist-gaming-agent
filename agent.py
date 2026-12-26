@@ -507,18 +507,22 @@ class QwenAgent:
             self.convo.scratch, self.convo.helpers = memory
             self.ignored = 'The review predated the latest controller event. Its actions, code and memory edits were not applied.'
             return
-        if advice and self.coach_reply_can_act and (running or getattr(self, 'macro_wait', False)):
+        if advice and (not self.coach_reply_can_act or
+                self.plan_t is None or el - self.plan_t > self.convo.lifetime
+                or (self.convo.deadline is not None and time.monotonic() >= self.convo.deadline)):
+            self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
+            advice = ''
+        if advice and (running or getattr(self, 'macro_wait', False)):
             if isinstance(advice, (_GridPlan, _Install)):
                 return False
             fields = advice_fields(advice,self.convo.guide)
             if not _stop_code(fields.get('ACT') or 'none') or _ROLLBACK.fullmatch(fields.get('CODE','').lower()) or 'def control(' in advice:
                 return False
         self.pending_plan = None
-        if advice and (not self.coach_reply_can_act or
-                self.plan_t is None or el - self.plan_t > self.convo.lifetime
-                or (self.convo.deadline is not None and time.monotonic() >= self.convo.deadline)):
-            self.ignored = 'Previous reply ignored after scene change or timeout. No code or ACT from it ran.'
-        elif advice:
+        if (requested and self.ctl and self.ctl.on and self.coach_reply_can_act
+                and (not advice or advice in (_INCOMPLETE,_NO_PLAN,_OUT_OF_TIME))):
+            self.ctl.report = '\n'.join(filter(None,(requested,self.ctl.report)))
+        if advice:
             if self.convo.deep and self.turn_hold:
                 self.turn_t = el
             self._read_advice(advice, self.plan_t, allow_actions=self.coach_reply_can_act)
@@ -920,7 +924,7 @@ class QwenAgent:
             self.coach_reply_can_act = True
             request = self._plan_request(info, el, refused, frame)
             memory = self.convo.scratch, self.convo.helpers
-            requested = bool(self.ctl and self.ctl.report)
+            requested = self.ctl.report if self.ctl else ''
             self.pending_plan = BACKGROUND_COACH.start(request), self.game_epoch, memory, requested
             self.actor_advanced = False
             self.plan_t = el
