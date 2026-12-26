@@ -359,7 +359,7 @@ class QwenAgent:
                      or self.program_wait
                      or (not self.play.plan and self.turn_still >= 3)
                      or (self.convo.repeat_allowed and (self.turn_still or el == self.plan_t)))
-                and self.plan_t is not None and el - self.plan_t < COACH_STALE_S):
+                and self.plan_t is not None and el - self.plan_t <= self.convo.lifetime):
             self.mode = 'coach-wait'
             return Action('skip'), 0.0
 

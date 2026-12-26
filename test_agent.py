@@ -1679,6 +1679,25 @@ show((200, 200, 500, 500), 'zoom')
             self.assertEqual(g._step(obs,[])[0].tool,'skip')
             actor.assert_called_once()
 
+    def test_live_review_uses_its_own_lifetime_for_input_and_reply(self):
+        g = agent.QwenAgent()
+        image = snapshot()
+        g._observe_frame(SimpleNamespace(image=image,frame=488),{},24.4,{},False)
+        g.convo.guide,g.convo.lifetime = 'live',153.6
+        g.pending_plan = Future(),g.game_epoch,('{}',{})
+        g.coach_reply_can_act = True
+        g.last_elapsed = g.plan_t = 24.4
+        g.turn_still = 491
+        with patch.object(g,'_actor_step') as actor:
+            for t in (99.2,99.4,109.6):
+                obs = SimpleNamespace(image=image,frame=round(t*20),elapsed_s=t,info={},last_action={})
+                self.assertEqual(g._step(obs,[])[0].tool,'skip')
+            actor.assert_not_called()
+            g.play.publish('keep moving',109.6)
+            obs.frame,obs.elapsed_s = 2196,109.8
+            g._step(obs,[])
+            actor.assert_called_once()
+
     def test_inc5_worker_const_retention_cross_turn_and_score_box_field(self):
         # 1. Exact V5CA06 Klondike pattern: computed float constants (856/999.0) + default-arg COLX=COLX + cross-turn update
         im = Image.new('RGB', (160, 100), (20, 80, 20))
