@@ -335,6 +335,11 @@ if 'sense' in payload:
                             me=lambda:player, static_mask=lambda:mask)
     track.prev, track.dt = prev, meta['dt']
     state = CtlState(view,prev,ns['mem'],meta['time'],0,'',track,getattr(cv,'connectedComponents',None))
+    if payload.get('program_memory') is not None:
+        snapshot_text, partial = payload['program_memory']
+        state.mem = ast.literal_eval(snapshot_text)
+        if partial:
+            emit('Partial controller snapshot: lists may show recent entries only, unsupported data omitted, nonfinite values shown as None.')
     if meta.get('clock'):
         state.t,state.n,state.last = meta['clock']
     state.budget = lambda: max(0.,min(1-time.process_time()/payload['cpu'],(meta['deadline']-time.monotonic())/meta['wall']))

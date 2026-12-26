@@ -494,6 +494,49 @@ class Controller:
         return (len(recent)==count and bool(recent[0][0]) and
                 all(cmd==recent[0][0] and seen and not any(seen.values()) for cmd,seen in recent))
 
+    def probe_memory(self):
+        room, partial = 32768, False
+        def take(x, depth=1):
+            nonlocal room, partial
+            room -= 3
+            if room < 0 or depth > 8:
+                raise ValueError
+            if isinstance(x, _np.generic):
+                x = x.item()
+            if type(x) in (tuple, list):
+                items = []
+                for v in reversed(x):
+                    try:
+                        items.append(take(v, depth+1))
+                    except ValueError:
+                        if depth != 1 or type(x) is tuple:
+                            raise
+                        partial = True
+                        break
+                return type(x)(reversed(items))
+            if type(x) is dict:
+                return {take(k, depth+1): take(v, depth+1) for k,v in x.items()}
+            if type(x) not in (str, int, float, bool, type(None)) or (type(x) is str and len(x)>room):
+                raise ValueError
+            if type(x) is float and not _math.isfinite(x):
+                partial = True
+                return None
+            room -= len(repr(x))
+            if room < 0:
+                raise ValueError
+            return x
+        values = {}
+        for key, value in self.mem.items():
+            if room <= 0:
+                partial = True
+                break
+            try:
+                k = take(key)
+                values[k] = take(value)
+            except ValueError:
+                partial = True
+        return repr(values), partial
+
     def _signal(self):
         v = self.mem.get('log', self.mem or None)
         def show(x, room, depth=0):

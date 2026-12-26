@@ -34,6 +34,54 @@ class RecorderTests(unittest.TestCase):
         self.assertIn('…',note)
         self.assertTrue(note.endswith("9], 'now': 1}"),note)
 
+    def test_controller_log_snapshot_is_separate_from_probe_and_repeat_memory(self):
+        import numpy as np
+        game = agent.QwenAgent()
+        game.table = agent.ToolTable([])
+        c = game.convo
+        c.guide = 'live'
+        c.scratch = "{'log': ['analysis']}"
+        game.frames.append((2.,snapshot()))
+        frame = Image.new('RGB',(128,80))
+        game.prev_small = agent._small(frame)
+        game.ctl = agent.Controller(lambda s:'','',0.)
+        game.ctl.version = 1
+        game.ctl.mem = {'log': [(1.2,np.int64(17))]*50, 'mask': np.zeros(3), 'hp': .3, 'q': list(range(5))}
+        game._plan_request({},2.,'',frame)
+        game.ctl.mem['log'].clear()
+        probe = "TOOL: python\nprint(len(s.mem['log']),s.mem['log'][-1],mem['log'])\ns.mem['log'].append(2)\nmem['seen']=1"
+        for _ in range(2):
+            self.assertIn("50 (1.2, 17) ['analysis']",agent._compute(c,probe))
+        self.assertIn('0.3 5',agent._compute(c,"TOOL: python\nprint(s.mem['hp'],len(s.mem['q']))"))
+        self.assertEqual(game.ctl.mem['log'],[])
+        self.assertEqual(c.scratch,"{'log': ['analysis'], 'seen': 1}")
+        plan = agent._compute(c,"TOOL: python\ndef choose(s):\n    return 'tap x' if s.mem['log']==['analysis'] else 'tap y'\nrepeat(choose)")
+        step = agent._compute(c,"TOOL: python\nrepeat(choose)",[],plan.memory)
+        self.assertEqual(agent.fmt_program([step.steps[0][0]]),'tap x')
+        game.ctl.mem = {}
+        game._plan_request({},2.,'',frame)
+        self.assertIn("{} ['analysis']",agent._compute(c,"TOOL: python\nprint(s.mem,mem['log'])"))
+        game.ctl.mem['log'] = np.zeros(2)
+        game._plan_request({},2.,'',frame)
+        result = agent._compute(c,"TOOL: python\nprint(s.mem,mem['log'])")
+        self.assertIn('Partial controller snapshot',result)
+        self.assertIn("{} ['analysis']",result)
+        game.ctl = None
+        game._plan_request({},2.,'',frame)
+        self.assertIn("['analysis']",agent._compute(c,"TOOL: python\nprint(s.mem['log'])"))
+
+    def test_large_controller_memory_keeps_whole_recent_records(self):
+        import ast
+        ctl = agent.Controller(lambda s:'','',0.)
+        ctl.mem = {'hp':float('nan'),'log':[(i,"x'"*20) for i in range(900)]}
+        text, partial = ctl.probe_memory()
+        self.assertTrue(partial)
+        self.assertLessEqual(len(text),32768)
+        data = ast.literal_eval(text)
+        self.assertIsNone(data['hp'])
+        self.assertTrue(data['log'])
+        self.assertEqual(data['log'],ctl.mem['log'][-len(data['log']):])
+
     def test_controller_macro_respects_the_last_scheduled_press(self):
         game = agent.QwenAgent()
         game.ctl = SimpleNamespace(on=True,owner=1)

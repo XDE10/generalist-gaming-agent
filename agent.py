@@ -950,6 +950,7 @@ class QwenAgent:
             text.append('Python execution:\n' +
                         '\n'.join(self.search_report))
             self.search_report = []
+        self.convo.program_memory = self.ctl.probe_memory() if self.ctl and not turns else None
         brief = '' if turns else self._ctl_brief(el)
         if brief:
             text.append(brief)

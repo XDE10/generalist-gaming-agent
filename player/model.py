@@ -347,6 +347,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
         data['bindings'] = list(bindings)
     if settled is None:
         data['scratch'] = convo.scratch
+        data['program_memory'] = getattr(convo, 'program_memory', None)
     extra = b''
     if settled is None and not board:
         data['defer'] = True
