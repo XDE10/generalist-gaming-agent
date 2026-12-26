@@ -405,9 +405,12 @@ class CtlState:
         return mask if crop is None else mask[self._area(crop,plane)]
 
     def _mask(self, mask, box, image=None):
-        image, box = self._resolve_plane(image, box)
         arr = _np.asarray(mask)
         mask = (arr > 0) if arr.dtype != bool else arr
+        if box is not None and id(image) in self._regions and mask.shape == image.shape[:2]:
+            mask = mask & self.box_mask(box,image)
+            box = None
+        image, box = self._resolve_plane(image, box)
         for plane in ((image,) if image is not None else (self.img, None)):
             if plane is None:
                 try:

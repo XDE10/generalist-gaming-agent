@@ -2132,6 +2132,13 @@ class Unify4PillarsTests(unittest.TestCase):
             crop = s.region(box)
         self.assertTrue(np.array_equal(s.box_mask(box,image=crop),mask))
         self.assertEqual(s.blobs(mask,image=crop)[0][:4],b_full[0][:4])
+        for sub in ((600,100,850,450),(710,500,390,290),(999,999,0,0)):
+            part = s._mask(mask,sub,crop)[1]
+            self.assertTrue(np.array_equal(part,s.box_mask(box)&s.box_mask(sub)))
+        tiny = agent.CtlState(np.zeros((1,3,3),np.int16),None,{},0.,0,'')
+        left = tiny.region(0,0,0,0)
+        self.assertEqual(tiny.blobs([[1]],box=(999,0,999,0),image=left),[])
+        self.assertEqual(tiny.blobs([[0,1]],box=(500,0,999,0),image=left)[0].x,999)
         s.blobs(np.zeros_like(mask),box=box)
         self.assertTrue(s.seen['blobs',box])
         r, c = s.xy_to_rc(0, 0, box=box)
