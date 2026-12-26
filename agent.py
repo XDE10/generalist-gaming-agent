@@ -1401,12 +1401,13 @@ class QwenAgent:
                 if not isinstance(prop,_GridPlan) or prop.policy != plan.policy:
                     reason = str(prop)[:250]
                 else:
-                    plan.pending, plan.steps, plan.memory = None, prop.steps, prop.memory
                     self.turn_ops = [op for op,_ in prop.steps]
-                    if not self.turn_ops:
-                        return True
-                    if len(plan.recent)>1 and plan.recent[-2]==plan.recent[-1]==fmt_program(self.turn_ops):
+                    if self.turn_ops and len(plan.recent)>1 and plan.recent[-2]==plan.recent[-1]==fmt_program(self.turn_ops):
                         reason = 'two identical frames after the same action'
+                    else:
+                        plan.pending, plan.steps, plan.memory = None, prop.steps, prop.memory
+                        if not self.turn_ops:
+                            return True
             elif e:
                 plan.index += 1
                 plan.entry = None
@@ -1431,7 +1432,7 @@ class QwenAgent:
                 elif not e:
                     if plan.policy and plan.pending is not None:
                         try:
-                            proposal = self._policy_result(plan)
+                            proposal = self._policy_result(plan) if cur == plan.observed else 'board changed while computing'
                         except Exception as exc:
                             proposal = 'Policy error: '+str(exc)[:160]
                         plan.pending = None
@@ -1444,6 +1445,7 @@ class QwenAgent:
                         else:
                             reason = 'unstable first board or policy stopped: '+str(proposal)[:160]
                     elif cur != plan.start and plan.policy:
+                        plan.observed = cur
                         state = self._repeat_observation(plan,obs.image,el)
                         plan.pending = BACKGROUND_COACH.pool.submit(
                             _compute,state,'TOOL: python\nrepeat('+plan.policy+')',cur,plan.memory,current)

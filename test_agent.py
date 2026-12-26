@@ -350,7 +350,11 @@ repeat(choose)""")
         g.frames.append((1.,img))
         g.convo.guide,g.convo.snapshot = 'manual',(img,None,None,None)
         g.plan_t = g.last_elapsed = 1.
-        g._read_advice(agent._compute(g.convo,"TOOL: python\ndef choose(s): return 'click 133 157; click 333 430'\nrepeat(choose)"),1.)
+        g._read_advice(agent._compute(g.convo,"""TOOL: python
+def choose(s):
+    mem['n']=mem.get('n',0)+1
+    return 'click 133 157; click 333 430'
+repeat(choose)"""),1.)
         commands = []
         for k in range(8):
             obs = SimpleNamespace(image=img,info={},frame=200+20*k,last_action={},held={},program_left_s=0)
@@ -365,6 +369,7 @@ repeat(choose)""")
                 commands.append(g.last_action)
         self.assertEqual(commands, ['[turn] click 133 157','[turn] click 333 430']*2)
         self.assertIsNone(g.search_plan)
+        self.assertEqual(g.convo.scratch,"{'n': 2}")
 
     def test_repeat_returns_last_observation_only_when_consumed(self):
         game = agent.QwenAgent()
@@ -1970,6 +1975,26 @@ class BoardTests(unittest.TestCase):
                 name='python', arguments='{"code":"print(42)"}'))]),dict(content=answer)])
             backend._post_full = lambda *args: (dict(message=next(chain), finish_reason='stop'), {})
             self.assertEqual(backend._converse(c, 'sys', [], 'obs', 'SCREEN:', 512).steps, tool.steps)
+
+    def test_first_recalculation_only_finishes_on_the_board_it_observed(self):
+        img = snapshot()
+        frame = Image.open(BytesIO(img))
+        obs = SimpleNamespace(image=img,info={},held={})
+        for tile in (2,3):
+            g = agent.QwenAgent()
+            g.plan_grid,g.turn_reference,g.convo.guide = self.grid,(img,None),'board'
+            plan = agent._GridPlan([('a',None)],self.grid,[[1,0],[0,0]],'')
+            plan.policy,plan.memory = 'choose',("{'x': 1}",{})
+            g._read_advice(plan,1.)
+            future = Future()
+            done = agent._PolicyEnd('DONE')
+            done.scratch = "{'x': 9}"
+            with patch.object(g.convo.reader,'read',side_effect=[[[2,0],[0,0]],[[tile,0],[0,0]]]), \
+                 patch.object(agent.BACKGROUND_COACH.pool,'submit',return_value=future):
+                g._check_search(frame,2,obs,{},early_grid=self.grid)
+                future.set_result(done)
+                g._check_search(frame,3,obs,{},early_grid=self.grid)
+            self.assertEqual(g.convo.scratch,done.scratch if tile==2 else plan.memory[0])
 
     def test_unpredicted_sequence_checks_new_board_before_next_input(self):
         frame = Image.new("RGB",(128,80))
