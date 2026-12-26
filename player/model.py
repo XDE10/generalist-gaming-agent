@@ -184,7 +184,7 @@ def _sense_matches(snap, view, now, box, current):
     return _np.array_equal(snap.view, view)
 
 
-def _compute(convo, out, settled=None, memory=None, current=None):
+def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=None):
     import subprocess
     code = out[_compute_request(out).end():].strip()
     if not code:
@@ -224,14 +224,16 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 return 'Install rejected: '+exc.msg
             if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
                 code, body = body[0].value.value, [inner[0],body[2]]
-        if (len(body)<2 or not isinstance(body[-2],_ast.FunctionDef) or body[-2].decorator_list
-                or body[-2].name!='control' or _ast.unparse(body[-1])!='install(control)'):
-            return 'Install rejected: end with a standalone def control(s) then install(control).'
-        src = _ast.get_source_segment(code,body[-2])
+        controls = [n for n in body if isinstance(n,_ast.FunctionDef) and n.name=='control']
+        if len(controls)!=1 or controls[0].decorator_list or _ast.unparse(body[-1])!='install(control)':
+            return 'Install rejected: define control(s) and finish with install(control).'
+        control, = controls
+        body = [n for n in body[:-1] if n is not control]
+        src = _ast.get_source_segment(code,control)
         probe = ''
-        if len(body)>2 or convo.helpers:
+        if body or convo.helpers:
             import symtable
-            prefix = '\n'.join(code.splitlines()[:body[-2].lineno-1]) if len(body)>2 else ''
+            prefix = _ast.unparse(_ast.Module(body=body,type_ignores=[]))
             if re.search(r'(?m)^install\s*\(',prefix):
                 return 'Install rejected: use one final install(control).'
             try:
@@ -245,19 +247,14 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 return {x.get_name() for x in t.get_symbols() if x.is_declared_global() and x.is_assigned()}.union(
                     *(assigned(child) for child in t.get_children()))
             defs = {}
-            available = set(convo.helpers)
-            for node in body[:-2]:
+            constants = {n.id for stmt in body if isinstance(stmt,(_ast.Assign,_ast.AnnAssign,_ast.AugAssign))
+                         for n in _ast.walk(stmt) if isinstance(n,_ast.Name) and isinstance(n.ctx,_ast.Store)}
+            available = convo.helpers.keys() - constants
+            for node in body:
                 if isinstance(node, (_ast.FunctionDef, _ast.ClassDef)) and not node.decorator_list:
                     defs[node.name] = node
                 elif isinstance(node, (_ast.Import, _ast.ImportFrom)):
                     defs.update({a.asname or a.name:node for a in node.names})
-                elif isinstance(node,_ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],_ast.Name):
-                    available.discard(node.targets[0].id)
-                    try:
-                        _ast.literal_eval(node.value)
-                    except (ValueError,TypeError):
-                        continue
-                    defs[node.targets[0].id] = node
             need = set()
             saved = set()
             while True:
@@ -270,14 +267,19 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 saved.update(reused)
                 need.update(defs.pop(k) for k in used)
                 parts = [v for k,v in convo.helpers.items() if k in saved]
-                parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),body[-2]])
+                parts.extend(_ast.get_source_segment(code,n) for n in [*sorted(need,key=lambda x:x.lineno),control])
                 src = '\n'.join(parts)
                 table = symtable.symtable(src,'controller','exec')
             missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2'}
+            if prefix:
+                values = dict.fromkeys(missing & constants)
+                probe = _compute(convo,'TOOL: python\n'+prefix,bindings=values)
+                for key,value in sorted(values.items()):
+                    if value is not None:
+                        src = f'{key} = {value}\n'+src
+                        missing.remove(key)
             if missing and (prefix or saved):
                 return 'Install rejected: missing live binding: '+', '.join(sorted(missing)[:6])
-            if prefix:
-                probe = _compute(convo,'TOOL: python\n'+prefix)
         fn, error = ctl_compile(src)
         if fn is not None:
             tr = CtlTracker()
@@ -322,6 +324,8 @@ def _compute(convo, out, settled=None, memory=None, current=None):
                 diff=change_report(raw(prev),frame) if prev else 'No prior frame.',
                 look_url=getattr(convo,'look_url',None), look_model=getattr(convo,'look_model',None),
                 look_cache=look_snap)
+    if bindings:
+        data['bindings'] = list(bindings)
     if settled is None:
         data['scratch'] = convo.scratch
     extra = b''
@@ -375,6 +379,10 @@ def _compute(convo, out, settled=None, memory=None, current=None):
             return 'Coach deadline reached after computation. Nothing sent.'
         answer, library, plan, policy, *state, crops, meta = json.loads(run.stdout)
         if isinstance(meta, dict):
+            if bindings:
+                for key,value in meta.get('bindings',{}).items():
+                    if key in bindings:
+                        bindings[key] = repr(_ast.literal_eval(value))
             if meta.get('look_updates'):
                 cache = getattr(convo, 'look_cache', None)
                 if isinstance(cache, dict):

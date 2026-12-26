@@ -133,7 +133,9 @@ def look(*args, question='Read the exact visible text, numbers, or card rank/sui
         _look_updates[key] = ans
     return ans
 def _look_meta():
-    return {'look_updates': _look_updates, 'score_box': _score_box}
+    values = {k:ast.unparse(node) for k in payload.get('bindings',())
+              if k in ns and (node:=literal(ns[k],49152)) is not None}
+    return {'look_updates': _look_updates, 'score_box': _score_box, 'bindings': values}
 
 output = ''
 def emit(*args,sep=' ',end='\n'):
@@ -400,12 +402,12 @@ def _safe_decorator(dec):
         return True
     return False
 
-def literal(value):
+def literal(value,limit=2048):
     if type(value) not in (int,float,bool,str,list,tuple,dict,set,type(None)):
         return None
     try:
         text = repr(value)
-        if len(text)<=2048 and ast.literal_eval(text)==value:
+        if len(text)<=limit and ast.literal_eval(text)==value:
             return ast.parse(text,mode='eval').body
     except (SyntaxError,ValueError,TypeError,RecursionError):
         pass

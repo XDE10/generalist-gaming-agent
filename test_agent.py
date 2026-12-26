@@ -1105,6 +1105,23 @@ def other(): return 42""")
             self.assertFalse(err)
             self.assertEqual(fn(SimpleNamespace(n=0)),expected)
 
+    def test_install_captures_probe_values_and_score_box_in_order(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        result = agent._compute(c,"""TOOL: python
+SX, SY = 856/999., 4
+SY += 1
+def control(s):
+    return 'tap a' if SX == 856/999. and SY == 5 else 'tap b'
+set_score_box(85,150,340,185)
+install(control)""")
+        self.assertIsInstance(result,agent._Install,result)
+        self.assertEqual(c.score_box,(85,150,340,185))
+        self.assertNotIn('set_score_box',result)
+        self.assertEqual(agent.ctl_compile(str(result))[0](None),'tap a')
+        out = agent._compute(c,"TOOL: python\nprint(3)\ndef control(s): return board\ninstall(control)")
+        self.assertIn('missing live binding: board',out)
+
     def test_shared_controller_bindings_after_probe(self):
         c = agent.CoachConvo(agent.ctl_trial)
         c.guide = 'live'
