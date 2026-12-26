@@ -1327,6 +1327,23 @@ def other(): return 42""")
             self.assertFalse(err)
             self.assertEqual(fn(SimpleNamespace(n=0)),expected)
 
+    def test_install_uses_the_passed_function(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        c.controller = "def control(s): return 'tap b'"
+        result = agent._compute(c,"""TOOL: python
+X = 200 + 80
+def ctrl(s,depth=1):
+    if depth: return ctrl(s,depth-1)
+    return f'click {X} 50'
+install(ctrl)
+print('ctrl')""")
+        self.assertIsInstance(result,agent._Install,result)
+        self.assertIn('ctrl',result.probe)
+        self.assertEqual(agent.ctl_compile(result)[0](SimpleNamespace(n=0)),'click 280 50')
+        for call in ('install(missing)', 'install(ctrl)\ninstall(control)'):
+            self.assertIn('Install rejected',agent._compute(c,'TOOL: python\n'+call))
+
     def test_install_captures_probe_values_and_score_box_in_order(self):
         c = agent.CoachConvo()
         c.guide,c.snapshot = 'live',(snapshot(),None,None,None)

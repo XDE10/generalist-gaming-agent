@@ -205,9 +205,13 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             body = _ast.parse(code).body
         except SyntaxError as exc:
             return f'Install rejected: line {exc.lineno}: {exc.msg}'
-        calls = [n for n in body if isinstance(n,_ast.Expr) and _ast.unparse(n)=='install(control)']
-        if len(calls)!=1:
-            return 'Install rejected: call install(control) once.'
+        calls = [n for n in body if isinstance(n,_ast.Expr) and isinstance(n.value,_ast.Call)
+                 and isinstance(n.value.func,_ast.Name) and n.value.func.id=='install']
+        match calls:
+            case [_ast.Expr(value=_ast.Call(args=[_ast.Name(id=entry)], keywords=[]))]:
+                pass
+            case _:
+                return 'Install rejected: call install(function) once.'
         body.remove(calls[0])
         if (len(body)==2 and isinstance(body[0],_ast.Assign) and len(body[0].targets)==1
                 and isinstance(body[0].targets[0],_ast.Name) and isinstance(body[0].value,_ast.Constant)
@@ -220,6 +224,9 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             if len(inner)==1 and isinstance(inner[0],_ast.FunctionDef):
                 code, body = body[0].value.value, inner
         prior = _ast.parse(convo.controller).body if getattr(convo,'controller',None) else []
+        if entry != 'control':
+            code = f'def control(s): return {entry}(s)'
+            body.extend(_ast.parse(code).body)
         controls = [n for n in body if isinstance(n,_ast.FunctionDef) and n.name=='control']
         edits = {k for k,v in convo.helpers.items() if k != 'control' and v != convo.installed_helpers.get(k)}
         prior = [n for n in prior if getattr(n,'name',None) not in edits]
