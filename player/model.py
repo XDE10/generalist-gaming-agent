@@ -981,13 +981,26 @@ class FlashNextBackend:
 
     @staticmethod
     def _text_action(convo, out):
-        act = advice_fields(out).get('ACT','')
+        prefix,_,tail = out.rstrip().rpartition('\n')
+        bare = re.match(r'(play|repeat)\s*\(', tail)
+        fields = advice_fields(prefix if bare else out)
+        act = fields.get('ACT','')
+        if bare and not act and not fields.get('PLAN') and _stop_code(fields.get('CODE') or 'none'):
+            act = tail
         if convo.snapshot and re.match(r'(play|repeat)\s*\(', act):
             try:
                 call = _ast.parse(act, mode='eval').body
                 if not (isinstance(call,_ast.Call) and isinstance(call.func,_ast.Name)
-                        and call.func.id=='play' and len(call.args)==1 and not call.keywords):
+                        and len(call.args)==1 and not call.keywords):
                     raise ValueError
+                if call.func.id=='repeat':
+                    fn = call.args[0]
+                    if not isinstance(fn,_ast.Name) or fn.id not in convo.helpers:
+                        raise ValueError('repeat needs a retained function. Available: '+_signatures(convo.helpers))
+                    result = _compute(convo,'TOOL: python\n'+_ast.unparse(call))
+                    if isinstance(result,(_GridPlan,_PolicyEnd)):
+                        return result
+                    raise ValueError(str(result))
                 moves = _ast.literal_eval(call.args[0])
                 if not isinstance(moves,(tuple,list)) or not moves:
                     raise ValueError('Expected a nonempty move list.')

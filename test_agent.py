@@ -198,6 +198,26 @@ repeat(choose)""")
             g._step(obs,[])
             actor.assert_called_once()
 
+    def test_retained_solver_can_run_from_a_final_call(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        agent._compute(c,"""TOOL: python
+H,W=s.img.shape[:2]
+def size(): return W,H
+def choose(s): return ('click',*size())""")
+        self.assertIn('choose',c.helpers)
+        submit = agent.FlashNextBackend._text_action
+        for out in ('ACT: repeat(choose)','SCREEN: ready\nCODE: none\nrepeat(choose)'):
+            plan = submit(c,out)
+            self.assertIsInstance(plan,agent._GridPlan,plan)
+            self.assertEqual(plan.policy,'choose')
+            self.assertFalse(plan.steps)
+        for out in ('PLAN: use the next frame\nrepeat(choose)','CODE: keep\nrepeat(choose)',
+                    'ACT: click 50 70\nrepeat(choose)','LEARNED: try repeat(choose) later'):
+            self.assertEqual(submit(c,out),out)
+        self.assertEqual(submit(c,'ACT: repeat(missing)'),agent._NO_PLAN)
+        self.assertIn('retained function',c.tool_error)
+
     def test_screen_plan_without_board(self):
         game = agent.QwenAgent()
         c = game.convo

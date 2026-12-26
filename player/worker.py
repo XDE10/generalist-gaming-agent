@@ -496,8 +496,6 @@ try:
         emit(ns['result'])
     imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
     saved = {}
-    assigned = {t.id for stmt in tree.body if isinstance(stmt,ast.Assign)
-                for t in stmt.targets if isinstance(t,ast.Name)}
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
@@ -515,8 +513,7 @@ try:
             continue
         used = globals_used(compile(ast.unparse(fn),'fn','exec'))
         prior = defaults_of(restored.get(fn.name))
-        captures = (assigned & ns.keys()) | (prior.keys() - ns.keys())
-        for key in sorted((used & captures) - reserved - safe.keys()):
+        for key in sorted((used & (ns.keys() | prior.keys())) - reserved - safe.keys()):
             value = literal(ns[key] if key in ns else prior[key])
             if value is not None and not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
