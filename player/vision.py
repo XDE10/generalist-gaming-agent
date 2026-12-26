@@ -2,6 +2,11 @@ import math as _math
 
 import numpy as _np
 
+if __package__:
+    from .sandbox import ScreenPoint
+else:
+    from sandbox import ScreenPoint
+
 CTL_CELL = 4
 CTL_TOL = 30
 CTL_SHIFT_MIN = 0.12
@@ -266,8 +271,8 @@ def _velocity(tracker, blob):
 def lead(state, blob, seconds=0.2):
     point = state._xy(blob)
     dt = min(0.45, max(0.0, float(seconds)))
-    return tuple(int(_clamp(round(q + _clamp(dt * v, -100, 100)), 0, 999))
-                 for q, v in zip(point, _velocity(state._tracker,blob)))
+    return ScreenPoint(int(_clamp(round(q + _clamp(dt * v, -100, 100)), 0, 999))
+                       for q, v in zip(point, _velocity(state._tracker,blob)))
 
 
 class CtlState:

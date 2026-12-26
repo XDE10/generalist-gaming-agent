@@ -1,3 +1,7 @@
+class ScreenPoint(tuple):
+    pass
+
+
 def _public(name):
     return (type(name) is str and not name.startswith(('_','gi_','cr_','ag_','tb_','f_'))
             and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','save','show','getim','im','data','base'))

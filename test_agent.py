@@ -1563,6 +1563,14 @@ class HistoryTests(unittest.TestCase):
 class BoardTests(unittest.TestCase):
     grid = ((0., .5, 1.), (0., .5, 1.))
 
+    def test_lead_is_already_a_screen_point(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'board',(snapshot(),None,None,self.grid)
+        c.repeat_allowed = True
+        out = agent._compute(c,'TOOL: python\nplay([s.lead((1,1)),s.lead((622,155)),cell(1,1)])')
+        self.assertIsInstance(out,agent._GridPlan,out)
+        self.assertEqual([op['xy'] for op,_ in out.steps],[(1,1),(622,155),(749,749)])
+
     def test_play_uses_the_observation_for_both_reply_paths(self):
         backend = agent.FlashNextBackend('', 'test')
         for grid in (self.grid, None):

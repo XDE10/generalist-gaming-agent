@@ -23,8 +23,6 @@ def rgb(x,y):
         raise ValueError('coordinates must be 0..999')
     i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
     return tuple(pixels[i:i+3])
-class ScreenPoint(tuple):
-    pass
 def cell(c,r):
     xs,ys = payload['grid']
     if not (0 <= c < len(xs)-1 and 0 <= r < len(ys)-1):
@@ -145,7 +143,7 @@ def emit(*args,sep=' ',end='\n'):
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
 from os.path import dirname
 sys.path.insert(0, dirname(__file__))
-from sandbox import _get_public, _public, _public_dir, _set_public, numeric_modules
+from sandbox import ScreenPoint, _get_public, _public, _public_dir, _set_public, numeric_modules
 
 api = numeric_modules()
 
