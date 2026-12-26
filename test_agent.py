@@ -293,6 +293,22 @@ repeat(choose)""")
         run('print(1/0)\ndef f(): return 3')
         self.assertEqual(run('print(f())').splitlines()[0], '2')
 
+    def test_retained_defaults_keep_binding_time_and_function_scope(self):
+        c = agent.CoachConvo()
+        c.guide, c.snapshot = 'manual', (snapshot(),None,None,None)
+        def run(code):
+            return agent._compute(c, 'TOOL: python\n'+code).splitlines()[0]
+        self.assertEqual(run("""X=10
+def f(X=X, /, *, y=X+1): return X,y
+X=99
+def other(X=X): return X
+print(f(),other())"""), '(10, 11) 99')
+        self.assertEqual(run('print(f(),other())'), '(10, 11) 99')
+        self.assertEqual(run('def f(): return X\nprint(other())'), '99')
+        self.assertEqual(run('print(f())'), '10')
+        run('def unrelated(): return X')
+        self.assertNotIn('unrelated',c.helpers)
+
     def test_restart_is_not_an_opening_instruction(self):
         opening = agent.Opening()
         for text, expected in [('Press any key to begin. R to play again.', ['Space']),

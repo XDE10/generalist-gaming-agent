@@ -398,18 +398,42 @@ def _safe_decorator(dec):
         return True
     return False
 
-def standalone(fn,literals):
+def literal(value):
+    if type(value) not in (int,float,bool,str,list,tuple,dict,set,type(None)):
+        return None
+    try:
+        text = repr(value)
+        if len(text)<=2048 and ast.literal_eval(text)==value:
+            return ast.parse(text,mode='eval').body
+    except (SyntaxError,ValueError,TypeError,RecursionError):
+        pass
+
+def defaults_of(fn):
+    fn = getattr(fn,'__wrapped__',fn)
+    values = getattr(fn,'__defaults__',None) or ()
+    defaults = dict(getattr(fn,'__kwdefaults__',None) or {})
+    if values:
+        code = fn.__code__
+        defaults.update(zip(code.co_varnames[code.co_argcount-len(values):code.co_argcount],values))
+    return defaults
+
+def standalone(fn,actual):
     if any(not _safe_decorator(d) for d in fn.decorator_list) or any(isinstance(n,ast.Global) for n in ast.walk(fn)):
         return False
     fn.returns = None
     for arg in ast.walk(fn.args):
         if isinstance(arg,ast.arg):
             arg.annotation = None
-    for defaults in (fn.args.defaults,fn.args.kw_defaults):
+    args = fn.args
+    for params,defaults in ((args.posonlyargs+args.args,args.defaults),(args.kwonlyargs,args.kw_defaults)):
         for i,arg in enumerate(defaults):
             if arg is None: continue
-            if isinstance(arg,ast.Name) and arg.id in literals:
-                defaults[i] = literals[arg.id]
+            key = params[i-len(defaults)].arg
+            if key in actual and not callable(actual[key]):
+                node = literal(actual[key])
+                if node is not None:
+                    defaults[i] = node
+                    continue
             if isinstance(arg,ast.Name) and (arg.id in old or arg.id in saved) and callable(ns.get(arg.id)):
                 continue
             if (isinstance(arg,ast.Attribute) and isinstance(arg.value,ast.Name)
@@ -460,42 +484,8 @@ try:
         emit(ns['result'])
     imports = [n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom))]
     saved = {}
-    literals = {}
-    for prev_src in old.values():
-        try:
-            for node in ast.parse(prev_src).body:
-                if isinstance(node, ast.FunctionDef):
-                    pos_pairs = list(zip(node.args.args[-len(node.args.defaults):], node.args.defaults)) if node.args.defaults else []
-                    for a, d in pos_pairs + list(zip(node.args.kwonlyargs, node.args.kw_defaults)):
-                        if d is not None and a.arg not in reserved and a.arg not in safe:
-                            try:
-                                ast.literal_eval(d)
-                                literals[a.arg] = d
-                            except (ValueError, TypeError):
-                                pass
-        except SyntaxError:
-            pass
-    for stmt in tree.body:
-        if isinstance(stmt,ast.Assign) and len(stmt.targets)==1 and isinstance(stmt.targets[0],ast.Name):
-            key = stmt.targets[0].id
-            if key in reserved or key in safe or key not in ns:
-                continue
-            try:
-                value = ast.literal_eval(stmt.value)
-                if len(repr(value))<=2048 and repr(value)==repr(ns[key]):
-                    literals[key] = stmt.value
-                    continue
-            except (ValueError,TypeError):
-                pass
-            val = ns[key]
-            if not (type(val) in (int,float,bool,str) or (type(val) in (list,tuple,dict) and len(val)<=256)):
-                continue
-            try:
-                txt_val = repr(val)
-                if len(txt_val)<=2048 and ast.literal_eval(txt_val)==val:
-                    literals[key] = ast.parse(txt_val,mode='eval').body
-            except (SyntaxError,ValueError,TypeError,RecursionError):
-                pass
+    assigned = {t.id for stmt in tree.body if isinstance(stmt,ast.Assign)
+                for t in stmt.targets if isinstance(t,ast.Name)}
     for fn in tree.body:
         if not isinstance(fn,ast.FunctionDef) or not callable(ns.get(fn.name)):
             continue
@@ -506,16 +496,17 @@ try:
         if fn.name in safe or fn.name in reserved or len(fn.name)>48:
             emit('Not retained: reserved or long name',fn.name)
             continue
-        if not standalone(fn,literals):
+        if not standalone(fn,defaults_of(raw_fn)):
             emit('Ran this turn only:',fn.name)
             continue
-        fn.args.defaults = [literals[d.id] if isinstance(d,ast.Name) and d.id in literals else d for d in fn.args.defaults]
-        fn.args.kw_defaults = [literals[d.id] if isinstance(d,ast.Name) and d.id in literals else d for d in fn.args.kw_defaults]
         used = globals_used(compile(ast.unparse(fn),'fn','exec'))
-        for key in sorted(used & literals.keys()):
-            if not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
+        prior = defaults_of(restored.get(fn.name))
+        captures = (assigned & ns.keys()) | (prior.keys() - ns.keys())
+        for key in sorted((used & captures) - reserved - safe.keys()):
+            value = literal(ns[key] if key in ns else prior[key])
+            if value is not None and not any(arg.arg==key for arg in ast.walk(fn.args) if isinstance(arg,ast.arg)):
                 fn.args.kwonlyargs.append(ast.arg(arg=key))
-                fn.args.kw_defaults.append(literals[key])
+                fn.args.kw_defaults.append(value)
         used.update(n.id for arg in fn.args.defaults+fn.args.kw_defaults+fn.decorator_list if arg for n in ast.walk(arg) if isinstance(n,ast.Name))
         deps = [n for n in imports if any((a.asname or a.name) in used for a in n.names)]
         source = ast.unparse(ast.Module(body=deps+[fn],type_ignores=[]))
