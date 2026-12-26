@@ -292,6 +292,7 @@ repeat(choose)""")
         self.assertEqual(agent.advice_fields('PLAN: none\nI will inspect first.')['PLAN'],'none')
         self.assertEqual(agent.advice_fields('CODE: none\nStopping now.\nACT: tap d')['ACT'],'tap d')
         self.assertEqual(agent.advice_fields('CODE: keep.')['CODE'],'keep')
+        self.assertEqual(agent.advice_fields('PLAN: steer\nEXTRA: unknown\nACT: tap w')['PLAN'],'steer')
         for label in ('', 'MODE: live', 'mode: turns', '**MODE:** live', 'EXTRA: unknown', 'MODE: live (fast)'):
             for action in ('ACT: tap w', 'PLAN: steer'):
                 reply = f'CODE: none\n{label}\n{action}'
@@ -464,11 +465,11 @@ repeat(choose)""")
         game.convo.guide = 'live'
         game.last_elapsed = 1.
         game._install_controller("def control(s): return 'tap a'")
-        game._read_advice('MODE: live\nACT: tap x\nCODE: keep',1.)
+        game._read_advice('ACT: tap x\nCODE: keep',1.)
         self.assertTrue(game.ctl.on)
         self.assertFalse(game.turn_ops)
         result = Future()
-        result.set_result('MODE: live\nACT: tap x\nCODE: none')
+        result.set_result('ACT: tap x\nCODE: none')
         game.pending_plan = result,game.game_epoch, None, False
         game.plan_t = 1.
         game.coach_reply_can_act = False
@@ -539,7 +540,7 @@ repeat(choose)""")
                 self.assertEqual(g._step(obs,[])[0].tool,'skip')
             actor.assert_not_called()
             start.assert_called_once()
-            g.pending_plan[0].set_result('MODE: live\nCODE: none\nPLAN: move left')
+            g.pending_plan[0].set_result('CODE: none\nPLAN: move left')
             obs.frame,obs.elapsed_s = 444,22.2
             g._step(obs,[])
             actor.assert_called_once()
@@ -1189,7 +1190,7 @@ show(image=s.img)""")
         game._install_controller("def control(s): return 'tap a'")
         backend = agent.FlashNextBackend('', 'test')
         plan = 'Compare the effect of each key'
-        text = 'MODE: live\nCODE: none\nPLAN: ' + plan
+        text = 'CODE: none\nPLAN: ' + plan
         reply = dict(message=dict(content=text), finish_reason='stop')
         with patch.object(backend, '_post_full', return_value=(reply, {})) as post:
             out = backend._converse(game.convo, 'test', [], 'probe', 'SCREEN:', 1000)
@@ -1198,7 +1199,7 @@ show(image=s.img)""")
         game._read_advice(out, 12.)
         self.assertIsNone(game.ctl)
         self.assertEqual(game.play.plan, plan)
-        game._read_advice("MODE: live\nCODE: keep\n```python\ndef control(s): return 'tap b'\n```", 13.)
+        game._read_advice("CODE: keep\n```python\ndef control(s): return 'tap b'\n```", 13.)
         self.assertIn('tap b', game.ctl.src)
 
     def test_actor_receives_plan_steps_and_their_expected_outcome(self):
@@ -1211,7 +1212,7 @@ show(image=s.img)""")
         plan = ' '.join([header.strip(), *steps])
         body = 'PLAN: ' + header + '\n\n' + '\n'.join(steps)
         for text in [body, 'CODE: none\n' + body, 'PLAN: ' + plan]:
-            game._read_advice('MODE: live\n' + text + '\nACT: none', 21.)
+            game._read_advice('' + text + '\nACT: none', 21.)
             self.assertEqual(game.play.plan, plan)
             self.assertEqual(game.notes, 'PLAN: ' + plan)
             self.assertIn(game.notes, game._act_prompt({}, 21., None, None))
@@ -1269,7 +1270,7 @@ show(image=s.img)""")
             replies = iter([
                 dict(content='', tool_calls=[dict(type='function', function=dict(
                     name='python', arguments='{"code":"print(s.img.shape)"}'))]),
-                dict(content='SCREEN: ok\nMODE: live\nCODE: none')])
+                dict(content='SCREEN: ok\nCODE: none')])
 
             def post(request, timeout):
                 sent.append(request['max_tokens'])
@@ -1300,7 +1301,7 @@ show(image=s.img)""")
     def test_complete_decisions_without_screen_do_not_force_a_rewrite(self):
         for guide, reply in [('live','CODE: rollback v1'),('live','CODE: keep'),
                              ('live','PLAN: Check the timer'),('manual','ACT: tap a'),
-                             ('board','MODE: turns\nACT: click 10 20')]:
+                             ('board','ACT: click 10 20')]:
             backend = agent.FlashNextBackend('', 'test')
             c = agent.QwenAgent().convo
             c.guide = guide
@@ -1449,7 +1450,7 @@ show(image=s.img)""")
 
     def test_controller_result_precedes_inflight_review(self):
         for reply in (agent._Install("def control(s): return 'tap b'"),
-                      'MODE: live\nPLAN: stale\nACT: tap w\nCODE: none'):
+                      'PLAN: stale\nACT: tap w\nCODE: none'):
             game = agent.QwenAgent()
             game.last_elapsed = 43.6
             game._install_controller("def control(s): return 'DONE measured'")
@@ -1536,12 +1537,12 @@ show(image=s.img)""")
         self.assertEqual(game.ctl.stopped,'frozen screen')
         c = game.ctl
         c.mem['trial'] = 7
-        game._read_advice('MODE: live\nCODE: keep',9.)
+        game._read_advice('CODE: keep',9.)
         self.assertIs(c,game.ctl)
         self.assertTrue(c.on)
         self.assertEqual((c.still,c.stopped,c.mem['trial']),(0,'',7))
         self.assertIn('CODE: keep continues',c.status(9.))
-        game._read_advice('MODE: live\nCODE: none',10.)
+        game._read_advice('CODE: none',10.)
         self.assertIsNone(game.ctl)
 
     def test_probe_report_returns_to_current_coach(self):
@@ -1611,7 +1612,7 @@ show(image=s.img)""")
         for hint in ('CONTROLLER: v3','rollback vN','v1 1.0-2.0s','first accepted: click'):
             self.assertIn(hint,brief)
         game.ctl.report = 'test not finished'
-        game._read_advice('MODE: live\nCODE: rollback v1',3.)
+        game._read_advice('CODE: rollback v1',3.)
         self.assertIn('test not finished',game._ctl_brief(3.))
         self.assertEqual((game.ctl.version,game.ctl.mem,game.ctl.t0),(1,{},3.))
         self.assertIn('tap a',game.ctl.src)
@@ -1619,7 +1620,7 @@ show(image=s.img)""")
         game._ctl_advice('CODE: rollback v77')
         self.assertIn('Unavailable',game.unsent)
         current = game.ctl
-        game._read_advice('MODE: live\nCODE: rollback vN',4.)
+        game._read_advice('CODE: rollback vN',4.)
         self.assertIs(game.ctl,current)
         self.assertIn('Unparsed CODE',game.unsent)
         game._ctl_advice('CODE: rollback')
@@ -1627,7 +1628,7 @@ show(image=s.img)""")
         game._ctl_advice('CODE: none')
         game._ctl_advice('CODE: rollback v3')
         self.assertEqual(game.ctl.version, 3)
-        game._read_advice('MODE: live\nCODE: rollback to v2',5.)
+        game._read_advice('CODE: rollback to v2',5.)
         self.assertEqual(game.ctl.version,2)
         game.reset_game()
         self.assertFalse(game.programs)
@@ -2107,7 +2108,7 @@ print('verified')""")
             if len(requests) == 1:
                 tool = dict(name='python', arguments=json.dumps(dict(code='inspect(-10,1,1,1200); show(s.img)')))
                 return dict(message=dict(content='', tool_calls=[dict(type='function',function=tool)]), finish_reason='tool_calls'), {}
-            return dict(message=dict(content='SCREEN: seen\nMODE: turns\nACT: tap a'), finish_reason='stop'), {}
+            return dict(message=dict(content='SCREEN: seen\nACT: tap a'), finish_reason='stop'), {}
         backend._post_full = post
         backend._converse(c,'test',[],'probe','SCREEN:',1000)
         msgs = requests[-1]['messages']
@@ -2124,14 +2125,14 @@ print('verified')""")
         body = dict(tool_choice='none',tools=[{}],messages=msgs,chat_template_kwargs=dict(enable_thinking=False))
         with patch('urllib.request.urlopen') as post:
             post.return_value.__enter__.return_value.read.return_value = json.dumps(
-                dict(choices=[dict(message=dict(content=' ready\nMODE: turns\nACT: tap a'))]))
+                dict(choices=[dict(message=dict(content=' ready\nACT: tap a'))]))
             reply,_ = backend._post_full(body,10)
             wire = json.loads(post.call_args.args[0].data)
         self.assertTrue(wire['continue_final_message'])
         self.assertNotIn('tool_choice', wire)
         self.assertEqual(wire['messages'][:-1],msgs)
         self.assertEqual(wire['messages'][-1]['content'],'<think>\n</think>\n\nSCREEN:')
-        self.assertEqual(reply['message']['content'],'SCREEN: ready\nMODE: turns\nACT: tap a')
+        self.assertEqual(reply['message']['content'],'SCREEN: ready\nACT: tap a')
         self.assertFalse(body['chat_template_kwargs']['enable_thinking'])
 
     def test_probe_repair_is_not_discarded(self):
@@ -2146,7 +2147,7 @@ print('verified')""")
         def post(request, timeout):
             requests.append(request)
             if request.get('tool_choice') == 'none':
-                return dict(message=dict(content='SCREEN: ready\nMODE: live\nPLAN: watch\nCODE: none'), finish_reason='stop'), {}
+                return dict(message=dict(content='SCREEN: ready\nPLAN: watch\nCODE: none'), finish_reason='stop'), {}
             tool = dict(name='python', arguments=json.dumps(dict(code=next(scripts))))
             msg = dict(content='', tool_calls=[dict(type='function', function=tool)])
             return dict(message=msg, finish_reason='tool_calls'), dict(prompt_tokens=500, completion_tokens=40)
@@ -2526,7 +2527,7 @@ repeat(choose)""")
         game.convo.guide = 'manual'
         game.plan_grid = self.grid
         for cmd in ('drag cell 0 1 1 0','tap a 3','tap a; tap b','move 50 70','hold a 400','type abc','clear','scroll 50 70 1'):
-            game._turn_advice(dict(MODE='turns',ACT=cmd))
+            game._turn_advice(dict(ACT=cmd))
             plan = agent._GridPlan([(cmd,None)], self.grid, [[1,2],[3,4]], '',sequence=True)
             self.assertTrue(game.turn_ops,cmd)
             self.assertEqual(game.turn_ops,[op for op,pred in plan.steps])
@@ -2702,7 +2703,7 @@ show((200, 200, 500, 500), 'zoom')
         waiting = agent.QwenAgent()
         waiting.plan_t = .8
         result = Future()
-        result.set_result('MODE: live.\nACT: w')
+        result.set_result('ACT: w')
         waiting.pending_plan = result,waiting.game_epoch, None, False
         waiting.coach_reply_can_act = True
         self.assertIs(waiting._consume_plan(1.,True),False)
@@ -2711,7 +2712,7 @@ show((200, 200, 500, 500), 'zoom')
         g.convo.guide = 'live'
         g.play.plan = 'dodge enemies'
         g.play.issued = 1.0
-        g._read_advice('MODE: **live**.\nACT: Space\nCODE: none', 2.0)
+        g._read_advice('ACT: Space\nCODE: none', 2.0)
         self.assertTrue(g.turn_hold)
         self.assertEqual(g.turn_ops[0]['op'], 'tap')
         self.assertEqual(g.turn_ops[0]['key'], 'Space')
@@ -2895,7 +2896,7 @@ repeat(choose)
         g = agent.QwenAgent()
         g.convo.guide = 'live'
         g.turn_reference = (jpg, None)
-        g._read_advice("SCREEN: playing\nSCORE_BOX: 650 10 960 95\nMODE: live\nPLAN: keep shooting", 10.0)
+        g._read_advice("SCREEN: playing\nSCORE_BOX: 650 10 960 95\nPLAN: keep shooting", 10.0)
         self.assertEqual(g.score_box, (650, 10, 960, 95))
         self.assertEqual(g.convo.score_box, (650, 10, 960, 95))
         g._finish_program(12.0)
@@ -2967,13 +2968,13 @@ repeat(choose)
             g._score_future.result(timeout=5)
         self.assertTrue(seen_pixels and seen_pixels[0][0] < 50)
         self.assertEqual(ctl.scores[-1], 420.0)
-        # 6. MODE: live text fallback ACT: play([...]) parses into _GridPlan instead of silent drop
+        # 6. Text fallback ACT: play([...]) parses into _GridPlan instead of silent drop
         c_live = agent.CoachConvo()
         c_live.guide = 'live'
         c_live.snapshot = (green_jpg, None, None, None)
         backend2 = agent.FlashNextBackend('http://test', 'test')
         backend2._post_full = lambda req, lim: (
-            dict(message=dict(content='SCREEN: golf\nMODE: live\nACT: play([("drag", 500, 600, 300, 400)])'), finish_reason='stop'),
+            dict(message=dict(content='SCREEN: golf\nACT: play([("drag", 500, 600, 300, 400)])'), finish_reason='stop'),
             dict(prompt_tokens=100, completion_tokens=30),
         )
         plan = backend2._converse(c_live, 'sys', [], 'obs', 'SCREEN:', 512)
@@ -2999,7 +3000,7 @@ repeat(choose)
                 return dict(message=dict(content='', tool_calls=[dict(id='c1', type='function',
                     function=dict(name='python', arguments=json.dumps(dict(code="show((0,0,500,500), 'hud')"))))]),
                     finish_reason='tool_calls'), dict(prompt_tokens=200, completion_tokens=30)
-            return dict(message=dict(content='SCREEN: ok\nMODE: live\nPLAN: dodge\nCODE: none'),
+            return dict(message=dict(content='SCREEN: ok\nPLAN: dodge\nCODE: none'),
                         finish_reason='stop'), dict(prompt_tokens=450, completion_tokens=25)
         backend._post_full = fake_post
         backend._converse(c, 'sys', [], 'obs1', 'SCREEN:', 512)
@@ -3031,7 +3032,7 @@ repeat(choose)
         g.fbox = (100, 100, 900, 900)
         g.turn_reference = (fbytes, g.fbox)
         g.frames.append((1.0, fbytes))
-        g._read_advice("SCREEN: game\nSCORE_BOX: 0 0 200 100\nMODE: live\nPLAN: play", 1.0)
+        g._read_advice("SCREEN: game\nSCORE_BOX: 0 0 200 100\nPLAN: play", 1.0)
         self.assertEqual(g.score_box_full, (100, 100, 260, 180))
         # Now fbox resets to None (full=True); _sample_score MUST still pass full-frame box (100,100,260,180) on full image!
         g.full, g.fbox = True, None
@@ -3055,7 +3056,7 @@ repeat(choose)
         backend = agent.FlashNextBackend('http://test', 'test')
         def fake_post(req, lim):
             caps.append(req['max_tokens'])
-            return dict(message=dict(content='SCREEN: ok\nMODE: live\nPLAN: dodge\nCODE: none'), finish_reason='stop'), dict(prompt_tokens=100, completion_tokens=20)
+            return dict(message=dict(content='SCREEN: ok\nPLAN: dodge\nCODE: none'), finish_reason='stop'), dict(prompt_tokens=100, completion_tokens=20)
         backend._post_full = fake_post
         c.guide = 'live'
         c.deadline = time.monotonic() + 200

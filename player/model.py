@@ -13,6 +13,7 @@ import urllib.request
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from .actions import _VERBS
 from .history import change_report
 from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block
 from . import vision
@@ -113,12 +114,13 @@ def advice_fields(out):
     for line in out.splitlines():
         if m := _FIELD.match(line):
             parts.append((m[1].upper(), line[m.end():].strip().removeprefix('**').strip()))
-        elif re.match(r'\s*\**mode\s*\**\s*:', line, re.I):
-            continue
         elif line.strip():
+            header = re.match(r'\s*\**([A-Z_]+|[a-z_]+)\s*\**\s*:', line)
+            if header and header[1].lower() not in _VERBS:
+                continue
             if parts and parts[-1][0] == 'PLAN' and not _stop_code(parts[-1][1]) and not re.match(r'^\s*(?:```|def control\()', line):
                 parts[-1] = ('PLAN', (parts[-1][1] + ' ' + line.strip()).strip())
-            elif not re.match(r'\s*\**[A-Za-z_]+\s*\**\s*:', line):
+            else:
                 parts.append((None, line))
     fields = {}
     for i, (key, value) in enumerate(parts):
