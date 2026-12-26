@@ -19,6 +19,21 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_controller_log_keeps_fields_precision_and_latest_sample(self):
+        import numpy as np
+        c = agent.Controller(lambda s:'', '', 0)
+        for value in (['go',500,881,500,900,833,833], (38.6,711,146,531,1,-3.,0.),
+                      [['obs',[[332,107,[221,4,0]]]]], {'a':.001392,'b':'None','c':None}):
+            c.mem['log'] = value
+            self.assertEqual(c._signal(),repr(value))
+        c.mem['log'] = [np.float32(.003),np.int64(7)]
+        self.assertEqual(c._signal(),'[0.003, 7]')
+        c.mem['log'] = {'history':[0]*1000+[9],'now':1}
+        note = c._signal()
+        self.assertLessEqual(len(note),320)
+        self.assertIn('…',note)
+        self.assertTrue(note.endswith("9], 'now': 1}"),note)
+
     def test_controller_macro_respects_the_last_scheduled_press(self):
         game = agent.QwenAgent()
         game.ctl = SimpleNamespace(on=True,owner=1)
@@ -1319,7 +1334,7 @@ show(image=s.img)""")
             game.ctl.mem['old'] = True
             self.receipt(game)
         self.assertEqual(list(game.programs.values())[0][:3], (1,1.,2.))
-        self.assertIn('old=True',game.ctl.status(3.))
+        self.assertIn("Program memory (self-reported): {'old': True}",game.ctl.status(3.))
         game.ctl.mem['log'] = 'test observation'
         self.assertEqual(game.ctl._signal(),'test observation')
         game.frames.append((3.,snapshot()))

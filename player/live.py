@@ -496,24 +496,39 @@ class Controller:
 
     def _signal(self):
         v = self.mem.get('log', self.mem or None)
-        def scalar(x, depth=0):
-            if x is None: return "None"
-            if depth<3 and type(x) in (list,tuple,dict):
-                if type(x) is dict:
-                    from itertools import islice
-                    return '{'+', '.join(scalar(k,3)+'='+scalar(y,depth+1) for k,y in islice(x.items(),8))+'}'
-                return '['+', '.join(scalar(y,depth+1) for y in x[-6:])+']'
+        def show(x, room, depth=0):
+            if x is None: return 'None'
+            if type(x) in (list,tuple,dict) and depth < 5:
+                left, right = {list:'[]', tuple:'()', dict:'{}'}[type(x)]
+                if type(x) is tuple and len(x)==1:
+                    right = ',)'
+                parts = []
+                room -= 1+len(right)
+                for item in reversed(x.items() if type(x) is dict else x):
+                    space = room - (3 if len(parts)+1 < len(x) else 0)
+                    if space < 1:
+                        parts.append('…')
+                        break
+                    if type(x) is dict:
+                        key = show(item[0],space,depth+1)+': '
+                        part = key+show(item[1],space-len(key),depth+1) if len(key)<space else '…'
+                    else:
+                        part = show(item,space,depth+1)
+                    parts.append(part if len(part)<=space else '…')
+                    room -= len(parts[-1])+2
+                return left+', '.join(reversed(parts))+right
             if isinstance(x, (bool, _np.bool_)):
                 return str(bool(x))
             if isinstance(x, (float, _np.floating)):
-                return str(round(float(x), 2))
-            if isinstance(x, str):
-                return x[:80]
+                return str(float(x)) if isinstance(x, float) else str(x)
+            if type(x) is str:
+                text = repr(x[:room]) if depth else x[:room+1]
+                return text if len(text)<=room else text[:room-1]+'…'
             if isinstance(x, (int, _np.integer)):
                 iv = int(x)
                 return str(iv) if iv.bit_length() < 256 else '…'
             return '…'
-        return scalar(v)[:320] if v is not None else ''
+        return show(v,320) if v is not None else ''
 
     def status(self, el):
         metrics = self.summary_metrics(el)
@@ -546,7 +561,7 @@ class Controller:
                          if last else 'nothing' if last is not None else 'not queried on last call')
                 out.append(f'  {name}: nonempty before your filters in {hits[q]}/{total[q]} calls; latest raw candidates: {shown}')
             cmds = _collections.Counter(c for c, _ in self.trace)
-            out.append(f'  Controller returns (last {len(self.trace)} calls, see Recent inputs for sends): '
+            out.append(f'  Most common returns (last {len(self.trace)} calls, see Recent inputs for sends): '
                        + ', '.join(f'{(c or "(keep)")[:60]} x{k}' for c, k in cmds.most_common(4)))
         if self.err:
             out.append(f'  last error: {self.err}')
