@@ -1361,6 +1361,29 @@ install(control)""")
         out = agent._compute(c,"TOOL: python\nprint(3)\ndef control(s): return board\ninstall(control)")
         self.assertIn('missing live binding: board',out)
 
+    def test_controller_score_box_is_committed_with_its_result(self):
+        g = agent.QwenAgent()
+        g.convo.guide,g.convo.snapshot = 'live',(snapshot(),None,None,None)
+        box = (80,15,120,999)
+        for name in ('set_score_box','s.set_score_box'):
+            source = f"""TOOL: python
+def control(s):
+    if s.n==0:
+        {name}((120,1001,80,15))
+        return 'click 510 490'
+    return ''
+install(control)"""
+            out = agent._compute(g.convo,source)
+            self.assertIsInstance(out,agent._Install,out)
+            self.assertIsNone(g.convo.score_box)
+            ctrl = agent.Controller(agent.ctl_compile(out)[0],out,0.)
+            view,observed = agent.ctl_view(Image.open(BytesIO(snapshot()))),[]
+            self.assertEqual(ctrl.call(view,None,0.,score=observed.append),('click 510 490',''))
+            ctrl.call(view,view,.2,score=observed.append)
+            self.assertEqual(observed,[box])
+        agent._compute(g.convo,'TOOL: python\ns.set_score_box(120,1001,80,15)')
+        self.assertEqual(g.convo.score_box,box)
+
     def test_program_capabilities_follow_the_function_not_the_guide(self):
         for guide in ('manual','live','board'):
             g = agent.QwenAgent()

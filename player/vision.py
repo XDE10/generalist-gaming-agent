@@ -3,9 +3,9 @@ import math as _math
 import numpy as _np
 
 if __package__:
-    from .sandbox import ScreenPoint
+    from .sandbox import ScreenPoint, _score_bounds
 else:
-    from sandbox import ScreenPoint
+    from sandbox import ScreenPoint, _score_bounds
 
 CTL_CELL = 4
 CTL_TOL = 30
@@ -279,6 +279,10 @@ def lead(state, blob, seconds=0.2):
 
 
 class CtlState:
+    def set_score_box(self,*args):
+        self._score_box = _score_bounds(args)
+        return self._score_box
+
     def request_handoff(self, reason):
         self._handoff = str(reason).strip() or 'review requested'
 

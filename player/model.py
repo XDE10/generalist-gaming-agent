@@ -282,7 +282,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 parts.extend(_ast.unparse(n) for n in prior+body if n in need)
                 parts.append(_ast.get_source_segment(code,control))
                 src = '\n'.join(parts)
-            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look','s'}
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look','set_score_box','s'}
             if prefix:
                 result = _compute(convo,'TOOL: python\n'+prefix,bindings=refs & constants)
                 if not isinstance(result,tuple):

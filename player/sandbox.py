@@ -7,6 +7,19 @@ def _public(name):
             and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','save','show','getim','im','data','base'))
 
 
+def _box_args(args):
+    if len(args)==1 and isinstance(args[0],(tuple,list)):
+        args = args[0]
+    if len(args)!=4:
+        raise TypeError('Expected (x0, y0, x1, y1) or 4 coordinates in 0..999')
+    return tuple(int(round(v)) for v in args)
+
+
+def _score_bounds(args):
+    x,y,u,v = (max(0,min(999,k)) for k in _box_args(args))
+    return min(x,u),min(y,v),max(x,u),max(y,v)
+
+
 def _get_public(obj, name, *default):
     if not _public(name):
         raise AttributeError('private or indirect attribute')

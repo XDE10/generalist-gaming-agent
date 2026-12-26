@@ -185,6 +185,7 @@ def ctl_compile(src):
     g = dict(_MATH_NAMES, np=modules['numpy'], math=modules['math'], random=modules['random'],
              Point=_make_point, Blob=Blob, __name__='controller', __builtins__=dict(_SAFE_BUILTINS, __import__=load))
     g['Image'] = modules['PIL'].Image
+    g['set_score_box'] = lambda *args: g['s'].set_score_box(*args)
     if 'cv2' in modules: g['cv2'] = modules['cv2']
     try:
         _limited(exec, (compile(tree, _CTL_FILE, 'exec'), g), 5000)
@@ -321,7 +322,7 @@ class Controller:
             if read:
                 env.pop('look',None)
 
-    def call(self, cur, prev, el, tracker=None, held=None, busy=False, read=None, pool=None):
+    def call(self, cur, prev, el, tracker=None, held=None, busy=False, read=None, pool=None, score=None):
         if self.pending:
             s, pending = self.pending
             if not pending.done() or (busy and not s.busy):
@@ -387,6 +388,8 @@ class Controller:
         issues=[]
         self.ops = parse_program(line,issues,tap_keys=True) if line and not line.upper().startswith('DONE') else []
         if not issues or self.ops:
+            if score and hasattr(s,'_score_box'):
+                score(s._score_box)
             if isinstance(getattr(s, 'mem', None), dict):
                 self.mem = s.mem
             self.errors = 0

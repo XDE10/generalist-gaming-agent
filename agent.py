@@ -1722,7 +1722,8 @@ class QwenAgent:
                         *args,question = args
                     box = args[0] if len(args)==1 else args
                     return MANAGER.look(view,box,question,cache,lock)
-            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, tracker, held, busy, read, _READ_POOL)
+            text, fail = c.call(self.ctl_cur, self.ctl_prev, el, tracker, held, busy, read, _READ_POOL,
+                                lambda box: self._set_score_box(box, self.fbox, frame.size))
             self.mode = 'ctl'
             if fail:
                 if c.errors < CTL_MAX_ERR:

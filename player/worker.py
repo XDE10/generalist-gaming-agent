@@ -43,19 +43,11 @@ _look_cache = dict(payload.get('look_cache') or {})
 _look_updates = {}
 _look_calls = 0
 _score_box = None
-def _parse_box(args):
-    if len(args) == 1 and isinstance(args[0], (tuple, list)) and len(args[0]) == 4:
-        return tuple(int(round(v)) for v in args[0])
-    if len(args) == 4:
-        return tuple(int(round(v)) for v in args)
-    raise TypeError('Expected (x0, y0, x1, y1) or 4 coordinates in 0..999')
 def set_score_box(*args):
     global _score_box
-    x0, y0, x1, y1 = _parse_box(args)
-    _score_box = [max(0, min(999, min(x0, x1))), max(0, min(999, min(y0, y1))),
-                  max(0, min(999, max(x0, x1))), max(0, min(999, max(y0, y1)))]
-    emit('score_box set:', tuple(_score_box))
-    return tuple(_score_box)
+    _score_box = _score_bounds(args)
+    emit('score_box set:', _score_box)
+    return _score_box
 def _encode_png(rgb_bytes, cw, ch):
     import struct, zlib
     def chunk(tag, data):
@@ -70,7 +62,7 @@ def look(*args, question='Read the exact visible text, numbers, or card rank/sui
     elif len(args) == 5 and isinstance(args[4], str):
         box, question = args[:4], args[4]
     else:
-        box = _parse_box(args)
+        box = _box_args(args)
     x0, y0, x1, y1 = box
     def span(a, b, n):
         lo, hi = sorted(round(max(0, min(999, x)) * (n - 1) / 999) for x in (a, b))
@@ -143,7 +135,7 @@ def emit(*args,sep=' ',end='\n'):
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
 from os.path import dirname
 sys.path.insert(0, dirname(__file__))
-from sandbox import ScreenPoint, _get_public, _public, _public_dir, _set_public, numeric_modules
+from sandbox import ScreenPoint, _box_args, _score_bounds, _get_public, _public, _public_dir, _set_public, numeric_modules
 
 api = numeric_modules()
 
