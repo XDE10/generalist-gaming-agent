@@ -13,6 +13,7 @@ import urllib.request
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from .sandbox import memory_value, memory_text
 from .actions import _VERBS
 from .history import change_report
 from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block
@@ -278,7 +279,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
                 parts.extend(_ast.unparse(n) for n in prior+body if n in need)
                 parts.append(_ast.get_source_segment(code,control))
                 src = '\n'.join(parts)
-            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','control','np','Image','cv2','look','set_score_box','s'}
+            missing = refs - assigned(table) - set(_SAFE_BUILTINS) - set(_MATH_NAMES) - {'math','random','Point','Blob','ScreenPoint','control','np','Image','cv2','look','set_score_box','s'}
             if prefix:
                 from copy import copy
                 staged = copy(convo)
@@ -464,7 +465,7 @@ def _compute(convo, out, settled=None, memory=None, current=None, *, bindings=No
             return f'Not submitted: {exc}'
     answer += '\nRetained: ' + _signatures(convo.helpers)
     if bindings is not None:
-        return answer, {k:repr(_ast.literal_eval(v)) for k,v in meta.get('bindings',{}).items() if k in bindings}
+        return answer, {k:memory_text(memory_value(v)) for k,v in meta.get('bindings',{}).items() if k in bindings}
     return answer
 
 
@@ -1031,7 +1032,7 @@ class FlashNextBackend:
             img = Image.new('RGB', (w, h), (40, 44, 52))
             self.generate('Reply with one word.', [img], 'Say ok.', '', 4, 'line')
 PY_ANALYSIS = '''Shared Python & controller vision API (preloaded: np, math, random, cv2, Image, s):
-- Actions, boxes=(x0,y0,x1,y1), s.rgb(x,y) and blob geometry (x,y,w,h,x0,y0,x1,y1) use 0..999. Act directly on b.x,b.y. Compare sizes with b.area (fraction of the full view, even for a region). b.fill is density inside the bounding box. b.n counts matched image pixels, not w*h. Also available: rgb,vx,vy,static.
+- Actions, boxes=(x0,y0,x1,y1), s.rgb(x,y) and blob geometry (x,y,w,h,x0,y0,x1,y1) use 0..999. Use a Blob, s.lead result or s.rc_to_xy(row,col,image=roi) directly as a screen point. Compare sizes with b.area (fraction of the full view, even for a region). b.fill is density inside the bounding box. b.n counts matched image pixels, not w*h. Also available: rgb,vx,vy,static.
 - Planes & regions: s.img is reduced RGB int16 [row,col,3]; s.prev is the prior s.img (None across scene cuts); s.raw is original full-res uint8 RGB. For small targets use roi=s.region(box,image=s.raw), then s.blobs(mask,image=roi) on a mask made from roi. The result is already in screen coordinates. Use s.find(rgb,tol=30,box=box) for peak-preserving colour blobs, s.moving(tol=30,box=box) for frame motion, s.box_mask(box) for regions. Keep array indices inside image analysis.
 - s.prev_raw is the full-resolution RGB for s.prev when available, else None. s.static is a boolean mask aligned with s.img (unchanged for 5s). Use mask & ~s.static only for moving targets; stationary targets can matter.
 - Time & budget: s.elapsed is game seconds at this frame; s.dt is seconds since s.prev (0 if none); in control(s), s.t is seconds since install, s.held lists held keys/buttons, and s.busy is True while a timed program is still running. In probes, s.budget() gives remaining fraction (1->0) and diff_regions() summarizes prior->NOW changes.
@@ -1043,7 +1044,7 @@ mask = (contrast > contrast.mean() + contrast.std()) & ~s.box_mask((0, 0, 999, 9
 parts = s.blobs(mask)
 print([(b, b.vx, b.vy) for b in parts[:5]], s.dt)
 show(mask, 'targets')
-If b is your chosen blob, s.rgb(*b) samples its center. Return ("click", *b) or ("drag", *b, *dest) from control, or use play([("click", *b)]) for a fixed target. No scaling or crop offsets.'''
+If b is your chosen blob, s.rgb(*b) samples its center. Return b or ("drag", b, dest) from control, or use play([b]) for a fixed target. No scaling or crop offsets.'''
 TURN_MEMORY = ('Call play(...) and repeat(...) directly in Python, not as methods of s. '
                'mem is a game-long literal dict (32 KiB). Refresh stale keys after level changes. '
                'Reuse plain def helpers (or @lru_cache) with source(name); pass changing data explicitly.')
@@ -1120,7 +1121,7 @@ PLAN: delegate ongoing play to the fast player. Specify a visible cue, exact inp
 CODE: keep, none or rollback vN to continue, stop or restore a controller."""
 TURN_GUIDE = """Verify one outcome before chaining uncertain moves. Use screen coordinates or keys if there is no readable grid."""
 TURN_TOOLS = '''Optional visual grid. For a single known move, ACT: cell c r clicks a zero-based cell. drag cell c1 r1 c2 r2 drags between cells. click X Y uses screen coordinates. Separate cells with semicolons.
-grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat() bare pairs and quadruples on a board always mean cells. For screen points use ("click",b.x,b.y), ("drag",x1,y1,x2,y2) or command strings. history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
+grid=(cols,rows), cell(c,r) gives center xy. board[row][col] is a visual ID, not a value. Check NOW and objects[id] (cells, rgb, shape, relative rotation). IDs can be ambiguous. In play()/repeat() bare pairs and quadruples on a board always mean cells. Pass cell(c,r), screen points and blobs directly, e.g. play([b, ("drag",p,q)]). history[i]=(command,before,after), moves[i]=action or None, changes(i) gives (col,row,old,new).
 {guide}
 play(path,step) checks each prediction before continuing. For private states use play(path,step,start=state,render=to_board) where to_board returns visual IDs. play(actions) alone runs a fixed path without predicting the outcome. Use repeat when the next move depends on fresh evidence.
 When the next choice depends on the result, define choose(b) and submit repeat(choose). Each call gets the latest 2D visual ID board. You can reuse your perception code with fresh s.rgb(x,y), cell, objects and changes(). Return one action, ranked key names, or None to stop. Keep observations in mem. Return None or "DONE reason" to share final mem with Coach. Compare the intended effect with what changed, including counters. Replan as you go. Coach reviews the result after repeat returns.

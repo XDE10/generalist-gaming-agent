@@ -19,6 +19,45 @@ def snapshot():
 
 
 class RecorderTests(unittest.TestCase):
+    def test_visual_points_and_blob_memory(self):
+        c = agent.CoachConvo()
+        c.guide,c.repeat_allowed = 'board',True
+        c.snapshot = snapshot(),None,None,((0.,.5,1.),)*2
+        out = agent._compute(c,"""TOOL: python
+p=s.rc_to_xy(0,0)
+q=s.rc_to_xy(*s.xy_to_rc(999,999))
+b=s.find((0,0,0))[0]
+mem['items']=[p,q,b,np.int64(7)]
+def stored(): return p,q,b
+play([p,q,b,("drag",p,q),(0,0)])""")
+        self.assertIsInstance(out,agent._GridPlan,out)
+        ops = [op for op,_ in out.steps]
+        self.assertEqual([op['xy'] for op in ops[:2]],[(0,0),(999,999)])
+        self.assertEqual(ops[3]['xy2'],(999,999))
+        self.assertEqual(ops[-1]['xy'],(250,250))
+        out = agent._compute(c,"""TOOL: python
+p,q,b,n=mem['items']
+assert n==7 and b.n>0
+play([p,q,b,("drag",p,q),*stored()])""")
+        self.assertIsInstance(out,agent._GridPlan,out)
+        self.assertEqual([op for op,_ in out.steps],ops[:4]+ops[:3])
+        out = agent._compute(c,"""TOOL: python
+def choose(s):
+    if 'last' in s.mem: return ('drag',*s.mem['last'])
+    s.mem['last'] = (s.rc_to_xy(0,0), s.find((0,0,0))[0])
+    return s.mem['last'][0]
+repeat(choose)""")
+        self.assertIsInstance(out,agent._GridPlan,out)
+        self.assertEqual(out.steps[0][0]['xy'],(0,0))
+        out = agent._compute(c,'TOOL: python\nrepeat(choose)',[],out.memory)
+        self.assertIsInstance(out,agent._GridPlan,out)
+        self.assertEqual(out.steps[0][0]['xy2'],ops[2]['xy'])
+        out = agent._compute(c,"TOOL: python\ndef control(s): return stored()[1]\ninstall(control)")
+        self.assertIsInstance(out,agent._Install,out)
+        g = agent.QwenAgent()
+        g._install_controller(out)
+        self.assertEqual(g.ctl.call(agent.ctl_view(Image.new('RGB',(128,80))),None,.2)[0],'click 999 999')
+
     def test_accumulation_and_complete_screen_paths(self):
         c = agent.CoachConvo()
         c.snapshot = snapshot(),None,None,None

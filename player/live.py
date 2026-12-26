@@ -10,7 +10,7 @@ import sys as _sys
 import time as _time
 from PIL import Image
 from .actions import _action_text, parse_program
-from .sandbox import _get_public, _public, _public_dir, _set_public, numeric_modules
+from .sandbox import ScreenPoint, memory_text, _get_public, _public, _public_dir, _set_public, numeric_modules
 from .tracking import _cv
 from .vision import Blob, CTL_TOL, CtlState, _clamp, vision_modules
 
@@ -183,7 +183,7 @@ def ctl_compile(src):
             return modules[name]
         return _array_import(name, *args, **kwargs)
     g = dict(_MATH_NAMES, np=modules['numpy'], math=modules['math'], random=modules['random'],
-             Point=_make_point, Blob=Blob, __name__='controller', __builtins__=dict(_SAFE_BUILTINS, __import__=load))
+             Point=_make_point, Blob=Blob, ScreenPoint=ScreenPoint, __name__='controller', __builtins__=dict(_SAFE_BUILTINS, __import__=load))
     g['Image'] = modules['PIL'].Image
     g['set_score_box'] = lambda *args: g['s'].set_score_box(*args)
     if 'cv2' in modules: g['cv2'] = modules['cv2']
@@ -503,6 +503,11 @@ class Controller:
                 raise ValueError
             if isinstance(x, _np.generic):
                 x = x.item()
+            if type(x) in (ScreenPoint, Blob):
+                try: room -= len(memory_text(x))
+                except RecursionError: raise ValueError
+                if room < 0: raise ValueError
+                return x
             if type(x) in (tuple, list):
                 items = []
                 for v in reversed(x):
@@ -535,7 +540,7 @@ class Controller:
                 values[k] = take(value)
             except ValueError:
                 partial = True
-        return repr(values), partial
+        return memory_text(values), partial
 
     def _signal(self):
         v = self.mem.get('log', self.mem or None)

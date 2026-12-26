@@ -4,6 +4,7 @@ import json
 import numpy as np
 import re
 from gga.protocol import Action, normalize_key
+from .sandbox import screen_action
 from .vision import _clamp, _pixel_index
 
 try:
@@ -88,6 +89,7 @@ def _pick_line(text):
 
 
 def _action_text(obj, depth=0):
+    obj = screen_action(obj)
     if depth > 5:
         raise ValueError('nested action list')
     if isinstance(obj, str):

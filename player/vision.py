@@ -3,9 +3,9 @@ import math as _math
 import numpy as _np
 
 if __package__:
-    from .sandbox import ScreenPoint, _score_bounds
+    from .sandbox import Blob, ScreenPoint, _score_bounds
 else:
-    from sandbox import ScreenPoint, _score_bounds
+    from sandbox import Blob, ScreenPoint, _score_bounds
 
 CTL_CELL = 4
 CTL_TOL = 30
@@ -22,39 +22,6 @@ def _pixel_index(q, size):
 
 def _screen_coord(i, size):
     return round(float(i) * 999 / max(1, size - 1))
-
-
-class Blob:
-    __slots__ = ('x', 'y', 'w', 'h', 'n', 'x0', 'y0', 'x1', 'y1', 'r', 'g', 'b', 'static', 'fill', 'vx', 'vy', 'area')
-
-    def __init__(self, x, y, w, h, n, x0, y0, x1, y1, r=0, g=0, b=0, static=False, fill=None, vx=0.0, vy=0.0, area=None):
-        self.x, self.y, self.w, self.h, self.n = x, y, w, h, n
-        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
-        self.r, self.g, self.b = r, g, b
-        self.static = static
-        self.fill, self.area = fill, area
-        self.vx, self.vy = vx, vy
-
-    @property
-    def rgb(self):
-        return (self.r, self.g, self.b)
-
-    def __repr__(self):
-        size = '' if self.area is None else f' n={self.n}px area={self.area:.4g}'
-        return f'({self.x},{self.y} {self.w}x{self.h}{size}{" static" if self.static else ""})'
-
-    def __getitem__(self, k):
-        if isinstance(k, str):
-            if k not in Blob.__slots__ and k != 'rgb':
-                raise KeyError(k)
-            return getattr(self, k)
-        return (self.x, self.y, self.w, self.h)[k] if isinstance(k,slice) or k>=0 else (self.x,self.y)[k]
-
-    def __iter__(self):
-        return iter((self.x, self.y))
-
-    def __len__(self):
-        return 2
 
 
 def ctl_blobs(mask, limit=40, min_n=1, img=None, static=None, cell=CTL_CELL, labeler=None):
@@ -378,7 +345,7 @@ class CtlState:
         if box is not None:
             rows,cols = self._area(box,plane)
             r,c = r+rows.start,c+cols.start
-        return _screen_coord(_clamp(c,0,w-1),w), _screen_coord(_clamp(r,0,h-1),h)
+        return ScreenPoint((_screen_coord(_clamp(c,0,w-1),w), _screen_coord(_clamp(r,0,h-1),h)))
 
     def _area(self, box, image):
         r0,c0 = self.xy_to_rc(*box[:2],image)

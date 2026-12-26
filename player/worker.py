@@ -135,7 +135,7 @@ def emit(*args,sep=' ',end='\n'):
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
 from os.path import dirname
 sys.path.insert(0, dirname(__file__))
-from sandbox import ScreenPoint, _box_args, _score_bounds, _get_public, _public, _public_dir, _set_public, numeric_modules
+from sandbox import Blob, ScreenPoint, memory_value, memory_text, screen_action, _box_args, _score_bounds, _get_public, _public, _public_dir, _set_public, numeric_modules
 
 api = numeric_modules()
 
@@ -205,7 +205,7 @@ def play(actions, predictions=None, *, start=None, render=None):
         after = predictions[i] if i<len(predictions) else None
         if not unverified and after is None and i+1<len(actions):
             raise ValueError('missing intermediate prediction')
-        plan.append([('click', *a) if isinstance(a, ScreenPoint) else a,after])
+        plan.append([screen_action(a),after])
 objects = {int(k):v for k,v in payload['objects'].items()}
 for obj in objects.values():
     obj['cells'] = [tuple(pos) for pos in obj['cells']]
@@ -303,7 +303,7 @@ def search(start,actions,transition,goal):
     emit('No path found within 64 steps under this model. Recheck rules or try a subgoal.')
     return None
 
-ns = dict(__builtins__=safe,mem=ast.literal_eval(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,inspect=inspect,cell=cell,grid=tuple(payload['shape']),
+ns = dict(__builtins__=safe,Blob=Blob,ScreenPoint=ScreenPoint,mem=memory_value(payload.get("scratch","{}")),objects=objects,changes=changes,rgb=rgb,inspect=inspect,cell=cell,grid=tuple(payload['shape']),
           moves=moves,check_history=check_history,search=search,diff_regions=lambda:payload['diff'],
           board=payload['board'],history=payload['history'],play=play,repeat=repeat,
           look=look,set_score_box=set_score_box,
@@ -312,7 +312,7 @@ if 'sense' in payload:
     meta = payload['sense']
     sys.path.append(meta['packages'])
     import numpy as _np
-    from vision import Blob, CtlState, vision_modules
+    from vision import CtlState, vision_modules
     try:
         import cv2 as cv
         cv.setNumThreads(1)
@@ -333,7 +333,7 @@ if 'sense' in payload:
     state = CtlState(view,prev,ns['mem'],meta['time'],0,'',track,getattr(cv,'connectedComponents',None))
     if payload.get('program_memory') is not None:
         snapshot_text, partial = payload['program_memory']
-        state.mem = ast.literal_eval(snapshot_text)
+        state.mem = memory_value(snapshot_text)
         if partial:
             emit('Partial controller snapshot: lists may show recent entries only, unsupported data omitted, nonfinite values shown as None.')
     if meta.get('clock'):
@@ -395,20 +395,14 @@ def _safe_decorator(dec):
         return True
     return False
 
-def memory_text(value):
-    if 'sense' in payload and int(_np.__version__.split('.')[0]) >= 2:
-        with _np.printoptions(legacy='1.25'):
-            return repr(value)
-    return repr(value)
-
 def literal(value,limit=2048):
     if 'sense' in payload and isinstance(value,_np.generic):
         value = value.item()
-    if type(value) not in (int,float,bool,str,list,tuple,ScreenPoint,dict,set,type(None)):
+    if type(value) not in (int,float,bool,str,list,tuple,ScreenPoint,Blob,dict,set,type(None)):
         return None
     try:
         text = memory_text(value)
-        if len(text)<=limit and ast.literal_eval(text)==value:
+        if len(text)<=limit and memory_text(memory_value(text))==text:
             return ast.parse(text,mode='eval').body
     except (SyntaxError,ValueError,TypeError,RecursionError):
         pass
@@ -586,10 +580,10 @@ try:
     name = None
     if failure is not None: raise failure
     def scratch_text():
-        scratch = memory_text(ns['mem'])
         try:
+            scratch = memory_text(ns['mem'])
             if (type(ns['mem']) is not dict or len(scratch.encode())>32768
-                    or ast.literal_eval(scratch)!=ns['mem']):
+                    or memory_text(memory_value(scratch))!=scratch):
                 raise ValueError()
         except (ValueError,TypeError,SyntaxError,RecursionError):
             raise ValueError('mem must be a literal dict <=32 KiB. Previous mem kept. Reduce data and retry.')
@@ -618,7 +612,7 @@ try:
             kwargs = {k:v for k,v in (fn.__kwdefaults__ or {}).items() if not callable(v)}
             return args,kwargs,vars(fn)
         if payload.get('memory'):
-            data,states = map(ast.literal_eval,payload['memory'])
+            data,states = map(memory_value,payload['memory'])
             env['mem'].update(data)
             for key,stored in states.items():
                 if key in captured:
@@ -651,7 +645,7 @@ try:
             states.update((k,env[k]) for k in captured & library.keys() if type(env[k]) in (list,dict,set))
             memory = [scratch_text(), memory_text(states)]
             try:
-                if ast.literal_eval(memory[1])!=states: raise ValueError()
+                if memory_text(memory_value(memory[1]))!=memory[1]: raise ValueError()
             except (SyntaxError,ValueError,TypeError,RecursionError):
                 raise ValueError('repeat function state needs acyclic literal data')
         if action is not None:
