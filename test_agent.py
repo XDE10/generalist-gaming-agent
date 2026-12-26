@@ -43,6 +43,24 @@ class RecorderTests(unittest.TestCase):
         self.assertFalse(err)
         self.assertEqual(fn(None),'tap a')
 
+    def test_frame_translation_uses_the_same_opencv_in_probe_and_controller(self):
+        c = agent.CoachConvo()
+        c.guide,c.snapshot = 'live',(snapshot(),None,None,None)
+        for method in ('phaseCorrelate','phaseCorrelation'):
+            code = f"""def control(s):
+    win=cv2.createHanningWindow((72,64),cv2.CV_32F)
+    a=np.zeros((64,72),dtype=np.float32)
+    b=a.copy()
+    a[18:34,22:36]=1
+    b[21:37,27:41]=1
+    (x,y),_=cv2.{method}(a,b,win)
+    return 'click %d %d'%(round(x),round(y))"""
+            result = agent._compute(c,'TOOL: python\n'+code+'\nprint(control(s))')
+            self.assertIn('click 5 3',result)
+            fn,err = agent.ctl_compile(code)
+            self.assertFalse(err)
+            self.assertEqual(fn(None),'click 5 3')
+
     def test_live_receipt_reports_execution_frame(self):
         g = agent.QwenAgent()
         e = dict(tool='click', t=9.8, source='Actor', cmd='click 567 68', change=None)

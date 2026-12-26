@@ -224,10 +224,13 @@ def vision_modules(cv):
                  'findContours contourArea boundingRect minAreaRect moments arcLength approxPolyDP '
                  'Canny threshold adaptiveThreshold GaussianBlur medianBlur blur erode dilate morphologyEx '
                  'getStructuringElement calcOpticalFlowPyrLK calcOpticalFlowFarneback goodFeaturesToTrack '
+                 'createHanningWindow phaseCorrelate '
                  'absdiff mean meanStdDev countNonZero findNonZero bitwise_and bitwise_or bitwise_not bitwise_xor '
                  'resize split merge normalize distanceTransform Sobel Laplacian HoughLinesP HoughCircles '
                  'circle rectangle line fillPoly warpAffine getRotationMatrix2D transform convexHull minEnclosingCircle')
         api['cv2'] = tools(cv,names+' '+' '.join(k for k in dir(cv) if k.isupper() and isinstance(getattr(cv,k),int)))
+        if hasattr(cv,'phaseCorrelate'):
+            api['cv2'].phaseCorrelation = cv.phaseCorrelate
         def rgb_call(fn,inputs):
             def call(*args,**kw):
                 args = tuple(_rgb8(a) if i<len(inputs) else a for i,a in enumerate(args))
