@@ -1113,6 +1113,21 @@ show(image=s.img)""")
         self.assertEqual(b.getpixel((b.width-1,0)),d.getpixel((0,0)))
         self.assertEqual(d.getpixel((0,0)),(255,0,0))
 
+    def test_screen_strip_samples_share_the_action_projection(self):
+        c=agent.CoachConvo()
+        c.snapshot=snapshot(),None,(9,6,106,70),None
+        out=agent._compute(c,"""TOOL: python
+for im in (s.img,s.raw):
+    strip=s.region(840,200,860,680,image=im)
+    p=s.rc_to_xy(0,0,image=strip)
+    assert s.rc_to_xy(-10,-10,image=strip)==p
+    assert s.rc_to_xy(999,999,image=strip)==s.rc_to_xy(*[k-1 for k in strip.shape[:2]],image=strip)
+    parts=s.blobs(strip[:,:,0]==0,image=strip)
+    assert abs(parts[0].x-850)<12 and abs(parts[0].y-440)<12
+    assert s.xy_to_rc(np.int16(999),np.int16(999),im)==tuple(i-1 for i in im.shape[:2])
+play([parts[0]])""")
+        self.assertIsInstance(out,agent._GridPlan,out)
+
     def test_live_observation_reports_actual_array_shape(self):
         game = agent.QwenAgent()
         im = Image.open(BytesIO(snapshot()))

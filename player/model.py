@@ -13,7 +13,7 @@ import urllib.request
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from .sandbox import memory_value, memory_text
+from .sandbox import memory_value, memory_text, _pixel_box
 from .actions import _VERBS
 from .history import change_report
 from .live import _FIELD, _MATH_NAMES, _SAFE_BUILTINS, ctl_compile, ctl_source, ctl_trial, ctl_unlabelled_block
@@ -645,11 +645,7 @@ class FlashNextBackend:
         if frame is None or not box or len(box) != 4 or not self.url or not self.model:
             return '?'
         w, h = frame.size
-        def span(a, b, n):
-            lo, hi = sorted(round(max(0, min(999, x)) * (n - 1) / 999) for x in (a, b))
-            return lo, hi + 1
-        left, right = span(box[0], box[2], w)
-        top, bottom = span(box[1], box[3], h)
+        left,top,right,bottom = _pixel_box(box,w,h)
         if right - left < 2 or bottom - top < 2:
             return 'blank'
         crop = frame.crop((left, top, right, bottom)).convert('RGB')

@@ -39,6 +39,7 @@ from player.tracking import (
     CtlTracker, _LIVE_DECODE, _TrialView, _cv, _history_image, _live_frame, _prepare_live,
     ctl_palette, ctl_still, ctl_view,
 )
+from player.sandbox import _pixel_box, _pixel_index
 from player.vision import CTL_TOL, CtlState, _clamp, _vision_np, ctl_blobs
 from player.turns import (
     BoardReader, TURN_LIVE_EPS, TURN_QUIET_S, TURN_SETTLE_MAX_S, TURN_SETTLE_S, TurnExperience,
@@ -739,8 +740,8 @@ class QwenAgent:
         w, h = im.size
         side = min(320, w, h)
         x, y = entry['target']
-        left = max(0, min(w - side, round(x * (w - 1) / 999) - side // 2))
-        top = max(0, min(h - side, round(y * (h - 1) / 999) - side // 2))
+        left = max(0, min(w - side, _pixel_index(x,w) - side // 2))
+        top = max(0, min(h - side, _pixel_index(y,h) - side // 2))
         bounds = (left, top, left + side, top + side)
         grid = tuple(round(999 * a / max(1, b - 1)) for a, b in
                      zip((left, top, left + side - 1, top + side - 1), (w, h, w, h)))
@@ -1735,11 +1736,10 @@ class QwenAgent:
                 im = frame if frame is not None else Image.open(io.BytesIO(jpeg)).convert('RGB')
                 crop_view = im.crop(fbox) if fbox else im
                 w, h = crop_view.size
-                lo_x, hi_x = sorted(round(max(0, min(999, x)) * (w - 1) / 999) for x in (box[0], box[2]))
-                lo_y, hi_y = sorted(round(max(0, min(999, y)) * (h - 1) / 999) for y in (box[1], box[3]))
-                if hi_x + 1 - lo_x < 2 or hi_y + 1 - lo_y < 2:
+                rect = _pixel_box(box,w,h)
+                if rect[2]-rect[0]<2 or rect[3]-rect[1]<2:
                     return
-                patch = np.asarray(crop_view.crop((lo_x, lo_y, hi_x + 1, hi_y + 1)), np.int16)
+                patch = np.asarray(crop_view.crop(rect), np.int16)
                 prev_patch = getattr(target, '_score_patch', None)
                 if not force and prev_patch is not None and prev_patch.shape == patch.shape and int(np.abs(patch - prev_patch).max()) < 12:
                     return

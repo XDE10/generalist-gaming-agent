@@ -3,9 +3,9 @@ import math as _math
 import numpy as _np
 
 if __package__:
-    from .sandbox import Blob, ScreenPoint, _score_bounds
+    from .sandbox import Blob, ScreenPoint, _score_bounds, _pixel_index, _pixel_box
 else:
-    from sandbox import Blob, ScreenPoint, _score_bounds
+    from sandbox import Blob, ScreenPoint, _score_bounds, _pixel_index, _pixel_box
 
 CTL_CELL = 4
 CTL_TOL = 30
@@ -14,10 +14,6 @@ CTL_SHIFT_MIN = 0.12
 
 def _clamp(v, lo, hi):
     return max(lo, min(hi, v))
-
-
-def _pixel_index(q, size):
-    return round(_clamp(q, 0, 999) * (size - 1) / 999)
 
 
 def _screen_coord(i, size):
@@ -344,13 +340,13 @@ class CtlState:
         h,w = plane.shape[:2]
         if box is not None:
             rows,cols = self._area(box,plane)
-            r,c = r+rows.start,c+cols.start
+            r = rows.start + _clamp(float(r),0,rows.stop-rows.start-1)
+            c = cols.start + _clamp(float(c),0,cols.stop-cols.start-1)
         return ScreenPoint((_screen_coord(_clamp(c,0,w-1),w), _screen_coord(_clamp(r,0,h-1),h)))
 
     def _area(self, box, image):
-        r0,c0 = self.xy_to_rc(*box[:2],image)
-        r1,c1 = self.xy_to_rc(*box[2:],image)
-        return slice(min(r0,r1),max(r0,r1)+1), slice(min(c0,c1),max(c0,c1)+1)
+        left,top,right,bottom = _pixel_box(box,*image.shape[:2][::-1])
+        return slice(top,bottom),slice(left,right)
 
     def region(self, *args, image=None):
         if len(args) == 1 and isinstance(args[0], (tuple, list)) and len(args[0]) == 4:

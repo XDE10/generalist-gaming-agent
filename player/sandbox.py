@@ -80,6 +80,17 @@ def _public(name):
             and name not in ('format_map','format','mro','tofile','fromfile','dump','dumps','ctypes','setflags','save','show','getim','im','data','base'))
 
 
+def _pixel_index(q, size):
+    return round(max(0.,min(999.,float(q))) * (size-1) / 999)
+
+
+def _pixel_box(box, w, h):
+    x,y,u,v = box
+    left,right = sorted((_pixel_index(x,w),_pixel_index(u,w)))
+    top,bottom = sorted((_pixel_index(y,h),_pixel_index(v,h)))
+    return left,top,right+1,bottom+1
+
+
 def _box_args(args):
     if len(args)==1 and isinstance(args[0],(tuple,list)):
         args = args[0]

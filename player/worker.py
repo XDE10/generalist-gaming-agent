@@ -21,7 +21,7 @@ pixels = sys.stdin.buffer.read()
 def rgb(x,y):
     if not (0 <= x <= 999 and 0 <= y <= 999):
         raise ValueError('coordinates must be 0..999')
-    i = 3*(round(y*(h-1)/999)*w+round(x*(w-1)/999))
+    i = 3*(_pixel_index(y,h)*w+_pixel_index(x,w))
     return tuple(pixels[i:i+3])
 def cell(c,r):
     xs,ys = payload['grid']
@@ -30,11 +30,7 @@ def cell(c,r):
     return ScreenPoint(round(999*(axis[i]+axis[i+1])/2) for axis,i in ((xs,c),(ys,r)))
 crops = []
 def inspect(x0,y0,x1,y1,label=''):
-    def span(a,b,n):
-        lo,hi = sorted(round(max(0,min(999,x))*(n-1)/999) for x in (a,b))
-        return lo,hi+1
-    left,right = span(x0,x1,w)
-    top,bottom = span(y0,y1,h)
+    left,top,right,bottom = _pixel_box((x0,y0,x1,y1),w,h)
     name = f'{label} ({x0},{y0})-({x1},{y1})'
     crops.append((name,[left,top,right,bottom]))
     emit('inspect',name,right-left,'x',bottom-top)
@@ -63,12 +59,7 @@ def look(*args, question='Read the exact visible text, numbers, or card rank/sui
         box, question = args[:4], args[4]
     else:
         box = _box_args(args)
-    x0, y0, x1, y1 = box
-    def span(a, b, n):
-        lo, hi = sorted(round(max(0, min(999, x)) * (n - 1) / 999) for x in (a, b))
-        return lo, hi + 1
-    left, right = span(x0, x1, w)
-    top, bottom = span(y0, y1, h)
+    left,top,right,bottom = _pixel_box(box,w,h)
     cw, ch = right - left, bottom - top
     if cw < 2 or ch < 2:
         return 'blank'
@@ -135,7 +126,7 @@ def emit(*args,sep=' ',end='\n'):
         output = output[:8100]+'\n... output shortened ...\n'+output[-4100:]
 from os.path import dirname
 sys.path.insert(0, dirname(__file__))
-from sandbox import Blob, ScreenPoint, memory_value, memory_text, screen_action, _box_args, _score_bounds, _get_public, _public, _public_dir, _set_public, numeric_modules
+from sandbox import Blob, ScreenPoint, memory_value, memory_text, screen_action, _pixel_index, _pixel_box, _box_args, _score_bounds, _get_public, _public, _public_dir, _set_public, numeric_modules
 
 api = numeric_modules()
 
