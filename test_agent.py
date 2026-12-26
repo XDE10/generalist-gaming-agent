@@ -1881,6 +1881,18 @@ print('verified')""")
 
 
 class HistoryTests(unittest.TestCase):
+    def test_event_followup_uses_its_own_frame_time(self):
+        import numpy as np
+        history = agent.PlayHistory()
+        panel = np.zeros((54, 96, 3), np.uint8)
+        history.last_event = (5.4, panel)
+        history.reported = 8.4
+        history.recent.append((14.8, panel + 80))
+        note = history.followup()
+        self.assertIn('frame at 5.4s', note)
+        self.assertNotIn('previous NOW', note)
+        self.assertFalse(history.followup())
+
     def test_event_reports_observations_without_declaring_failure(self):
         rows = [(i,None,None,(['a'],'accepted'),None) for i in range(3)]
         text = agent.PlayHistory().describe((*rows,'layout changed'),3)

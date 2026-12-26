@@ -247,7 +247,7 @@ class PlayHistory:
         match = self._nearest(self.refs[:old], now[3:-3,5:-5], .04)
         state = (f'resembles pre-event layout at {self.anchors[match[1]][0]:.1f}s'
                  if match else 'has no verified pre-event match')
-        return (f'Recheck previous NOW at {stamp:.1f}s against subsequent inputs. Current view {state}. '
+        return (f'Compare the frame at {stamp:.1f}s with subsequent inputs. Current view {state}. '
                 'If the attempt ended, check whether your revised action got farther. Use current controls.')
 
     @staticmethod
