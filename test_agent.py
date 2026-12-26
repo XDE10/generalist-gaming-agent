@@ -704,28 +704,58 @@ show(image=s.img)""")
         info = dict(controls='Swipe left to start. Swipe left to skip (no credit).')
         obs = SimpleNamespace(info=info, image=snapshot(), elapsed_s=.2, frame=4, last_action={})
         grid = ((0., .5, 1.),) * 2
+        reply = Future()
         with patch.object(agent.MANAGER, 'ready', return_value=True), \
-             patch.object(agent.MANAGER, 'generate', return_value='drag 700 500 200 500') as actor, \
+             patch.object(agent.MANAGER, 'generate') as actor, \
              patch.object(agent.BACKGROUND_COACH, 'available', return_value=True), \
-             patch.object(agent.BACKGROUND_COACH, 'start', return_value=Future()) as coach, \
-             patch.object(agent, '_board', side_effect=[(None, None), (grid, 'moving'), (grid, None)]) as board:
+             patch.object(agent.BACKGROUND_COACH, 'start', side_effect=[reply,Future()]) as coach, \
+             patch.object(agent, '_board', side_effect=[(None,None),(None,None),(grid,None)]):
+            for f in (4,8,12,16):
+                obs.frame,obs.elapsed_s = f,f/20
+                self.assertEqual(game._step(obs,[])[0].tool,'skip')
+            coach.assert_called_once()
+            reply.set_result('MODE: turns\nACT: drag 700 500 200 500')
+            obs.frame,obs.elapsed_s = 20,1.
             action, _ = game._step(obs, [])
             self.assertEqual(action.tool, 'sequence')
-            self.assertFalse(game.turn_hold)
-            for f in (8, 12, 16, 20):
+            self.assertTrue(game.turn_hold)
+            for f in range(24,53,4):
                 obs.frame, obs.elapsed_s = f, f / 20
-                obs.last_action = dict(tool='sequence' if f == 8 else 'skip', frame=f, ok=True)
-                obs.program_left_s = max(0, (20-f)/20)
+                obs.last_action = dict(tool='sequence' if f == 24 else 'skip', frame=f, ok=True)
+                obs.program_left_s = max(0, (36-f)/20)
                 self.assertEqual(game._step(obs, [])[0].tool, 'skip')
-                self.assertEqual(coach.call_count, int(f == 20))
-            self.assertIsNone(board.call_args.args[2])
+                if f<52:
+                    coach.assert_called_once()
+            self.assertEqual(coach.call_count,2)
             self.assertTrue(game.convo.board_actions)
             im = BytesIO()
             Image.new("RGB", (128, 80), (16, 16, 16)).save(im, "JPEG")
             obs.image = im.getvalue()
-            obs.frame, obs.elapsed_s = 24, 1.2
+            obs.frame, obs.elapsed_s = 56, 2.8
             self.assertEqual(game._step(obs, [])[0].tool, 'skip')
             self.assertEqual(game.turn_still, 0)
+            actor.assert_not_called()
+
+    def test_opening_animation_does_not_delegate_while_coach_is_answering(self):
+        game = agent.QwenAgent()
+        first = snapshot()
+        changed = BytesIO()
+        Image.new('RGB',(128,80),(16,16,16)).save(changed,'JPEG')
+        obs = SimpleNamespace(info={},image=first,frame=4,elapsed_s=.2,last_action={})
+        with patch.object(agent.BACKGROUND_COACH,'available',return_value=True), \
+             patch.object(agent.BACKGROUND_COACH,'start',return_value=Future()) as coach, \
+             patch.object(game,'_actor_step') as actor:
+            for f in (4,8,12,16,20):
+                obs.frame, obs.elapsed_s = f, f/20
+                if f==20:
+                    obs.image = changed.getvalue()
+                game._step(obs,[])
+            coach.assert_called_once()
+            self.assertEqual(game.turn_still,0)
+            actor.assert_not_called()
+            game.play.publish('try the next input',1.)
+            obs.frame,obs.elapsed_s = 24,1.2
+            game._step(obs,[])
             actor.assert_called_once()
 
     def test_idle_turns_do_not_delegate_to_actor(self):

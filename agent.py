@@ -160,8 +160,6 @@ class QwenAgent:
         self.turn_before = self.turn_window = self.plan_box = None
         self.plan_grid = self.board_cache = None
         self.turn_experience = TurnExperience()
-        self.opening_drag = self.skip_direction = None
-        self.discrete = False
         self.unsent = self.turn_reference = None
         self.score_box = None
         self.score_box_full = None
@@ -240,13 +238,6 @@ class QwenAgent:
         if restarted or (self.steps and el < self.last_elapsed - 0.5) or (self.desc is not None and desc != self.desc):
             self._new_game()
         self.desc = desc
-        if not self.steps:
-            rules = desc + ' ' + str(info.get('controls', ''))
-            skip = re.search(r'\b(?:drag|swipe) (left|right|up|down) to skip\b[^.]*'
-                             r'\b(?:do not count|no points|no credit)\b', rules, re.I)
-            self.opening_drag = skip[1].lower() if skip else None
-            self.discrete = bool(skip or re.search(
-                r'\b(?:turn[- ]based|move limit|(?:moves?|steps?) per (?:turn|press)|slide (?:\w+ )?tiles?)\b', rules, re.I))
         self.last_elapsed = el
         if id(tools) != self._tools_id:
             self.table, self._tools_id = ToolTable(tools), id(tools)
@@ -304,16 +295,9 @@ class QwenAgent:
             need_plan = (self.turn_ops is None and self.turn_until is not None and el >= self.turn_until
                          and (self.turn_still >= 3 or el >= self.turn_until + TURN_SETTLE_MAX_S))
         if self.plan_t is None and not self.turn_hold and not self.ctl and self.frames:
-            if (self.steps == 1 or self.discrete and (boundary or started or self.turn_still == 1)):
+            if self.steps == 1:
                 self.plan_grid, self.board_cache = _board(frame, self.fbox, self.board_cache, self.desc)
-            if self.plan_grid and self.discrete:
-                self.turn_hold, self.turn_t = True, el
-                self.turn_until = el + (getattr(obs, 'program_left_s', 0.) or 0.)
-                need_plan = not started and self.turn_until == el and (self.steps == 1 or self.turn_still > 0)
-                if not need_plan:
-                    self.board_cache = None
-            if (not self.plan_grid and not self.opening_drag and self.turn_still == self.steps - 1
-                    and BACKGROUND_COACH.available()):
+            if not self.plan_grid and self.turn_still == self.steps - 1 and BACKGROUND_COACH.available():
                 if self.turn_still < 3:
                     self.mode = 'observe'
                     return Action('skip'), 0.0
@@ -354,9 +338,7 @@ class QwenAgent:
                 return result
 
         if self.program_wait or self.ctl_handoff or (self.pending_plan and self.coach_reply_can_act
-                and (getattr(self, 'macro_wait', False)
-                     or (not self.play.plan and self.turn_still >= 3)
-                     or (self.convo.repeat_allowed and (self.turn_still or el == self.plan_t)))
+                and (self.macro_wait or (not self.play.plan and (not self.log or self.turn_still >= 3)))
                 and self.plan_t is not None and el - self.plan_t <= self.convo.lifetime):
             self.mode = 'coach-wait'
             return Action('skip'), 0.0
@@ -627,27 +609,6 @@ class QwenAgent:
 
     def _send(self, ops, W, H, el, skey):
         turn = self.mode == 'turn'
-        opening = False
-        if self.opening_drag or self.skip_direction:
-            for op in ops:
-                if op['op'] != 'drag':
-                    continue
-                dx, dy = (u-x for u,x in zip(op['xy2'],op['xy']))
-                direction = ('right' if dx>0 else 'left') if abs(dx)>abs(dy) else ('down' if dy>0 else 'up')
-                if (dx or dy) and direction == self.opening_drag and not self.skip_direction:
-                    opening = True
-                    if len(ops)>1 or (turn and self.turn_ops):
-                        self.unsent = 'Not sent: isolate potential skip gesture. '+fmt_program(ops+(self.turn_ops or []))
-                        if turn: self.turn_ops = None
-                        return Action('skip')
-                if (dx or dy) and direction == self.skip_direction:
-                    rest = self.turn_ops if turn and self.turn_ops else []
-                    self.unsent = f'Not sent (controls: {direction} skips without credit): ' + fmt_program(ops+rest)
-                    if turn:
-                        self.turn_ops = None
-                    self.last_prog_s = 0.
-                    self.last_action = self.unsent
-                    return Action('skip')
         comp = Compiler(W, H, self.table, self.pointer, self.plan_box if turn else self.box)
         if turn:
             self.turn_window = None
@@ -716,10 +677,6 @@ class QwenAgent:
             if self.search_plan is None and len(ops)==1 and ops[0].get('hypothesis'):
                 entry['hypothesis'] = ops[0]['hypothesis']
             self.turn_experience.sent(entry, self.frames[-1][1], self.plan_grid, self.fbox)
-        if opening and self.plan_t is not None and not turn and self.mode in ('act','repeat') and action.tool!='skip':
-            self.turn_hold, self.turn_ops, self.turn_t = True, None, el
-            self.turn_until = el + self.lat_est + self.last_prog_s + TURN_SETTLE_S
-            self.coach_reply_can_act = False
         self.next_entry = entry
         return action
 
@@ -1083,18 +1040,11 @@ class QwenAgent:
         for t, im in imgs:
             im.info.setdefault('event_label', f'{"NOW" if im is now else "History"} at {t:.2f}s')
         text = '\n'.join(text)
-        self.skip_direction = self.opening_drag if self.plan_grid else None
-        if self.opening_drag and not self.plan_grid:
-            text += ('\nA navigation gesture can skip without credit. Check NOW. For a static page '
-                     'use MODE: turns and only one explicitly requested gesture. Wait through transitions.')
         if self.plan_grid and turns:
             xs, ys = self.plan_grid
             _board_overlay(now, xs, ys)
             text += (f'\nGRID {len(xs)-1}x{len(ys)-1} on NOW: yellow labels col,row from 0. '
                      'For turns board targets write ACT: cell c r. Never use click with cell indices. click X Y uses 0..999 screen units.')
-            if self.skip_direction:
-                text += (f'\nControls: do not drag {self.skip_direction} to skip. Skips earn no credit. '
-                         'After solving, wait for automatic advance before any navigation.')
             if self.turn_hold:
                 text += (' Compare the last prediction with observed changes. Correct LEARNED from actual inputs, '
                          'keep useful prefixes and recheck what moves together before chaining.')
